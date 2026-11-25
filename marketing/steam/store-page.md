@@ -98,7 +98,7 @@ itch.io asks the same question with four boxes (Graphics, Sounds, Text & Dialog,
 
 | Steam slot | Size | File | Notes |
 |---|---|---|---|
-| Screenshots (at least 5, 16:9) | 1920x1080 | `screenshots/01-start-storm.png` ... `08-dunes-dusk.png` | 8 shots; pick 5+ and the order |
+| Screenshots (at least 5, 16:9) | 1920x1080 | `screenshots/01-new-game.png` ... `08-dunes-dusk.png` | 8 shots; pick 5+ and the order |
 | Header capsule | 920x430 | `capsules/header-capsule.png` | |
 | Small capsule | 462x174 | `capsules/small-capsule.png` | name must stay readable |
 | Main capsule | 1232x706 | `capsules/main-capsule.png` | |

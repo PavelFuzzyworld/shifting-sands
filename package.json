@@ -16,7 +16,8 @@
     "docs:upgrades": "UPDATE_DOCS=1 vitest run test/upgrades.test.ts",
     "assets": "node tools/copy-assets.mjs",
     "deploy": "fw deploy",
-    "steam:shots": "node tools/steam-shots.mjs"
+    "steam:shots": "node tools/steam-shots.mjs",
+    "menus": "node --experimental-strip-types --no-warnings tools/menu-map.ts"
   },
   "license": "MIT",
   "dependencies": {

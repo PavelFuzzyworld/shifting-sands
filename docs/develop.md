@@ -55,6 +55,7 @@ node tools/screenshots.mjs intro  # Q475: a new game (an empty browser): docked 
 # (Q475: a brand-new world starts docked with the mayor's intro; `?nointro` skips it for tools, and tools/screenshots.mjs adds it to every page except the `intro` group's)
 node tools/q416-shots.mjs  # Q416: the sail boats' moving sails (the sailboat from above and the side, a village sail boat): screenshots/q416-*.png
 node tools/screenshots.mjs mesa  # the mesa island from three angles, controls hidden: screenshots/mesa-{front,high,side}.png
+npm run menus  # (or `npm run menus -- out.html`; = node --experimental-strip-types tools/menu-map.ts) the MENU MAP (Pavel 2026-11-24): one HTML page with every menu and conversation, each row in order with how it is chosen (press / hold / value / press twice / back), greyed rows, where a row leads, and the village list's rows that show only in some states; built from the game's own pure row builders and the menu core's `isInstant`, no browser needed: screenshots/<date>-menu-map.html
 node tools/spike.mjs  # S0 probe: headless Chromium, prints fps/chunks, writes screenshots/s0-spike.png
 ```
 Headless Chromium needs `CHROME_PATH=<chrome-headless-shell>` if Playwright's own browser is not installed.
