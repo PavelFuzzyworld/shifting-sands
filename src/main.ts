@@ -25,6 +25,7 @@ import { drawTrainMenu } from './ui/trainMenu.ts'
 import { barHeight, jobColor, drawCaption, drawHoldRing, drawLetterbox, drawLookHint, drawSkipHint } from './ui/cinematic.ts'
 import { drawHubMenu, drawVillageMenu } from './ui/villageMenu.ts'
 import { setPointerHold } from './ui/holdList.ts'
+import { bookText } from './content/book.ts'
 import { glyphSlotOf } from './sim/inlineGlyphs.ts'
 import { drawTalk } from './ui/conversation.ts'
 import { talkLayout } from './sim/talkLayout.ts'
@@ -2923,7 +2924,7 @@ function bookSpecNow(q = questWorldNow()): MenuSpec {
   return { id: `book:${tab}${almanacView || photosView ? ':entry' : ''}${tab === 'personnel' && crewPick !== undefined ? ':pick' : ''}${tab === 'personnel' && skillsOpen ? ':skills' : ''}`, rows: rows.map((r) => ((inv && isBookHoldRow(r.id)) || (tab === 'villages' && BOOK_TRAVEL_ROW.test(r.id)) || (tab === 'personnel' && skillsOpen && (BOOK_SKILL_ROW.test(r.id) || r.id === BOOK_RESPEC_ROW)) || (tab === 'personnel' && BOOK_LETGO_ROW.test(r.id)) ? { ...r, choose: 'hold' as const } : r)) /* (Q655: a village to travel to is held like the lumber row; Q657: so is a skill to add a point to) */, choose: 'press', circle: 'back', limit: scrolls ? bookListSlots() : Math.max(1, rows.length) }
 }
 /** Q657: the footer's label for the choosing button on the Crew tab's held rows (a skill to add a point to, a hired hand to let go), else undefined. */
-const crewHoldLabel = (): string | undefined => (curBookTab() !== 'personnel' ? undefined : skillsOpen && BOOK_SKILL_ROW.test(bookList.focusId ?? '') ? skillsText('holdAdd') : skillsOpen && bookList.focusId === BOOK_RESPEC_ROW ? skillsText('holdRespec') : BOOK_LETGO_ROW.test(bookList.focusId ?? '') ? skillsText('holdLetGo') : undefined)
+const crewHoldLabel = (): string | undefined => (curBookTab() === 'inventory' && isBookHoldRow(bookList.focusId ?? '') && !!bookSpecNow().rows.find((r) => r.id === bookList.focusId)?.enabled ? bookText('holdToss') /* (Q694: the footer names the hold; its long generic list is gone) */ : curBookTab() !== 'personnel' ? undefined : skillsOpen && BOOK_SKILL_ROW.test(bookList.focusId ?? '') ? skillsText('holdAdd') : skillsOpen && bookList.focusId === BOOK_RESPEC_ROW ? skillsText('holdRespec') : BOOK_LETGO_ROW.test(bookList.focusId ?? '') ? skillsText('holdLetGo') : undefined)
 /** Focuses row `i` of the open tab (its rows as they are now): the hold restarts; the window moves only as far as needed to keep it on screen (Q627). */
 function setBookFocus(i: number): void { focusRow(bookList, bookSpecNow(), i) }
 /** The touch layout and the safe area the book is laid out in (undefined on a desktop). */

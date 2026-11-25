@@ -2015,3 +2015,6 @@ Pavel: gamepad / keyboard = "a circle around the button glyph (Cross, Enter...) 
 - "(hold)" goes on the hold lists' held rows (enabled ones), the battle strip's live rows and the Interact button; NOT on the Logbook's held rows, whose notes already say 'hold to ...' (no redundant text). The border is drawn inside the row's edge.
 - "(hold)" (`HOLD_MARK`, src/content/menu.ts): after a held row's label on touch, under the Interact button's word.
 
+### Q694: the Logbook's key footer fits (2026-11-24)
+The desktop footer's Enter label listed every held row and ran to three lines, past the panel's border (seen in the README's Almanac picture). Now `Enter: choose`; on a focused held row the footer names the hold (`crewHoldLabel` in src/main.ts: 'toss' on a lumber / supplies row (new, `bookText('holdToss')`), 'add a point', 'respec', 'let them go'; Villages: 'hold to travel'). The rows' notes still say 'hold to ...'.
+

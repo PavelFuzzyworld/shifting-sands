@@ -233,7 +233,7 @@ export const listKeyFooter = (m: { choose: 'hold' | 'press'; circle: 'back' | 'n
 export const KEY_QUESTS_CONTROLS: readonly MapControl[] = [
   { keys: 'Up / Down', label: 'select' },
   { keys: 'Left / Right / Tab', label: 'tab' },
-  { keys: 'Enter', label: 'choose (lumber or supplies: hold to toss; Villages: hold to travel; Crew > Captain: hold a skill to add a point; Crew > a hired hand: hold Let them go)' },
+  { keys: 'Enter', label: 'choose' }, // (Q694, 2026-11-24: the long list of held rows ran the desktop footer to three lines, over the panel's border; the held rows say 'hold to ...' in their notes, and on a held lumber / supplies / skill / respec / Let them go / Villages row the footer names the hold itself)
   { keys: 'Q / Esc', label: 'close / back' },
 ]
 /** The ship's book's key footer (Q384: it also names the tab keys). */

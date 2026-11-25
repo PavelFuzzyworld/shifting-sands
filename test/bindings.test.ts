@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { questsFooter } from '../src/input/bindings.ts'
+import { TRAVEL_TEXT } from '../src/content/menu.ts'
 import { decide } from '../src/input/controlMode.ts'
 import { TOUCH_CONTROLS, KEY_CONTROLS, KEY_DEBUG_CONTROLS, KEY_MAP_CONTROLS, PAD_CONTROLS, PAD_DEBUG_CONTROLS, PAD_MAP_CONTROLS, PAD_CINEMATIC_CONTROLS, PAD_DOCK_CONTROLS, PAD_BATTLE_CONTROLS, KEY_BATTLE_CONTROLS, PAD_LOOK_CONTROLS, PAD_GLASS_CONTROLS, KEY_GLASS_CONTROLS, glassFooter, padGlassControls, glassFooterItems, keyControls, padStickClickName, battleFooter, TOUCH_MAP_FOOTER, mapFooter, cinematicFooter, listKeyFooter, dockFooter, padButtonName } from '../src/input/bindings.ts'
 import { existsSync } from 'node:fs'
@@ -247,5 +249,9 @@ describe('Q678 the photo shows only with a camera', () => {
   })
   it('the spyglass button reads by pad family', () => {
     expect(padStickClickName('playstation')).toBe('R3'); expect(padStickClickName('xbox')).toBe('RS'); expect(padStickClickName('nintendo')).toBe('R stick')
+  })
+  it('Q694: the Logbook key footer is short: Enter: choose, or the hold it names', () => {
+    expect(questsFooter()).toContain('Enter: choose'); expect(questsFooter(false, 'toss')).toContain('Enter: hold: toss')
+    expect(questsFooter(true)).toContain(TRAVEL_TEXT.hold); expect(questsFooter().length).toBeLessThan(110)
   })
 })

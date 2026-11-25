@@ -7,11 +7,12 @@ export type BookTab = 'quests' | 'news' | 'almanac' | 'photos' | 'inventory' | '
 export const BOOK_TAB_NAMES: Record<BookTab, string> = { quests: 'Quests', news: 'Log', almanac: 'Almanac', photos: 'Photos', inventory: 'Inventory', personnel: 'Crew', purse: 'Purse', ship: 'Ship', villages: 'Villages' }
 
 export type BookTextId =
-  | 'inventoryStatus' | 'timber' | 'each' | 'fromInHold' | 'spotEmpty' | 'pickBack' | 'pickStatus' | 'crewStatus' | 'eachToss' | 'inventoryOver'
+  | 'holdToss' | 'inventoryStatus' | 'timber' | 'each' | 'fromInHold' | 'spotEmpty' | 'pickBack' | 'pickStatus' | 'crewStatus' | 'eachToss' | 'inventoryOver'
   | 'personnelNone' | 'from' | 'andMoreLines' | 'andMoreRows' | 'you' | 'missing' | 'waitingAt' | 'riding'
   | 'shipStatusDinghy' | 'shipStatusSailboat' | 'shipStatusShip' | 'shipStatusShipSmall' | 'shipStatusShipLarge' | 'vessel' | 'vesselDinghy' | 'vesselSailboat' | 'vesselShip' | 'vesselShipSmall' | 'vesselShipLarge' | 'work' | 'workNote' | 'logo' | 'logoNote' | 'speed' | 'speedNote' | 'room' | 'roomNote' | 'roomNoSeats' | 'hull'
 
 export const BOOK_TEXT: Record<BookTextId, string> = {
+  holdToss: 'toss', // Q694: the footer's word for Cross / Enter on a lumber or supplies row ('hold: toss')
   inventoryStatus: 'Seats: {s} of {seats} · Hold: {n} of {cap}', // Q608: people sit in the seats; the hold is for cargo (a lost traveller rides there only when every seat is taken)
   inventoryOver: 'Seats: {s} of {seats} · Hold: {n} of {cap}: over capacity, nothing new fits',
   timber: 'Lumber x{n}',
