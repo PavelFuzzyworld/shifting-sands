@@ -38,6 +38,9 @@
     "description": "Sail a sand ship across a living desert and find the village that moves.",
     "notify": [
       "email"
+    ],
+    "images": [
+      "marketing/steam/capsules/main-capsule.png"
     ]
   }
 }

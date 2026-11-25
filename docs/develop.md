@@ -90,6 +90,10 @@ Planned: 0.3.0 = the music work (Q348-Q351: regional music, more pieces).
 
 **Checking and fixing them.** After a deploy open `.../shifting-sands/almanac-pictures/` (title, picture, version, bake time); locally look at `screenshots/almanac/<date>-contact.png`, written by every bake. The bake fails the build, naming the entry, on a page or console error during the scene, a scene that no longer exists (renamed in `src/sim/testScenes.ts`) or a nearly blank picture. It cannot see that the subject is gone (a ship that moved off-camera): that is what the contact sheet is for. To fix one, change its row in `STAGING` (`view` = yaw round from behind the ship, pitch, distance; `tod` = the clock in seconds into the 480 s day; `js` = a script that sets `f = [x, y, z]`, the subject's position, which the camera orbits) and run `npm run bake:almanac -- <id>`. The checks are `blankReason` and the file mapping, both unit-tested (`test/almanacPictures.test.ts`, which also checks that every entry has a row).
 
+### The code / apps page picture
+
+The code / apps pages (fuzzyworld-tools) show the picture in `package.json` > `fuzzyworld.images` (the Steam main capsule, `marketing/steam/capsules/main-capsule.png`, Pavel 2026-11-25) instead of runner screenshots; see fuzzyworld-tools docs/apps.md.
+
 ### Esc and the mouse in menus
 
 (Pavel, 2026-11-15). Esc is a second pause key: it pauses in play, debug and the docking scene (it never skips the scene: Backspace / Circle do), resumes from the pause menu, closes the map, does nothing in the village list and the train menu (Q591, Pavel 2026-11-22: no in-game menu is left with Circle / Backspace / Esc; their Back / Set sail / Undock rows are the way out, held until Q679 and a press since; this supersedes Q302's Esc-goes-to-Undock and Q471's Esc-back inside a category) and on the sail logo screen (a village-list screen since Q591 slice 3; P / Options still pause there). The LittleJS debug overlay of dev builds was on Esc; it is on F2 now (`setDebugKey` in `src/main.ts`). In fullscreen the browser keeps the first Esc to leave fullscreen (and pointer lock), so the game sees the second.
