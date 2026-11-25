@@ -7,7 +7,7 @@ import { layoutTile } from './props.ts'
 import { placeVillages } from './villagePlacement.ts'
 import { strandedSites } from './stranded.ts'
 import { stream } from './rng.ts'
-import { heightAt, plainDunes } from './terrain.ts'
+import { plainDunes, heightAtRest } from './terrain.ts'
 import { TUNING } from './tuning.ts'
 
 export interface Pasture { index: number; x: number; z: number; r: number }
@@ -28,8 +28,8 @@ export const resetPastureCache = (): void => cache.clear()
 
 /** Is the ground at (x, z) plain enough (no big slope within 6 m)? */
 const gentle = (seed: number, x: number, z: number): boolean => {
-  const h = heightAt(seed, x, z)
-  return Math.abs(heightAt(seed, x + 6, z) - h) < 1.2 && Math.abs(heightAt(seed, x - 6, z) - h) < 1.2 && Math.abs(heightAt(seed, x, z + 6) - h) < 1.2 && Math.abs(heightAt(seed, x, z - 6) - h) < 1.2
+  const h = heightAtRest(seed, x, z) // (Q681: placement reads the ground at rest)
+  return Math.abs(heightAtRest(seed, x + 6, z) - h) < 1.2 && Math.abs(heightAtRest(seed, x - 6, z) - h) < 1.2 && Math.abs(heightAtRest(seed, x, z + 6) - h) < 1.2 && Math.abs(heightAtRest(seed, x, z - 6) - h) < 1.2
 }
 
 /** Open, grazeable, gentle ground for an animal to stand on (no props check: the callers that need one test the colliders themselves). */

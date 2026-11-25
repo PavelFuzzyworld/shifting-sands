@@ -1,6 +1,6 @@
 // Rifts (Q258): dark canyons cut into the badlands and flats, fixed by the seed. No death in this game, so a rift behaves like a
 // rock: the ship slides along its lip and bounces (a chain of circle colliders, one per 4 m of the centre line). The ground is
-// carved (`applyRifts`, called by `heightAt` after the islands): a flat floor, a steep wall, and a low raised lip. Pure; imports no
+// carved (`riftsInto`, called by `heightAt` after the islands): a flat floor, a steep wall, and a low raised lip. Pure; imports no
 // terrain (terrain.ts imports this). Placement follows the islands pattern: built once per seed, binned (32 m cells) for the lookups.
 import { biomeWeightsAt, BIOMES } from './biomes.ts'
 import { getIslands, islandKeepOut } from './islands.ts'
@@ -155,9 +155,29 @@ export function riftCarve(seed: number, x: number, z: number): { drop: number; s
   return carved
 }
 
-/** The ground height `h` at (x, z) with any rift cut in (called by `heightAt`). */
+/** The ground height `h` at (x, z) with any rift cut in (the base part of `riftsInto`; tests). */
 export function applyRifts(seed: number, x: number, z: number, h: number): number {
-  return h - riftCarve(seed, x, z).drop
+  const p = { base: h, still: 0 }
+  riftsInto(seed, x, z, p, false)
+  return p.base
+}
+
+/** Q681: the ground's parts at (x, z) with any rift cut in (the drop goes to the base); `still` raises the still weight: full inside the lip, easing to 0 over TUNING.sand.stillRamp beyond it. `bins` hold the segments within REACH (48 m) past the lip, so the ramp must stay <= REACH (tuning.ts says so; test/sandDrift.test.ts checks it). */
+export function riftsInto(seed: number, x: number, z: number, p: { base: number; still: number }, still: boolean): void {
+  p.base -= riftCarve(seed, x, z).drop
+  if (!still || p.still >= 1) return
+  const s = setFor(seed), bin = binAt(s, x, z, s.bins)
+  if (!bin) return
+  const lip = 1 + TUNING.rifts.lipShare, ramp = TUNING.sand.stillRamp
+  let d = Infinity
+  for (const g of bin) {
+    const u = Math.max(0, Math.min(1, ((x - g.x0) * g.dx + (z - g.z0) * g.dz) / g.len2))
+    const hw = g.h0 + (g.h1 - g.h0) * u
+    if (hw < 0.5) continue
+    const px = x - g.x0 - g.dx * u, pz = z - g.z0 - g.dz * u
+    d = Math.min(d, Math.sqrt(px * px + pz * pz) - hw * lip)
+  }
+  if (d < ramp) p.still = Math.max(p.still, d <= 0 ? 1 : 1 - smoothstep(d / ramp))
 }
 
 /** Is (x, z) within `margin` metres of a rift's edge (its half-width plus the margin from the centre line)? Routes, props and the saved run use it. */

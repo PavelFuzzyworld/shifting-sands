@@ -13,7 +13,7 @@ import { getRifts, riftNear } from './rifts.ts'
 import { getRoutes, inLane, laneSegments } from './routes.ts'
 import { hashString, mulberry32, stream } from './rng.ts'
 import { MODEL_FOOTPRINTS } from './modelFootprints.ts'
-import { heightAt } from './terrain.ts'
+import { heightAt, heightAtRest } from './terrain.ts'
 import { TUNING } from './tuning.ts'
 import { placeVillages } from './villagePlacement.ts'
 
@@ -123,14 +123,14 @@ export function placeForests(seed: number): Forest[] {
       const segs = laneSegments(routes, x - body, z - body, x + body, z + body, TUNING.traffic.laneHalf + K.laneClear)
       if (segs.length && inLane(segs, x, z, body + K.laneClear)) continue
       // biome and ground: the middle and 8 points at 0.7 of the outline
-      let bio = 0, lo = heightAt(seed, x, z), hi = lo, n = 1
+      let bio = 0, lo = heightAtRest(seed, x, z), hi = lo, n = 1 // (Q681: placement reads the ground at rest)
       biomeWeightsAt(seed, x, z, w4)
       for (const k of allowed) bio += w4[k]!
       for (let s = 0; s < 8; s++) {
         const k = s * (SIDES / 8), px = x + 0.7 * R[k]! * Math.cos(k * STEP), pz = z + 0.7 * R[k]! * Math.sin(k * STEP)
         biomeWeightsAt(seed, px, pz, w4)
         for (const q of allowed) bio += w4[q]!
-        const h = heightAt(seed, px, pz)
+        const h = heightAtRest(seed, px, pz)
         lo = Math.min(lo, h); hi = Math.max(hi, h); n++
       }
       if (bio / n < K.biomeShare || hi - lo > K.maxRelief) continue

@@ -83,7 +83,7 @@ import { beamAngle, exploredLighthouses, getLighthouses, lampPos, sightHidden, t
 import { drawShipLanterns, resetShipLanterns, setShipLanternsHidden, shipLightsOn, updateShipLanterns } from './render/shipLanterns.ts'
 import { nextLanternMode } from './sim/shipLanterns.ts'
 import { LIGHT_SLOTS_LIGHTHOUSE, LIGHT_SLOTS_SHIP, LIGHT_SLOTS_VILLAGE, type LampVillage } from './sim/lanternLights.ts'
-import { setPads, setTerrainOverride } from './sim/terrain.ts'
+import { sandDriftAt, sandTime, setPads, setSandTime, setTerrainOverride } from './sim/terrain.ts'
 import { addColliders, buildHash, chained, freeFraction, hullOf as playerHullOf, nearby, playerShipOffs, setPlayerTier, type Collider, type ColliderHash } from './sim/collision.ts'
 import { newOcclusion, occludeCamera } from './sim/cameraOcclusion.ts'
 import { sampleFrame, drawFpsGraph } from './ui/fpsGraph.ts'
@@ -277,6 +277,8 @@ const FORCE_PAD = new URLSearchParams(location.search).get('pad')
 const PARAMS = new URLSearchParams(location.search)
 /** Q378 (Pavel, 2026-11-17: "add a main menu button of 'free sail - utopia' and have it only be enabled on local runs"): `?utopia` on the dev server = free sailing in the PERFECT world (every dock built, as the test scenes), in the sand ship, with NOTHING saved and nothing of the saved world touched. The main menu's row reloads with `?utopia&vessel=ship&notitle`. */
 const UTOPIA = import.meta.env.DEV && PARAMS.has('utopia')
+/** Q681, local runs only: `?sand=<s>` starts the dunes at that sand time (seconds of drift), for screenshots of the shifting dunes. */
+{ const q = import.meta.env.DEV ? Number(PARAMS.get('sand') ?? NaN) : NaN; if (Number.isFinite(q) && q >= 0) setSandTime(q) }
 /** Debug mode (L1 / ` held) exists only in local runs (the dev server); the published sites have none (Pavel, 2026-11-18, 0.2.1). */
 const DEBUG_OK = import.meta.env.DEV
 /** Q586 seam: the developer overrides now (src/sim/devOverrides.ts). Q593 fills this in (e.g. DEBUG_OK && l1Raw for Q592's "hold L1"); until then nothing is overridden, in every build. */
@@ -4748,6 +4750,14 @@ async function gameInit(): Promise<void> {
     /** Time of day (s into the day), the lights on, and a way to set the time (screenshots, checks). */
     time: () => ({ tod: wrapDay(dayTime), lights: lightsOn(), shipLights: shipLightsOn(), shipLanterns: settings.shipLanterns, lanterns: lanternPoints.length, t: simTime }),
     setTime: (tod: number) => { dayTime = tod; daylight = applyDaylight(dayTime, true, localDust(), camDistNow()) },
+    /** Q681: the sand time (s) and how far (m) the dunes have drifted; setSand moves the dunes to a sand time and remeshes every chunk. */
+    sand: () => ({ t: sandTime(), drift: sandDriftAt(sandTime()) }),
+    setSand: (t: number) => {
+      setSandTime(Math.max(0, t))
+      for (const [key, hm] of chunks) { const [x, z] = key.split(',').map(Number) as [number, number]; trailView?.detach(x, z); hm.destroy() }
+      chunks.clear()
+      updateChunks()
+    },
     /** For screenshots and checks (Q235): the dust override (0..1; no argument = live weather) and the dust level now. */
     setDust: (d?: number) => { dustOverride = d; daylight = applyDaylight(dayTime, true, localDust(), camDistNow()) },
     dust: () => ({ now: currentDust(), override: dustOverride, weather: { ...weather }, motes: dustMoteCount(), storm: stormHere, local: localDust() }),

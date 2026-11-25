@@ -3,7 +3,7 @@
 // a cluster of giant rocks in the middle, inside a rocky wall of big rocks with one or two gaps wide enough for the hull. Pure: no engine, no DOM.
 //
 // Ground: inside an island's reach the ground's own relief is damped (TUNING.islands.damp) and the plateau height is added,
-// both by a smoothstep weight (1 on the plateau, 0 at radius + blend). `heightAt` calls `applyIslands`; islands are binned per
+// both by a smoothstep weight (1 on the plateau, 0 at radius + blend). `heightAt` calls `islandsInto` (Q681: on the ground's parts); islands are binned per
 // props tile (192 m) so a call looks at 0 or 1 islands (placement keeps reaches apart, so never more than one in practice).
 // Props: `islandProps` lays out the wall / giants / palms / grass; `layoutTile` adds the ones of its tile (so they stream, collide
 // and break through the tile machinery, with no new code in the view or the physics). Small props are clamped into their own tile;
@@ -571,14 +571,24 @@ export function islandAt(seed: number, x: number, z: number): IslandSample | und
   return best
 }
 
-/** The ground height `h` at (x, z) with any island applied: relief damped, plateau added (called by `heightAt`; no allocation). */
-export function applyIslands(seed: number, x: number, z: number, h: number): number {
+/** Q681: the ground's parts at (x, z) with any island applied (base and the dunes' gain damped alike, the plateau added to the base); `still` also raises the still weight (full from a quarter of the ramp up, so beaches, walls and plateaus keep their sand). No allocation. */
+export function islandsInto(seed: number, x: number, z: number, p: { base: number; gain: number; still: number }, still: boolean): void {
   const bin = binFor(setFor(seed), x, z)
-  if (!bin) return h
+  if (!bin) return
   const damp = TUNING.islands.damp
   for (const i of bin) {
     const w = weightOf(i, x, z)
-    if (w > 0) h = h * (1 - (i.kind === 'mesa' ? 1 : damp) * w) + i.height * w // a mesa's top is flat: exactly its height
+    if (w <= 0) continue
+    const keep = 1 - (i.kind === 'mesa' ? 1 : damp) * w
+    p.base = p.base * keep + i.height * w
+    p.gain *= keep
+    if (still) p.still = Math.max(p.still, smoothstep(Math.min(1, w / 0.25)))
   }
-  return h
+}
+
+/** The ground height `h` at (x, z) with any island applied: relief damped, plateau added (called by `heightAt`; no allocation). */
+export function applyIslands(seed: number, x: number, z: number, h: number): number {
+  const p = { base: h, gain: 0, still: 0 }
+  islandsInto(seed, x, z, p, false) // (a mesa's top is flat: exactly its height)
+  return p.base
 }

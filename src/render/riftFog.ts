@@ -4,7 +4,7 @@
 import { Color, Mesh, TextureInfo, Vector2, render3D, vec3 } from 'littlejsengine'
 import { getRifts } from '../sim/rifts.ts'
 import { buildRiftFog } from '../sim/riftFog.ts'
-import { heightAt } from '../sim/terrain.ts'
+import { heightAtRest } from '../sim/terrain.ts'
 import { TUNING } from '../sim/tuning.ts'
 
 interface Built { mesh: Mesh; v0: Float32Array; cx: number; cz: number; r: number }
@@ -46,7 +46,7 @@ function build(seed: number, key: string): void {
   if (built) for (const b of built.list) b.mesh.dispose()
   const list: Built[] = []
   for (const r of getRifts(seed)) {
-    const d = buildRiftFog(r, (x, z) => heightAt(seed, x, z))
+    const d = buildRiftFog(r, (x, z) => heightAtRest(seed, x, z))
     if (!d.indices.length) continue
     const points = [], colors = [], uvs = [], v0 = new Float32Array(d.alpha.length)
     let cx = 0, cz = 0

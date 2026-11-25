@@ -185,6 +185,15 @@ export const TUNING = {
     undulationHeight: 3,
     undulationScale: 70,
   },
+  /** Q681, the shifting dunes (src/sim/terrain.ts): the dunes' sawtooth drifts downwind (+v along the dune axis) with the sand time, a world clock of its own (from slice 4: saved with the run, paused with the world; until then it stays 0 in the game). Not in the tuning panel. */
+  sand: {
+    /** How far (m) the crests move per in-game day (Pavel 2026-11-25: 28 m, half a wavelength; 5.8 cm per real second at a 480 s day). */
+    driftPerDay: 28,
+    /** Past a still zone's edge (village pad + blend, island, outcrop, rift lip, stranded camp) the drift eases back in over this many metres. At most 48 (the rifts' bin reach, src/sim/rifts.ts REACH). */
+    stillRamp: 40,
+    /** A stranded camp's still radius (m) round its site. */
+    campStill: 25,
+  },
   village: {
     /** Height (m) of the flat pad a village stands on, how far the pad reaches (m) and how far beyond that it blends into the dunes (m). */
     baseHeight: 4,

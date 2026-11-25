@@ -8,7 +8,7 @@
 // Lanes are CLEARED, not routed round: `layoutTile` leaves rocks and palms out of a lane (`inLane`).
 import { BIOMES, BIOME_COUNT, biomeWeightsAt } from './biomes.ts'
 import { getIslands, islandKeepOut, islandReach } from './islands.ts'
-import { heightAt } from './terrain.ts'
+import { heightAtRest } from './terrain.ts'
 import { riftNear } from './rifts.ts'
 import { getOutcrops, outcropNear, withoutOutcrops } from './outcrops.ts'
 import { forestNear } from './forests.ts'
@@ -184,7 +184,7 @@ function gridFor(seed: number, places: readonly { cx: number; cz: number; spec?:
       const x = -half + (i + 0.5) * cell, z = -half + (j + 0.5) * cell
       if (places.some((p) => Math.hypot(p.cx - x, p.cz - z) < near0 + extraOf(p))) continue
       const d = 6
-      slope[j * n + i] = Math.min(1, Math.hypot(heightAt(seed, x + d, z) - heightAt(seed, x - d, z), heightAt(seed, x, z + d) - heightAt(seed, x, z - d)) / (2 * d))
+      slope[j * n + i] = Math.min(1, Math.hypot(heightAtRest(seed, x + d, z) - heightAtRest(seed, x - d, z), heightAtRest(seed, x, z + d) - heightAtRest(seed, x, z - d)) / (2 * d))
     }
   })
   return { n, cell, half, slope }

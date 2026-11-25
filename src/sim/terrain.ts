@@ -5,9 +5,10 @@ import { fbm } from './noise.ts'
 import { TUNING } from './tuning.ts'
 import { BIOME_COUNT, biomeWeightsAt } from './biomes.ts'
 import { rimRise } from './rim.ts'
-import { applyIslands } from './islands.ts'
-import { applyRifts } from './rifts.ts'
-import { applyOutcrops } from './outcrops.ts'
+import { islandsInto } from './islands.ts'
+import { riftsInto } from './rifts.ts'
+import { outcropsInto } from './outcrops.ts'
+import { strandedSites } from './stranded.ts'
 
 /** The highest the ground gets (m): badlands terraces and the rim. Chunk height maps are normalised by it. */
 export const MAX_HEIGHT = 26
@@ -40,21 +41,25 @@ const smoothstep = (t: number): number => t * t * (3 - 2 * t)
 const clamp01 = (v: number): number => Math.max(0, Math.min(1, v))
 const W4: number[] = [0, 0, 0, 0]
 
-/** The original wind-aligned dunes (unchanged). */
-function dunesAt(seed: number, x: number, z: number, windAngle: number): number {
+/** The terrain tuning in force (a scene's override over TUNING.terrain). */
+const tt = <K extends keyof TerrainTuning>(k: K): number => (override?.[k] ?? TUNING.terrain[k]) as number
+
+/** The dunes' sawtooth at a phase (crests at windwardShare, troughs at whole numbers): 0..duneHeight. Q681: the part of the
+ *  ground that drifts. Gentle windward side, steeper lee (which faces +v, downwind). */
+export function duneProfile(phase: number): number {
+  const f = phase - Math.floor(phase), ws = tt('windwardShare')
+  const saw = f < ws ? f / ws : (1 - f) / (1 - ws)
+  return Math.pow(saw, tt('duneSharpness')) * tt('duneHeight')
+}
+
+/** The original wind-aligned dunes, split (Q681): the sawtooth's phase at rest goes to `out.phase0`, the static undulation is returned. */
+function dunesSplit(seed: number, x: number, z: number, windAngle: number, out: HeightParts): number {
   const c = Math.cos(windAngle), s = Math.sin(windAngle)
   const u = x * c + z * s
   const v = -x * s + z * c
-  const T = TUNING.terrain
-  const t = <K extends keyof TerrainTuning>(k: K): number => (override?.[k] ?? T[k]) as number
   const warp = fbm(seed, u / 220, v / 220, 2)
-  // Sawtooth-ish profile: gentle windward side, steeper lee.
-  const phase = v / t('duneWavelength') + 0.35 * warp
-  const f = phase - Math.floor(phase)
-  const saw = f < t('windwardShare') ? f / t('windwardShare') : (1 - f) / (1 - t('windwardShare'))
-  const dunes = Math.pow(saw, t('duneSharpness')) * t('duneHeight')
-  const undulation = fbm(seed + 7, x / t('undulationScale'), z / t('undulationScale'), 3) * t('undulationHeight')
-  return dunes + undulation
+  out.phase0 = v / tt('duneWavelength') + 0.35 * warp
+  return fbm(seed + 7, x / tt('undulationScale'), z / tt('undulationScale'), 3) * tt('undulationHeight')
 }
 
 const flatsAt = (seed: number, x: number, z: number): number =>
@@ -72,32 +77,138 @@ function badlandsAt(seed: number, x: number, z: number): number {
 const greenAt = (seed: number, x: number, z: number): number =>
   Math.max(0, 0.5 + fbm(seed + 41, x / 130, z / 130, 3) * TUNING.biome.hillHeight)
 
-/** World height in metres at (x, z) for a seed. Deterministic. */
-export function heightAt(seed: number, x: number, z: number, windAngle = 0.5): number {
-  let h: number
-  if (plainDunes()) h = dunesAt(seed, x, z, windAngle)
+// ---- Q681: the shifting dunes ----
+// After the biome blend every step of the height is affine in h at a fixed (x, z) (islands h*(1-a)+b, rifts h-drop, outcrops and
+// village pads h+(base-h)w, the rim +rise), so the ground is base + gain * duneProfile(phase) under MAX_HEIGHT. The sawtooth
+// drifts downwind (+v) with the sand time: phase = phase0 - drift / wavelength. Near villages, islands, outcrops, rifts and
+// stranded camps the drift is blended OUT (`still`, 0..1): there the dunes keep their rest shape, so nothing built drowns.
+
+/** The ground at (x, z) split into its parts (Q681): height = min(MAX_HEIGHT, base + gainStill * D(phase0) + gainMove * D(phase0 - drift / wavelength)), D = `duneProfile`. */
+export interface HeightParts { base: number; gainStill: number; gainMove: number; phase0: number }
+interface Work extends HeightParts { gain: number; still: number }
+
+let sandT = 0
+/** The sand time (s of world time since the world began) that `heightAt` reads. From Q681 slice 4 the game sets it once per world tick; until then only `?sand=` and the `setSand` hook move it. */
+export function setSandTime(t: number): void { sandT = t }
+export const sandTime = (): number => sandT
+/** Runs `fn` with the sand time at `t` (tests, and layout code that must see the ground at rest). */
+export function withSandTime<T>(t: number, fn: () => T): T {
+  const was = sandT
+  sandT = t
+  try { return fn() } finally { sandT = was }
+}
+/** How far (m, downwind) the dunes have moved at sand time `t`. */
+export const sandDriftAt = (t: number): number => t * TUNING.sand.driftPerDay / TUNING.day.length
+/** The phase shift of the sawtooth at sand time `t` (the drift in wavelengths). */
+export const sandPhaseAt = (t: number): number => sandDriftAt(t) / tt('duneWavelength')
+
+/** Scratch records, one per nesting depth: placing an outcrop or a stranded camp reads the ground from inside a `heightAt` call. */
+const STACK: Work[] = []
+let depth = 0
+/** Lazily found stranded camps per seed (a still zone each), read at rest so finding them never recurses into the drift. */
+let camps: { seed: number; key: string; at: readonly { x: number; z: number }[] } | undefined
+let campChecks = 0
+
+/** Still weight from a distance past a feature's edge: 1 up to the edge, easing to 0 over TUNING.sand.stillRamp. */
+const stillPast = (d: number): number => (d <= 0 ? 1 : d >= TUNING.sand.stillRamp ? 0 : 1 - smoothstep(d / TUNING.sand.stillRamp))
+
+/** Fills W for (x, z). `wantStill` computes the still weight (only needed while the sand has drifted). */
+function partsInto(seed: number, x: number, z: number, windAngle: number, wantStill: boolean): Work {
+  const W = (STACK[depth] ??= { base: 0, gain: 0, still: 0, gainStill: 0, gainMove: 0, phase0: 0 })
+  depth++
+  try { return fill(W, seed, x, z, windAngle, wantStill) } finally { depth-- }
+}
+
+function fill(W: Work, seed: number, x: number, z: number, windAngle: number, wantStill: boolean): Work {
+  W.still = 0
+  if (plainDunes()) { W.base = dunesSplit(seed, x, z, windAngle, W); W.gain = 1 }
   else {
     const w = biomeWeightsAt(seed, x, z, W4)
-    h = 0
+    let base = 0
+    W.gain = 0; W.phase0 = 0
     for (let k = 0; k < BIOME_COUNT; k++) {
       const wk = w[k]!
       if (wk < 0.001) continue
-      h += wk * (k === 0 ? dunesAt(seed, x, z, windAngle) : k === 1 ? flatsAt(seed, x, z) : k === 2 ? badlandsAt(seed, x, z) : greenAt(seed, x, z))
+      if (k === 0) { base += wk * dunesSplit(seed, x, z, windAngle, W); W.gain = wk }
+      else base += wk * (k === 1 ? flatsAt(seed, x, z) : k === 2 ? badlandsAt(seed, x, z) : greenAt(seed, x, z))
     }
-    h += rimRise(x, z)
-    h = applyIslands(seed, x, z, h) // islands (Q215): relief damped, plateau added, before the village pads
-    h = applyRifts(seed, x, z, h) // rifts (Q258): the canyons cut below the surface, also before the pads (which keep them away)
-    h = applyOutcrops(seed, x, z, h) // rock villages (Q286): the ground flattened to the outcrop's base
+    W.base = base + rimRise(x, z)
+    const still = wantStill && W.gain > 0
+    islandsInto(seed, x, z, W, still) // islands (Q215): relief damped, plateau added, before the village pads
+    riftsInto(seed, x, z, W, still) // rifts (Q258): the canyons cut below the surface, also before the pads (which keep them away)
+    outcropsInto(seed, x, z, W, still) // rock villages (Q286): the ground flattened to the outcrop's base
+    if (still && W.still < 1) {
+      if (!camps || camps.seed !== seed || (++campChecks & 1023) === 0) { // (the key is a JSON.stringify: checked once in a while, as the islands do)
+        const key = JSON.stringify([TUNING.stranded, TUNING.world.size])
+        if (!camps || camps.seed !== seed || camps.key !== key) camps = { seed, key, at: withSandTime(0, () => strandedSites(seed)) }
+      }
+      const R = TUNING.sand.campStill + TUNING.sand.stillRamp
+      for (const c of camps.at) { const dx = x - c.x, dz = z - c.z, d2 = dx * dx + dz * dz; if (d2 < R * R) W.still = Math.max(W.still, stillPast(Math.sqrt(d2) - TUNING.sand.campStill)) }
+    }
   }
-  const V = TUNING.village
+  const V = TUNING.village, still = wantStill && W.gain > 0, reach = still ? TUNING.sand.stillRamp : 0
   for (const p of pads) {
     const d = Math.hypot(x - p.x, z - p.z), pr = V.padRadius + (p.extra ?? 0)
+    if (d >= pr + V.padBlend + reach) continue
+    if (still) W.still = Math.max(W.still, stillPast(d - pr - V.padBlend))
     if (d >= pr + V.padBlend) continue
     const w = d <= pr ? 1 : 1 - smoothstep((d - pr) / V.padBlend)
-    h += (V.baseHeight - h) * w
+    W.base += (V.baseHeight - W.base) * w
+    W.gain *= 1 - w
   }
-  return Math.min(MAX_HEIGHT, h)
+  W.gainStill = W.gain * W.still
+  W.gainMove = W.gain - W.gainStill
+  return W
 }
+
+/** The ground at (x, z) at sand time `t` (m). Deterministic. */
+export function heightAtTime(seed: number, x: number, z: number, t: number, windAngle = 0.5): number {
+  const dp = t === 0 ? 0 : sandPhaseAt(t)
+  const p = partsInto(seed, x, z, windAngle, dp !== 0)
+  if (p.gain === 0) return Math.min(MAX_HEIGHT, p.base)
+  const d0 = duneProfile(p.phase0)
+  if (dp === 0 || p.gainMove === 0) return Math.min(MAX_HEIGHT, p.base + p.gain * d0)
+  return Math.min(MAX_HEIGHT, p.base + p.gainStill * d0 + p.gainMove * duneProfile(p.phase0 - dp))
+}
+
+/** World height in metres at (x, z) for a seed, at the current sand time (`setSandTime`). Deterministic. */
+export function heightAt(seed: number, x: number, z: number, windAngle = 0.5): number {
+  return heightAtTime(seed, x, z, sandT, windAngle)
+}
+
+/** The ground as the world was made (sand time 0): every layout decision (where things are placed) reads this, so a layout never depends on when its tile was first streamed in. */
+export const heightAtRest = (seed: number, x: number, z: number): number => heightAtTime(seed, x, z, 0)
+
+/** The parts of the ground at (x, z), with the still weights in force (Q681: chunk meshes cache them and re-evaluate only the drift). A fresh object. */
+export function heightParts(seed: number, x: number, z: number): HeightParts {
+  const p = partsInto(seed, x, z, 0.5, true)
+  return { base: p.base, gainStill: p.gainStill, gainMove: p.gainMove, phase0: p.phase0 }
+}
+
+/** The lowest the ground ever gets at (x, z): the moving sawtooth at a trough (0). Landscape (rocks) stands on this. */
+export function groundFloorAt(seed: number, x: number, z: number): number {
+  const p = partsInto(seed, x, z, 0.5, true)
+  return Math.min(MAX_HEIGHT, p.base + (p.gainStill > 0 ? p.gainStill * duneProfile(p.phase0) : 0))
+}
+
+/** The lowest the sawtooth reaches while its phase runs from `a` down to `b` (b <= a): 0 once a trough (a whole number) is passed, else the lower end (the profile is single-peaked within a period). */
+export function profileMin(a: number, b: number): number {
+  if (a - b >= 1 || Math.floor(a) !== Math.floor(b) || b === Math.floor(b)) return 0
+  return Math.min(duneProfile(a), duneProfile(b))
+}
+
+/** Where a heavy item dropped at (x, z) at sand time `t0` rests at sand time `t` (>= t0): on the lowest the surface has been there since t0 (it sinks as the sand under it blows away, and stays when sand piles over it). */
+export function settledGround(seed: number, x: number, z: number, t0: number, t: number): number {
+  const p = partsInto(seed, x, z, 0.5, true)
+  const still = p.gainStill > 0 ? p.gainStill * duneProfile(p.phase0) : 0
+  if (p.gainMove === 0) return Math.min(MAX_HEIGHT, p.base + still)
+  const lo = profileMin(p.phase0 - sandPhaseAt(t0), p.phase0 - sandPhaseAt(Math.max(t0, t)))
+  return Math.min(MAX_HEIGHT, p.base + still + p.gainMove * lo)
+}
+
+/** How deep (m, >= 0) sand lies at sand time `t` over a heavy item dropped at (x, z) at `t0`. */
+export const coverAt = (seed: number, x: number, z: number, t0: number, t: number): number =>
+  Math.max(0, heightAtTime(seed, x, z, t) - settledGround(seed, x, z, t0, t))
 
 /** A height grid of `n`×`n` samples over a square starting at (x0, z0), `step` metres apart. Row 0 is the lowest z. */
 export function heightGrid(seed: number, x0: number, z0: number, n: number, step: number): number[][] {

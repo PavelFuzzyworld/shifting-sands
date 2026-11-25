@@ -6,7 +6,7 @@
 import type { Collider } from './collision.ts'
 import { getRoutes, inLane, isOpen, laneSegments } from './routes.ts'
 import { stream } from './rng.ts'
-import { heightAt } from './terrain.ts'
+import { heightAtRest } from './terrain.ts'
 import { TUNING } from './tuning.ts'
 import { getWorld } from './world.ts'
 
@@ -47,10 +47,10 @@ function goodGround(seed: number, segs: readonly number[], x: number, z: number)
   const home = world.villages[0]!.village.dock
   if (Math.hypot(home.x - x, home.z - z) < T.homeClear) return false
   if (inLane(segs, x, z, T.laneClear)) return false
-  const y = heightAt(seed, x, z)
+  const y = heightAtRest(seed, x, z) // (Q681: placement reads the ground at rest)
   let lo = y, hi = y
   for (let i = 0; i < 8; i++) {
-    const h = heightAt(seed, x + Math.cos(i * Math.PI / 4) * T.flatRadius, z + Math.sin(i * Math.PI / 4) * T.flatRadius)
+    const h = heightAtRest(seed, x + Math.cos(i * Math.PI / 4) * T.flatRadius, z + Math.sin(i * Math.PI / 4) * T.flatRadius)
     lo = Math.min(lo, h); hi = Math.max(hi, h)
   }
   return hi - lo <= T.flatSpread

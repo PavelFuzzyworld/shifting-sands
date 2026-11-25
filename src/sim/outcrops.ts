@@ -1,7 +1,7 @@
 // Rock villages (Q286): terraced outcrops of Kenney Mini Arena blocks and stairs standing on the flat desert, fixed by the seed. Slices A (placement,
 // flattened ground, blocks, stairs, colliders) and B (dressing: trees, columns, walls, banners, a statue, floor tiles, rubble); the inhabitants come later.
 // Like a mesa (islands.ts) the props carry their exact height and their own circles, and are streamed through `layoutTile` (`outcropPropsInTile`).
-// Pure; terrain.ts imports `applyOutcrops` from here, and the placement reads the ground WITHOUT outcrops (the `placing` guard).
+// Pure; terrain.ts imports `outcropsInto` from here, and the placement reads the ground WITHOUT outcrops (the `placing` guard).
 //
 // Geometry: a grid of w x d cells of `cell` metres, rotated by `yaw`; cell (i, j) has `level` blocks stacked (0 = none) and each `rise` m tall. Level = min(tiers, ring + 1), the ring being
 // the distance in cells from the edge, so every tier is one cell inset from the one below (a terrace). One staircase of stairs pieces climbs the middle of one side to the top plateau:
@@ -11,7 +11,7 @@ import { getIslands, islandKeepOut, type IslandProp } from './islands.ts'
 import { getRifts, riftNear } from './rifts.ts'
 import { getRoutes, inLane, laneSegments } from './routes.ts'
 import { hashString, stream } from './rng.ts'
-import { heightAt } from './terrain.ts'
+import { heightAtRest } from './terrain.ts'
 import { TUNING } from './tuning.ts'
 import { placeVillages } from './villagePlacement.ts'
 
@@ -116,7 +116,7 @@ export function placeOutcrops(seed: number): Outcrop[] {
         const px = x + fu * hw * c - fv * hd * s, pz = z + fu * hw * s + fv * hd * c
         biomeWeightsAt(seed, px, pz, w4)
         for (const k of allowed) bio += w4[k]!
-        const h = heightAt(seed, px, pz)
+        const h = heightAtRest(seed, px, pz) // (Q681: the layout reads the ground at rest)
         lo = Math.min(lo, h); hi = Math.max(hi, h); sum += h; n++
       }
       if (bio / n < K.biomeShare || hi - lo > K.maxRelief) continue
@@ -162,14 +162,23 @@ function weightOf(o: Outcrop, x: number, z: number): number {
   return dist <= 0 ? 1 : dist >= K.blend ? 0 : 1 - smoothstep(dist / K.blend)
 }
 
-/** The ground height `h` at (x, z) with any outcrop's flat base eased in (called by `heightAt` after the rifts). */
-export function applyOutcrops(seed: number, x: number, z: number, h: number): number {
-  if (placing) return h
+/** Q681: the ground's parts at (x, z) with any outcrop's flat base eased in (the dunes' gain scaled down alike); `still` raises the still weight as the islands do. */
+export function outcropsInto(seed: number, x: number, z: number, p: { base: number; gain: number; still: number }, still: boolean): void {
+  if (placing) return
   for (const o of setFor(seed).list) {
     const w = weightOf(o, x, z)
-    if (w > 0) h += (o.baseY - h) * w
+    if (w <= 0) continue
+    p.base += (o.baseY - p.base) * w
+    p.gain *= 1 - w
+    if (still) p.still = Math.max(p.still, smoothstep(Math.min(1, w / 0.25)))
   }
-  return h
+}
+
+/** The ground height `h` at (x, z) with any outcrop's flat base eased in (the base part of `outcropsInto`; tests). */
+export function applyOutcrops(seed: number, x: number, z: number, h: number): number {
+  const p = { base: h, gain: 0, still: 0 }
+  outcropsInto(seed, x, z, p, false)
+  return p.base
 }
 
 /** Share (0..1) of the outcrop ground at (x, z), for the map and ground tint. */

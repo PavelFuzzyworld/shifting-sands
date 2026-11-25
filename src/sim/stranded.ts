@@ -7,7 +7,7 @@ import type { CrewPose } from './hulls.ts'
 import { getRoutes, inLane, isOpen, laneSegments } from './routes.ts'
 import { stream } from './rng.ts'
 import type { ShipPose } from './traffic.ts'
-import { heightAt } from './terrain.ts'
+import { heightAtRest } from './terrain.ts'
 import { TUNING } from './tuning.ts'
 import { getWorld } from './world.ts'
 
@@ -55,10 +55,10 @@ export function strandedSites(seed: number): readonly StrandedSite[] {
     if (Math.hypot(home.x - x, home.z - z) < T.homeClear) continue
     if (sites.some((s) => Math.hypot(s.x - x, s.z - z) < T.spacing)) continue
     if (inLane(segs, x, z, T.laneClear)) continue
-    const y = heightAt(seed, x, z)
+    const y = heightAtRest(seed, x, z) // (Q681: placement reads the ground at rest)
     let lo = y, hi = y
     for (let i = 0; i < 8; i++) {
-      const h = heightAt(seed, x + Math.cos(i * Math.PI / 4) * FLAT_RADIUS, z + Math.sin(i * Math.PI / 4) * FLAT_RADIUS)
+      const h = heightAtRest(seed, x + Math.cos(i * Math.PI / 4) * FLAT_RADIUS, z + Math.sin(i * Math.PI / 4) * FLAT_RADIUS)
       lo = Math.min(lo, h); hi = Math.max(hi, h)
     }
     if (hi - lo > FLAT_SPREAD) continue
