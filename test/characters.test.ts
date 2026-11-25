@@ -130,7 +130,7 @@ describe("Harold's rows, words and the flow in main.ts (Q660 S2)", () => {
     const src = readFileSync('src/main.ts', 'utf8'), tuning = TUNING.characterRoles.harold
     expect(tuning.pay).toBe(25)
     expect(src).toMatch(/function haroldAsk\(\): void \{[^]*?haroldStep\(haroldStage\(charStates\), 'ask'\)[^]*?charStates = withHaroldStage\(charStates, r\.stage\)[^]*?haroldAskTalk\([^]*?activateQuest\('harold:chubs\|'\)/)
-    expect(src).toMatch(/function takePhoto\(key: SubjectKey\): void \{[^]*?haroldStep\(haroldStage\(charStates\), 'photo'\)[^]*?charStates = withHaroldStage\(charStates, r\.stage\)/)
+    expect(src).toMatch(/function takePhoto\(key: SubjectKey, choose = false\): void \{[^]*?haroldStep\(haroldStage\(charStates\), 'photo'\)[^]*?charStates = withHaroldStage\(charStates, r\.stage\)/)
     expect(src).toMatch(/function haroldShow\(\): void \{[^]*?haroldStep\(haroldStage\(charStates\), 'show'\)[^]*?charStates = withHaroldStage\(charStates, r\.stage\)[^]*?earnCoins\('harold', TUNING\.characterRoles\.harold\.pay\)[^]*?haroldThanksTalk\(/)
     expect((src.match(/earnCoins\('harold'/g) ?? []).length).toBe(1); expect(src).not.toMatch(/earnCoins\('photo'/) // (the only payment; kind 'harold', not the old 'photo')
     expect(src).toMatch(/haroldRows\(haroldStage\(charStates\), /)

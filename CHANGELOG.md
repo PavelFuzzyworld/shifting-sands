@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Fix (Q670; 2026-11-25): on a short desktop window the store's Buy arrows take the click where they are drawn (the click areas sat a few pixels left of them).
+- A full roll stops the shutter (Q676; Pavel, 2026-11-25): the roll holds 30 free photos; with 30 on it the spyglass refuses the next free photo (no flash, a short notice, the soft "back" sound) until you delete one. In the Logbook's Photos tab an opened photo has a held "Delete this photo" button (hold Cross / Enter, the mouse or a finger on it); the list comes back focused on the next photo. Photos of a subject are separate: free photos never push them out.
+- A second photo of the same subject asks first (Q674; Pavel, 2026-11-25): the spyglass shows the old and the new picture side by side with two buttons, "Keep the new one" and "Keep the old one"; one press chooses, and Circle / Esc / Back keeps the old one. The photo job counts either way.
 - A mouse way to close the Logbook (Q704; Pavel, 2026-11-25): on a desktop a small wooden square with a cross sits on the panel's top right corner; a click closes the book (it lights up under the mouse).
 - Riding a train on a phone, the spyglass has a button (Q703; Pavel, 2026-11-25): in the boat and tug views a Glass button sits at the bottom right; a tap opens the spyglass, and its Back button then sits in the same place.
 - The Logbook's key line on a desktop fits on one line again (Q694; 2026-11-24): "Enter: choose", and on a held row it names the hold ("hold: toss", "hold: add a point", ...); the long list of held rows ran it over the panel's border.

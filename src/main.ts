@@ -121,7 +121,7 @@ import { extendNewest, messageLines, newMessageLog, noticeShowing, pushMessage, 
 import { ALMANAC_ORDER, almanacLinesFit, almanacPictureLayout, almanacPagePick, almanacPageRects, almanacPages, almanacRows, almanacStatus, almanacTextMetrics, backfill, emptyAlmanac, firstNewInSight, markRead, unlock, type AlmanacId, type AlmanacState } from './sim/almanac.ts'
 import { ALMANAC_TEXT, almanacText } from './content/almanac.ts'
 import { PHOTO_SHORT, photoText } from './content/photos.ts'
-import { ROLL_NEW, shelfRows, type ShelfRow } from './sim/photoShelf.ts'
+import { ROLL_NEW, focusAfterDelete, shelfRows, withPhoto, withoutPhoto, type ShelfPhoto, type ShelfRow } from './sim/photoShelf.ts'
 import { photoStore, type PhotoRec } from './photoStore.ts'
 import { installPhotoCapture, requestPhotoCapture } from './photoCapture.ts'
 import type { Rect } from './sim/uiKit.ts'
@@ -227,8 +227,8 @@ import { BASE_SKILLS, SKILL_IDS, addPoint, type SkillSource, crewSkills, effecti
 import { SKILL_NAMES, TRAIT_NAMES, skillsText } from './content/skills.ts'
 import { CHARACTER_WORDS, characterText } from './content/characters.ts'
 import { charactersOf, characterNames, characterOfHire, characterSources, CHARACTERS, fullCastOf, hasCamera, haroldOf, haroldStage, haroldStep, nextAt, type Perk, stateFor, withHaroldStage, type CharState, type CharacterId, type HaroldStage, type SubjectKey } from './sim/characters.ts'
-import { PHOTO_FLASH, decidePhoto, flashAlpha, photoNames, shutterReady } from './sim/photoUi.ts'
-import { drawFlash } from './ui/photo.ts'
+import { PHOTO_FLASH, decidePhoto, decideShutter, flashAlpha, photoNames, shutterReady } from './sim/photoUi.ts'
+import { drawFlash, drawRetakeLabel } from './ui/photo.ts'
 import { aimAt, centredSubject, easeFov, endGlass, glassEye, glassLayout, glassTurn, groundHit, newGlass, pickCone, pinchZoom, startGlass, stepZoom, turnGlass, viewDir, type GlassCand } from './sim/spyglass.ts' // Q677: the spyglass
 import { drawSpyglass } from './ui/spyglass.ts'
 import { glassCrewLine, glassText } from './content/spyglass.ts'
@@ -255,7 +255,7 @@ import { menuSound, newUiSoundState, uiGain, uiSoundFor, type UiSound } from './
 import { audioMix, crunchFor, masterGain, musicGain, quietShip, quietWorld, stepQuiet, thumpFor, type AudioMix } from './audio/mix.ts'
 import { createHaptics, type Actuator } from './input/haptics.ts'
 import { padFamilyOf } from './input/padLayouts.ts'
-import { padButtonName, padStickClickName, questsFooter, type PadSlot } from './input/bindings.ts'
+import { padButtonName, padStickClickName, questsFooter, retakeFooter, type PadSlot } from './input/bindings.ts'
 import { PAD_BUTTON, PHYSICAL, decide, menuRepeat, newMenuRepeat, triggerValue, type Actions, type Ctl, type Frame } from './input/controlMode.ts'
 import { glyphUrls, padGlyphId } from './ui/glyphs.ts'
 import { uiSpriteUrls } from './ui/uiSprites.ts'
@@ -752,6 +752,7 @@ function setVillage(sc: Scene | undefined, buildSets = true): void {
   else if (!sc && dockProgLoaded !== BASE_SEED) { const hadDock = hasDockProgress(BASE_SEED); dockProg = loadDockProgress(BASE_SEED); dockProgLoaded = BASE_SEED; flagLegacyVisited(dockProg, hadDock, hasSavedWorld(BASE_SEED, TUNING.world.size / 2)) } // (Q338: free sailing is built from the saved dock progression, read once; test scenes are the perfect world)
   setDockLevels(sc || UTOPIA ? undefined : (vi) => dockLevelOf(dockProg, vi, DOCK_SLOTS), encodeDockProgress(dockProg))
   world = sc ? sceneWorld(sc) : getWorld(BASE_SEED)
+  shelfNow = undefined; refreshShelf() // (Q676: the photo shelf's cache is read as the world loads, so the first shutter knows it)
   void world?.routes // plan the trade routes now (65-165 ms), not on the first tile of props
   propStream = world && (!sc || sc.props) ? newPropStream(world.seed, world.villages.map((v) => v.village)) : undefined
   colliders = chained(world?.hash, propStream?.hash, npcHash)
@@ -1382,7 +1383,7 @@ function adjustDockRow(id: VillageRowId, dir: -1 | 1): void {
 /** Q583 / Q584 / Q591: one tick of a menu on the shared core (the village list, the train menu; since slice 7 also the Logbook and the main menu) with the player's input: the D-pad / arrow keys / the wheel step the focus, Cross / Enter / Space chooses (held on a hold row,
  *  as it goes down on a press row); desktop: hover focuses an enabled row, a mouse press that STARTS on a row focuses it and holding it there fills it (a camera drag that slides over a row does not); touch: a finger that goes down on a row focuses and holds it while it stays there.
  *  The pointer goes through src/sim/menuPointer.ts, the step through src/sim/menuList.ts. `rects` = where the rows are drawn (or `opt.at` picks them). Plays the focus sound and sets the cursor. */
-function runMenu(list: MenuListState, spec: MenuSpec, rects: { rows: readonly Rect[]; /** Q627: the scroll markers' cells (only while the list scrolls). */ marks?: { up: Rect; down: Rect } }, m: { move: -1 | 0 | 1; hold?: boolean; adjust?: -1 | 0 | 1; /** Circle / Esc / Backspace (a `circle: 'back'` menu answers 'back'; an armed press-twice row is taken back). */ back?: boolean }, opt: { /** The row on screen under (x, y), -1 none (default: the one of `rects.rows`). */ at?: (x: number, y: number) => number; /** Default: the hub lists' `listPointer` (Q591 slice 7: the Logbook has its own). */ pointer?: PointerState } = {}): MenuResult {
+function runMenu(list: MenuListState, spec: MenuSpec, rects: { rows: readonly Rect[]; /** Q627: the scroll markers' cells (only while the list scrolls). */ marks?: { up: Rect; down: Rect }; /** Q670: the desktop panel's shrink (villageListRects), times the scale for the arrows' inset as drawn. */ fit?: number }, m: { move: -1 | 0 | 1; hold?: boolean; adjust?: -1 | 0 | 1; /** Circle / Esc / Backspace (a `circle: 'back'` menu answers 'back'; an armed press-twice row is taken back). */ back?: boolean }, opt: { /** The row on screen under (x, y), -1 none (default: the one of `rects.rows`). */ at?: (x: number, y: number) => number; /** Default: the hub lists' `listPointer` (Q591 slice 7: the Logbook has its own). */ pointer?: PointerState } = {}): MenuResult {
   const touchOn = touchWidgets(), held = touchOn ? touchOut.menuHold : undefined
   const at = opt.at ?? ((x: number, y: number) => villageListAt(rects, Math.min(windowOf(list, spec).count, rects.rows.length), x, y)) // (the rows ON SCREEN: a hidden row has no place, a long list shows a window)
   const o = pointerStep(opt.pointer ?? listPointer, touchOn ? { touch: true, down: !!held, over: held ? at(held.x, held.y) : -1 } : { touch: false, down: mouseIsDown(0), pressed: mouseWasPressed(0), moved: mouseMoved(), over: at(mousePosScreen.x, mousePosScreen.y) })
@@ -1399,7 +1400,7 @@ function runMenu(list: MenuListState, spec: MenuSpec, rects: { rows: readonly Re
   if (!touchOn) cursorWant = o.over >= 0 && rows[listIndex(w, o.over)]?.enabled ? 'pointer' : sm && rects.marks && (sm.up && inRect(rects.marks.up, mousePosScreen.x, mousePosScreen.y) || sm.down && inRect(rects.marks.down, mousePosScreen.x, mousePosScreen.y)) ? 'pointer' : ''
   if (o.press !== undefined) { // (Q380 / Q591: a press on a value row's arrow steps it that way at once; elsewhere on the row it steps forward, like Cross)
     const k = listIndex(w, o.press), row = rows[k], slot = rects.rows[o.press], px = touchOn ? held?.x : mousePosScreen.x
-    const dir = row?.value && row.enabled && slot && px !== undefined ? adjustAt(slot, px, touchOn ? 0.6 : 0.25, (row as { choose?: string }).choose === 'hold' ? heldValueInset(slot, touchDom?.layout().scale ?? 1, touchOn) : 0) : 0
+    const dir = row?.value && row.enabled && slot && px !== undefined ? adjustAt(slot, px, touchOn ? 0.6 : 0.25, (row as { choose?: string }).choose === 'hold' ? heldValueInset(slot, (touchDom?.layout().scale ?? 1) * (rects.fit ?? 1), touchOn) : 0) : 0
     if (dir !== 0 && row) { const moved = list.focus !== k; list.first = first; list.focus = k; list.focusId = row.id; list.hold = 0; list.latch = true; return { kind: 'adjust', row, dir, moved } } // (latched: the press held on the arrow does not step it again)
   }
   const move = ((!touchOn ? wheelStep() : 0) || m.move) as -1 | 0 | 1
@@ -2231,41 +2232,100 @@ function subjectTitle(c: { key: string; name: string; x: number; z: number }): s
   const nearest = c.key.startsWith('v:') || c.key === 'chubs' ? '' : nearestVillageName(c.x, c.z)
   return nearest ? photoText('near', { what: capFirst(c.name), village: nearest }) : capFirst(c.name)
 }
-/** The shutter has just been pressed on `key`: the picture of the 3D canvas (no panel, no labels, no flash: those are the 2D overlay) is taken at the end of this frame and kept, one per subject per world. */
-function onPhotoTaken(key: SubjectKey): void {
-  if (!world || UTOPIA || SCENE) return // (a test scene or Utopia keeps nothing)
-  const seed = world.seed, c = photoCandidates().find((x) => x.key === key)
-  const nearest = c && !key.startsWith('v:') && key !== 'chubs' ? nearestVillageName(c.x, c.z) : '' // (Chubs is just 'Chubs'; the stored name tells two photos of a kind apart: 'A trade ship near Saltwick')
-  const name = c ? subjectTitle(c) : key
-  const short = c && nearest ? photoText('shortNear', { what: PHOTO_SHORT[key.split(':')[0]!] ?? capFirst(c.name), village: nearest }) : undefined // (the half-width rows on a phone)
-  requestPhotoCapture((blob) => { if (blob) void photoStore.put(seed, key, name, blob, short) }) // (the 3D picture of this frame's end, no UI: src/photoCapture.ts; kept in IndexedDB, off the frame; no store: not kept)
+/** Q676: the world's shelf as the game knows it without waiting for IndexedDB (names, keys and counters only): the shutter refuses a free photo on a full roll AT ONCE, and a second photo of a subject opens the retake choice. Refreshed when the spyglass opens, after every put / delete, and when the Photos tab loads; changed at once by what the shutter / the Delete does. Empty where nothing is kept (a test scene, Utopia, no store). */
+let shelfNow: { seed: number; photos: ShelfPhoto[] } | undefined
+const shelfCache = (): readonly ShelfPhoto[] => (world && shelfNow?.seed === world.seed ? shelfNow.photos : [])
+const shelfKept = (): boolean => !!world && !UTOPIA && !SCENE && photoStore.available
+/** Bumped by every refresh and every change the game makes itself: a list that comes back after a newer one (or after a local change) is dropped (the put / delete that made the change refreshes again when it is written). */
+let shelfSeq = 0
+/** The cache is known for this world (a refresh has landed or the game has set it): until then the shutter waits (it must not replace a subject's photo unasked or pass a full roll). */
+const shelfKnown = (): boolean => !!world && shelfNow?.seed === world.seed
+/** Sets the cache by a change the game makes itself (the shutter, Delete). */
+function setShelf(seed: number, photos: ShelfPhoto[]): void { shelfSeq++; shelfNow = { seed, photos } }
+function refreshShelf(): void {
+  if (!world || UTOPIA || SCENE) return
+  const seed = world.seed, my = ++shelfSeq
+  void photoStore.list(seed).then((l) => { if (world?.seed === seed && my === shelfSeq) shelfNow = { seed, photos: l.map(({ key, name, order, short }) => ({ key, name, order, ...(short ? { short } : {}) })) } })
 }
-/** The shutter on the subject `key`: the picture is kept (one per subject), a flash, no toast of its own; the one exception is Harold's quest: a photo of Chubs while he waits for it moves the quest on ('Show Harold the photo'). */
-function takePhoto(key: SubjectKey): void {
-  onPhotoTaken(key)
+/** Keeps a photo (a subject's key, or ROLL_NEW for the roll): the cache knows it at once, the store when it has written it. */
+function keepPhoto(seed: number, key: string, name: string, blob: Blob, short?: string): void {
+  if (world?.seed === seed) setShelf(seed, withPhoto(shelfCache(), key, name, short))
+  void photoStore.put(seed, key, name, blob, short).then((ok) => { if (!ok && key === ROLL_NEW && photoStore.available && world?.seed === seed) notify(photoText('rollFull'), 3); refreshShelf() }) // (the store refused it after all: a full roll the cache did not know of)
+}
+/** What a subject photo of `key` is stored as: its name and the short label (the half-width rows on a phone). */
+function photoNameOf(key: SubjectKey): { name: string; short?: string } {
+  const c = photoCandidates().find((x) => x.key === key)
+  const nearest = c && !key.startsWith('v:') && key !== 'chubs' ? nearestVillageName(c.x, c.z) : '' // (Chubs is just 'Chubs'; the stored name tells two photos of a kind apart: 'A trade ship near Saltwick')
+  const short = c && nearest ? photoText('shortNear', { what: PHOTO_SHORT[key.split(':')[0]!] ?? capFirst(c.name), village: nearest }) : undefined
+  return { name: c ? subjectTitle(c) : key, ...(short ? { short } : {}) }
+}
+/** Q674 (Pavel 2026-11-25, "Two rows, press"): a second photo of a subject that already has one. The world is still frozen in the spyglass: the OLD picture and the NEW shot side by side and two rows, 'Keep the new one' (focused first) and 'Keep the old one'; a single press chooses. Circle / Esc / Backspace / Y / the touch Back = keep the old one. `ready` = both pictures are decoded and the rows work; the glass does not aim, zoom or shoot while this is up. */
+interface Retake { seed: number; key: SubjectKey; name: string; short?: string; ready: boolean; blob?: Blob; oldImg?: ImageBitmap; newImg?: ImageBitmap; list: MenuListState; pointer: ReturnType<typeof newPointer> }
+let retake: Retake | undefined
+const RETAKE_SPEC: MenuSpec = { id: 'retake', rows: [{ id: 'new', label: photoText('keepNew'), enabled: true }, { id: 'old', label: photoText('keepOld'), enabled: true }], choose: 'press', circle: 'none', limit: 2 }
+function closeRetake(): void { retake?.oldImg?.close(); retake?.newImg?.close(); retake = undefined }
+/** The retake is over: `keepNew` stores the new shot in the old one's place, else it is dropped (the old photo stays). */
+function resolveRetake(keepNew: boolean): void {
+  const r = retake
+  if (!r) return
+  if (keepNew && r.blob) keepPhoto(r.seed, r.key, r.name, r.blob, r.short)
+  closeRetake()
+  uiPlay(keepNew ? 'select' : 'back')
+}
+/** The shot of `key` has been captured (`blob`): decode the old one of the shelf and the new one, then show the panel; with no old picture on the store after all, the new one is simply kept. */
+async function readyRetake(r: Retake, blob: Blob): Promise<void> {
+  r.blob = blob
+  const old = (await photoStore.list(r.seed)).find((x) => x.key === r.key)
+  if (retake !== r) return // (cancelled meanwhile: the glass closed)
+  if (!old) { keepPhoto(r.seed, r.key, r.name, blob, r.short); closeRetake(); return }
+  const decode = async (b: Blob): Promise<ImageBitmap | undefined> => { try { return await createImageBitmap(b, { resizeWidth: 480, resizeQuality: 'medium' }) } catch { try { return await createImageBitmap(b) } catch { return undefined } } }
+  const [oi, ni] = await Promise.all([decode(old.blob), decode(blob)])
+  if (retake !== r) { oi?.close(); ni?.close(); return }
+  r.oldImg = oi; r.newImg = ni; r.ready = true
+  Object.assign(r.list, newMenuList(RETAKE_SPEC)); Object.assign(r.pointer, newPointer()) // (latched: a Cross held from before does nothing until released)
+}
+/** The shutter has just been pressed on `key`: the picture of the 3D canvas (no panel, no labels, no flash: those are the 2D overlay) is taken at the end of this frame and kept, one per subject per world; a subject that already has one (Q674) asks first. */
+function onPhotoTaken(key: SubjectKey, choose: boolean): void {
+  if (!world || UTOPIA || SCENE) return // (a test scene or Utopia keeps nothing)
+  const seed = world.seed, { name, short } = photoNameOf(key)
+  const r: Retake | undefined = choose ? { seed, key, name, ...(short ? { short } : {}), ready: false, list: newMenuList(), pointer: newPointer() } : undefined
+  retake = r
+  requestPhotoCapture((blob) => { // (the 3D picture of this frame's end, no UI: src/photoCapture.ts; kept in IndexedDB, off the frame; no store: not kept)
+    if (!blob) { if (retake === r) closeRetake(); return }
+    if (r) { if (retake === r) void readyRetake(r, blob); return }
+    keepPhoto(seed, key, name, blob, short)
+  })
+}
+/** The shutter on the subject `key`: the picture is kept (one per subject; a second one asks which to keep: `choose`), a flash, no toast of its own; the one exception is Harold's quest: a photo of Chubs while he waits for it moves the quest on ('Show Harold the photo'). */
+function takePhoto(key: SubjectKey, choose = false): void {
+  onPhotoTaken(key, choose)
   photoFlash = 0
   const r = key === 'chubs' ? haroldStep(haroldStage(charStates), 'photo') : undefined
   if (!r?.changed) return
   charStates = withHaroldStage(charStates, r.stage); saveCharsNow()
   notify(characterText('toastChubs'), 4)
 }
-/** Q678: a FREE photo (the roll): nothing is centred, or what is centred is out of the photo range or a pirate ship. Stored as the next `roll:<n>` (never replaced; the cap of TUNING.photo.max drops the oldest) named after what is centred, else 'A view near <the village nearest where the crosshair points>'. No job is credited. */
+/** Q678: a FREE photo (the roll): nothing is centred, or what is centred is out of the photo range or a pirate ship. Stored as the next `roll:<n>` (never replaced, never dropped: Q676 a full roll refuses the shutter before this) named after what is centred, else 'A view near <the village nearest where the crosshair points>'. No job is credited. */
 function takeFreePhoto(c: GlassCand | undefined, eye: EyePose): void {
   photoFlash = 0
   if (!world || UTOPIA || SCENE) return // (a test scene or Utopia keeps nothing)
   const seed = world.seed
   const at = c ? undefined : groundHit(eye, viewDir(eye, glass.yaw, glass.pitch), (x, z) => heightAt(SEED, x, z)) ?? { x: sim.x, z: sim.z }
   const { name, short } = photoNames(c, c ? nearestVillageName(c.x, c.z) : nearestVillageName(at!.x, at!.z))
-  requestPhotoCapture((blob) => { if (blob) void photoStore.put(seed, ROLL_NEW, name, blob, short) }) // (the 3D picture only: the glass's mask is a 2D overlay)
+  setShelf(seed, withPhoto(shelfCache(), ROLL_NEW, name, short)) // (counted at once: two quick shots cannot pass a full roll)
+  requestPhotoCapture((blob) => { if (blob) keepPhoto(seed, ROLL_NEW, name, blob, short); else refreshShelf() }) // (the 3D picture only: the glass's mask is a 2D overlay)
 }
-/** Q678: Square / F / the touch PHOTO button in the spyglass. Without Harold's camera nothing happens. What is centred, within the photo range, is a SUBJECT photo (Harold's quest for Chubs is credited: takePhoto); anything else is a free photo. */
+/** Q678: Square / F / the touch PHOTO button in the spyglass. Without Harold's camera nothing happens. What is centred, within the photo range, is a SUBJECT photo (Harold's quest for Chubs is credited: takePhoto); anything else is a free photo. Q676: a free photo on a full roll is refused (no photo, no flash, a notice and the 'back' sound). Q674: a subject photo of a subject already on the shelf asks which one to keep. */
 function takeGlassPhoto(): void {
   const eye = lookPose?.eye
-  if (!eye || !shutterReady(cameraNow(), glass.on, photoFlash >= 0)) return
+  if (!eye || !shutterReady(cameraNow(), glass.on, photoFlash >= 0, !!retake)) return
   const p = glassPick, shot = decidePhoto(p ? { key: p.cand.key, dist: p.dist } : undefined, TUNING.photo.range)
+  if (shelfKept() && !shelfKnown()) { refreshShelf(); uiPlay('back'); return } // (the shelf is still being read, e.g. the first glass of a session: the shutter waits a moment rather than replace a photo unasked or pass a full roll)
+  const verdict = decideShutter(shot, shelfCache(), shelfKept())
+  if (verdict === 'refuse') { notify(photoText('rollFull'), 3); uiPlay('back'); return }
   uiPlay('select')
   if (!SCENE && !UTOPIA && !photoStore.available) notify(photoText('notKept'), 3) // (nothing keeps the picture: say so, the flash goes on)
-  if (shot.kind === 'subject') takePhoto(shot.key as SubjectKey)
+  if (shot.kind === 'subject') takePhoto(shot.key as SubjectKey, verdict === 'choose')
   else takeFreePhoto(p?.cand, eye)
 }
 /** The words of a list of perks, joined: 'Pilot +2 while working'. */
@@ -2307,9 +2367,11 @@ function openGlass(): void {
   clearMessagesKeepNotice(); stopRumble()
   fovNow = undefined
   glassCands = glassCandidates(); glassSight.clear(); glassTitles.clear(); glassPick = undefined; glassLines = []
+  refreshShelf() // (Q676: the roll's count and the subjects with a photo, read before the first shutter)
   uiPlay('select')
 }
 function closeGlass(silent = false): void {
+  closeRetake() // (Q674: a retake choice pending when the glass closes keeps the old photo)
   endGlass(glass)
   hideOwnBoat(false)
   freeze.battle = !!(fight?.aim || fight?.show) // (never unfreezes a fight's panel that opened meanwhile)
@@ -2336,8 +2398,34 @@ function glassLinesOf(p: { cand: GlassCand; dist: number }): string[] {
   }
   return out
 }
+/** Q674: the retake panel laid out like an opened photo of the Logbook (src/sim/almanac.ts page: the text box over the last row slots, two buttons under it), without the tab strip: the OLD and the NEW picture side by side in the text box, each with its caption above. */
+/** Q674: on a phone the panel keeps clear of the spyglass's Back button (the lever column's bottom right): the safe area less its width at the right. */
+const retakeSafe = (l: ReturnType<NonNullable<typeof touchDom>['layout']> | undefined): Rect | undefined => { if (!l) return undefined; const s = menuSafe(l); return { ...s, w: Math.max(1, l.glassBack.x - 8 * l.scale - s.x) } }
+function retakePageNow(): { lay: ReturnType<typeof villageMenuLayout>; slots: number; rects: ReturnType<typeof almanacPageRects>; old: Rect; nw: Rect; m: ReturnType<typeof almanacTextMetrics> } {
+  const { t, l } = bookScreen(), slots = t ? bookListSlots() : 5, safe = retakeSafe(l), lay = villageMenuLayout(mainCanvasSize.x, mainCanvasSize.y, slots, t, l?.scale ?? 1, false, safe, false) // (desktop: a compact panel, 4 rows of text box)
+  const sc = (l?.scale ?? 1) * (lay.fit ?? 1), m = almanacTextMetrics(t, sc), rects = almanacPageRects(lay, slots, 2), text = rects.text, gap = 14 * sc
+  const room: Rect = { x: text.x + m.padX, y: text.y + m.padY + m.lineH, w: Math.max(1, text.w - 2 * m.padX), h: Math.max(1, text.h - 2 * m.padY - m.lineH) } // (the captions' line over the pictures)
+  const w = Math.max(1, Math.min((room.w - gap) / 2, room.h * 16 / 9)), h = w * 9 / 16, x0 = room.x + (room.w - (2 * w + gap)) / 2, y0 = room.y + (room.h - h) / 2
+  return { lay, slots, rects, old: { x: x0, y: y0, w, h }, nw: { x: x0 + w + gap, y: y0, w, h }, m }
+}
+/** Q674: one tick of the retake choice: the rows on the shared menu core (Up / Down move, a press chooses: Cross / Enter / a click / a tap), nothing while the pictures are being decoded. Circle / Esc / Backspace / Y / the touch Back are `act.glass.close`, handled where the glass closes. */
+function stepRetake(act: Actions): void {
+  const r = retake
+  if (!r?.ready) return
+  const pg = retakePageNow()
+  if (!touchWidgets() && mouseWasPressed(0)) mouseSwallow = true // (a click on the panel is the panel's: the glass must not turn behind it)
+  const res = runMenu(r.list, RETAKE_SPEC, { rows: [] }, { move: act.glass.choice.move, hold: act.glass.choice.hold }, { at: (x, y) => almanacPagePick(pg.rects, x, y), pointer: r.pointer })
+  if (res.kind !== 'picked') return
+  if (touchWidgets()) spendMenuFingers(touch)
+  resolveRetake(res.row.id === 'new')
+}
 /** One tick of the open glass: zoom (D-pad / - = / wheel / pinch), turn (right stick, arrows / W A S D, mouse drag, finger drag: slower the more it magnifies), the eye on the masthead and the field of view; then what is in the middle. */
 function stepGlassView(act: Actions): void {
+  if (retake) { // (Q674: the glass stands as it is while the player chooses: no aim, zoom or shutter; the view's pose is put back every tick, as the look-around block above clears it)
+    const eye = lookS.on && lookPose ? lookPose.eye : glassEyeNow()
+    lookPose = { eye, at: lookTarget(eye, glass.yaw, glass.pitch) }
+    stepRetake(act); return
+  }
   const K = TUNING.spyglass, dt = 1 / 60
   if (act.glass.zoom !== 0) stepZoom(glass, act.glass.zoom)
   if (mouseWheel !== 0) pinchZoom(glass, Math.exp(-mouseWheel * K.wheel))
@@ -2921,10 +3009,10 @@ let skillsOpen = false
  *  The Quests, Inventory, Crew, Purse and Ship tabs fit their rows to the screen (`questCap`, "and n more"), so their limit is the rows' count; the Log and the Almanac LIST (Q633 / Q634) scroll: `bookListSlots` rows on screen (Q627). No row closes the book (Q696): R1 / Q / Esc / Circle do, and the touch Book button. */
 function bookSpecNow(q = questWorldNow()): MenuSpec {
   const rows = q ? questMenuRows(q) : [], tab = curBookTab(), inv = tab === 'inventory', scrolls = tab === 'news' || tab === 'personnel' || tab === 'villages' || (tab === 'almanac' && !almanacView) || (tab === 'photos' && !photosView) // (Q655: the Villages tab scrolls too: every village found; Q636: the Crew tab scrolls too: a large ship's spots and everyone aboard)
-  return { id: `book:${tab}${almanacView || photosView ? ':entry' : ''}${tab === 'personnel' && crewPick !== undefined ? ':pick' : ''}${tab === 'personnel' && skillsOpen ? ':skills' : ''}`, rows: rows.map((r) => ((inv && isBookHoldRow(r.id)) || (tab === 'villages' && BOOK_TRAVEL_ROW.test(r.id)) || (tab === 'personnel' && skillsOpen && (BOOK_SKILL_ROW.test(r.id) || r.id === BOOK_RESPEC_ROW)) || (tab === 'personnel' && BOOK_LETGO_ROW.test(r.id)) ? { ...r, choose: 'hold' as const } : r)) /* (Q655: a village to travel to is held like the lumber row; Q657: so is a skill to add a point to) */, choose: 'press', circle: 'back', limit: scrolls ? bookListSlots() : Math.max(1, rows.length) }
+  return { id: `book:${tab}${almanacView || photosView ? ':entry' : ''}${tab === 'personnel' && crewPick !== undefined ? ':pick' : ''}${tab === 'personnel' && skillsOpen ? ':skills' : ''}`, rows: rows.map((r) => ((inv && isBookHoldRow(r.id)) || (tab === 'villages' && BOOK_TRAVEL_ROW.test(r.id)) || (tab === 'personnel' && skillsOpen && (BOOK_SKILL_ROW.test(r.id) || r.id === BOOK_RESPEC_ROW)) || (tab === 'photos' && !!photosView && r.id === PHOTO_DELETE_ROW) || (tab === 'personnel' && BOOK_LETGO_ROW.test(r.id)) ? { ...r, choose: 'hold' as const } : r)) /* (Q655: a village to travel to is held like the lumber row; Q657: so is a skill to add a point to) */, choose: 'press', circle: 'back', limit: scrolls ? bookListSlots() : Math.max(1, rows.length) }
 }
 /** Q657: the footer's label for the choosing button on the Crew tab's held rows (a skill to add a point to, a hired hand to let go), else undefined. */
-const crewHoldLabel = (): string | undefined => (curBookTab() === 'inventory' && isBookHoldRow(bookList.focusId ?? '') && !!bookSpecNow().rows.find((r) => r.id === bookList.focusId)?.enabled ? bookText('holdToss') /* (Q694: the footer names the hold; its long generic list is gone) */ : curBookTab() !== 'personnel' ? undefined : skillsOpen && BOOK_SKILL_ROW.test(bookList.focusId ?? '') ? skillsText('holdAdd') : skillsOpen && bookList.focusId === BOOK_RESPEC_ROW ? skillsText('holdRespec') : BOOK_LETGO_ROW.test(bookList.focusId ?? '') ? skillsText('holdLetGo') : undefined)
+const crewHoldLabel = (): string | undefined => (curBookTab() === 'photos' ? (photosView && bookList.focusId === PHOTO_DELETE_ROW ? photoText('holdDelete') : undefined) : curBookTab() === 'inventory' && isBookHoldRow(bookList.focusId ?? '') && !!bookSpecNow().rows.find((r) => r.id === bookList.focusId)?.enabled ? bookText('holdToss') /* (Q694: the footer names the hold; its long generic list is gone) */ : curBookTab() !== 'personnel' ? undefined : skillsOpen && BOOK_SKILL_ROW.test(bookList.focusId ?? '') ? skillsText('holdAdd') : skillsOpen && bookList.focusId === BOOK_RESPEC_ROW ? skillsText('holdRespec') : BOOK_LETGO_ROW.test(bookList.focusId ?? '') ? skillsText('holdLetGo') : undefined)
 /** Focuses row `i` of the open tab (its rows as they are now): the hold restarts; the window moves only as far as needed to keep it on screen (Q627). */
 function setBookFocus(i: number): void { focusRow(bookList, bookSpecNow(), i) }
 /** The touch layout and the safe area the book is laid out in (undefined on a desktop). */
@@ -2987,21 +3075,24 @@ function loadPhotos(): void {
     const recs = await photoStore.list(seed)
     if (gen !== photosGen) return
     shelf.recs = recs; shelf.loaded = true // (the rows show at once; each thumbnail is added as it is decoded)
+    refreshShelf() // (Q676: the game's cached copy of the shelf)
     if (questsOpen && curBookTab() === 'photos') setBookFocus(firstRowOf(questMenuRows(questWorldNow()!)))
     for (const r of recs) {
       let b: ImageBitmap | undefined
       try { b = await createImageBitmap(r.blob, { resizeWidth: 192, resizeQuality: 'medium' }) } catch { try { b = await createImageBitmap(r.blob) } catch { /* no thumbnail: the row is just text */ } } // (a browser without the resize options: the whole picture, drawn small)
       if (!b) continue
       if (gen !== photosGen) { b.close(); return }
+      if (!shelf.recs.some((x) => x.key === r.key)) { b.close(); continue } // (deleted while it was decoded)
       shelf.thumbs.set(r.key, b)
     }
   })()
 }
-/** An opened photo's one button. */
-const photosViewRows = (): { id: string; label: string; enabled: boolean }[] => [{ id: 'back', label: photoText('back'), enabled: true }]
+/** An opened photo's two buttons: Back to the photos, and (Q676) 'Delete this photo', HELD (a destructive choice: Cross / Enter / the mouse / a finger held, the ring fills). */
+const PHOTO_DELETE_ROW = 'delete'
+const photosViewRows = (): { id: string; label: string; enabled: boolean; note?: string }[] => [{ id: 'back', label: photoText('back'), enabled: true }, { id: PHOTO_DELETE_ROW, label: photoText('delete'), note: photoText('deleteNote'), enabled: true }]
 /** An opened photo laid out in the list page's slots (the panel keeps its size): the text box over the last row slot, the caption under the picture, the picture fitted (16:9) in the rest, the Back button. */
 function photoPageNow(): { rects: ReturnType<typeof almanacPageRects>; text: Rect; body: Rect; picture: Rect; lines: string[]; m: ReturnType<typeof almanacTextMetrics> } {
-  const { t, l } = bookScreen(), slots = bookListSlots(), lay = questsLayout(slots), sc = (l?.scale ?? 1) * (lay.fit ?? 1), m = almanacTextMetrics(t, sc), rects = almanacPageRects(lay, slots, 1), text = rects.text
+  const { t, l } = bookScreen(), slots = bookListSlots(), lay = questsLayout(slots), sc = (l?.scale ?? 1) * (lay.fit ?? 1), m = almanacTextMetrics(t, sc), rects = almanacPageRects(lay, slots, 2), text = rects.text
   const capH = m.lineH + 2 * m.padY, body: Rect = { x: text.x, y: text.y + text.h - capH, w: text.w, h: capH }
   const room: Rect = { x: text.x + m.padX, y: text.y + m.padY, w: Math.max(1, text.w - 2 * m.padX), h: Math.max(1, text.h - capH - m.padY) }
   const w = Math.min(room.w, room.h * 16 / 9), h = w * 9 / 16, picture: Rect = { x: room.x + (room.w - w) / 2, y: room.y + (room.h - h) / 2, w, h }
@@ -3024,9 +3115,22 @@ function photosBack(): void {
   openMenu(bookList, bookSpecNow(), key ? shelfRowIdOf(key) : undefined)
 }
 const shelfRowIdOf = (key: string): string => `photo:${key}`
+/** Q676 (Pavel 2026-11-25): the opened photo is deleted (held): its record goes from the store (any photo, a subject's or a free one; a deleted subject photo does not un-credit its job), the list shows again with the focus on the next photo (else the previous one, else the 'none' row) and the shelf's cached copy follows at once. */
+function deleteOpenPhoto(): void {
+  const key = photosView?.key, shelf = photosShelf
+  if (!key || !shelf) return
+  const next = focusAfterDelete(shelf.recs, key), seed = shelf.seed
+  photosView?.img?.close(); photosView = undefined
+  shelf.thumbs.get(key)?.close(); shelf.thumbs.delete(key)
+  shelf.recs = shelf.recs.filter((r) => r.key !== key)
+  if (world?.seed === seed) setShelf(seed, withoutPhoto(shelfCache(), key))
+  openMenu(bookList, bookSpecNow(), next)
+  void photoStore.del(seed, key).then(() => refreshShelf())
+  uiPlay('select')
+}
 /** A row of the Photos tab chosen: a photo opens (its big picture, Back); an opened photo's Back returns to the list on its row. */
 function choosePhotos(r: { id: string; kind?: string; photo?: string }): void {
-  if (photosView) { photosBack(); uiPlay('back'); return }
+  if (photosView) { if (r.id === PHOTO_DELETE_ROW) deleteOpenPhoto(); else { photosBack(); uiPlay('back') } return }
   if (r.kind === 'photo' && r.photo) { openPhotoEntry(r.photo); uiPlay('select') }
 }
 /** Q384: what the book's Inventory, Personnel and Ship tabs show (src/sim/book.ts), from the live state. */
@@ -3204,6 +3308,17 @@ function drawPhotoPicture(img: ImageBitmap | undefined, r: Rect, big: boolean): 
   const want = r.w / r.h, have = img.width / img.height, sw = have > want ? img.height * want : img.width, sh = have > want ? img.height : img.width / want // (a centre crop to the frame's shape)
   g.drawImage(img, (img.width - sw) / 2, (img.height - sh) / 2, sw, sh, r.x, r.y, r.w, r.h)
 }
+/** Q674: the retake panel over the frozen glass: the hub panel (title, the subject's name, the two pictures with their captions, the two rows). */
+function drawRetake(family: ReturnType<typeof padFamilyOf> | null): void {
+  const r = retake
+  if (!r?.ready) return
+  const { t, l } = bookScreen(), pg = retakePageNow(), v = menuView(r.list, RETAKE_SPEC)
+  drawHubMenu({ sel: v.focus, family, w: mainCanvasSize.x, h: mainCanvasSize.y, touch: t, scale: l?.scale, safe: retakeSafe(l), title: photoText('retakeTitle'), lines: [r.name], slots: pg.slots, rows: v.rows,
+    page: { lines: [], text: pg.rects.text, body: pg.rects.text, buttons: pg.rects.buttons, size: pg.m.size, lineH: pg.m.lineH, padX: pg.m.padX, padY: pg.m.padY },
+    footer: { pad: [['dpad', 'select'], ['south', 'choose'], ['east', photoText('retakeFoot')]] as [PadSlot, string][], keys: retakeFooter(photoText('retakeFoot')) } })
+  drawPhotoPicture(r.oldImg, pg.old, false); drawPhotoPicture(r.newImg, pg.nw, false)
+  drawRetakeLabel(photoText('retakeOld'), pg.old, pg.m.size); drawRetakeLabel(photoText('retakeNew'), pg.nw, pg.m.size)
+}
 /** Draws the open book (the village menu's panel with the tab strip, src/ui/villageMenu.ts drawHubMenu). */
 function drawQuests(family: ReturnType<typeof padFamilyOf> | null): void {
   const q = questWorldNow()
@@ -3224,7 +3339,8 @@ function drawQuests(family: ReturnType<typeof padFamilyOf> | null): void {
     const slots = bookListSlots()
     if (photosView) {
       const pg = photoPageNow()
-      drawHubMenu({ ...base, title: photoText('title'), slots, lines: [photosStatus()], rows: photosViewRows(), page: { lines: pg.lines, text: pg.text, body: pg.body, buttons: pg.rects.buttons, size: pg.m.size, lineH: pg.m.lineH, padX: pg.m.padX, padY: pg.m.padY } })
+      const dv = menuView(bookList, bookSpecNow(q)), dfid = dv.rows[dv.focus]?.id, dheld = dfid === PHOTO_DELETE_ROW ? { id: dfid, progress: holdShare(bookList, TUNING.holdList.hold) } : undefined // (Q676: the Delete row is held: its ring)
+      drawHubMenu({ ...base, sel: dv.focus, held: dheld, title: photoText('title'), slots, lines: [photosStatus()], rows: photosViewRows(), page: { lines: pg.lines, text: pg.text, body: pg.body, buttons: pg.rects.buttons, size: pg.m.size, lineH: pg.m.lineH, padX: pg.m.padX, padY: pg.m.padY } })
       drawPhotoPicture(photosView.img, pg.picture, true)
     } else {
       const spec = bookSpecNow(q), v = menuView(bookList, spec), lay = questsLayout(slots), rects = bookListRects(lay, slots, spec), sc0 = bookScreen().l?.scale ?? 1
@@ -4164,7 +4280,7 @@ function loadScene(next: Scene | undefined): void {
   enterSceneDock()
   simTime = 0
   campFadeAt.clear() // (its times are on simTime)
-  if (glass.on) { freeze.battle = false; lookPose = undefined; fovNow = undefined; hideOwnBoat(false) } glass = newGlass(); glassPick = undefined; glassLines = [] // (Q677)
+  closeRetake(); if (glass.on) { freeze.battle = false; lookPose = undefined; fovNow = undefined; hideOwnBoat(false) } glass = newGlass(); glassPick = undefined; glassLines = [] // (Q677)
   freeze.frozen = false; freeze.village = false; villageExtra = 0; photoFlash = -1
   dayTime = next ? sceneTime(next) : resume!.dayTime
   daylight = applyDaylight(dayTime, true, localDust(), camDistNow())
@@ -4425,6 +4541,17 @@ async function gameInit(): Promise<void> {
     /** Q678: Square in the open spyglass (what the key F / the touch PHOTO button do); false when it is not open or the player has no camera yet. */
     takeGlassPhotoNow: () => { if (!glass.on || !cameraNow()) return false; takeGlassPhoto(); return true },
     holdPhotoFlash: (on: boolean) => { photoFlashHold = on },
+    /** Q674, for screenshots and tests: the retake choice now (undefined: none; `ready` once both pictures are shown), and ways to choose (`keepNew` true = 'Keep the new one'). */
+    retake: () => (retake ? { key: retake.key, name: retake.name, ready: retake.ready, focus: retake.list.focusId ?? 'new', hasOld: !!retake.oldImg, hasNew: !!retake.newImg } : undefined),
+    /** The centres (page CSS px, for a touch tap in a screenshot) of the retake panel's two rows and of an opened photo's two buttons. */
+    retakeButtons: () => { const c = document.querySelector('canvas'), k = c ? c.clientWidth / mainCanvasSize.x : 1, b = retake?.ready ? retakePageNow().rects.buttons : undefined; return b ? { new: { x: (b[0]!.x + b[0]!.w / 2) * k, y: (b[0]!.y + b[0]!.h / 2) * k }, old: { x: (b[1]!.x + b[1]!.w / 2) * k, y: (b[1]!.y + b[1]!.h / 2) * k } } : undefined },
+    photoButtons: () => { const c = document.querySelector('canvas'), k = c ? c.clientWidth / mainCanvasSize.x : 1, b = photosView ? photoPageNow().rects.buttons : undefined; return b ? { back: { x: (b[0]!.x + b[0]!.w / 2) * k, y: (b[0]!.y + b[0]!.h / 2) * k }, delete: { x: (b[1]!.x + b[1]!.w / 2) * k, y: (b[1]!.y + b[1]!.h / 2) * k } } : undefined },
+    chooseRetake: (keepNew: boolean): boolean => { if (!retake?.ready) return false; resolveRetake(keepNew); return true },
+    /** Q676, for screenshots and tests: the game's cached copy of the shelf (keys, newest first) and its roll count; `fillRoll(n)` stores n tiny free photos (as the shutter would), awaited, and refreshes the cache; `deleteOpenPhoto` is the Delete row's action (an opened photo). */
+    shelfCache: () => ({ keys: [...shelfCache()].sort((a, b) => b.order - a.order).map((p) => p.key), rolls: shelfCache().filter((p) => p.key.startsWith('roll:')).length }),
+    fillRoll: async (n: number): Promise<number> => { if (!world) return 0; for (let i = 0; i < n; i++) await photoStore.put(world.seed, ROLL_NEW, `Test view ${i + 1}`, new Blob([`x${i}`], { type: 'image/jpeg' })); const seed = world.seed, l = await photoStore.list(seed); shelfNow = { seed, photos: l.map(({ key, name, order }) => ({ key, name, order })) }; return l.length },
+    deleteOpenPhoto: (): boolean => { if (!photosView) return false; deleteOpenPhoto(); return true },
+    photosFocus: () => ({ focusId: bookList.focusId, hold: bookList.hold }),
     /** Q677, for screenshots and tests: the spyglass now (state, field of view, eye, whether the world is frozen, what is in the middle and the lines that name it). */
     glass: () => ({ heading: sim.heading, on: glass.on, yaw: glass.yaw, pitch: glass.pitch, zoom: glass.zoom, fov: glass.fov, eye: lookPose?.eye, frozen: freeze.battle, focus: glassPick?.cand.key, lines: glassLines, cands: glassCands.map((c) => ({ key: c.key, name: c.name, x: c.x, y: c.y, z: c.z })), available: glassGate(), hidden: lookPose ? glassCands.filter((c) => glassHidden(c, lookPose!.eye)).map((c) => c.key) : [] }),
     openGlassNow: () => { openGlass(); return glass.on },
@@ -4731,6 +4858,7 @@ function resetEverything(): void {
     return
   }
   const seed = world?.seed
+  shelfNow = undefined; closeRetake()
   if (persistent && seed !== undefined) void photoStore.clear(seed) // (Q660 S1c: the world's kept photos go with the rest; async, nothing waits for it)
   const cleared = !persistent || seed === undefined ? true : [clearProgress(seed), clearFelled(seed), clearLogs(seed), clearRun(seed), clearTraffic(seed), clearRescue(seed), clearTrails(seed), clearAgents(seed), clearWeather(seed), clearTrains(seed), clearWaypoint(seed), clearDockProgress(seed), clearEvents(seed), clearPlayerLogo(seed), clearVessel(seed), clearPirates(seed), clearFight(seed), clearLossPending(seed), clearScatter(seed), clearPurse(seed), clearSkills(seed), clearStorms(seed), clearFinds(seed), clearStory(seed), clearAlmanac(seed), clearCargo(seed), clearCharacters(seed)].every(Boolean) // all twenty-seven run, whatever one returns
   persistent = false // setVillage's own save of the world being left must not write the old state back
@@ -4943,7 +5071,8 @@ function readControls(): Frame {
   touch.interactLabel = trainRiding(trainDock) ? TOUCH_LABEL.leave : lineNow ? TOUCH_LABEL.line : catchNow() ? TOUCH_LABEL.catch : touchLabel(interactNow?.kind)
   touch.viewOn = lookAllowed() // Q630: riding a train: the VIEW button (where AIM sits) goes into look-around
   touch.glassOn = !glass.on && glassGate() // Q677: the GLASS button (left of AIM) whenever the spyglass may open
-  touch.photoOn = glass.on && cameraNow() // Q678: the PHOTO button of the spyglass, only with Harold's camera (Q660 S2)
+  touch.glassChoice = glass.on && !!retake?.ready // Q674: the retake panel's rows take the fingers
+  touch.photoOn = glass.on && cameraNow() && !retake // Q678: the PHOTO button of the spyglass, only with Harold's camera (Q660 S2)
   touch.aimOn = !!aimNow && !glass.on && !fight?.aim && !fight?.show && !outScene && !titleUp && !pause.paused && !touch.viewOn // Q497: the AIM button only while Square would work
   touch.holdProgress = actHoldT > 0 ? Math.min(1, actHoldT / TUNING.dock.actionHold) : interactNow?.kind === 'shout' ? Math.min(1, shoutHoldT / TUNING.dock.holdSeconds) : dock.phase === 'holding' ? Math.min(1, dock.hold / TUNING.dock.holdSeconds) : trainDock.phase === 'holding' || trainRiding(trainDock) ? Math.min(1, trainDock.hold / TUNING.dock.holdSeconds) : 0
   setTouchMode(touch, titleUp ? 'menu' : pause.map ? 'map' : pause.paused ? 'menu' : (fight?.aim || fight?.show || outScene) ? 'battle' : glass.on ? 'glass' : questsOpen ? 'quests' : lookS.on ? 'look' : anyCine() ? 'cinematic' : anyMenu() ? (talkUp() ? 'talk' : 'dock') : 'play')
@@ -5147,7 +5276,8 @@ function gameUpdateBody(): void {
     if (photoFlash >= 0 && !photoFlashHold && (photoFlash += 1 / 60) > PHOTO_FLASH) photoFlash = -1
   }
   if (act.openGlass) openGlass() // Q677 (R3 / Y / the GLASS button)
-  if (glass.on && (act.glass.close || (!pause.paused && !pause.map && !glassGate()))) closeGlass() // (closed by its own key, or by something the glass must not stay open over: a fight, a scene, a blackout)
+  if (glass.on && retake && act.glass.close) resolveRetake(false) // (Q674: Circle / Esc / Backspace / Y / the touch Back: keep the old photo; the glass stays up)
+  else if (glass.on && (act.glass.close || (!pause.paused && !pause.map && !glassGate()))) closeGlass() // (closed by its own key, or by something the glass must not stay open over: a fight, a scene, a blackout)
   if (act.openAim && !glass.on && !fight?.aim && !fight?.show) { if (aimNow) openAim(aimNow); else uiPlay('back') } // (nothing in reach: only the soft sound, no text)
   if (fight?.aim) stepAim(act)
   else if (fight?.show) stepFightShow(act)
@@ -5831,8 +5961,9 @@ function gameRenderPostBody(): void {
     } else if (fightHudUp) drawFightHud({ f: F.f, actor: 'you:0', foe: pirateShipId(F.pirate), k: battleScale(), touch: touchWidgets(), family, aimHint: !!aimNow, ...fightHudBox() })
   } else if (aimNow && vesselCls().guns && !touchWidgets() && !glass.on && !pause.paused && !pause.map && !outScene) drawFightHud({ actor: 'you:0', k: battleScale(), touch: false, family, aimHint: true, ...fightHudBox() })
 
-  if (glass.on && !pause.paused && !pause.map) drawSpyglass({ W: mainCanvasSize.x, H: mainCanvasSize.y, k: battleScale(), layout: glassLayoutNow(), zoomLabel: glassText('zoom', { n: Math.round(glass.zoom * 10) / 10 }), lines: glassLines, touch: touchWidgets(), camera: cameraNow(), family }) // Q677: the glass (a 2D overlay: never in a photo's 3D picture)
-  if (glass.on) controlsPanelNow()
+  if (glass.on && !pause.paused && !pause.map) drawSpyglass({ W: mainCanvasSize.x, H: mainCanvasSize.y, k: battleScale(), layout: glassLayoutNow(), zoomLabel: glassText('zoom', { n: Math.round(glass.zoom * 10) / 10 }), lines: glassLines, touch: touchWidgets(), camera: cameraNow(), family, choosing: !!retake?.ready }) // Q677: the glass (a 2D overlay: never in a photo's 3D picture)
+  if (glass.on && retake?.ready && !pause.paused && !pause.map) drawRetake(family) // (Q674)
+  if (glass.on) controlsPanelNow() // (after the retake panel: the L1 overlay stays on top)
   if (photoFlash >= 0 && !pause.paused && !pause.map) drawFlash(mainCanvasSize.x, mainCanvasSize.y, flashAlpha(photoFlash)) // (Q660: the shutter's white flash, over everything)
   if (!cine) touchUi()
   if (((interactNow || boardFull) && !shipKin()) || trainRiding(trainDock)) { if (!fight && !glass.on && !pause.paused && !pause.map && !questsOpen && !tour && !sight && !lookShown()) drawBoardHint(family) } // (Q597: riding, the hold-to-leave prompt)

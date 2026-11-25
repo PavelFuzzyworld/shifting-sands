@@ -41,7 +41,7 @@ export const PAD_CONTROLS: readonly PadControl[] = [
   { slot: 'dpad', label: 'Zoom (up / down), lanterns (left), next music (right; hold: music off, press again: on); riding a train and looking around: up / down = previous / next view (zoom is off), left and right stay the lanterns and the music', works: true },
   { slot: 'lstick', label: 'Steer (Q644: held left / right while the hold to leave a train you ride completes: the boat leaves to that side)', works: true },
   { slot: 'r2', label: 'Throttle / speed up (analog)', works: true },
-  { slot: 'r1', label: 'Logbook: quests, log, almanac, photos (Cross on a photo: see it big, Cross on Back returns), inventory, crew (Cross on the Captain: your skills, hold Cross on one to add a point; Cross on a hired hand: hold Let them go), purse, ship, villages (fast travel)', works: true },
+  { slot: 'r1', label: 'Logbook: quests, log, almanac, photos (Cross on a photo: see it big, Cross on Back returns, hold Cross on Delete this photo to delete it), inventory, crew (Cross on the Captain: your skills, hold Cross on one to add a point; Cross on a hired hand: hold Let them go), purse, ship, villages (fast travel)', works: true },
   { slot: 'options', label: 'Pause menu (its Controls tab: rumble 0 % = off)', works: true },
   { slot: 'north', label: 'Minimap: near / mid / far / off', works: true },
   { slot: 'east', label: 'Riding a train: hold 0.5 s to look around (hold again to go back); not used while sailing (closes the pause menu and the spyglass)', works: true },
@@ -53,7 +53,7 @@ export const PAD_CONTROLS: readonly PadControl[] = [
 /** While the Quests menu (the ship's book, Q384: tabs Quests, Log, Almanac, Photos, Inventory, Personnel, Purse, Ship, Villages) is open (Q346): it owns the D-pad and the face buttons; the world stands still. */
 const QUESTS_ROWS: Partial<Record<PadSlot, PadControl>> = {
   dpad: { slot: 'dpad', label: 'Logbook: select (up / down; hold to repeat; a long Log or Almanac scrolls), previous / next tab (left / right)', works: true },
-  south: { slot: 'south', label: 'Logbook: choose (a quest: waypoint there, again: remove it; Log: open / close a fight; Almanac: open an entry / More; Photos: open a photo, then Back to the photos; Inventory: HOLD on the lumber row to toss one load, on a supplies row to toss the lot; Villages: HOLD on a village with a dock to travel there, free)', works: true },
+  south: { slot: 'south', label: 'Logbook: choose (a quest: waypoint there, again: remove it; Log: open / close a fight; Almanac: open an entry / More; Photos: open a photo, then Back to the photos, or HOLD on Delete this photo to delete it; Inventory: HOLD on the lumber row to toss one load, on a supplies row to toss the lot; Villages: HOLD on a village with a dock to travel there, free)', works: true },
   east: { slot: 'east', label: 'Logbook: close (an open Almanac entry or photo: back to the list)', works: true },
   r1: { slot: 'r1', label: 'Logbook: next tab (Quests, Log, Almanac, Photos, Inventory, Personnel, Purse, Ship, Villages)', works: true },
   options: { slot: 'options', label: 'Logbook: close and open the pause menu', works: true },
@@ -105,21 +105,21 @@ export const PAD_BATTLE_CONTROLS: readonly PadControl[] = PAD_CONTROLS.map((c) =
 /** Q677: the spyglass (src/sim/spyglass.ts): it owns the right stick, the D-pad and Circle; the world stands still. */
 const GLASS_ROWS: Partial<Record<PadSlot, PadControl>> = {
   rstick: { slot: 'rstick', label: 'Spyglass: aim (R3 closes it)', works: true },
-  dpad: { slot: 'dpad', label: 'Spyglass: zoom in / out (up / down)', works: true },
-  east: { slot: 'east', label: 'Spyglass: close', works: true },
+  dpad: { slot: 'dpad', label: 'Spyglass: zoom in / out (up / down; on the retake choice, up / down pick a row)', works: true },
+  east: { slot: 'east', label: 'Spyglass: close (on the retake choice: keep the old photo)', works: true },
   options: { slot: 'options', label: 'Pause menu (the spyglass stays up after)', works: true },
   lstick: { slot: 'lstick', label: 'Spyglass: steering is off (time stands still)', works: true },
   r2: { slot: 'r2', label: 'Spyglass: throttle is off (time stands still)', works: true },
   l2: { slot: 'l2', label: 'Spyglass: brake is off (time stands still)', works: true },
   l1: { slot: 'l1', label: 'Spyglass: not used', works: true },
   r1: { slot: 'r1', label: 'Spyglass: not used', works: true },
-  south: { slot: 'south', label: 'Spyglass: not used', works: true },
+  south: { slot: 'south', label: 'Spyglass: not used; on the retake choice (a second photo of the same subject) it chooses Keep the new one / Keep the old one: one press', works: true },
   west: { slot: 'west', label: 'Spyglass: not used', works: true },
   north: { slot: 'north', label: 'Spyglass: not used', works: true },
   share: { slot: 'share', label: 'Spyglass: not used', works: true },
 }
 /** The spyglass's pad rows (Q678): Square takes a photo ONLY with a camera (Harold's gift, Q660 S2); without one it is 'not used' like the other idle slots. */
-export const padGlassControls = (camera: boolean): readonly PadControl[] => PAD_CONTROLS.map((c) => (c.slot === 'west' && camera ? { slot: 'west', label: 'Spyglass: take a photo of what is centred', works: true } : GLASS_ROWS[c.slot] ?? c))
+export const padGlassControls = (camera: boolean): readonly PadControl[] => PAD_CONTROLS.map((c) => (c.slot === 'west' && camera ? { slot: 'west', label: 'Spyglass: take a photo of what is centred (a second photo of the same subject asks which to keep; a full roll of 30 free photos refuses)', works: true } : GLASS_ROWS[c.slot] ?? c))
 export const PAD_GLASS_CONTROLS: readonly PadControl[] = padGlassControls(false)
 /** The pad glyph footer of the spyglass: the photo button only with a camera. */
 export const glassFooterItems = (camera: boolean): [PadSlot, string][] => [['rstick', 'aim'], ['dpad', 'zoom'], ...(camera ? [['west', 'photo'] as [PadSlot, string]] : []), ['east', 'close']]
@@ -239,6 +239,8 @@ export const KEY_QUESTS_CONTROLS: readonly MapControl[] = [
 /** The ship's book's key footer (Q384: it also names the tab keys). */
 /** (Q655: on the Villages tab Enter is a hold to travel. Q657: on a skill row of 'Your skills' (the Crew tab) it is a hold to add a point; Q657 S3: on 'Let them go' it is a hold to send a hired hand home. `hold` = the label of that hold.) */
 export const questsFooter = (villages = false, hold?: string): string => KEY_QUESTS_CONTROLS.map((c) => `${c.keys}: ${villages && c.keys === 'Enter' ? TRAVEL_TEXT.hold : hold && c.keys === 'Enter' ? `hold: ${hold}` : c.label}`).join('   ')
+/** Q674: the keyboard footer of the spyglass's retake panel (`back` = the word for Esc / Backspace). */
+export const retakeFooter = (back: string): string => `Up / Down: select   Enter: choose   Esc: ${back}`
 export const cinematicFooter = (): string => KEY_CINEMATIC_CONTROLS.map((c) => `${c.keys}: ${c.label}`).join('   ')
 export const dockFooter = (): string => KEY_DOCK_CONTROLS.map((c) => `${c.keys}: ${c.label}`).join('   ')
 
@@ -312,11 +314,11 @@ export const KEY_CONTROLS: readonly KeyControl[] = [
   { glyphs: ['key_z'], label: 'Minimap north up / heading up', works: true },
   { glyphs: ['key_n'], label: 'Ship lanterns: auto / on / off', works: true },
   { glyphs: ['key_v'], label: 'Minimap: near / mid / far / off', works: true },
-  { glyphs: ['key_q'], label: 'Logbook: quests, log, almanac, photos (Enter on a photo: see it big, Enter on Back returns), inventory, crew (Enter on the Captain: your skills, hold Enter on one to add a point; Enter on a hired hand: hold Let them go), purse, ship, villages (fast travel)', works: true },
+  { glyphs: ['key_q'], label: 'Logbook: quests, log, almanac, photos (Enter on a photo: see it big, Enter on Back returns, hold Enter on Delete this photo to delete it), inventory, crew (Enter on the Captain: your skills, hold Enter on one to add a point; Enter on a hired hand: hold Let them go), purse, ship, villages (fast travel)', works: true },
   { glyphs: ['key_e'], label: 'Interact (also Enter), hold: 1 s take aboard / bring home / salvage / dig; 2 s dock / get in line / train (a busy train: catch up) / shout', works: true },
   { glyphs: ['key_backspace'], label: 'Riding a train: hold Backspace to look around, hold again to go back (Up / Down or W / S: the views, mouse drag or R: turn, Y: the spyglass from the boat and tug views, P: pause; N lanterns and C music work as in play; look-around resumes after)', works: true },
   { glyphs: ['key_f'], label: 'Aim at a pirate (freezes time; with one in sight within 120 m, or in a fight)', works: true },
-  { glyphs: ['key_y'], label: 'Spyglass (time stands still): arrows / W A S D or mouse drag aim, - / = or wheel zoom, Y / Esc / Backspace close', works: true }, // (keyControls adds the photo key with a camera)
+  { glyphs: ['key_y'], label: 'Spyglass (time stands still): arrows / W A S D or mouse drag aim, - / = or wheel zoom, Y / Esc / Backspace close (on the retake choice: Up / Down pick, Enter chooses Keep the new / old one, Esc keeps the old one)', works: true }, // (keyControls adds the photo key with a camera)
   { glyphs: [], label: 'Horn / flare (planned)', works: false },
   ...(DEBUG_LOCAL ? [{ glyphs: [], label: 'F8: send a picture + the game state to Claude, with a note (local runs, every screen)', works: true }] : []), // (Q609)
 ]
@@ -352,7 +354,7 @@ export const TOUCH_CONTROLS: readonly TouchControl[] = [
   { action: 'battle', gesture: 'tap a part\'s label or a row of the strip, press and HOLD a row (the actions, Back to the helm, the Yield question, the outcome); after your action a tap skips the slow-motion shot / continues past the result; after a fight: tap = the next line, SKIP = skip the scene', label: 'Targeting: tap a label to aim at that part, tap a row (Cannons, Defence, Interact, Back to the helm) to choose it, tap an arrow on a row to switch its choice (Cannons: round shot / chain shot; Defence: Brace / Patch; Interact: Hail / Yield; round and round), and press and HOLD a row until its ring is full to do it (Interact with Yield chosen asks first, in two rows: Yield / Fight on; the rows of the outcome panel are held too); Back to the helm, the last row, is the only way out of the panel and the world resumes (buttons at least 44 px); after your action a frozen slow-motion shot shows it and a tap skips it / continues past the result; after a fight (the outcome scene) a tap is the next line and SKIP ends the scene', short: '', works: true },
   { action: 'openAim', gesture: 'AIM button left of the Interact button (only while a pirate is in reach)', label: 'Aim at a pirate: the world freezes; pick a weapon and a part on the parchment. (Photos are taken in the spyglass.)', short: 'Aim', target: 'aim', works: true },
   { action: 'openGlass', gesture: 'GLASS button left of the AIM button (play mode); riding a train, looking from the boat or the tug: GLASS at the bottom right (Q703)', label: 'Spyglass: the world stands still; it shows the name of what is in the middle, and a pirate ship\'s crew', short: 'Spyglass', target: 'glass', works: true },
-  { action: 'glass', gesture: 'drag to aim, two fingers pinch to zoom, the PHOTO button (only with a camera) takes a photo, the Back button closes it', label: 'Spyglass: drag to turn it, pinch to zoom in and out, Photo (once Harold has given you a camera) photographs what is centred, Back closes it', short: '', works: true },
+  { action: 'glass', gesture: 'drag to aim, two fingers pinch to zoom, the PHOTO button (only with a camera) takes a photo (a retake: tap a row to choose), the Back button closes it', label: 'Spyglass: drag to turn it, pinch to zoom in and out, Photo (once Harold has given you a camera) photographs what is centred (a second photo of the same subject shows the old and the new side by side: tap Keep the new one or Keep the old one; Back keeps the old one), Back closes it', short: '', works: true },
   { action: 'closeMap', gesture: 'X button, top right (on the map)', label: 'Close the map', short: '', works: true },
   { action: 'resetCamera', gesture: 'no button on touch (key R; the pad has none since Q677)', label: 'Reset camera behind the ship (no touch button: it did nothing a drag does not)', short: '', works: true },
   { action: 'cycleLanterns', gesture: 'Pause menu, Display tab, Ship lanterns row', label: 'Ship lanterns auto / on / off (the pause menu\'s Display tab; there is no button on the play screen)', short: '', works: true },

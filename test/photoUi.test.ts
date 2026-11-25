@@ -1,7 +1,7 @@
 // Q660 S1b / Q678: the pure parts of photography: what a shot is (decidePhoto), the flash, and the line of sight the spyglass and the photo subjects share; the wiring in main.ts (source pins).
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
-import { PHOTO_FLASH, decidePhoto, flashAlpha, photoNames, shutterReady } from '../src/sim/photoUi.ts'
+import { PHOTO_FLASH, decidePhoto, decideShutter, flashAlpha, photoNames, shutterReady } from '../src/sim/photoUi.ts'
 import { decide, type Frame } from '../src/input/controlMode.ts'
 import { getIslands } from '../src/sim/islands.ts'
 import { getLighthouses, lampHidden, lampPos, sightHidden } from '../src/sim/lighthouses.ts'
@@ -82,12 +82,12 @@ describe('the wiring in main.ts (source pins)', () => {
   it('the shutter needs the camera Harold gave, decides subject or free from the centred thing within TUNING.photo.range, and a subject photo of Chubs moves his quest on through takePhoto', () => {
     expect(src).toMatch(/function takeGlassPhoto\(\): void \{[^]*?shutterReady\(cameraNow\(\), glass\.on/)
     expect(src).toMatch(/decidePhoto\(p \? \{ key: p\.cand\.key, dist: p\.dist \} : undefined, TUNING\.photo\.range\)/)
-    expect(src).toMatch(/if \(shot\.kind === 'subject'\) takePhoto\(shot\.key as SubjectKey\)\s*else takeFreePhoto\(p\?\.cand, eye\)/)
+    expect(src).toMatch(/if \(shot\.kind === 'subject'\) takePhoto\(shot\.key as SubjectKey, verdict === 'choose'\)\s*else takeFreePhoto\(p\?\.cand, eye\)/)
     expect(src).toMatch(/photoText\('notKept'\)/) // (the outcome that must not be silent)
     expect(src).not.toMatch(/photographerNow|charPerksNow|photoRangeNow|ensurePhotoJob/) // (the Photographer is gone)
     expect(src).toMatch(/if \(act\.glass\.photo\) takeGlassPhoto\(\)/)
-    expect(src).toMatch(/photoStore\.put\(seed, ROLL_NEW, name, blob, short\)/)
-    expect(src).toMatch(/touch\.photoOn = glass\.on && cameraNow\(\)/)
+    expect(src).toMatch(/keepPhoto\(seed, ROLL_NEW, name, blob, short\)/)
+    expect(src).toMatch(/touch\.photoOn = glass\.on && cameraNow\(\) && !retake/)
   })
   it('the flash is not drawn over the pause menu or the map, and pausing ends it', () => {
     expect(src).toMatch(/if \(photoFlash >= 0 && !pause\.paused && !pause\.map\) drawFlash/); expect(src).toMatch(/listsOff\(\); photoFlash = -1;/)
@@ -99,19 +99,61 @@ describe('the wiring in main.ts (source pins)', () => {
     expect(src).toMatch(/glassButtonName\(\)\) : \[\]/); expect(readFileSync('src/sim/quests.ts', 'utf8')).toMatch(/characterText\('questChubsNote', \{ button \}\)/) // (the quest's note points at the spyglass)
   })
   it('the shutter calls the capture hook before the flash, Harold pays on the return talk only (through earn, kind photo) and the characters are saved', () => {
-    expect(src).toMatch(/function takePhoto\(key: SubjectKey\): void \{\s*onPhotoTaken\(key\)\s*photoFlash = 0/)
+    expect(src).toMatch(/function takePhoto\(key: SubjectKey, choose = false\): void \{\s*onPhotoTaken\(key, choose\)\s*photoFlash = 0/)
     expect(src).toMatch(/function haroldShow\(\): void \{[^]*?earnCoins\('harold', TUNING\.characterRoles\.harold\.pay\)/); expect(src).not.toMatch(/function takePhoto[^]{0,500}earnCoins/); expect(src).toMatch(/saveCharacters\(world\.seed, charStates\)/)
     expect(src).toMatch(/extra: photoRows0/)
   })
   it('the glass hides the own boat and brings it back on close, exitToTitle (through closeGlass) and loadScene', () => {
     expect(src).toMatch(/function hideOwnBoat\(on: boolean\): void \{\s*if \(isShipTier\(playerVessel\)\) showDeep\(ship, !on\)\s*setShipLanternsHidden\(on\)/)
     expect(src).toMatch(/startGlass\(glass[^]*?freeze\.battle = true\s*hideOwnBoat\(true\)/)
-    expect(src).toMatch(/function closeGlass\([^)]*\): void \{\s*endGlass\(glass\)\s*hideOwnBoat\(false\)/)
+    expect(src).toMatch(/function closeGlass\([^)]*\): void \{\s*closeRetake\(\)[^\n]*\s*endGlass\(glass\)\s*hideOwnBoat\(false\)/)
     expect(src).toMatch(/fovNow = undefined; hideOwnBoat\(false\) \} glass = newGlass\(\)/)
     expect(src).toMatch(/const drawn = !isShipTier\(playerVessel\) && !glass\.on \?/) // the dinghy / sailboat hull
     expect(src).toMatch(/if \(playerVessel === 'sailboat' && !glass\.on\) add\('player'/) // its sail logo
     expect(src).toMatch(/isShipTier\(playerVessel\) && !fight && !glass\.on, playerVessel\)/) // the cannons
     expect(src).toMatch(/if \(!glass\.on\) drawShipLanterns\(/) // the lantern glows
     expect(src).toMatch(/characterView\.update\(glass\.on \? reqs\.filter\(\(r\) => !r\.key\.startsWith\('player:'\)\) : reqs/) // the crew and characters on deck
+  })
+})
+
+describe('Q676 / Q674: what the shutter does with the shelf', () => {
+  const full = Array.from({ length: 30 }, (_, i) => ({ key: `roll:${i + 1}` })), chubs = [{ key: 'chubs' }, { key: 'roll:1' }]
+  it('a free photo with a full roll is refused; with room it is taken; a subject is never refused', () => {
+    expect(decideShutter({ kind: 'free' }, full)).toBe('refuse'); expect(decideShutter({ kind: 'free' }, full.slice(1))).toBe('take'); expect(decideShutter({ kind: 'free' }, [])).toBe('take')
+    expect(decideShutter({ kind: 'subject', key: 'lh:0' }, full)).toBe('take') // (a full roll does not stop a subject photo)
+  })
+  it('a subject photo of a subject that already has one asks which to keep; a first one is stored straight away', () => {
+    expect(decideShutter({ kind: 'subject', key: 'chubs' }, chubs)).toBe('choose'); expect(decideShutter({ kind: 'subject', key: 'lh:0' }, chubs)).toBe('take'); expect(decideShutter({ kind: 'subject', key: 'chubs' }, [])).toBe('take')
+  })
+  it('where nothing is kept (a test scene, Utopia, no store) nothing is refused or asked', () => {
+    expect(decideShutter({ kind: 'free' }, full, false)).toBe('take'); expect(decideShutter({ kind: 'subject', key: 'chubs' }, chubs, false)).toBe('take')
+  })
+  it('the shutter waits while a retake choice is up', () => {
+    expect(shutterReady(true, true, false)).toBe(true); expect(shutterReady(true, true, false, true)).toBe(false)
+  })
+})
+
+describe('Q674 / Q676: the wiring in main.ts, controls and touch (source pins)', () => {
+  const src = readFileSync('src/main.ts', 'utf8')
+  const frame = (o: Partial<Frame> = {}): Frame => ({ title: false, mapOpen: false, quests: false, paused: false, glass: true, held: new Set(), pressed: new Set(), throttle: 0, brake: 0, ...o } as Frame)
+  it('the shutter refuses a full roll at once (notice + the back sound, no photo, no flash) and a second subject photo opens the retake choice', () => {
+    expect(src).toMatch(/if \(verdict === 'refuse'\) \{ notify\(photoText\('rollFull'\), 3\); uiPlay\('back'\); return \}/)
+    expect(src).toMatch(/const verdict = decideShutter\(shot, shelfCache\(\), shelfKept\(\)\)/)
+    expect(src).toMatch(/function resolveRetake\(keepNew: boolean\): void \{[^]*?if \(keepNew && r\.blob\) keepPhoto\(r\.seed, r\.key, r\.name, r\.blob, r\.short\)[^]*?closeRetake\(\)/) // (keep the old one: the new blob is just dropped)
+    expect(src).toMatch(/if \(retake\) \{[^\n]*\n\s*const eye = lookS\.on && lookPose \? lookPose\.eye : glassEyeNow\(\)\n\s*lookPose = \{ eye, at: lookTarget\(eye, glass\.yaw, glass\.pitch\) \}\n\s*stepRetake\(act\); return/) // (no aim, zoom or shutter meanwhile; the view's pose is kept: the look-around block clears lookPose every tick)
+    expect(src).toMatch(/if \(glass\.on && retake && act\.glass\.close\) resolveRetake\(false\)/) // (Circle / Esc / Backspace / Y / R3 / touch Back = keep the old one, also before the pictures are ready)
+    expect(src).toMatch(/if \(shelfKept\(\) && !shelfKnown\(\)\) \{ refreshShelf\(\); uiPlay\('back'\); return \}/) // (the shelf not read yet: the shutter waits)
+    expect(src).toMatch(/touch\.glassChoice = glass\.on && !!retake\?\.ready/)
+    expect(src).toMatch(/const RETAKE_SPEC: MenuSpec = \{.*label: photoText\('keepNew'\).*label: photoText\('keepOld'\).*choose: 'press'/) // (a single press, 'Keep the new one' first)
+  })
+  it('the Logbook\'s opened photo has a HELD Delete row that removes the record and refocuses the list', () => {
+    expect(src).toMatch(/tab === 'photos' && !!photosView && r\.id === PHOTO_DELETE_ROW\) \|\| \(tab === 'personnel' && BOOK_LETGO_ROW\.test\(r\.id\)\) \? \{ \.\.\.r, choose: 'hold'/)
+    expect(src).toMatch(/if \(photosView\) \{ if \(r\.id === PHOTO_DELETE_ROW\) deleteOpenPhoto\(\)/)
+    expect(src).toMatch(/function deleteOpenPhoto\(\): void \{[^]*?focusAfterDelete\(shelf\.recs, key\)[^]*?photoStore\.del\(seed, key\)/)
+    expect(src).toMatch(/shelfNow = undefined; closeRetake\(\)/) // (New game forgets the cached shelf)
+  })
+  it('the glass reports the retake choice\'s input: D-pad / arrows move, Cross / Enter hold; off elsewhere', () => {
+    const a = decide(frame({ pressed: new Set(['menuDown']), held: new Set(['doHold']) })); expect(a.mode).toBe('glass'); expect(a.glass.choice).toEqual({ move: 1, hold: true })
+    expect(decide(frame({ pressed: new Set(['menuUp']) })).glass.choice.move).toBe(-1); expect(decide(frame({ glass: false })).glass.choice).toEqual({ move: 0, hold: false })
   })
 })

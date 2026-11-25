@@ -957,6 +957,9 @@ describe('Q677 the GLASS button (the spyglass)', () => {
     expect(o.lookDx).toBeCloseTo(30); expect(o.lookDy).toBeCloseTo(-20)
     pointerDown(g, 5, 400, 200, l); pointerMove(g, 5, 440, 200, l) // (a second finger: the pinch)
     expect(consumeTouch(g).zoom).toBeGreaterThan(1)
+    const ch = newTouch(); setTouchMode(ch, 'glass'); ch.glassChoice = true // Q674: the retake panel is up: a finger is a menu finger (a tap / a press on the rows), the Back button still closes it
+    pointerDown(ch, 1, 300, 200, l); expect(ch.fingers.get(1)!.role).toBe('menu'); expect(consumeTouch(ch).menuHold).toEqual({ x: 300, y: 200 }); pointerUp(ch, 1, 300, 200, l)
+    pointerDown(ch, 2, ...c(l.glassBack), l); pointerUp(ch, 2, ...c(l.glassBack), l); expect(consumeTouch(ch).pressed).toEqual(['glass'])
     const lev = c(l.lever), st = newTouch(); setTouchMode(st, 'glass'); pointerDown(st, 1, ...lev, l); expect(st.throttle + st.brake).toBe(0) // (no lever in glass mode)
     const z = l.steerZone, sx = z.x + z.w / 2, sy = z.y + z.h / 2, sg = newTouch(); setTouchMode(sg, 'glass')
     pointerDown(sg, 1, sx, sy, l); pointerMove(sg, 1, sx + 50, sy, l)

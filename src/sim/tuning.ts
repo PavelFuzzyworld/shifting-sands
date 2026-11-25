@@ -920,7 +920,7 @@ export const TUNING = {
   spyglass: { fovBase: 60, zooms: [2, 3, 4, 6, 8] as number[], zoomStart: 3, zoomSmooth: 0.12, turn: 1.8, pitchMin: -0.35, pitchMax: 0.5, wheel: 0.25, range: 400, reticle: 0.12,
     radius: { v: 25, lh: 6, train: 10, ship: 6, pirate: 6, herd: 8, pet: 4, chubs: 1.5 } as Record<string, number>,
     eye: { dinghy: { bow: 0.8, up: 1.7 }, sailboat: { bow: 0.95, up: 9.3 }, shipSmall: { bow: -0.83, up: 9.7 }, ship: { bow: 0.67, up: 9.7 }, shipLarge: { bow: -0.36, up: 9.7 } } },
-  photo: { range: 150, /** Q660 S1c (Pavel 2026-11-24: real images): the kept picture is a JPEG of `width` x `height` (a centre crop to 16:9) at `quality`, one per subject per world, at most `max` (the oldest is dropped past that). */ width: 480, height: 270, quality: 0.8, max: 40 },
+  photo: { range: 150, /** Q660 S1c (Pavel 2026-11-24: real images): the kept picture is a JPEG of `width` x `height` (a centre crop to 16:9) at `quality`, one per subject per world, at most `max` (a safety net: subjects are a finite set; the oldest subject photo is dropped past that, never a free one). Q676 (Pavel 2026-11-25, "Roll full = stop"): the FREE photos (the roll, keys `roll:<n>`) have their own cap `rollMax`: a full roll REFUSES the shutter (no photo, no flash) until one is deleted in the Logbook. */ width: 480, height: 270, quality: 0.8, max: 40, rollMax: 30 },
   sailboat: {
     /** Q403, the sailboat (src/sim/vessel.ts; the Kenney Watercraft `boat-sail-a` at scale 2, hull `sailboat` in src/sim/hulls.ts): the vessel the player takes at the home village. Top speed (m/s), acceleration (m/s^2) and turn rate (rad/s at full stick) of the throttle's drive; the sink of the keel (m); the camera pole (m). */
     speed: 15,

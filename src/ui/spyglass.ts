@@ -22,6 +22,8 @@ export interface GlassView {
   /** A camera is aboard (Q678): the footer names the photo button. */
   camera: boolean
   family: PadFamily | null
+  /** Q674: the retake panel is up: its own footer shows, not the glass's. */
+  choosing?: boolean
 }
 
 export function drawSpyglass(v: GlassView): void {
@@ -44,11 +46,11 @@ export function drawSpyglass(v: GlassView): void {
   c.strokeStyle = 'rgba(255,240,200,0.6)'; c.lineWidth = Math.max(1, 1.2 * k); c.beginPath(); c.arc(L.cx, L.cy, L.reticle, 0, Math.PI * 2); c.stroke()
   c.restore()
   drawUiText(v.zoomLabel, L.zoom.x, L.zoom.y, Math.max(14, 20 * k), CREAM, 'right', 3)
-  v.lines.forEach((t, i) => {
+  if (!v.choosing) v.lines.forEach((t, i) => { // (Q674: not under the retake panel)
     const size = L.line * (i === 0 ? 1.05 : 0.9), s = Math.min(size, size * L.name.w / Math.max(1, measure(t, size)))
     drawUiText(t, L.name.x, L.name.y + i * L.line * 1.15, s, i === 0 ? CREAM : PALE, 'center', 3)
   })
-  if (!v.touch) footer(v)
+  if (!v.touch && !v.choosing) footer(v)
 }
 
 /** The hint line at the bottom edge: the pad's buttons (when a pad is connected) or the keys. */

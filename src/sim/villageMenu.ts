@@ -218,10 +218,10 @@ export const VISIT_SLOTS_TOUCH = VISIT_ROWS_BASE
 /** The panel's row slots for a hold list of `n` row places (Q584: the train menu's list has six): desktop the rows and the description box, touch the rows only (the description is a card in the top band; more than four rows go to two columns). */
 export const listSlots = (n: number, touch: boolean): number => (touch ? n : n + 1)
 /** Where the village list's rows and its description box are, for the drawing, the mouse and the touch hit tests: the same layout for all (`speaker` = the portrait window is beside the panel; `avoid` = the touch buttons in the top band, the card goes in the widest free stretch left between them). Rows in the order given. */
-export function villageListRects(w: number, h: number, touch: boolean, scale = 1, speaker = false, safe?: Rect, avoid: readonly Rect[] = [], n = VISIT_ROWS_BASE, scroll?: { pinned: boolean }): { rows: Rect[]; desc: Rect; marks?: { up: Rect; down: Rect } } {
+export function villageListRects(w: number, h: number, touch: boolean, scale = 1, speaker = false, safe?: Rect, avoid: readonly Rect[] = [], n = VISIT_ROWS_BASE, scroll?: { pinned: boolean }): { rows: Rect[]; desc: Rect; marks?: { up: Rect; down: Rect }; fit?: number } {
   const ns = listSlots(n, touch), lay = villageMenuLayout(w, h, ns, touch, scale, speaker, safe), slots = menuRowRects(lay, ns, scroll ? scrollGutterW(lay, touch, scale) : 0), rows = slots.slice(0, n) // (Q627: a scrolling list gives the rows' right end to the marker column; the desktop description box stays full width)
   const marks = scroll ? scrollMarkRects(lay, n, touch, scale, scroll.pinned) : undefined, m = marks ? { marks } : {}
-  if (!touch) return { rows, desc: menuRowRects(lay, ns)[n]!, ...m }
+  if (!touch) return { rows, desc: menuRowRects(lay, ns)[n]!, ...m, ...(lay.fit !== undefined ? { fit: lay.fit } : {}) } // (Q670: the desktop shrink, so a hit test scales its insets as the drawing does)
   const sx = safe?.x ?? 0, sw = safe?.w ?? w, sy = safe?.y ?? 0, band = TOUCH_TOP_BAND * scale, g = bandGap(avoid, sx + 8 * scale, sx + sw - 8 * scale, sy + band)
   return { rows, desc: { x: g.x0, y: sy + 8 * scale, w: Math.max(0, g.x1 - g.x0 - 8 * scale), h: band - 16 * scale }, ...m }
 }

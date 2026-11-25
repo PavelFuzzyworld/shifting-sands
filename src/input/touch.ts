@@ -170,6 +170,8 @@ export interface TouchState {
   viewOn: boolean
   /** The spyglass may open (the game sets it every frame): only then is the GLASS button drawn and does it take taps (Q677). */
   glassOn: boolean
+  /** Q674: the spyglass shows the retake choice (the game sets it every frame): in glass mode a finger then taps / holds the panel's rows (a menu finger) instead of aiming, and the PHOTO button is gone. */
+  glassChoice: boolean
   /** Q678: a camera is aboard (the game sets it every frame): in glass mode only then is the PHOTO button drawn and does it take taps. */
   photoOn: boolean
   /** A pirate is in reach of Square (the game sets it every frame): only then is the AIM button drawn and does it take taps (Q497). */
@@ -182,7 +184,7 @@ export interface TouchState {
   holdProgress: number
 }
 
-export const newTouch = (): TouchState => ({ mode: 'play', fingers: new Map(), steer: 0, throttle: 0, brake: 0, lookDx: 0, lookDy: 0, zoom: 1, mapPanDx: 0, mapPanDy: 0, mapZoom: 1, mapZoomX: 0, mapZoomY: 0, pressed: [], menuTap: null, mapTap: null, minimapOn: true, interactOn: false, aimOn: false, glassOn: false, photoOn: false, viewOn: false, skipOn: true, interactLabel: 'ABOARD', holdProgress: 0 })
+export const newTouch = (): TouchState => ({ mode: 'play', fingers: new Map(), steer: 0, throttle: 0, brake: 0, lookDx: 0, lookDy: 0, zoom: 1, mapPanDx: 0, mapPanDy: 0, mapZoom: 1, mapZoomX: 0, mapZoomY: 0, pressed: [], menuTap: null, mapTap: null, minimapOn: true, interactOn: false, aimOn: false, glassOn: false, glassChoice: false, photoOn: false, viewOn: false, skipOn: true, interactLabel: 'ABOARD', holdProgress: 0 })
 
 const clamp01 = (v: number): number => Math.max(0, Math.min(1, v))
 const BUTTON_CTL: Record<ButtonId, Ctl> = { pause: 'pause', map: 'map', mapClose: 'mapClose', waypoint: 'waypoint', legend: 'legend', quests: 'quests', help: 'controls', minimap: 'minimap', interact: 'interact', aim: 'aim', skip: 'skip', view: 'lookToggle', viewPrev: 'lookPrev', viewNext: 'lookNext', glass: 'glass', glassBack: 'glass', photo: 'aim' }
@@ -231,7 +233,7 @@ export function pointerDown(s: TouchState, id: number, x: number, y: number, l: 
   if (s.mode === 'menu') { s.fingers.set(id, { role: 'menu', x, y, ox: x, oy: y }); return } // a tap counts when the finger lifts, near where it landed
   const hit = buttonsFor(s, l).find(([, r]) => inside(r, x, y))
   if (hit) { s.fingers.set(id, { role: 'button', x, y, ox: x, oy: y, button: hit[0] }); return }
-  if (s.mode === 'dock' || s.mode === 'quests' || s.mode === 'battle' || s.mode === 'talk') { s.fingers.set(id, { role: 'menu', x, y, ox: x, oy: y }); return } // the village menu or the Quests menu (Q346): a tap on a row
+  if (s.mode === 'dock' || s.mode === 'quests' || s.mode === 'battle' || s.mode === 'talk' || (s.mode === 'glass' && s.glassChoice)) { s.fingers.set(id, { role: 'menu', x, y, ox: x, oy: y }); return } // the village menu or the Quests menu (Q346): a tap on a row
   if (s.mode === 'cinematic') return // controls are off: nothing else takes a finger
   const has = (role: Role): boolean => [...s.fingers.values()].some((f) => f.role === role)
   if (s.mode === 'play' && !has('lever') && inside(l.lever, x, y)) { s.fingers.set(id, { role: 'lever', x, y, ox: x, oy: y }); setLever(s, l, y); return }

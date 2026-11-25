@@ -1,4 +1,4 @@
-// Q660 slice S1c: the kept photos in IndexedDB (browser code, like src/mapStore.ts), keyed per world seed. ONE photo per subject (a retake replaces it; free `roll:` photos are never replaced, Q678), at most `TUNING.photo.max` per world (the oldest is dropped), stored as {seed, key, name, order, blob}: `order` is a counter, NOT a time.
+// Q660 slice S1c: the kept photos in IndexedDB (browser code, like src/mapStore.ts), keyed per world seed. ONE photo per subject (a retake replaces it, once the player chose it, Q674; free `roll:` photos are never replaced, Q678), at most `TUNING.photo.max` subject photos per world (a safety net) and `TUNING.photo.rollMax` free ones (Q676: past that a free photo is refused: `put` answers false; nothing is dropped), stored as {seed, key, name, order, blob}: `order` is a counter, NOT a time.
 // The logic (src/sim/photoShelf.ts) is pure; the IndexedDB calls sit behind the thin `PhotoDb` adapter so a test can use a fake. EVERYTHING is wrapped: with no IndexedDB (a private window, blocked storage) the game works and the photo is just not kept.
 import { ROLL_NEW, newestFirst, nextRollKey, planPut, type ShelfPhoto } from './sim/photoShelf.ts'
 
@@ -13,10 +13,12 @@ export interface PhotoDb {
 export interface PhotoStore {
   /** False without a database, or once opening it has failed (nothing is kept). */
   readonly available: boolean
-  /** Stores a photo: a retake replaces the old one, the oldest past the cap go. `key` ROLL_NEW stores a FREE photo under the next `roll:<n>` (Q678: never a replacement). False when it could not be kept. */
+  /** Stores a photo: a retake replaces the old one (subject photos past the safety cap: the oldest go). `key` ROLL_NEW stores a FREE photo under the next `roll:<n>` (Q678: never a replacement; Q676: false, nothing stored, when the roll is full). False when it could not be kept. */
   put(seed: number, key: string, name: string, blob: Blob, short?: string): Promise<boolean>
   /** The photos of a world, newest first (with their pictures); none on any failure. */
   list(seed: number): Promise<PhotoRec[]>
+  /** Q676: deletes the photo `key` of a world (the Logbook's Delete this photo). False when the store failed. */
+  del(seed: number, key: string): Promise<boolean>
   /** Forgets a world's photos (New game). */
   clear(seed: number): Promise<boolean>
 }
@@ -31,6 +33,7 @@ export function makeStore(db: PhotoDb | undefined): PhotoStore {
       if (!db) return false
       try {
         const have = await db.all(seed), at = key === ROLL_NEW ? nextRollKey(have) : key, plan = planPut(have, at)
+        if (plan.refused) return false // (Q676: the roll is full: nothing stored, nothing dropped; the database is fine)
         await db.put({ seed, key: at, name, order: plan.order, blob, ...(short ? { short } : {}) })
         const drop = plan.drop.filter((k) => k !== at) // (the replaced photo's record is overwritten by the put: same key)
         if (drop.length) await db.del(seed, drop)
@@ -41,6 +44,10 @@ export function makeStore(db: PhotoDb | undefined): PhotoStore {
       if (!db) return []
       try { await chain; const all = await db.all(seed); failed = false; return newestFirst(all) } catch { failed = true; return [] }
     },
+    del: (seed, key) => serial(async () => {
+      if (!db) return false
+      try { await db.del(seed, [key]); failed = false; return true } catch { failed = true; return false }
+    }),
     clear: (seed) => serial(async () => {
       if (!db) return false
       try { await db.clear(seed); failed = false; return true } catch { failed = true; return false }

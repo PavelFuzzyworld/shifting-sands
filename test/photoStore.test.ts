@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { makeStore, type PhotoDb, type PhotoRec } from '../src/photoStore.ts'
 import { captureSeam, cropTo169, requestPhotoCapture, takeIfWanted } from '../src/photoCapture.ts'
-import { ROLL_NEW, isRollKey, newestFirst, nextRollKey, planPut, shelfRows } from '../src/sim/photoShelf.ts'
+import { ROLL_NEW, focusAfterDelete, isRollKey, newestFirst, nextRollKey, planPut, rollCount, rollFull, shelfRows, withPhoto, withoutPhoto } from '../src/sim/photoShelf.ts'
 import { BOOK_TABS, bookTabName, bookTabAt, bookTabRects, stepBookTab } from '../src/sim/book.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 
@@ -28,6 +28,26 @@ describe('the shelf plan', () => {
     expect([...planPut(have, 'new', 38).drop].sort()).toEqual(['k0', 'k1', 'k2']) // (a smaller cap: several)
     expect(planPut([], 'x', 1).drop).toEqual([]); expect(planPut([{ key: 'y', name: 'Y', order: 0 }], 'x', 1).drop).toEqual(['y'])
     expect(TUNING.photo.max).toBe(40)
+  })
+  it('Q676: free roll photos never push a subject photo out (and the reverse); only a full roll refuses a NEW roll photo', () => {
+    const subjects = Array.from({ length: 40 }, (_, i) => ({ key: `k${i}`, name: `K${i}`, order: i })), rolls = Array.from({ length: 30 }, (_, i) => ({ key: `roll:${i + 1}`, name: `R${i + 1}`, order: 100 + i }))
+    expect(planPut([...subjects, ...rolls], 'roll:31')).toEqual({ order: 130, drop: [], refused: true }) // (30 rolls: refused, nothing dropped)
+    expect(planPut([...subjects, ...rolls.slice(1)], 'roll:31').drop).toEqual([]) // (29 rolls: kept, and it drops no subject even with 40 of them)
+    expect(planPut([...subjects, ...rolls], 'k7').drop).toEqual(['k7']) // (a subject retake drops only its own old record, no roll photo)
+    expect(planPut([...subjects, ...rolls], 'new').drop).toEqual(['k0']) // (the safety net counts subjects only)
+    expect(planPut(rolls, 'lh:0').drop).toEqual([]) // (a full roll does not stop a subject photo)
+    expect(TUNING.photo.rollMax).toBe(30)
+  })
+  it('Q676: the roll count, the cached shelf after a put / delete, and the focus after a delete (next, else previous, else the none row)', () => {
+    const have = [{ key: 'a', name: 'A', order: 0 }, { key: 'roll:1', name: 'R1', order: 1 }, { key: 'roll:2', name: 'R2', order: 2 }]
+    expect(rollCount(have)).toBe(2); expect(rollFull(have, 2)).toBe(true); expect(rollFull(have, 3)).toBe(false); expect(rollFull([])).toBe(false)
+    expect(withPhoto(have, ROLL_NEW, 'R3', 'short').map((p) => p.key)).toEqual(['a', 'roll:1', 'roll:2', 'roll:3']); expect(withPhoto(have, 'a', 'A2').find((p) => p.key === 'a')).toEqual({ key: 'a', name: 'A2', order: 3 }) // (a retake takes the newest place)
+    expect(withoutPhoto(have, 'a').length).toBe(2)
+    // the list shows newest first: roll:2, roll:1, a
+    expect(focusAfterDelete(have, 'roll:2')).toBe('photo:roll:1') // (the next photo down the list)
+    expect(focusAfterDelete(have, 'roll:1')).toBe('photo:a')
+    expect(focusAfterDelete(have, 'a')).toBe('photo:roll:1') // (the last: the one before it)
+    expect(focusAfterDelete([{ key: 'a', name: 'A', order: 0 }], 'a')).toBe('none')
   })
   it('newest first, equal orders by key', () => {
     expect(newestFirst([{ key: 'b', name: '', order: 1 }, { key: 'a', name: '', order: 1 }, { key: 'c', name: '', order: 3 }]).map((p) => p.key)).toEqual(['c', 'a', 'b'])
@@ -138,7 +158,8 @@ describe('capture and wiring', () => {
   })
   const src = readFileSync('src/main.ts', 'utf8')
   it('main.ts: the shutter requests the capture in onPhotoTaken and keeps it in the store; New game clears the world\'s photos; the plugin is installed; the book frees the pictures on close', () => {
-    expect(src).toMatch(/function onPhotoTaken\(key: SubjectKey\): void \{[^]*?requestPhotoCapture\(\(blob\) => \{ if \(blob\) void photoStore\.put\(seed, key,/)
+    expect(src).toMatch(/function onPhotoTaken\(key: SubjectKey, choose: boolean\): void \{[^]*?requestPhotoCapture\(\(blob\) => \{[^]*?keepPhoto\(seed, key, name, blob, short\)/)
+    expect(src).toMatch(/function keepPhoto\([^)]*\): void \{[^]*?void photoStore\.put\(seed, key, name, blob, short\)/)
     expect(src).toMatch(/void photoStore\.clear\(seed\)/); expect(src).toMatch(/installPhotoCapture\(\)/)
     expect(src).toMatch(/const closeQuests = \(\): void => \{[^}]*releasePhotos\(\)/)
     expect(src).toMatch(/b\.close\(\)/)
@@ -176,13 +197,24 @@ describe('Q678 the roll: free photos', () => {
     expect(keys(db)).toEqual(['lh:0', 'roll:2', 'roll:1'])
     expect(db.rows.get('1|roll:1')!.name).toBe('A view near Saltwick')
   })
-  it('free photos share the cap of 40 with the others: the oldest goes first, a roll photo too', async () => {
+  it('Q676: the roll has its own cap of 30: the 31st free photo is refused, nothing is dropped, and subject photos are never pushed out by free ones', async () => {
     const db = fake(), store = makeStore(db)
-    for (let i = 0; i < 40; i++) await store.put(1, ROLL_NEW, `v${i}`, blob(`${i}`))
-    await store.put(1, 'lh:0', 'L', blob('x'))
-    const ks = keys(db)
-    expect(ks.length).toBe(40); expect(ks[0]).toBe('lh:0'); expect(ks).not.toContain('roll:1'); expect(ks).toContain('roll:40')
-    await store.put(1, ROLL_NEW, 'next', blob('y')) // (the counter goes on past the dropped ones)
-    expect(keys(db)[0]).toBe('roll:41')
+    for (let i = 0; i < 30; i++) expect(await store.put(1, ROLL_NEW, `v${i}`, blob(`${i}`))).toBe(true)
+    expect(await store.put(1, ROLL_NEW, 'one too many', blob('x'))).toBe(false)
+    expect(keys(db).length).toBe(30); expect(keys(db)).toContain('roll:1'); expect(store.available).toBe(true) // (a refusal is not a failed database)
+    expect(await store.put(1, 'lh:0', 'L', blob('l'))).toBe(true) // (subjects are separate: the full roll does not stop them, and they drop nothing of the roll)
+    expect(keys(db).length).toBe(31); expect(keys(db)).toContain('roll:1')
+    expect(await store.del(1, 'roll:5')).toBe(true) // (a deleted free photo makes room: the counter goes on past it)
+    expect(await store.put(1, ROLL_NEW, 'again', blob('y'))).toBe(true); expect(keys(db)[0]).toBe('roll:31')
+  })
+  it('Q676: deleting a photo removes its record (any kind), per world, and a failing database says so', async () => {
+    const db = fake(), store = makeStore(db)
+    await store.put(1, 'lh:0', 'L', blob('l')); await store.put(1, ROLL_NEW, 'v', blob('v')); await store.put(2, 'lh:0', 'Other world', blob('o'))
+    expect(await store.del(1, 'lh:0')).toBe(true)
+    expect(keys(db)).toEqual(['roll:1']); expect(keys(db, 2)).toEqual(['lh:0'])
+    expect((await store.list(1)).map((r) => r.key)).toEqual(['roll:1'])
+    expect(await store.del(1, 'nope')).toBe(true) // (nothing to delete is not an error)
+    const bad = makeStore(fake(true)); expect(await bad.del(1, 'x')).toBe(false); expect(bad.available).toBe(false)
+    expect(await makeStore(undefined).del(1, 'x')).toBe(false)
   })
 })
