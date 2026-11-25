@@ -731,7 +731,7 @@ export const TUNING = {
     occlusionMinHeight: 6,
     minHeightAboveShip: 3,
   },
-  /** Q630 (Pavel 2026-11-22: "hold Circle for a short time to enable cinematic mode, where train cameras allow us to take in the views from a first person POV"; src/sim/lookAround.ts, docs/look-around-plan.md): look around while riding a train. `hold` = seconds Circle / Backspace is held to go in / back; `bars` = the letterbox's share of the height (the scenes' is dock.bars); `nameSeconds` = how long the view's name stays up after a cut. `fov` = vertical field of view (deg) per view, `turn` = rad/s at full stick, `eyeSmooth` = time constant (s) of the low-pass on the BOAT view's eye height (the ground under a car bumps; the tug's eye is rigid with its hull, 2026-11-23), `yawMax` = how far the view turns each way (the BOAT view turns all the way round and wraps), `yawStart` = the view's first yaw offset from the eye's heading (Pavel: the boat view opens looking BACKWARDS), `pitchMin` / `pitchMax` = how far down / up (rad), `relax` = s (a view with a fixed aim springs back when the stick is idle: trackside, slice 2). `eye` = the BOAT view's eye per vessel: `bow` m ahead of the boat's middle along its heading (negative = aft: the view opens looking BACK, so the eye stands at the stern, clear of the cabin / aft castle; tuned by screenshot, screenshots/*train-look-*-boat.png), `up` m above the boat's pivot (just above the stern deck); `tugEye` = the TUG view's eye: `u` = share of the tug's length ahead of its middle, `up` m above its pivot along the tug's tilted up direction (the offset turns with its pitch, Pavel 2026-11-23) (on the foredeck, in front of the wheelhouse). */
+  /** Q630 (Pavel 2026-11-22: "hold Circle for a short time to enable cinematic mode, where train cameras allow us to take in the views from a first person POV"; src/sim/lookAround.ts, docs/look-around-plan.md): look around while riding a train. `hold` = seconds Circle / Backspace is held to go in / back; `bars` = the letterbox's share of the height (the scenes' is dock.bars); `nameSeconds` = how long the view's name stays up after a cut. `fov` = vertical field of view (deg) per view, `turn` = rad/s at full stick, `eyeSmooth` = time constant (s) of the low-pass on the BOAT view's eye height (the ground under a car bumps; the tug's eye is rigid with its hull, 2026-11-23), `yawMax` = how far the view turns each way (the BOAT view turns all the way round and wraps), `yawStart` = the view's first yaw offset from the eye's heading (Pavel: the boat view opens looking BACKWARDS), `pitchMin` / `pitchMax` = how far down / up (rad), `relax` = s (a view with a fixed aim springs back when the stick is idle: trackside, slice 2). `eye` = the BOAT view's eye per vessel: `bow` m ahead of the boat's middle along its heading (negative = aft: the view opens looking BACK, so the eye stands at the stern, clear of the cabin / aft castle; tuned by screenshot, screenshots/*train-look-*-boat.png), `up` m above the boat's pivot (about a metre above the stern deck since 2026-11-25, turned with the boat's pitch); `tugEye` = the TUG view's eye: `u` = share of the tug's length ahead of its middle, `up` m above its pivot along the tug's tilted up direction (the offset turns with its pitch, Pavel 2026-11-23) (on the foredeck, in front of the wheelhouse). */
   lookAround: {
     hold: 0.5,
     bars: 0.06,
@@ -744,12 +744,12 @@ export const TUNING = {
     pitchMin: -0.5,
     pitchMax: 0.6,
     relax: 1.0,
-    eye: {
-      dinghy: { bow: -1.0, up: 1.6 },
-      sailboat: { bow: -3.55, up: 2.0 },
-      shipSmall: { bow: -5.0, up: 4.0 },
-      ship: { bow: -6.0, up: 4.2 },
-      shipLarge: { bow: -8.0, up: 5.0 },
+    eye: { // (each 1 m higher, Pavel 2026-11-25: "the boat rises up and blocks half the screen at times": a car tilting on a dune lifted the stern and sail past the old eye)
+      dinghy: { bow: -1.0, up: 2.6 },
+      sailboat: { bow: -3.55, up: 3.0 },
+      shipSmall: { bow: -5.0, up: 5.0 },
+      ship: { bow: -6.0, up: 5.2 },
+      shipLarge: { bow: -8.0, up: 6.0 },
     },
     tugEye: { u: 0.3, up: 3.8 },
     eyeFloor: 1.5, // (Q642: the boat view's eye is never less than this over the ground under itself: the ground under the boat's middle is not the ground under a stern eye on a dune)

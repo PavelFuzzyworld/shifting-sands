@@ -116,7 +116,7 @@ describe('the wiring in main.ts (source pins)', () => {
     expect(src).toMatch(/isShipTier\(playerVessel\) && !fight && !ownBoatHidden\(\), playerVessel\)/) // the cannons
     expect(src).toMatch(/if \(!glass\.on && !glassFly\) drawShipLanterns\(/) // the lantern glows
     expect(readFileSync(new URL('../src/render/shipLanterns.ts', import.meta.url), 'utf8')).toMatch(/submitTorches\('ship', flames, hidden \|\| flameOut \? 0 : level/) // (Pavel 2026-11-25: the flame alone goes out for the flight)
-    expect(src).toMatch(/characterView\.update\(ownBoatHidden\(\) \? reqs\.filter\(\(r\) => !r\.key\.startsWith\('player:'\)\) : reqs/) // the crew and characters on deck
+    expect(src).toMatch(/characterView\.update\(ownBoatHidden\(\) \|\| \(lookS\.on && lookS\.view === 'boat'\) \? reqs\.filter\(\(r\) => !r\.key\.startsWith\('player:'\)\) : reqs/) // the crew and characters on deck
   })
 })
 

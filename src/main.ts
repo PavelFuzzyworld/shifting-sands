@@ -20,7 +20,7 @@ import { adjustAt, heldValueInset, hireRowIndex, menuRowRects, scrollGutterW, sc
 import { abortTrainDock, beginApproach, beginCatch, catchBlackStep, beginCouple, switchRide, beginUncouple, beginUndock, boatFit, lockAt, resumeRide, newTrainDock, stepTrainDock, canCatch, toWorld, trainCatchLapseDone, trainCinematic, trainFrozen, trainKinematic, trainLapsing, trainOffer, trainRiding, trainSavePose, type TrainDockEvent, type TrainOffer } from './sim/trainDock.ts'
 import { TRAIN_LIST_ROWS, trainRows, trainSpec, type TrainInfo, type TrainRow } from './sim/trainMenu.ts'
 import { lookViewName, trainName, trainText } from './content/trains.ts'
-import { LOOK_VIEWS, aerialEye, boatEye, clearShot, holdShare as lookHoldShare, groundLos, lookTarget, newLookHold, newLookState, relaxLook, resetLook, smoothEyeY, stepLookHold, stepTrackside, stepView, trainPath, tugEye, turnLook, wrapAngle, type ShotEnv, type EyePose } from './sim/lookAround.ts' // Q630: look around while riding a train
+import { LOOK_VIEWS, aerialEye, boatEye, clearShot, holdShare as lookHoldShare, groundLos, lookTarget, newLookHold, newLookState, relaxLook, resetLook, stepLookHold, stepTrackside, stepView, trainPath, tugEye, turnLook, wrapAngle, type ShotEnv, type EyePose } from './sim/lookAround.ts' // Q630: look around while riding a train
 import { drawTrainMenu } from './ui/trainMenu.ts'
 import { barHeight, jobColor, drawCaption, drawHoldRing, drawLetterbox, drawLookHint, drawSkipHint } from './ui/cinematic.ts'
 import { drawHubMenu, drawVillageMenu } from './ui/villageMenu.ts'
@@ -3695,7 +3695,7 @@ function updateCharacters(_dt: number): void {
     if (Math.hypot(q.x - cam3.x, q.z - cam3.z) > range + 30) continue
     reqs.push({ key: q.key, model: q.model, x: q.x, y: q.y, z: q.z, rotX: q.rotX, rotY: q.rotY, rotZ: q.rotZ, clip: q.clip })
   }
-  characterView.update(ownBoatHidden() ? reqs.filter((r) => !r.key.startsWith('player:')) : reqs, cam3.x, cam3.z) // (Q678: the own boat's crew and characters are hidden with it while the spyglass is open)
+  characterView.update(ownBoatHidden() || (lookS.on && lookS.view === 'boat') ? reqs.filter((r) => !r.key.startsWith('player:')) : reqs, cam3.x, cam3.z) // (Q678: the own boat's crew and characters are hidden with it while the spyglass is open; Pavel 2026-11-25: and in the train ride's BOAT view, which stands among them)
   for (const q of guardPicks) if (characterView.drawn(q.key)) guardFlames.push(q.flame) // (a guard the view left out, past its cap or range, burns no torch)
 }
 /** Builds the animals' views for this world when they are wanted and the models are in (called when the world is set and when the models finish loading). */
@@ -5656,9 +5656,9 @@ function gameUpdateBody(): void {
     const sh = path ? stepTrackside(lookS, path, lookEnv, dt) : undefined // (a fixed camera beside the track ahead, panning to follow the train)
     const shot = sh ?? (path ? { eye: aerialEye(lookS, path, lookEnv.ground, dt, lookEnv) } : undefined) // (Q652: none planned yet, or between shots: the aerial camera, at once)
     const tug = lookS.view !== 'boat' ? rt : undefined
-    const e = shot ? shot.eye : tug ? tugEye(carPoseOf(tug, trainDock.train, 0, SEED), carFrame(tug, 0)) : boatEye({ x: sim.x, y: ship.pos3D.y, z: sim.z, heading: sim.heading }, playerVessel, (x, z) => heightAt(SEED, x, z))
-    if (shot || tug) lookS.eyeY = undefined
-    const eye = shot || tug ? e : { ...e, y: Math.max(smoothEyeY(lookS, e.y, dt), heightAt(SEED, e.x, e.z) + TUNING.lookAround.eyeFloor) } // (Q642: the floor again after the low-pass: on a quickly rising dune the smoothed eye lags below it) (the tug's eye is rigid with its hull, Pavel 2026-11-23: a low-passed height lagged a climbing bow and sank into it; the boat's eye keeps the low-pass)
+    const e = shot ? shot.eye : tug ? tugEye(carPoseOf(tug, trainDock.train, 0, SEED), carFrame(tug, 0)) : boatEye({ x: sim.x, y: ship.pos3D.y, z: sim.z, heading: sim.heading, pitch: sim.pitch }, playerVessel, (x, z) => heightAt(SEED, x, z))
+    lookS.eyeY = undefined
+    const eye = shot || tug ? e : { ...e, y: Math.max(e.y, heightAt(SEED, e.x, e.z) + TUNING.lookAround.eyeFloor) } // (Pavel 2026-11-25: the boat's eye is rigid with its hull now, turning with its pitch, like the tug's: the low-pass lagged a tilt and let the stern rise into the view) // (Q642: the floor again after the low-pass: on a quickly rising dune the smoothed eye lags below it) (the tug's eye is rigid with its hull, Pavel 2026-11-23: a low-passed height lagged a climbing bow and sank into it; the boat's eye keeps the low-pass)
     lookPose = { eye, at: lookTarget(eye, lookS.yaw, lookS.pitch) }
   } else lookPose = undefined
   if (glass.on) stepGlassView(act) // Q677: the spyglass's view (after look-around's: never both)

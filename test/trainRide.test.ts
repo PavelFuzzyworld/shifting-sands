@@ -185,8 +185,8 @@ describe('Q597: coupling, riding and leaving', () => {
   })
   it('Q642 wiring: the game floors the boat view\'s eye over the ground under it (boatEye gets the height field)', async () => {
     const src = (await import('node:fs')).readFileSync('src/main.ts', 'utf8')
-    expect(src).toMatch(/boatEye\(\{ x: sim\.x, y: ship\.pos3D\.y, z: sim\.z, heading: sim\.heading \}, playerVessel, \(x, z\) => heightAt\(SEED, x, z\)\)/)
-    expect(src).toMatch(/Math\.max\(smoothEyeY\(lookS, e\.y, dt\), heightAt\(SEED, e\.x, e\.z\) \+ TUNING\.lookAround\.eyeFloor\)/) // (and again after the low-pass)
+    expect(src).toMatch(/boatEye\(\{ x: sim\.x, y: ship\.pos3D\.y, z: sim\.z, heading: sim\.heading, pitch: sim\.pitch \}, playerVessel, \(x, z\) => heightAt\(SEED, x, z\)\)/)
+    expect(src).toMatch(/Math\.max\(e\.y, heightAt\(SEED, e\.x, e\.z\) \+ TUNING\.lookAround\.eyeFloor\)/) // (and again in the game; the boat's eye is rigid with its hull since 2026-11-25, no low-pass)
   })
   it('Q644 wiring: the game passes the move stick\'s steering axis into the train flow (and the leave hook takes one)', async () => {
     const src = (await import('node:fs')).readFileSync('src/main.ts', 'utf8')

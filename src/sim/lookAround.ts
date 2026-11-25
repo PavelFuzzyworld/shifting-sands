@@ -74,8 +74,11 @@ export function relaxLook(s: LookState, dt: number): void {
 }
 
 /** The BOAT view's eye: `p` (the boat's pose: x, z, the pivot's y, heading) moved `bow` m along the heading and `up` m up (the vessel's row of TUNING.lookAround.eye); it looks along the heading, level. */
-export function boatEye(p: { x: number; y: number; z: number; heading: number }, vessel: Vessel, ground?: (x: number, z: number) => number): EyePose {
-  const e = TUNING.lookAround.eye[vessel], x = p.x - Math.sin(p.heading) * e.bow, z = p.z - Math.cos(p.heading) * e.bow
+export function boatEye(p: { x: number; y: number; z: number; heading: number; pitch?: number }, vessel: Vessel, ground?: (x: number, z: number) => number): EyePose {
+  // (Pavel 2026-11-25: "the boat rises up and blocks half the screen at times": a level eye `bow` m aft of the pivot is overtaken by the stern when the car tilts; like tugEye, the (bow, up) offset turns
+  // with the boat's PITCH (`p.pitch`, the slope: nose up positive, as the hull is drawn with rotX = -pitch), the eye still looking level)
+  const e0 = TUNING.lookAround.eye[vessel], th = p.pitch ?? 0, c = Math.cos(th), sn = Math.sin(th), run = e0.bow * c - e0.up * sn
+  const e = { bow: run, up: e0.bow * sn + e0.up * c }, x = p.x - Math.sin(p.heading) * e.bow, z = p.z - Math.cos(p.heading) * e.bow
   // Q642 (the CI soak, 2026-11-23: the sailboat's eye 0.92 m over the sand on seed 1): `p.y` is the ground under the boat's MIDDLE, the eye stands `bow` m off it (toward the stern), so on a dune that rises behind the boat it sank toward the sand there; with `ground` the eye keeps at least `eyeFloor` m over the ground under ITSELF.
   const y = ground ? Math.max(p.y + e.up, ground(x, z) + TUNING.lookAround.eyeFloor) : p.y + e.up
   return { x, y, z, yaw: p.heading, pitch: 0 }

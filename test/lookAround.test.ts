@@ -363,4 +363,15 @@ describe('Q652: the aerial camera (trackside with no ground shot)', () => {
     s.view = 'trackside'; aerialEye(s, stub(0), () => 0, DT); s.calm = K.shotCalm + 1
     stepTrackside(s, stub(0), flat, DT); expect(s.shot).toBeDefined(); expect(s.air).toBeUndefined()
   })
+  it('the boat view\'s eye turns with the boat\'s pitch (Pavel 2026-11-25: a level eye let the stern rise into the view on a tilted car)', () => {
+    for (const v of ['sailboat', 'ship', 'shipLarge'] as const) {
+      const e = TUNING.lookAround.eye[v], level = boatEye({ x: 0, y: 10, z: 0, heading: 0 }, v)
+      expect(level.y).toBeCloseTo(10 + e.up, 9)
+      for (const th of [0.33, -0.33]) {
+        const t = boatEye({ x: 0, y: 10, z: 0, heading: 0, pitch: th }, v)
+        expect(t.y).toBeCloseTo(10 + e.bow * Math.sin(th) + e.up * Math.cos(th), 9) // (the eye stays `up` m above the tilted deck under it)
+        expect(t.pitch).toBe(0) // (it still looks level)
+      }
+    }
+  })
 })
