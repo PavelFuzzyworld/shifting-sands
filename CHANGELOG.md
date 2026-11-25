@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fix (Pavel, 2026-11-25): on an opened photo (and an opened Almanac entry) in the Logbook, D-pad right / the right arrow now moves to the button beside Back ("Delete this photo") instead of switching to the next tab; L1 / R1 still switch tabs there.
 - The spyglass flies (Pavel, 2026-11-25): opening it, the camera flies up to the top of the mast and turns to look out before the scope comes up; closing it, the camera flies back down to its usual place behind the boat.
 - Fix (Pavel, 2026-11-25): a far waypoint's light no longer shows through what stands between it and you (a village, a rock, a hill): only the part of the column above them is seen, and a fully hidden one fades out. Lighthouse towers hide it too.
 - Rocks stand on the hard ground under the dunes (Q681, the shifting dunes, part 2; Pavel, 2026-11-25): a big rock on a dune crest now stands partly buried in it instead of on top of the sand, ready for the dunes that will drift over and past it. The ship still stops where a rock's sand mound stands clear of the sand, as before; the rock itself always stops it.

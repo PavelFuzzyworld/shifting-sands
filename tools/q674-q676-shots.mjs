@@ -66,8 +66,10 @@ for (const [label, phone] of [['desktop', false], ['phone', true]]) {
   // move to Delete, hold it
   const before = (await sp(page, () => window.__spike.photos())).shelf.keys
   if (!phone) {
-    await page.keyboard.press('ArrowDown'); await page.waitForTimeout(300)
+    const tabBefore = (await sp(page, () => window.__spike.quests())).page
+    await page.keyboard.press('ArrowRight'); await page.waitForTimeout(300) // (Pavel 2026-11-25: Right reaches Delete beside Back; it switched the tab before)
     out.focusOnDelete = await sp(page, () => window.__spike.photosFocus())
+    out.tabAfterRight = `${tabBefore} -> ${(await sp(page, () => window.__spike.quests())).page}`
     await page.keyboard.down('Enter'); await page.waitForTimeout(500); await page.screenshot({ path: shotPath('screenshots/q676-photo-delete-holding-desktop.png') }); await page.waitForTimeout(1200); await page.keyboard.up('Enter')
   } else {
     const b = await sp(page, () => window.__spike.photoButtons?.()); if (b) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: b.delete.x, y: b.delete.y }] }); await page.waitForTimeout(500); await page.screenshot({ path: shotPath('screenshots/q676-photo-delete-holding-phone.png') }); await page.waitForTimeout(1200); await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }) }

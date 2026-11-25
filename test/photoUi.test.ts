@@ -151,6 +151,10 @@ describe('Q674 / Q676: the wiring in main.ts, controls and touch (source pins)',
   it('the Logbook\'s opened photo has a HELD Delete row that removes the record and refocuses the list', () => {
     expect(src).toMatch(/tab === 'photos' && !!photosView && r\.id === PHOTO_DELETE_ROW\) \|\| \(tab === 'personnel' && BOOK_LETGO_ROW\.test\(r\.id\)\) \? \{ \.\.\.r, choose: 'hold'/)
     expect(src).toMatch(/if \(photosView\) \{ if \(r\.id === PHOTO_DELETE_ROW\) deleteOpenPhoto\(\)/)
+    // Pavel 2026-11-25: on an opened photo (or Almanac entry) Left / Right reach the Delete button beside Back; only the bumpers switch tabs there
+    expect(src).toMatch(/const side = !!view && view\.rects\.buttons\.length > 1/)
+    expect(src).toMatch(/const tabStep = side \? act\.quests\.bumper \?\? 0 : act\.quests\.tab/)
+    expect(src).toMatch(/move: side \? \(act\.quests\.move \|\| \(act\.quests\.side \?\? 0\)\) as -1 \| 0 \| 1 : act\.quests\.move/)
     expect(src).toMatch(/function deleteOpenPhoto\(\): void \{[^]*?focusAfterDelete\(shelf\.recs, key\)[^]*?photoStore\.del\(seed, key\)/)
     expect(src).toMatch(/shelfNow = undefined; closeRetake\(\)/) // (New game forgets the cached shelf)
   })

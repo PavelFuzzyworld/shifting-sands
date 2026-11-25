@@ -345,6 +345,13 @@ describe('Quests menu mode (Q346)', () => {
     expect(decide(q({ pressed: ['quests'] })).quests).toMatchObject({ tab: 0, back: true }) // the touch QUEST button
     expect(decide(q({ pressed: [] })).quests.tab).toBe(0)
   })
+  it('Pavel 2026-11-25: Left / Right and the bumpers are also given apart (an opened photo or Almanac entry: Left / Right move between its two buttons, only the bumpers switch tabs)', () => {
+    expect(decide(q({ pressed: ['menuRight'] })).quests).toMatchObject({ side: 1, bumper: 0 })
+    expect(decide(q({ pressed: ['menuLeft'] })).quests).toMatchObject({ side: -1, bumper: 0 })
+    expect(decide(q({ pressed: ['tabNext'] })).quests).toMatchObject({ side: 0, bumper: 1 })
+    expect(decide(q({ pressed: ['tabPrev'] })).quests).toMatchObject({ side: 0, bumper: -1 })
+    expect(decide(q({ pressed: ['quests', 'tabPrev'] })).quests).toMatchObject({ bumper: 0, back: true }) // the Q key closes, it is no bumper
+  })
 })
 
 describe('targeting panel mode (Q497)', () => {

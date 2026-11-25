@@ -3275,7 +3275,9 @@ function bookListRects(lay: ReturnType<typeof questsLayout>, slots: number, spec
 }
 /** The scroll markers' cells now (undefined: the open list does not scroll); the screenshot tool taps them. */
 const bookMarksNow = (): { up: Rect; down: Rect } | undefined => { const spec = bookSpecNow(), slots = bookSlots(spec.rows.length); return bookListRects(questsLayout(slots), slots, spec).marks }
-/** One tick of the open book: D-pad / arrows / the wheel move, Cross / Enter / a click / a tap choose, L1 / R1, Tab, Left / Right or a click / tap on the strip switch tabs, Circle / Q / Esc / Backspace close, Options / P close it and pause. */
+/** One tick of the open book: D-pad / arrows / the wheel move, Cross / Enter / a click / a tap choose, L1 / R1, Tab, Left / Right (not on an opened photo or entry with two buttons side by side: there they move between them) or a click / tap on the strip switch tabs, Circle / Q / Esc / Backspace close, Options / P close it and pause. */
+/** An opened photo, or an opened Almanac entry with a More button beside Back: two buttons side by side (Left / Right move between them). */
+const bookSideBySide = (): boolean => (curBookTab() === 'photos' && !!photosView) || (curBookTab() === 'almanac' && !!almanacView && almanacPageNow(almanacView.id, almanacView.page).rects.buttons.length > 1)
 function stepQuests(act: Actions): void {
   const q = questWorldNow()
   if (!q) { closeQuests(); return }
@@ -3287,12 +3289,14 @@ function stepQuests(act: Actions): void {
   if (act.quests.pause) { closeQuests(); if (!pause.paused) togglePause(pause); stopRumble(); return }
   const overClose = !touchWidgets() && !!lay.close && inRect(lay.close, mousePosScreen.x, mousePosScreen.y)
   if (overClose) { if (mouseWasPressed(0)) { mouseSwallow = true; closeQuests(); uiPlay('back'); return } } // (Q704: the close button, top right: the mouse's way out, now that no row closes the book (Q696))
-  let tabTo = act.quests.tab !== 0 ? stepBookTab(bookTab, act.quests.tab, bookTabsNow().length) : -1, overTab = -1
+  const side = !!view && view.rects.buttons.length > 1 // (Pavel 2026-11-25: an opened photo / Almanac entry with two buttons side by side: Left / Right move between them, only L1 / R1 (Tab) switch tabs; a one-page entry (Back alone) keeps Left / Right as tab keys)
+  const tabStep = side ? act.quests.bumper ?? 0 : act.quests.tab
+  let tabTo = tabStep !== 0 ? stepBookTab(bookTab, tabStep, bookTabsNow().length) : -1, overTab = -1
   if (touchWidgets()) { if (touchOut.menuTap) { const tt = bookTabAt(lay.tabs, touchOut.menuTap.x, touchOut.menuTap.y, bookTabsNow().length); if (tt >= 0) tabTo = tt } }
   else { overTab = bookTabAt(lay.tabs, mousePosScreen.x, mousePosScreen.y, bookTabsNow().length); if (mouseWasPressed(0) && overTab >= 0) { mouseSwallow = true; tabTo = overTab } }
   if (tabTo >= 0) { if (tabTo !== bookTab) { openBookTab(q, tabTo); uiPlay('move') } return }
   if (!touchWidgets() && mouseWasPressed(0)) mouseSwallow = true // (any click on the open book is the book's: the camera must not orbit behind it)
-  const r = runMenu(bookList, spec, view ? { rows: [] } : rects, { move: act.quests.move, hold: !!act.quests.hold || act.quests.select }, { at: pickAt, pointer: bookPointer }) // (Q591 slice 7: the shared core; a row is chosen as Cross goes down, the lumber row held; a click / finger-down chooses, a held one fills)
+  const r = runMenu(bookList, spec, view ? { rows: [] } : rects, { move: side ? (act.quests.move || (act.quests.side ?? 0)) as -1 | 0 | 1 : act.quests.move, hold: !!act.quests.hold || act.quests.select }, { at: pickAt, pointer: bookPointer }) // (Q591 slice 7: the shared core; a row is chosen as Cross goes down, the lumber row held; a click / finger-down chooses, a held one fills)
   if (overTab >= 0 || overClose) cursorWant = 'pointer' // (after runMenu, which resets the cursor off its rows)
   if (r.kind !== 'picked') return // (a greyed row refuses quietly: the information tabs' rows are display-only)
   if (touchWidgets()) spendMenuFingers(touch) // (the finger that chose: its lift taps nothing, e.g. a tab where the next page's row was)
@@ -3343,7 +3347,7 @@ function drawQuests(family: ReturnType<typeof padFamilyOf> | null): void {
   if (!q) return
   const { t, l } = bookScreen(), tab = curBookTab()!
   const base = { sel: bookList.focus, family, w: mainCanvasSize.x, h: mainCanvasSize.y, touch: t, close: { mouse: { x: mousePosScreen.x, y: mousePosScreen.y } }, scale: l?.scale, safe: l ? menuSafe(l) : undefined, tabs: { names: bookTabsNow().map(bookTabName), sel: bookTab },
-    footer: { pad: [['l1', 'tab'], ['r1', 'tab'], ['dpad', 'select'], ['south', curBookTab() === 'villages' ? TRAVEL_TEXT.hold : crewHoldLabel() ?? 'choose'], ['east', (curBookTab() === 'almanac' && almanacView) || (curBookTab() === 'photos' && photosView) || (curBookTab() === 'personnel' && (crewPick !== undefined || skillsOpen)) ? 'back' : 'close'], ['options', 'pause']] as [PadSlot, string][], keys: questsFooter(curBookTab() === 'villages', crewHoldLabel()) } }
+    footer: { pad: [['l1', 'tab'], ['r1', 'tab'], ['dpad', 'select'], ['south', curBookTab() === 'villages' ? TRAVEL_TEXT.hold : crewHoldLabel() ?? 'choose'], ['east', (curBookTab() === 'almanac' && almanacView) || (curBookTab() === 'photos' && photosView) || (curBookTab() === 'personnel' && (crewPick !== undefined || skillsOpen)) ? 'back' : 'close'], ['options', 'pause']] as [PadSlot, string][], keys: questsFooter(curBookTab() === 'villages', crewHoldLabel(), bookSideBySide()) } }
   if (tab === 'news') { const v = menuView(bookList, bookSpecNow(q)); drawHubMenu({ ...base, sel: v.focus, title: eventPageText('title'), lines: eventStatus(eventLog), slots: bookSlots(v.total), rows: v.rows, ...(v.marks ? { scroll: v.marks } : {}) }); return }
   if (tab === 'almanac') {
     const slots = bookListSlots()
