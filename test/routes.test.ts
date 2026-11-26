@@ -77,6 +77,16 @@ describe('routes (Q213 stage 1)', () => {
       }
     }
   })
+  it('Q714: no trade leg takes a long way round when a short, clear one bends at most 0.3 rad/m (world 1, route 3 back was 1,686 m for berths 434 m apart); every trade leg bends at most 0.3 rad/m and lies on the berth line for the last 31 m (the dock slots), quick seeds', () => {
+    const r3 = plan(1).find((r) => r.kind === 'trade' && r.from === 0 && r.to === 3)!
+    expect(r3.back.length).toBeLessThan(600)
+    expect(worldSeedFor(7)).toBe(4000019) // (the sharp leg never stands in for a missing one: an earlier version let more seeds fit and ?seed=7 rerolled to another world)
+    for (const seed of QUICK.filter((q) => !NO_ROUTE.includes(q))) for (const r of plan(seed)) if (r.kind === 'trade') for (const [leg, b] of [[r.out, r.berthTo], [r.back, r.berthFrom]] as const) {
+      expect(sharpestTurn(leg), `seed ${seed} route ${r.index}`).toBeLessThanOrEqual(0.3)
+      const ux = b.x - b.entry.x, uz = b.z - b.entry.z, ul = Math.hypot(ux, uz)
+      for (const d of [5, 15.5, 25, 31]) { const [x, z] = pointAt(leg, leg.length - d); expect(Math.abs(((x - b.x) * uz - (z - b.z) * ux) / ul), `seed ${seed} route ${r.index} ${d} m out`).toBeLessThan(0.5) }
+    }
+  })
   it('the route stays clear: sampled every 4 m, no point is within margin of an island, past the rim limit, in another village\'s flat pad and blend (plus margin), or in the badlands (seeds 1-60; SOAK; else the quick seeds)', () => {
     for (const seed of SOME) for (const r of plan(seed)) {
       const places = placeVillages(seed), islands = getIslands(seed), w = [0, 0, 0, 0]

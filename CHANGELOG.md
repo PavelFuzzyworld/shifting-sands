@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fix (Q714): some trade ships no longer sail a long way round between two villages: on world 1 the ships from village 3 back to the home village took a 1.7 km detour for berths 434 m apart, and now sail about 560 m. A few routes on other worlds got shorter in the same way. On world 1 Edith now stands 20 m further north.
 - Harold's second quest, Edith (Q715 part 2; Pavel, 2026-11-25): once Chubs is done, Harold has a story to tell at his Store. Edith, a stone statue the dunes took, is marked on your map; the Logbook's quest gets a clue once you have seen her head come up, and a photo of her (half of her or more out of the sand, through the spyglass) is worth 60 coins when you show it to him.
 - A statue in the sand (Q715 part 1, Edith; Pavel, 2026-11-25): somewhere in the open dunes a fair sail from Harold's village, a 5 m statue lies buried. A slow swell of sand comes and goes over her place: every sixth in-game day, when it meets a normal dune trough, most of her stands out of the sand for a few minutes; at the troughs between, only her head peeks out. Harold's quest for her photo comes next.
 - Riding a train, the view from your boat (Pavel, 2026-11-25): the camera stands 1 m higher and tilts with the boat, so the boat no longer rises into half the picture when the car tilts on a dune, and your crew are not drawn in that view.

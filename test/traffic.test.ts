@@ -302,7 +302,7 @@ describe('giving way and berths', () => {
       expect(new Set(start).size, `seed ${seed} spawn`).toBe(start.length) // (the spawn puts one ship per berth, in slot 0)
       let closest = Infinity
       const trips = tr.ships.map(() => 0), was = tr.ships.map((t) => t.behaviour === 'berthed')
-      run(tr, { seed, routes: w.routes, hash: w.hash }, tier(300, 600), () => { // (5 min, was 4: since the rounded dune corners, 2026-11-25, seed 1's route 3 back leg runs 1,686 m (about 3x the berths' distance: a planner detour, queued) and its slow tow needs about 4.5 min to arrive)
+      run(tr, { seed, routes: w.routes, hash: w.hash }, tier(300, 600), () => { // (5 min, was 4: seed 1's route 3 back leg ran 1,686 m after the rounded dune corners (2026-11-25), and its slow tow needed about 4.5 min; Q714 cut that leg to 562 m, the 5 min are kept)
         const at = tr.ships.filter((t) => t.behaviour === 'berthed').map((t) => { const r = w.routes[t.route]!; return `${r.kind}:${t.leg === 'out' ? r.from : r.to}:${r.kind === 'liner' ? 0 : t.dock}` })
         if (new Set(at).size !== at.length) throw new Error(`seed ${seed}: two ships in one dock slot`)
         for (let i = 0; i < tr.ships.length; i++) {

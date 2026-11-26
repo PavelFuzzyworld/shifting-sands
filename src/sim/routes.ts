@@ -272,8 +272,10 @@ function stringPull(o: Obstacles, a: number, b: number, pts: [number, number][],
 
 interface Planned { leg: Leg; cost: number }
 
-/** One leg: berth -> exit point -> planned path -> entry point -> berth, smooth, kept clear (tested every 4 m with no slack); undefined if no path exists. The planner asks for extra room (`slack`) in the search and in the string-pulling and tries again with more if the rounded path would still touch something. */
+/** One leg: berth -> exit point -> planned path -> entry point -> berth, smooth, kept clear (tested every 4 m with no slack); undefined if no path exists. The planner asks for extra room (`slack`) in the search and in the string-pulling and tries again with more if the rounded path would still touch something or bend sharper than the limit (MAX_TURN; a liner's own); a trader may get a sharper, much shorter leg instead (Q714, SHARP_TURN / DETOUR). */
 function planLeg(g: Grid, o: Obstacles, a: number, b: number, from: Berth, to: Berth, strict?: { rooms: number[]; maxTurn: number; margin: number; relax: number[] }): Planned | undefined {
+  let sharp: Planned | undefined // (Q714, traders only: the shortest clear leg whose sharpest bend is over MAX_TURN but within SHARP_TURN)
+  const done = (p: Planned | undefined): Planned | undefined => (p && sharp && p.leg.length > DETOUR * sharp.leg.length ? sharp : p)
   for (const room of strict?.rooms ?? [4, 8, 12, 18, 26, 34]) {
     const found = search(g, o, a, b, room, from, to)
     if (!found) continue
@@ -283,12 +285,21 @@ function planLeg(g: Grid, o: Obstacles, a: number, b: number, from: Berth, to: B
       for (let pass = 0; pass < 2; pass++) pts = chaikin(pts)
       for (const iters of strict?.relax ?? [0]) {
         const leg = iters ? relaxLeg(buildLeg(pts.map((p) => p[0]), pts.map((p) => p[1])), iters) : buildLeg(pts.map((p) => p[0]), pts.map((p) => p[1]))
-        if (legClear(o, a, b, leg, strict?.margin ?? 0) && sharpestTurn(leg) <= (strict?.maxTurn ?? MAX_TURN)) return { leg, cost: found.cost }
+        if (!legClear(o, a, b, leg, strict?.margin ?? 0)) continue
+        const turn = sharpestTurn(leg)
+        if (turn <= (strict?.maxTurn ?? MAX_TURN)) return done({ leg, cost: found.cost })
+        if (!strict && turn <= SHARP_TURN && (!sharp || leg.length < sharp.leg.length)) sharp = { leg, cost: found.cost }
       }
     }
   }
-  return undefined
+  return done(undefined)
 }
+
+/** Q714: a trader takes a clear leg that bends up to SHARP_TURN rad/m (over MAX_TURN) when the gentle one the planner finds next is more than DETOUR times longer (never when there is no gentle one: which worlds can be played stays as it was).
+ *  The sharp bend is next to a village, where the leg leaves the berth line (most often, 30-40 m out) or turns back onto it (world 1's route 3 back leg, 35 m before the berth): the ship is slow there, speeding up
+ *  or braking, and its speed cap before a bend (traffic.ts, 2.5 m/s floor) lets it turn about 0.24 rad/m; it steers by pure pursuit at its own yaw rate, cutting the rest;
+ *  before, the roomier search could go far round: world 1's route 3 back leg was 1,686 m for berths 434 m apart. */
+const SHARP_TURN = 0.3, DETOUR = 1.5
 
 /** Eases the bends of a leg for a long hull: the leg resampled every 4 m, then `iters` rounds of moving each point halfway to the middle of its neighbours, except the first and last RELAX_FIXED metres (the berth lines stay straight). Needs the caller to check the result is still clear. */
 const RELAX_FIXED = 8
@@ -439,7 +450,7 @@ export function largestTwo(sizes: readonly number[]): number[] {
   return sizes.map((size, i) => ({ size, i })).sort((p, q) => q.size - p.size || p.i - q.i).slice(0, 2).map((e) => e.i)
 }
 
-/** What a liner path must satisfy, tighter than a trader's where the world allows: search rooms from 12 m (a trader starts at 4), a finished leg with 2 m of slack on every limit, and bends no sharper than 0.15 rad/m (traders 0.2) after relaxing (`relaxLeg`). A limit of 0.1 planned only 90% of seeds, and slower (up to 620 ms). */
+/** What a liner path must satisfy, tighter than a trader's where the world allows: search rooms from 12 m (a trader starts at 4), a finished leg with 2 m of slack on every limit, and bends no sharper than 0.15 rad/m (traders 0.2, or up to 0.3 where that saves a long detour: Q714) after relaxing (`relaxLeg`). A limit of 0.1 planned only 90% of seeds, and slower (up to 620 ms). */
 const LINER_PLAN = { rooms: [12, 18, 26, 34], maxTurn: 0.15, margin: 2, relax: [0, 30, 100, 300, 800] }
 
 /** Anchorage distances tried beyond the berth (m): TUNING.liners.anchorOut first; a village whose anchorage (or its 50 m lead points) lies in an island's keep-out gets a nearer one (about a fifth of the anchorages at 70 m are blocked). */
