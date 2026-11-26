@@ -860,10 +860,10 @@ function sail(ctx: TrainCtx, r: Runner, dt: number, ax: number, az: number, cap:
   }
   const own = villageKeepOuts(ctx.world)[r.vi]!, want = turnTo(r.heading, headingToward(ax - r.x, az - r.z))
   if (Math.hypot(r.x - own.x, r.z - own.z) < own.r + K.runnerKeepOut + 20) cap = Math.min(cap, K.runnerHarbourSpeed)
-  let omega = Math.max(-K.runnerTurn, Math.min(K.runnerTurn, want / dt)), speed = cap, near: Collider[] | undefined
+  let omega = Math.max(-K.runnerTurn, Math.min(K.runnerTurn, want / dt)), speed = cap
   if (arcs) {
     const look = K.runnerLook, sweep = Math.max(3, Math.min(cap, r.v + K.runnerAccel * 0.5))
-    const solids = near = runnerSolids(ctx, r, sweep * look[look.length - 1]! + 8)
+    const solids = runnerSolids(ctx, r, sweep * look[look.length - 1]! + 8)
     BSEED = ctx.seed; BVI = r.vi
     const open = isOpen(ctx.seed, r.x, r.z, r.vi, -1, -8)
     const arc = chooseArc({ x: r.x, z: r.z, heading: r.heading, speed: sweep, maxYaw: K.runnerTurn, aimX: ax, aimZ: az, circles: hull.circles, solids, margin: K.runnerMargin, looks: look, prefer: Math.max(-K.runnerTurn, Math.min(K.runnerTurn, want * 2.5)), blocked: open ? blockedOpen : undefined })
@@ -874,7 +874,7 @@ function sail(ctx: TrainCtx, r: Runner, dt: number, ax: number, az: number, cap:
   r.v = Math.min(speed, r.v + K.runnerAccel * dt)
   r.x += -Math.sin(r.heading) * r.v * dt
   r.z += -Math.cos(r.heading) * r.v * dt
-  pushOut(r, hull.circles, near ?? runnerSolids(ctx, r, 12)) // (with arcs the list asked for the sweep already covers 12 m round the new place: one query per tick)
+  pushOut(r, hull.circles, runnerSolids(ctx, r, 12)) // (asked again at the new place, not the sweep's list: a list drops the rocks a dune buries where it was asked, and on a dune's slope a rock buried under the old place can stand clear of the sand under the new one; seed 1's runners sailed through one, the soak of 2026-11-25)
 }
 
 /** Where the people are: waiting in the villages, aboard the runners, aboard the trains, hopping. The categories always add up to the pool. */

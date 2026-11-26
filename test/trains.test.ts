@@ -254,11 +254,13 @@ describe('trains: saving', () => {
     expect(b).toBeDefined()
     expect(encodeTrains(b)).toBe(text) // (the round trip loses nothing that is saved)
     expect(census(b)).toEqual(census(a))
-    run(a, tier(20, 60)); run(b, tier(20, 60)); run(c, tier(20, 60))
-    expect(encodeTrains(c)).toBe(encodeTrains(b)) // (a load is deterministic: two loads of one save live the same minute)
+    run(a, 20); run(b, 20); run(c, 20)
     // vs the original: the save rounds to 1 mm / 1 ms, so a timer can run out one tick earlier and a runner's day drifts by a tick (seen 2026-11-15 when the express got 1 m shorter);
-    // the trains (which do not wait on timers) go on as before, and nobody is lost or made
+    // the trains (which do not wait on timers) go on as before for the first 20 s, and nobody is lost or made. (Not longer: a train's steering picks one of a ladder of turn rates, and a
+    // 1 mm difference can tip that pick, after which the two drift apart by decimetres and more; the SOAK's 60 s saw it at 57 s on world 1, 2026-11-25, once Q714 moved a lane.)
     for (let i = 0; i < a.trains.length; i++) { expect(b.trains[i]!.x).toBeCloseTo(a.trains[i]!.x, 1); expect(b.trains[i]!.z).toBeCloseTo(a.trains[i]!.z, 1) }
+    if (SOAK) { run(a, 40); run(b, 40); run(c, 40) }
+    expect(encodeTrains(c)).toBe(encodeTrains(b)) // (a load is deterministic: two loads of one save live the same 20 s, SOAK: a minute)
     const total = (st: TrainsState) => Object.values(census(st)).reduce((n, v) => n + v, 0)
     expect(total(b)).toBe(TUNING.trains.passengers); expect(total(a)).toBe(TUNING.trains.passengers) // (everyone is somewhere: waiting, on a runner, on a train or hopping)
     for (const r of b.runners) { expect([0, 1, 2, 3, 4, 5]).toContain(r.ph); expect([r.x, r.z, r.heading, r.v].every(Number.isFinite)).toBe(true) }

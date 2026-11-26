@@ -87,7 +87,7 @@ It is not steered, has no collision and no wake (the minimap marks it). Come wit
 
 ### Night lights
 
-(Q267, `src/render/vesselLights.ts`): at night every trader, liner and skiff within 500 m gets a glow on each lamp, its lit windows glow (an emissive map of the model's window cells), and the nearest vessel casts one real light (`LIGHT_SLOTS_NPC` 1: villages 2 + ship 3 + NPC 1 = 6 of the 8 engine slots).
+(Q267, `src/render/vesselLights.ts`): at night every trader, liner and skiff within 500 m gets a glow on each lamp, its lit windows glow (an emissive map of the model's pale-blue window cells; not the yellow cell, which is the pack's yellow paint too: the yellow hulls glowed as if fluorescent, Pavel 2026-11-25), and the nearest vessel casts one real light (`LIGHT_SLOTS_NPC` 1: villages 2 + ship 3 + NPC 1 = 6 of the 8 engine slots).
 
 ### Sail logos
 

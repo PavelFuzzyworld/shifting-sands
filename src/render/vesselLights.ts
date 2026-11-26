@@ -86,16 +86,16 @@ export function buildVesselLights(): VesselLights {
 
 /**
  * The cells of the Watercraft Pack's colormap (water/Textures/colormap.png, a 512 x 512 palette of 8 x 8 cells, each a vertical gradient strip) that glow at night, as fractions
- * of the image (x0, y0, x1, y1, y down): the pale-blue window glass (right end of the 4th row, left end of the 5th) and the yellow lamp cell (4th row). Everything else is black.
+ * of the image (x0, y0, x1, y1, y down): the pale-blue window glass (right end of the 4th row, left end of the 5th). Everything else is black. (Not the yellow cell of the 4th row: it is
+ * the pack's yellow PAINT as well as its lamps, so the yellow hulls, the train tugs and some ships, glowed at night as if fluorescent (Pavel, 2026-11-25). The lamps keep their flames and glows.)
  */
 export const WINDOW_CELLS: readonly (readonly [number, number, number, number])[] = [
   [0.875, 0.5, 1, 0.75], // pale blue (windows)
   [0, 0.75, 0.125, 1], // pale blue, lighter (windows)
-  [0.375, 0.5, 0.5, 0.75], // yellow (lamps)
 ]
 
 let windowMap: TextureInfo | undefined
-/** The emissive map for the water/ models: the colormap with only WINDOW_CELLS kept (black elsewhere), so lit windows and lamps glow when emissiveMapColor > 0. Built once; undefined if the catalog has no water texture. */
+/** The emissive map for the water/ models: the colormap with only WINDOW_CELLS kept (black elsewhere), so lit windows glow when emissiveMapColor > 0. Built once; undefined if the catalog has no water texture. */
 export function buildWindowEmissiveMap(catalog: Catalog, model = 'water/ship-cargo-a'): TextureInfo | undefined {
   if (windowMap) return windowMap
   const src = catalog.get(model).texture?.image

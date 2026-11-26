@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.8.0 (2026-11-25)
+
+- Fix (Pavel, 2026-11-25): at night the yellow-painted boats (the train tugs, some ships) no longer glow as if fluorescent: the night glow of lit windows also lit the model pack's yellow paint. Windows still glow; the lamps keep their flames.
+- Fix (CI soak, 2026-11-25): a village skiff could sail through a rock on a dune's slope (it judged the rock buried by the sand where it had been a moment before); it now checks the sand where it is.
+
 - New look for the touch controls (Q709; Pavel, 2026-11-25): the on-screen buttons and the steering stick use Kenney's Mobile Controls art; a button you are pressing gets a gold ring.
 - The Store is now its own place in a village's menu, next to the Inn (Q720; Pavel, 2026-11-25), instead of a row inside the Inn.
 - The Logbook's Purse tab lists everything that came in and went out as a scrolled list, like the Log (Q718; Pavel, 2026-11-25): it remembers the last 300 lines instead of 12, and you can scroll through them all.
