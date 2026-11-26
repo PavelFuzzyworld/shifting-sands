@@ -6,7 +6,7 @@ import { shipOffers, TIER_ORDER } from '../src/sim/shipSwitch.ts'
 import { stepOffMessageTalk, homeMessageTalk, askTalk, newsTalk, timberRewardTalk, welcomeTalk } from '../src/sim/talks.ts'
 import { talkProblems } from '../src/sim/conversation.ts'
 import { armTimberReward, categoryChoices, categoryEmpty, newTimberReward, takeTimberReward, parentScreen, screenChoices, SCREEN_ROLE, visitHeld, visitSpec, type Screen } from '../src/sim/visit.ts'
-import { statusLines, VISIT_ROWS_BASE, type VillageInfo } from '../src/sim/villageMenu.ts'
+import { statusLines, VISIT_ROWS_DESKTOP, VISIT_ROWS_TOUCH, type VillageInfo } from '../src/sim/villageMenu.ts'
 
 const base: VillageInfo = { name: 'Saltwick', slot: 1, slots: 3, people: 12, lost: 2, home: 1, trading: false, aboardHere: 0 }
 const full: VillageInfo = { ...base, moreDocks: true, timber: { aboard: 0, asked: false }, hull: { now: 9, max: 12, coins: 100 }, logo: { icon: 'star', colour: 'teal', editing: false }, pickUp: { n: 2, room: 3 }, sleep: { ok: true } }
@@ -70,8 +70,8 @@ describe('the village list screens (Q471 / Q472 / Q583)', () => {
     expect(screenChoices('top', { ...full, slot: -1, shout: true }).map((c) => c.label)).toEqual(['Mayor', 'Sail on'])
     for (const info of [base, full, { ...full, ships }, { ...full, slot: -1, shout: true }]) for (const sc of ['mayor', 'harbour', 'inn'] as const) expect(screenChoices(sc, info).some((c) => c.id === 'undock'), sc).toBe(false)
   })
-  it('every screen is a valid list (unique ids, named) and the player sees <= 4 rows (3 choices and Back) in every situation', () => {
-    for (const info of [base, full, { ...full, ships }, { ...full, slot: -1, shout: true }, { ...full, dinghy: true as const }, { ...full, sleep: { ok: false }, timber: { aboard: 1, asked: true } }]) for (const s of SCREENS) { expect(rowsProblems(screenChoices(s, info), Infinity), `${s}`).toEqual([]); expect(shownRows(visitSpec(s, info)).length, `${s}`).toBeLessThanOrEqual(VISIT_ROWS_BASE) }
+  it('every screen is a valid list (unique ids, named) and the player sees <= 4 rows (3 choices and Back) in every situation without a Store (Q720: with one, the top screen has five; next test)', () => {
+    for (const info of [base, full, { ...full, ships }, { ...full, slot: -1, shout: true }, { ...full, dinghy: true as const }, { ...full, sleep: { ok: false }, timber: { aboard: 1, asked: true } }]) for (const s of SCREENS) { expect(rowsProblems(screenChoices(s, info), Infinity), `${s}`).toEqual([]); expect(shownRows(visitSpec(s, info)).length, `${s}`).toBeLessThanOrEqual(VISIT_ROWS_TOUCH) }
   })
   it('Q679: rows that commit are HELD, the rest a single press (going to a screen, Back, Set sail, news, showing Harold); Q695: Sleep held; the logo value rows stay instant', () => {
     const fullH = { ...full, ships: { ...ships, offers: [{ id: 'ship' as const }] }, hire: { offers: [{ name: 'Ann', traits: ['Steady'], skills: { pilot: 1, fighter: 1, trader: 1, engineer: 1 }, cut: 10 }], free: 1, editing: false } }
@@ -190,6 +190,13 @@ describe('the Store (Q662; Q720: a top-level row beside the Inn)', () => {
     expect(screenChoices('inn', withTrade()).map((c) => c.id)).toEqual(['sleep', 'pickUp', 'back'])
     expect(screenChoices('top', full).some((c) => c.id === 'store')).toBe(false)
     expect(screenChoices('top', { ...withTrade(), shout: true, slot: -1 }).some((c) => c.id === 'store')).toBe(false) // (the shout form: only the Mayor)
+  })
+  it('Q723: with a Store the top screen has five rows (VISIT_ROWS_DESKTOP, the desktop panel places), every other screen at most four', () => {
+    for (const sc of [...SCREENS, 'store'] as Screen[]) {
+      const n = shownRows(visitSpec(sc, { ...withTrade(), ships })).length
+      expect(n, sc).toBeLessThanOrEqual(sc === 'top' ? VISIT_ROWS_DESKTOP : VISIT_ROWS_TOUCH)
+      if (sc === 'top') expect(n).toBe(VISIT_ROWS_DESKTOP)
+    }
   })
   it('Buy supplies: starts at the most that fits and is paid; its note says how many for how much', () => {
     const r = screenChoices('store', withTrade()).find((c) => c.id === 'buyGoods')!

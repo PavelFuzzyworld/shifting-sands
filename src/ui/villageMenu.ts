@@ -6,7 +6,7 @@ import { Color as ColorClass, drawCircle, drawRect, drawTile, timeReal, vec2 } f
 import { listKeyFooter, dockFooter } from '../input/bindings.ts'
 import type { PadFamily } from '../input/padLayouts.ts'
 import { type MenuRow, type Rect } from '../sim/uiKit.ts'
-import { VISIT_ROWS_BASE, listSlots, STATUS_LINES_DESKTOP, adjustArrows, menuRowRects, scrollGutterW, scrollMarkRects, statusLines, villageListRects, villageMenuLayout, type VillageInfo, type VillageRow } from '../sim/villageMenu.ts'
+import { visitBase, listSlots, STATUS_LINES_DESKTOP, adjustArrows, menuRowRects, scrollGutterW, scrollMarkRects, statusLines, villageListRects, villageMenuLayout, type VillageInfo, type VillageRow } from '../sim/villageMenu.ts'
 import { logoText } from '../content/logo.ts'
 import { villageText } from '../content/village.ts'
 import { vesselText } from '../content/vessel.ts'
@@ -44,7 +44,7 @@ export interface HubMenuView {
   /** Q384: the ship's book's tab strip (it takes the title's place): the names and the open tab. */
   tabs?: { names: readonly string[]; sel: number }
   /** Q583: the village hold list instead of the rows (`rows` is ignored; the layout has VISIT_SLOTS row slots: the list's rows and the description box). */
-  list?: Pick<HoldListView, 'rows' | 'focus' | 'progress' | 'hideCard'> & { /** Q584: the row places the panel is laid out for (default VISIT_ROWS_BASE, the village's usual four, `visitPlaces`; the train menu's six); `rows` / `focus` are the rows ON SCREEN (src/sim/menuList.ts `menuView`). Q627: `scroll` = the scroll markers' state (`menuView().marks`): the rows give up a column at the right for them. */ slots?: number; scroll?: { up: boolean; down: boolean; pinned: boolean } }
+  list?: Pick<HoldListView, 'rows' | 'focus' | 'progress' | 'hideCard'> & { /** Q584: the row places the panel is laid out for (default `visitBase`, the village's usual five on desktop / four on touch, `visitPlaces`; the train menu's six); `rows` / `focus` are the rows ON SCREEN (src/sim/menuList.ts `menuView`). Q627: `scroll` = the scroll markers' state (`menuView().marks`): the rows give up a column at the right for them. */ slots?: number; scroll?: { up: boolean; down: boolean; pinned: boolean } }
   /** Q583: touch: the buttons of the top band (Pause, Map, ...): the list's description card stands clear of them. */
   avoid?: readonly Rect[]
   /** Q591 slice 7: the row (by id) chosen by HOLDING Cross in a press menu (the Logbook's lumber row): it carries the hold list's ring (`drawRowRing`; the Cross glyph when focused, touch: only while a finger holds it), filled to `progress` (0..1) while held. */
@@ -132,7 +132,7 @@ function drawSparks(r: Rect, s: number, focus: boolean): void {
 }
 
 export function drawHubMenu(v: HubMenuView): void {
-  const s0 = v.scale ?? 1, nslots = v.slots ?? v.rows.length, lrows = v.list?.slots ?? VISIT_ROWS_BASE, lay = villageMenuLayout(v.w, v.h, v.list ? listSlots(lrows, v.touch) : nslots, v.touch, s0, !!v.speaker, v.safe, !!v.tabs), theme = THEMES.rpg, cx = lay.x + lay.w / 2
+  const s0 = v.scale ?? 1, nslots = v.slots ?? v.rows.length, lrows = v.list?.slots ?? visitBase(v.touch), lay = villageMenuLayout(v.w, v.h, v.list ? listSlots(lrows, v.touch) : nslots, v.touch, s0, !!v.speaker, v.safe, !!v.tabs), theme = THEMES.rpg, cx = lay.x + lay.w / 2
   const s = s0 * (lay.fit ?? 1) // (Q579: a short desktop window shrinks the panel and everything drawn in it)
   if (v.speaker && lay.portrait) drawSpeaker(v.speaker, lay.portrait, s, v.touch)
   drawPanel({ x: lay.x, y: lay.y, w: lay.w, h: lay.h }, theme, s * (v.touch ? 0.6 : 0.8))

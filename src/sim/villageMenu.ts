@@ -1,5 +1,5 @@
 // The village screen shown while the ship lies at a dock (Q302, reworked Q471 / Q472): what a village is, as plain data, and the panel's layout. Pure: no engine, no DOM.
-// Since Q583 (Pavel 2026-11-21) the village menu is a HOLD LIST like the battle strip's: up to three rows (Q591 slice 4: up to six, `visitPlaces`) (name, note) and a description box for the focused one, each chosen by HOLDING Cross while a ring fills
+// Since Q583 (Pavel 2026-11-21) the village menu is a HOLD LIST like the battle strip's: up to three rows (Q591 slice 4: up to six, `visitPlaces`; Q720: four choices and Set sail on a real dock's top screen; Q723: desktop panels have five places) (name, note) and a description box for the focused one, each chosen by HOLDING Cross while a ring fills
 // (src/sim/visit.ts builds the rows, src/sim/holdList.ts runs the hold, src/ui/holdList.ts draws it); since Q591 slice 3 the sail logo screen is a screen of that list too (`'logo'` under the Harbour master: Emblem and Colour are VALUE rows, instant, Left / Right or Cross step them; Back is held); the Ships screen is a hold-list screen since Q584 (src/sim/visit.ts `shipChoices`). The words are in src/content/village.ts.
 import { logoText } from '../content/logo.ts'
 import { shoutText } from '../content/shout.ts'
@@ -207,19 +207,23 @@ export function bandGap(rects: readonly Rect[], x0: number, x1: number, bottom: 
   return best
 }
 
-/** Q583 / Q591 slice 4: the village hold list (src/ui/villageMenu.ts): a description box for the focused row and the rows, laid out for VISIT_ROWS_BASE = 4 row places on every ordinary screen (three choices and Back / Set sail; Q720: the top screen at a real dock has four choices, Mayor / Harbour master / Inn / Store, and Set sail: five places), so
- *  the panel keeps its size from screen to screen; a screen with more rows (the Ships screen from the dinghy: four tiers and Back) gets more places, up to MENU_ROWS_MAX = 6 (Pavel's answer 1, src/sim/menuList.ts; touch: two columns), and
- *  past six the list scrolls (`visitPlaces`). Desktop: the rows and, under them, the box (VISIT_SLOTS slots). Touch: only the rows are in the panel (VISIT_SLOTS_TOUCH = 4: at 800x330 four slots fit with 1 px to spare and a fifth flips
- *  the panel to two columns, test/villageMenu.test.ts); the description is a card in the top band, between the buttons. */
-export const VISIT_ROWS_BASE = 4
-/** Q591 slice 4: the row places the village panel is laid out for, for a screen of `n` shown rows: at least VISIT_ROWS_BASE, at most MENU_ROWS_MAX (more rows scroll). */
-export const visitPlaces = (n: number): number => Math.min(MENU_ROWS_MAX, Math.max(VISIT_ROWS_BASE, n))
-export const VISIT_SLOTS = VISIT_ROWS_BASE + 1
-export const VISIT_SLOTS_TOUCH = VISIT_ROWS_BASE
+/** Q583 / Q591 slice 4: the village hold list (src/ui/villageMenu.ts): a description box for the focused row and the rows, laid out for the same number of row places on every ordinary screen, so the panel keeps
+ *  its size from screen to screen. Q723 (Pavel 2026-11-26): desktop VISIT_ROWS_DESKTOP = 5 places (the top screen at a real dock has five rows since Q720: Mayor / Harbour master / Inn / Store and Set sail; the
+ *  others three choices and Back), touch VISIT_ROWS_TOUCH = 4 (at 800x330 four slots fit with 1 px to spare and a fifth flips the panel to two columns, test/villageMenu.test.ts). A screen with more rows (the top
+ *  screen on touch, the Ships screen from the dinghy: four tiers and Back) gets more places, up to MENU_ROWS_MAX = 6 (Pavel's answer 1, src/sim/menuList.ts; touch: two columns), and past six the list scrolls
+ *  (`visitPlaces`). Desktop: the rows and, under them, the box (VISIT_SLOTS slots). Touch: only the rows are in the panel (VISIT_SLOTS_TOUCH); the description is a card in the top band, between the buttons. */
+export const VISIT_ROWS_DESKTOP = 5
+export const VISIT_ROWS_TOUCH = 4
+/** The row places of an ordinary village screen: 5 on desktop, 4 on touch (Q723). */
+export const visitBase = (touch: boolean): number => (touch ? VISIT_ROWS_TOUCH : VISIT_ROWS_DESKTOP)
+/** Q591 slice 4: the row places the village panel is laid out for, for a screen of `n` shown rows: at least `visitBase`, at most MENU_ROWS_MAX (more rows scroll). */
+export const visitPlaces = (n: number, touch: boolean): number => Math.min(MENU_ROWS_MAX, Math.max(visitBase(touch), n))
+export const VISIT_SLOTS = VISIT_ROWS_DESKTOP + 1
+export const VISIT_SLOTS_TOUCH = VISIT_ROWS_TOUCH
 /** The panel's row slots for a hold list of `n` row places (Q584: the train menu's list has six): desktop the rows and the description box, touch the rows only (the description is a card in the top band; more than four rows go to two columns). */
 export const listSlots = (n: number, touch: boolean): number => (touch ? n : n + 1)
 /** Where the village list's rows and its description box are, for the drawing, the mouse and the touch hit tests: the same layout for all (`speaker` = the portrait window is beside the panel; `avoid` = the touch buttons in the top band, the card goes in the widest free stretch left between them). Rows in the order given. */
-export function villageListRects(w: number, h: number, touch: boolean, scale = 1, speaker = false, safe?: Rect, avoid: readonly Rect[] = [], n = VISIT_ROWS_BASE, scroll?: { pinned: boolean }): { rows: Rect[]; desc: Rect; marks?: { up: Rect; down: Rect }; fit?: number } {
+export function villageListRects(w: number, h: number, touch: boolean, scale = 1, speaker = false, safe?: Rect, avoid: readonly Rect[] = [], n = visitBase(touch), scroll?: { pinned: boolean }): { rows: Rect[]; desc: Rect; marks?: { up: Rect; down: Rect }; fit?: number } {
   const ns = listSlots(n, touch), lay = villageMenuLayout(w, h, ns, touch, scale, speaker, safe), slots = menuRowRects(lay, ns, scroll ? scrollGutterW(lay, touch, scale) : 0), rows = slots.slice(0, n) // (Q627: a scrolling list gives the rows' right end to the marker column; the desktop description box stays full width)
   const marks = scroll ? scrollMarkRects(lay, n, touch, scale, scroll.pinned) : undefined, m = marks ? { marks } : {}
   if (!touch) return { rows, desc: menuRowRects(lay, ns)[n]!, ...m, ...(lay.fit !== undefined ? { fit: lay.fit } : {}) } // (Q670: the desktop shrink, so a hit test scales its insets as the drawing does)

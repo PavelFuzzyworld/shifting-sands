@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { menuButtons, menuSafe, touchLayout, type Rect } from '../src/input/touch.ts'
 import { pickRect } from '../src/sim/uiKit.ts'
 import { questCap, QUEST_ROWS_MAX } from '../src/sim/quests.ts'
-import { menuRowRects, scrollGutterW, scrollMarkRects, listSlots, DESKTOP_FIT_HARD, DESKTOP_FIT_MIN, VISIT_ROWS_BASE, VISIT_SLOTS, VISIT_SLOTS_TOUCH, desktopFit, statusLines, villageListAt, villageListRects, villageMenuLayout, visitPlaces, villageMenuPick, type VillageInfo } from '../src/sim/villageMenu.ts'
+import { menuRowRects, scrollGutterW, scrollMarkRects, listSlots, DESKTOP_FIT_HARD, DESKTOP_FIT_MIN, VISIT_ROWS_DESKTOP, VISIT_ROWS_TOUCH, VISIT_SLOTS, VISIT_SLOTS_TOUCH, desktopFit, statusLines, villageListAt, villageListRects, villageMenuLayout, visitPlaces, villageMenuPick, type VillageInfo } from '../src/sim/villageMenu.ts'
 
 const base: VillageInfo = { name: 'Saltwick', slot: 1, slots: 3, people: 12, lost: 2, home: 1, trading: false, aboardHere: 0 }
 
@@ -66,7 +66,7 @@ describe('village menu layout vs the touch buttons (Q296)', () => {
 describe('the village list layout (Q471 / Q583)', () => {
   const hit = (a: Rect, b: Rect) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
   it('touch: four rows in one column (3 choices + Back), each at least 44 CSS px high, none overlapping, inside the screen (800x330, 844x390, 667x375, 2x canvas)', () => {
-    expect(VISIT_ROWS_BASE).toBe(4); expect(VISIT_SLOTS).toBe(VISIT_ROWS_BASE + 1); expect(VISIT_SLOTS_TOUCH).toBe(VISIT_ROWS_BASE)
+    expect(VISIT_ROWS_TOUCH).toBe(4); expect(VISIT_ROWS_DESKTOP).toBe(5); expect(VISIT_SLOTS).toBe(VISIT_ROWS_DESKTOP + 1); expect(VISIT_SLOTS_TOUCH).toBe(VISIT_ROWS_TOUCH)
     for (const [w, h, scale] of [[800, 330, 1], [844, 390, 1], [667, 375, 1], [1688, 780, 2]] as const) {
       const r = villageListRects(w, h, true, scale, true)
       expect(r.rows).toHaveLength(4)
@@ -87,7 +87,7 @@ describe('the village list layout (Q471 / Q583)', () => {
     }
   })
   it('Q591 slice 4: a screen with five or six rows gets that many places (two columns on a short touch screen), each at least 44 CSS px, beside the speaker, inside the screen; ordinary screens keep four; past six the list scrolls', () => {
-    expect([0, 3, 4, 5, 6, 7, 12].map(visitPlaces)).toEqual([4, 4, 4, 5, 6, 6, 6])
+    expect([0, 3, 4, 5, 6, 7, 12].map((n) => visitPlaces(n, true))).toEqual([4, 4, 4, 5, 6, 6, 6]); expect([0, 3, 4, 5, 6, 7, 12].map((n) => visitPlaces(n, false))).toEqual([5, 5, 5, 5, 6, 6, 6]) // (Q723: desktop five on every ordinary screen)
     for (const n of [5, 6]) for (const [w, h, scale] of [[800, 330, 1], [844, 390, 1], [667, 375, 1], [1688, 780, 2]] as const) {
       const t = touchLayout(w / scale, h / scale, { top: 0, right: 0, bottom: 0, left: 0 }, 1), r = villageListRects(w, h, true, scale, true, undefined, [], n), lay = villageMenuLayout(w, h, n, true, scale, true)
       expect(r.rows, `${w}x${h} ${n}`).toHaveLength(n); if (w === 800) expect(lay.cols, `${w}x${h} ${n}: two columns`).toBe(2) // (a taller screen may fit them in one)
@@ -106,14 +106,15 @@ describe('the village list layout (Q471 / Q583)', () => {
     const safe = { x: 44, y: 0, w: 712, h: 330 }, rs = villageListRects(800, 330, true, 1, true, safe)
     for (const d of [...rs.rows, rs.desc]) { expect(d.x).toBeGreaterThanOrEqual(safe.x); expect(d.x + d.w).toBeLessThanOrEqual(safe.x + safe.w) }
   })
-  it('desktop: four rows and the box under them fit 1280x720, 1920x1080 and 852x393, and villageListAt finds the rows (and nothing outside)', () => {
+  it('desktop (Q723): five rows and the box under them fit 1280x720, 1920x1080 and 852x393, and villageListAt finds the rows (and nothing outside)', () => {
     for (const [w, h] of [[1280, 720], [1920, 1080], [852, 393]] as const) {
       const r = villageListRects(w, h, false, 1, true)
-      r.rows.forEach((b, i) => { expect(b.y + b.h).toBeLessThanOrEqual(h); expect(villageListAt(r, 4, b.x + b.w / 2, b.y + b.h / 2)).toBe(i); expect(villageListAt(r, i, b.x + b.w / 2, b.y + b.h / 2), 'rows past the count do not hit').toBe(-1) })
-      expect(r.desc.y).toBeGreaterThanOrEqual(r.rows[3]!.y + r.rows[3]!.h - 0.01); expect(r.desc.y + r.desc.h).toBeLessThanOrEqual(h)
+      expect(r.rows).toHaveLength(5)
+      r.rows.forEach((b, i) => { expect(b.y + b.h).toBeLessThanOrEqual(h); expect(villageListAt(r, 5, b.x + b.w / 2, b.y + b.h / 2)).toBe(i); expect(villageListAt(r, i, b.x + b.w / 2, b.y + b.h / 2), 'rows past the count do not hit').toBe(-1) })
+      expect(r.desc.y).toBeGreaterThanOrEqual(r.rows[4]!.y + r.rows[4]!.h - 0.01); expect(r.desc.y + r.desc.h).toBeLessThanOrEqual(h)
       const lay = villageMenuLayout(w, h, VISIT_SLOTS, false, 1, true); expect(lay.y + lay.h, `${w}x${h} panel`).toBeLessThanOrEqual(h)
-      expect(villageListAt(r, 4, 3, 3)).toBe(-1)
-      expect(villageListAt(r, 4, r.desc.x + 5, r.desc.y + 5), 'the description box is no row').toBe(-1)
+      expect(villageListAt(r, 5, 3, 3)).toBe(-1)
+      expect(villageListAt(r, 5, r.desc.x + 5, r.desc.y + 5), 'the description box is no row').toBe(-1)
     }
   })
 })
@@ -132,7 +133,7 @@ describe('desktop panels on short windows (Q579)', () => {
     }
   })
   it('the other desktop menus (village list with the Ships screen, train menu, with the speaker window) fit too', () => {
-    for (const [w, h] of sizes) for (const rows of [VISIT_SLOTS, 4, 5, 6]) {
+    for (const [w, h] of sizes) for (const rows of [4, 5, VISIT_SLOTS, 7]) { // (VISIT_SLOTS = the village list's 5 places and the box, Q723; 7 = six places and the box)
       const lay = villageMenuLayout(w, h, rows, false, 1, true)
       expect(lay.y + lay.h, `${w}x${h} ${rows} rows`).toBeLessThanOrEqual(h)
       if (lay.portrait) { expect(lay.portrait.win.y + lay.portrait.win.h).toBeLessThanOrEqual(h); expect(lay.portrait.win.x).toBeGreaterThanOrEqual(0) }
