@@ -40,7 +40,7 @@ Version **0.8.0** (2026-11-25).
 | ![The Almanac in the Logbook, open at the big cats entry with its picture](docs/images/almanac.jpg) | ![The game on a phone: the minimap, four buttons, the spyglass button and the throttle lever](docs/images/phone.jpg) |
 | The Almanac: an entry for everything you meet | On a phone: a clean screen, help on the ? button |
 
-The README pictures are made by `npm run readme:images` (from the Steam shots, `npm run steam:shots`, plus three of its own).
+The README pictures are made by `npm run readme:images` (from the Steam shots, `npm run steam:shots`, described in `marketing/shots.json`, plus three of its own).
 
 ## Controls
 

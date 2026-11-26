@@ -290,7 +290,7 @@ const advanceSand = (dt: number): void => { if (dt > 0) setSandTime(sandTime() +
 const DEBUG_OK = import.meta.env.DEV
 /** Q586 seam: the developer overrides now (src/sim/devOverrides.ts). Q593 fills this in (e.g. DEBUG_OK && l1Raw for Q592's "hold L1"); until then nothing is overridden, in every build. */
 const devNow = (): DevOverrides => NO_DEV
-/** Q385: `?shot` (store screenshots, tools/steam-shots.mjs): no test-scene description line and no toasts. */
+/** Q385: `?shot` (store screenshots, tools/store-shots.mjs from marketing/shots.json): no test-scene description line and no toasts. */
 const SHOT = PARAMS.has('shot')
 /** `?shot=clean`: nothing at all over the 3D world (the store capsules' backgrounds). */
 const SHOT_CLEAN = PARAMS.get('shot') === 'clean'

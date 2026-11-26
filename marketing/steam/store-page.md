@@ -2,7 +2,7 @@
 
 DRAFT copy and placeholder images, made 2026-11-17. Pavel rewrites the words before they go public (Q304 rule); the capsules are screenshots
 with the name over them, to be replaced by real key art later. Regenerate the images with
-`npm run steam:shots` (or one image: `npm run steam:shots -- 03-standoff`; writes `screenshots/`, `art/`, `capsules/` here).
+`npm run steam:shots` (or one image: `npm run steam:shots -- 03-standoff`; writes `screenshots/`, `art/`, `capsules/` here). The shots are described in `marketing/shots.json` (Q430), shared with the itch page.
 
 ## 1. What only Pavel can do (start TODAY: the paperwork is the slow part)
 

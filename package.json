@@ -9,6 +9,7 @@
     "build": "tsc --noEmit && node tools/bake-almanac.mjs && vite build",
     "preview": "vite preview --host",
     "build:itch": "tsc --noEmit && node tools/bake-almanac.mjs && ITCH=1 vite build",
+    "itch:zip": "npm run build:itch && node tools/itch-zip.mjs",
     "bake:almanac": "node tools/bake-almanac.mjs",
     "test": "vitest run",
     "test:watch": "vitest",
@@ -16,7 +17,8 @@
     "docs:upgrades": "UPDATE_DOCS=1 vitest run test/upgrades.test.ts",
     "assets": "node tools/copy-assets.mjs",
     "deploy": "fw deploy",
-    "steam:shots": "node tools/steam-shots.mjs",
+    "shots": "node tools/store-shots.mjs",
+    "steam:shots": "node tools/store-shots.mjs --store steam",
     "readme:images": "node tools/readme-images.mjs",
     "menus": "node --experimental-strip-types --no-warnings tools/menu-map.ts"
   },

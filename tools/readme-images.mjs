@@ -1,5 +1,5 @@
 // The README's pictures (docs/images/*.jpg), made reproducibly. Eight come from the Steam screenshots (marketing/steam/screenshots/*.png, made by
-// tools/steam-shots.mjs, scaled to 1280 wide); three are taken here in the browser (world map, Almanac, phone).
+// tools/store-shots.mjs from marketing/shots.json, scaled to 1280 wide); three are taken here in the browser (world map, Almanac, phone).
 // Run: npm run readme:images [-- --steam]   (--steam first re-takes the eight Steam shots; else the PNGs on disk are reused)
 // Needs ffmpeg on the PATH and CHROME_PATH=<chrome-headless-shell> (else Playwright's own browser).
 import { rmSync, mkdirSync, mkdtempSync, existsSync } from 'node:fs'
@@ -16,7 +16,7 @@ const FROM_STEAM = { 'dunes-dusk': '08-dunes-dusk', 'harbor-noon': '04-harbor-no
 const run = (cmd, args) => { const r = spawnSync(cmd, args, { stdio: 'inherit' }); if (r.status !== 0) throw new Error(`${cmd} ${args.join(' ')} failed`) }
 const jpg = (input, name, width) => run('ffmpeg', ['-y', '-loglevel', 'error', '-i', input, '-vf', `scale=${width}:-2:flags=lanczos`, '-q:v', '3', `${OUT}/${name}.jpg`])
 
-if (process.argv.includes('--steam')) run('node', ['tools/steam-shots.mjs', ...Object.values(FROM_STEAM)])
+if (process.argv.includes('--steam')) run('node', ['tools/store-shots.mjs', '--store', 'steam', ...Object.values(FROM_STEAM)])
 for (const [name, src] of Object.entries(FROM_STEAM)) {
   if (!existsSync(`${STEAM}/${src}.png`)) throw new Error(`missing ${STEAM}/${src}.png (run with --steam)`)
   jpg(`${STEAM}/${src}.png`, name, 1280)

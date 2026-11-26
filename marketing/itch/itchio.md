@@ -17,9 +17,9 @@ Steam's version of the same data: `marketing/steam/store-page.md`.
 | 4 | Description | Pavel writes (facts in section 3) | not started | Q429 |
 | 5 | AI statement | Pavel writes (draft in section 4) | not started | Q429 |
 | 6 | Cover image | Pavel (photo editor) | not started | Q344 |
-| 7 | Screenshots | Claude (spec file + tool) | Steam set exists | Q430 |
+| 7 | Screenshots | Claude (spec file + tool) | done 2026-11-26: `npm run shots -- --store itch` writes 8 at 1920x1080 into `marketing/itch/screenshots/` (made on demand, not committed: today they equal the Steam set), spec `marketing/shots.json` | Q430 |
 | 8 | Gameplay video / trailer | Claude (scripted) | not started | Q345 |
-| 9 | Upload (HTML5 zip) | Claude (CI build, code.fw link) | not started | Q431, Q390 |
+| 9 | Upload (HTML5 zip) | Claude (CI build, code.fw link) | local zip done 2026-11-26: `npm run itch:zip` -> `dist-itch-zip/shifting-sands-<version>-html5.zip` (0.8.0: 513 files, 102 MB, 93 MB zipped); CI-built download waits on fw CI artifacts (fuzzyworld-tools) | Q431, Q390 |
 | 10 | Genre, tags, custom noun | Pavel decides (suggestions in section 2) | open | Q429 |
 
 ## 2. Form fields
@@ -121,9 +121,9 @@ an AI wrote that tool or code. Only content an AI itself produced (text, drawn i
 | itch slot | Size | Source | Queue |
 |---|---|---|---|
 | Cover image | 630x500 recommended (315x250 minimum; check the form) | Pavel, photo editor | Q344 |
-| Screenshots | 1920x1080 (the Steam set in `marketing/steam/screenshots/` works today) | spec file + generator | Q430 |
+| Screenshots | 1920x1080, `marketing/itch/screenshots/` (generated, git-ignored; from `marketing/shots.json`: add, drop or reorder shots there) | `npm run shots -- --store itch` | Q430 |
 | Gameplay video / trailer | YouTube or Vimeo link | scripted capture + ffmpeg | Q345 |
-| Upload: HTML5 zip | `dist-itch/` build, zipped | CI build job, linked from code.fuzzyworld.net | Q431 |
+| Upload: HTML5 zip | `npm run itch:zip` (today, local); later the CI build job, linked from code.fuzzyworld.net | Q431 |
 | Background / banner (optional) | | later | |
 
 ## 7. Open decisions (Pavel)

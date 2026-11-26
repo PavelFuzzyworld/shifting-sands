@@ -207,7 +207,7 @@ The whole is capped at `TUNING.cine.max` (8 s; the circling is shortened). **Ski
 
 ### Store images
 
-(Q385): `npm run steam:shots` renders the Steam page's 1920x1080 screenshots and capsule images into `marketing/steam/` (`?shot` hides the test-scene caption and toasts, `?shot=clean` hides every bit of HUD); the draft store texts and the submission checklist are in `marketing/steam/store-page.md`.
+(Q385; Q430: the shots are data in `marketing/shots.json`: which shot, the URL query, the steps (advance, view, tour), the size and the stores that want it): `npm run shots` renders every store's images (one store: `npm run shots -- --store itch`; `npm run steam:shots` = Steam only): the Steam page's 1920x1080 screenshots and capsule images into `marketing/steam/`, the itch screenshots into `marketing/itch/screenshots/` (a shot is taken once per size and copied to each store) (`?shot` hides the test-scene caption and toasts, `?shot=clean` hides every bit of HUD); the draft store texts and the submission checklist are in `marketing/steam/store-page.md`.
 
 ### Free sail - Utopia
 

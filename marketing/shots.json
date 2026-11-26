@@ -1,0 +1,31 @@
+{
+  "_about": "Q430: the store screenshots, described as data. tools/store-shots.mjs reads this file and writes the PNGs for every store (npm run shots [-- [--store steam|itch] [name ...]]). A shot is taken once per size and copied to every store that wants it at that size. Steps run in the page in order: advance (s of scene time), view ([yaw round from behind the ship, pitch, distance m]), tour (the arrival tour of village n, waited to orbitAt s into its orbit), wait (ms). settle = ms after the game is up; after = ms after the steps (default 1500; not after a tour step, which waits for its own moment; a shot without steps waits only its settle). fresh = start from an empty save (clears localStorage once). art = the 3D world only (?shot=clean), for the capsule backgrounds. The itch cover (630x500) is Pavel's own picture, not made here.",
+  "stores": {
+    "steam": { "width": 1920, "height": 1080, "dir": "marketing/steam/screenshots", "artDir": "marketing/steam/art", "shots": ["01-new-game", "02-village-tour", "03-standoff", "04-harbor-noon", "05-village-night", "06-village-menu", "07-lighthouse", "08-dunes-dusk"], "art": ["art-dusk", "art-night", "art-harbor"] },
+    "itch": { "width": 1920, "height": 1080, "dir": "marketing/itch/screenshots", "shots": ["01-new-game", "02-village-tour", "03-standoff", "04-harbor-noon", "05-village-night", "06-village-menu", "07-lighthouse", "08-dunes-dusk"] }
+  },
+  "shots": {
+    "01-new-game": { "query": "?scene=new-game", "settle": 6000 },
+    "02-village-tour": { "query": "?notitle&nointro&vessel=ship", "settle": 1500, "steps": [{ "tour": 1, "orbitAt": 4.3 }], "_note": "Q620: the middle of the orbit, the title full (0.6 + 1.3 + 2.4 s); scene time, not wall time: headless is slow" },
+    "03-standoff": { "query": "?scene=battle", "settle": 3500 },
+    "04-harbor-noon": { "query": "?scene=fleet-harbor&auto", "settle": 2500, "steps": [{ "advance": 10 }, { "view": [2.4, 0.38, 70] }], "after": 2500 },
+    "05-village-night": { "query": "?scene=night-village", "settle": 2500, "steps": [{ "view": [3.1416, 0.32, 55] }], "after": 2500 },
+    "06-village-menu": { "query": "?scene=dock-menu", "settle": 4000 },
+    "07-lighthouse": { "query": "?scene=lighthouse", "settle": 3000, "steps": [{ "view": [0.5, 0.18, 40] }], "after": 2500 },
+    "08-dunes-dusk": { "query": "?scene=dusk&auto", "settle": 2500, "steps": [{ "view": [2.3, 0.22, 26] }], "after": 3000 },
+    "art-dusk": { "art": true, "query": "?scene=dusk&auto", "settle": 2500, "steps": [{ "view": [2.6, 0.12, 30] }], "after": 3000 },
+    "art-night": { "art": true, "query": "?scene=night-village", "settle": 2500, "steps": [{ "view": [2.6704, 0.22, 48] }], "after": 2500 },
+    "art-harbor": { "art": true, "query": "?scene=fleet-harbor&auto", "settle": 2500, "steps": [{ "advance": 10 }, { "view": [2.4, 0.3, 60] }], "after": 2500 }
+  },
+  "capsules": {
+    "_about": "Steam's capsules: the name in big letters over an art background, [width, height, title size as a share of the height, title place, background art]. Sizes from the Steamworks docs (Store Graphical Assets). Written to marketing/steam/capsules/.",
+    "header-capsule": [920, 430, 0.2, "low", "art-dusk"],
+    "small-capsule": [462, 174, 0.3, "center", "art-dusk"],
+    "main-capsule": [1232, 706, 0.16, "low", "art-dusk"],
+    "vertical-capsule": [748, 896, 0.13, "low2", "art-night"],
+    "library-capsule": [600, 900, 0.12, "low2", "art-night"],
+    "library-header": [920, 430, 0.2, "low", "art-harbor"],
+    "library-hero": [3840, 1240, 0, "none", "art-harbor"],
+    "library-logo": [1280, 720, 0.28, "logo", null]
+  }
+}
