@@ -35,7 +35,7 @@ import { holdOff, holdShare, newHoldList } from './sim/holdList.ts'
 import { focusRow, listIndex, menuView, newMenu as newMenuList, openMenu, revealRows, scrollMarks, shownRows, stepMenu as stepMenuList, windowOf, type MenuResult, type MenuSpec, type MenuState as MenuListState } from './sim/menuList.ts' // (aliased: the pause menu's newMenu / stepMenu / MenuState until Q591 S8)
 import { newPointer, pointerStep, type PointerState } from './sim/menuPointer.ts'
 import { armTimberReward, categoryEmpty, newTimberReward, parentScreen, screenChoices, SCREEN_ROLE, VISIT_CHOOSE, visitSpec, takeTimberReward, type Screen, type TimberReward } from './sim/visit.ts'
-import { BOOK_GOODS_ROW, BOOK_LETGO_ROW, isBookHoldRow, BOOK_RESPEC_ROW, BOOK_SKILL_ROW, bookTabs, type BookTab, BOOK_TRAVEL_ROW, villagesRows, mateSpots, pruneMates, setMate, bookInfoRows, bookInfoStatus, bookTabAt, bookTabName, firstRowOf, stepBookTab, type BookInfo } from './sim/book.ts'
+import { BOOK_GOODS_ROW, BOOK_LETGO_ROW, villageOfRow, isBookHoldRow, BOOK_RESPEC_ROW, BOOK_SKILL_ROW, bookTabs, type BookTab, BOOK_TRAVEL_ROW, villagesRows, mateSpots, pruneMates, setMate, bookInfoRows, bookInfoStatus, bookTabAt, bookTabName, firstRowOf, stepBookTab, type BookInfo } from './sim/book.ts'
 import { allQuests, haroldRows, questCap, questKey, questNextStep, questRows, questStatus, questStepOpen, removedQuestKey, type QuestRow, type QuestWorld } from './sim/quests.ts'
 import { questText } from './content/quests.ts'
 import { eventLine, eventRows, eventStatus, logEvent, openAfterAdd, OUTCOME_IDS, type LogEvent } from './sim/eventLog.ts'
@@ -3329,6 +3329,18 @@ function chooseQuest(r: QuestRow): void {
   uiPlay('select')
   closeQuests()
 }
+/** Q716: a finger lifted from a travel row within this many seconds of the hold is a tap (the waypoint); later, a lift cancels the travel as before. */
+const TAP_MARK = 0.25
+/** Q716: the waypoint on village `vi` (its centre, as a quest's), or off it when it is already there; the book closes, as for a quest row. */
+function markVillage(q: QuestWorld, vi: number): void {
+  const v = q.villages[vi]
+  if (!v) return
+  const r = setWaypoint(waypoint, v.x, v.z), off = r.event === 'removed'
+  setWaypointNow(r.wp)
+  notify(off ? questText('toastRemoved') : questText('toastSet', { village: v.name }), 3)
+  uiPlay('select')
+  closeQuests()
+}
 /** Row `i` of the open book's tab chosen (Cross / Enter / a click / a tap). */
 function chooseBookRow(q: QuestWorld, rows: readonly { id: string }[], i: number): void {
   const tab = curBookTab()!
@@ -3340,6 +3352,7 @@ function chooseBookRow(q: QuestWorld, rows: readonly { id: string }[], i: number
   else if (tab === 'inventory' && BOOK_GOODS_ROW.test(rows[i]!.id)) tossGoods(Number(rows[i]!.id.slice(6))) // Q662 slice 3: held to the end, the whole lot goes
   else if (tab === 'personnel') chooseCrew(rows[i]!.id)
   else if (tab === 'villages' && BOOK_TRAVEL_ROW.test(rows[i]!.id)) uiPlay(fastTravel(Number(rows[i]!.id.slice(8))) ? 'select' : 'back') // Q655: held to the end, the boat is docked at that village (the book closes)
+  else if (tab === 'villages' && villageOfRow(rows[i]!.id) !== undefined) markVillage(q, villageOfRow(rows[i]!.id)!) // Q716: a village you cannot travel to (here, no dock yet, ...): choosing it puts the waypoint on it
   // (the other rows are display-only: never enabled, so never chosen; the book closes by its own controls, Q696)
 }
 /** Q636 (Pavel 2026-11-23: choosing an empty spot = pick a traveller aboard, a filled one = free it; instant, like the sail logo: cheap and undone the same way): a Crew row chosen. A Mate's spot: filled = freed (they go back to the travellers' list), empty = the picker (the travellers aboard not working, and Back);
@@ -3413,6 +3426,11 @@ function stepQuests(act: Actions): void {
   else { overTab = bookTabAt(lay.tabs, mousePosScreen.x, mousePosScreen.y, bookTabsNow().length); if (mouseWasPressed(0) && overTab >= 0) { mouseSwallow = true; tabTo = overTab } }
   if (tabTo >= 0) { if (tabTo !== bookTab) { openBookTab(q, tabTo); uiPlay('move') } return }
   if (!touchWidgets() && mouseWasPressed(0)) mouseSwallow = true // (any click on the open book is the book's: the camera must not orbit behind it)
+  if (curBookTab() === 'villages') { // Q716: Square / X / Delete on any village row, or a short tap on one you can travel to (a held one travels), puts the waypoint on it
+    const tap = touchWidgets() && touchOut.menuTap ? pickAt(touchOut.menuTap.x, touchOut.menuTap.y) : -1, tapId = tap >= 0 ? rows[listIndex(windowOf(bookList, spec), tap)]?.id : undefined
+    const id = act.quests.mark ? menuView(bookList, spec).rows[menuView(bookList, spec).focus]?.id : tapId && (!BOOK_TRAVEL_ROW.test(tapId) || bookList.hold <= TAP_MARK) ? tapId : undefined, vi = id === undefined ? undefined : villageOfRow(id)
+    if (vi !== undefined) { markVillage(q, vi); return }
+  }
   const r = runMenu(bookList, spec, view ? { rows: [] } : rects, { move: side ? (act.quests.move || (act.quests.side ?? 0)) as -1 | 0 | 1 : act.quests.move, hold: !!act.quests.hold || act.quests.select }, { at: pickAt, pointer: bookPointer }) // (Q591 slice 7: the shared core; a row is chosen as Cross goes down, the lumber row held; a click / finger-down chooses, a held one fills)
   if (overTab >= 0 || overClose) cursorWant = 'pointer' // (after runMenu, which resets the cursor off its rows)
   if (r.kind !== 'picked') return // (a greyed row refuses quietly: the information tabs' rows are display-only)
@@ -3464,7 +3482,7 @@ function drawQuests(family: ReturnType<typeof padFamilyOf> | null): void {
   if (!q) return
   const { t, l } = bookScreen(), tab = curBookTab()!
   const base = { sel: bookList.focus, family, w: mainCanvasSize.x, h: mainCanvasSize.y, touch: t, close: { mouse: { x: mousePosScreen.x, y: mousePosScreen.y } }, scale: l?.scale, safe: l ? menuSafe(l) : undefined, tabs: { names: bookTabsNow().map(bookTabName), sel: bookTab },
-    footer: { pad: [['l1', 'tab'], ['r1', 'tab'], ['dpad', 'select'], ['south', curBookTab() === 'villages' ? TRAVEL_TEXT.hold : crewHoldLabel() ?? 'choose'], ['east', (curBookTab() === 'almanac' && almanacView) || (curBookTab() === 'photos' && photosView) || (curBookTab() === 'personnel' && (crewPick !== undefined || skillsOpen)) ? 'back' : 'close'], ['options', 'pause']] as [PadSlot, string][], keys: questsFooter(curBookTab() === 'villages', crewHoldLabel(), bookSideBySide()) } }
+    footer: { pad: [['l1', 'tab'], ['r1', 'tab'], ['dpad', 'select'], ['south', curBookTab() === 'villages' ? TRAVEL_TEXT.hold : crewHoldLabel() ?? 'choose'], ...(curBookTab() === 'villages' ? [['west', TRAVEL_TEXT.mark]] : []), ['east', (curBookTab() === 'almanac' && almanacView) || (curBookTab() === 'photos' && photosView) || (curBookTab() === 'personnel' && (crewPick !== undefined || skillsOpen)) ? 'back' : 'close'], ['options', 'pause']] as [PadSlot, string][], keys: questsFooter(curBookTab() === 'villages', crewHoldLabel(), bookSideBySide()) } }
   if (tab === 'news') { const v = menuView(bookList, bookSpecNow(q)); drawHubMenu({ ...base, sel: v.focus, title: eventPageText('title'), lines: eventStatus(eventLog), slots: bookSlots(v.total), rows: v.rows, ...(v.marks ? { scroll: v.marks } : {}) }); return }
   if (tab === 'almanac') {
     const slots = bookListSlots()

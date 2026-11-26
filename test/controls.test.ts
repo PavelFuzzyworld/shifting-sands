@@ -352,6 +352,10 @@ describe('Quests menu mode (Q346)', () => {
     expect(decide(q({ pressed: ['tabPrev'] })).quests).toMatchObject({ side: 0, bumper: -1 })
     expect(decide(q({ pressed: ['quests', 'tabPrev'] })).quests).toMatchObject({ bumper: 0, back: true }) // the Q key closes, it is no bumper
   })
+  it('Q716: Square / X / Delete (waypointClear) is the Logbook\'s mark (the Villages tab: waypoint on the selected village); nothing else marks', () => {
+    expect(decide(q({ pressed: ['waypointClear'] })).quests.mark).toBe(true)
+    expect(decide(q({ pressed: ['menuSelect'] })).quests.mark).toBe(false)
+  })
 })
 
 describe('targeting panel mode (Q497)', () => {

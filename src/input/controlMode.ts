@@ -57,7 +57,7 @@ export type Ctl =
   | 'northUp'      // pressed: Z (minimap north up / heading up; play mode only; the pad has the pause-menu row only since Q346)
   | 'waypoint'     // pressed: Cross, Enter, Space, the touch WP button (the map screen only: set a waypoint at the cursor, or remove the one under it)
   | 'legend'        // pressed: Triangle, L, the touch LEGEND button (the map screen only: shows / hides the legend)
-  | 'waypointClear' // pressed: Square, Delete / X (the map screen only: clear the waypoint)
+  | 'waypointClear' // pressed: Square, Delete / X (the map screen: clear the waypoint; Q716, the Logbook's Villages tab: waypoint on the selected village)
   | 'lanterns'     // pressed: D-pad left, N (the ship's lanterns auto -> on -> off; play mode only: with L1 held D-pad left steps the scene)
   | 'minimap'      // pressed: Triangle, V, a tap on the touch minimap (the minimap's range near -> mid -> far -> off; play mode only; Triangle since 2026-11-18)
   | 'resetCamera'  // pressed: R (play mode only; Q677: the pad's R3 is the spyglass now)
@@ -115,7 +115,7 @@ export interface Actions {
   /** Open the Quests menu (R1 / Q / the touch QUEST button; play and dock modes, not with L1). Q346. */
   openQuests: boolean
   /** The ship's book's input (the Quests menu, only filled in 'quests' mode): `back` closes it (Circle, Backspace, Esc, Q, the touch QUEST button; NOT R1: Q384), `tab` = -1 / +1 previous / next tab (L1 / R1, Shift+Tab / Tab or E, D-pad or arrows left / right), `pause` closes it and opens the pause menu (Options, P). */
-  quests: { move: -1 | 0 | 1; select: boolean; back: boolean; pause: boolean; tab: -1 | 0 | 1; /** Pavel 2026-11-25: Left / Right alone (the D-pad, the arrows), and the bumpers alone (L1 / R1, Tab): on a page with two buttons side by side (an opened photo or Almanac entry) Left / Right move between the buttons and only the bumpers switch tabs. */ side?: -1 | 0 | 1; bumper?: -1 | 0 | 1; /** Q591 slice 7: Cross / Enter / Space held (the book's rows are chosen as Cross goes down; the Inventory's lumber row is HELD to toss one load). */ hold?: boolean }
+  quests: { move: -1 | 0 | 1; select: boolean; back: boolean; pause: boolean; tab: -1 | 0 | 1; /** Pavel 2026-11-25: Left / Right alone (the D-pad, the arrows), and the bumpers alone (L1 / R1, Tab): on a page with two buttons side by side (an opened photo or Almanac entry) Left / Right move between the buttons and only the bumpers switch tabs. */ side?: -1 | 0 | 1; bumper?: -1 | 0 | 1; /** Q591 slice 7: Cross / Enter / Space held (the book's rows are chosen as Cross goes down; the Inventory's lumber row is HELD to toss one load). */ hold?: boolean; /** Q716: Square / X / Delete pressed (the Villages tab: waypoint on the selected village, again: remove it). */ mark?: boolean }
   /** Minimap north up / heading up (Z; play mode only; the pad uses the pause-menu row). The old Circle / X rumble switch is gone: rumble stops at 0 % strength in the pause menu. */
   toggleNorthUp: boolean
   /** Map screen: set a waypoint at the cursor, or remove the one it is on (Cross / Enter / Space / the touch WP button). */
@@ -288,7 +288,7 @@ export function decide(f: Frame): Actions {
     const closeQ = q('quests') && !q('tabNext') // the Q key and the touch QUEST button close it; the pad's R1 is 'quests' AND 'tabNext' (it is next tab here), so it does not
     const tab = ((q('tabNext') || q('menuRight') ? 1 : 0) - ((q('tabPrev') && !closeQ) || q('menuLeft') ? 1 : 0)) as -1 | 0 | 1
     const side = (q('menuRight') - q('menuLeft')) as -1 | 0 | 1, bumper = (q('tabNext') - (q('tabPrev') && !closeQ ? 1 : 0)) as -1 | 0 | 1
-    return { ...off, mode: 'quests', togglePause: false, quests: { move: (q('menuDown') - q('menuUp')) as -1 | 0 | 1, select: !!q('menuSelect'), hold: f.held.has('doHold'), back: !!(q('circle') || q('mapClose') || q('escape') || closeQ), pause: !!q('pause'), tab, side, bumper } }
+    return { ...off, mode: 'quests', togglePause: false, quests: { move: (q('menuDown') - q('menuUp')) as -1 | 0 | 1, select: !!q('menuSelect'), hold: f.held.has('doHold'), back: !!(q('circle') || q('mapClose') || q('escape') || closeQ), pause: !!q('pause'), tab, side, bumper, mark: !!q('waypointClear') } }
   }
   const debug = f.held.has('debug')
   if (f.paused) { // the pause menu: Circle cancels out of it; the debug button (L1 / `) means nothing here (L1 is previous tab)

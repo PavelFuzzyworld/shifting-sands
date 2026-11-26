@@ -252,7 +252,7 @@ describe('Q678 the photo shows only with a camera', () => {
   })
   it('Q694: the Logbook key footer is short: Enter: choose, or the hold it names', () => {
     expect(questsFooter()).toContain('Enter: choose'); expect(questsFooter(false, 'toss')).toContain('Enter: hold: toss')
-    expect(questsFooter(true)).toContain(TRAVEL_TEXT.hold); expect(questsFooter().length).toBeLessThan(110)
+    expect(questsFooter(true)).toContain(TRAVEL_TEXT.hold); expect(questsFooter(true)).toContain(`X: ${TRAVEL_TEXT.mark}`); expect(questsFooter()).not.toContain('X:'); expect(questsFooter().length).toBeLessThan(110); expect(questsFooter(true).length).toBeLessThan(110) // (Q716)
     expect(questsFooter(false, undefined, true)).toBe('Arrows: select   Tab: tab   Enter: choose   Q / Esc: close / back') // (Pavel 2026-11-25: an opened photo / entry with two buttons side by side)
     expect(questsFooter()).toContain('Left / Right / Tab: tab')
   })

@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { stepTravelChoice, stepMapHold, travelPlaces, travelRows, type MapHold, type TravelWorld } from '../src/sim/fastTravel.ts'
 import { MENU_ITEMS, MENU_TABS, TOUCH_MENU_ITEMS, maxTabRows, menuItems, newMenu, pauseSpec, stepMenu, type MenuInput } from '../src/sim/pauseMenu.ts'
-import { BOOK_HOLD_ROWS, BOOK_TABS, BOOK_TRAVEL_ROW, firstRowOf, villagesRows } from '../src/sim/book.ts'
+import { BOOK_HOLD_ROWS, BOOK_TABS, BOOK_TRAVEL_ROW, firstRowOf, villageOfRow, villagesRows } from '../src/sim/book.ts'
 import { menuProblems, menuView, newMenu as newList, stepMenu as stepList } from '../src/sim/menuList.ts'
 import { DEFAULT_SETTINGS } from '../src/settings.ts'
 import { TUNING } from '../src/sim/tuning.ts'
@@ -94,17 +94,22 @@ describe('the pause menu\'s Travel row', () => {
 describe('the Logbook\'s Villages tab', () => {
   const name = (vi: number): string => `V${vi}`
   it('is the last tab', () => { expect(BOOK_TABS.at(-1)).toBe('villages') })
-  it('a row per found village (found order), no Close row (Q696); the ones you can travel to are enabled and say hold, the others are greyed with a reason', () => {
+  it('a row per found village (found order), no Close row (Q696); the ones you can travel to say hold (village:N), the others say why (place:N: Q716, choosing one puts the waypoint on it); all can be selected (Square = waypoint)', () => {
     const rows = villagesRows(travelRows(world({ here: 3 })), name)
-    expect(rows.map((r) => r.id)).toEqual(['village:2', 'village:0', 'village:3', 'village:1'])
-    expect(rows.map((r) => r.enabled)).toEqual([true, true, false, false])
+    expect(rows.map((r) => r.id)).toEqual(['village:2', 'village:0', 'place:3', 'place:1'])
+    expect(rows.map((r) => r.enabled)).toEqual([true, true, true, true])
+    expect(rows.map((r) => BOOK_TRAVEL_ROW.test(r.id))).toEqual([true, true, false, false])
+    expect(rows.map((r) => villageOfRow(r.id))).toEqual([2, 0, 3, 1])
+    expect(villageOfRow('empty')).toBeUndefined(); expect(villageOfRow('timber')).toBeUndefined()
+    const here2 = villagesRows(travelRows(world({ here: 2 })), name)
+    expect(here2[0]!.id).toBe('place:2'); expect(firstRowOf(here2)).toBe(1) // (the tab opens on its first village you can travel to)
     expect(rows.map((r) => r.note)).toEqual([TRAVEL_TEXT.hold, TRAVEL_TEXT.hold, TRAVEL_TEXT.here, TRAVEL_TEXT.noDock])
     expect(rows[0]!.label).toBe('V2')
   })
-  it('while blocked every village is greyed with the reason', () => {
+  it('while blocked every village says the reason and none is a travel row (a waypoint can still be put on them)', () => {
     const rows = villagesRows(travelRows(world({ blocked: 'fight' })), name)
-    expect(rows.every((r) => !r.enabled && r.note === TRAVEL_TEXT.fight)).toBe(true)
-    expect(firstRowOf(rows)).toBe(0) // (nothing to choose: the selection stays on row 0)
+    expect(rows.every((r) => r.enabled && !BOOK_TRAVEL_ROW.test(r.id) && r.note === TRAVEL_TEXT.fight)).toBe(true)
+    expect(firstRowOf(rows)).toBe(0)
   })
   it('nothing found yet: one line', () => {
     expect(villagesRows([], name).map((r) => r.id)).toEqual(['empty'])

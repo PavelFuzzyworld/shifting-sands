@@ -143,7 +143,8 @@ const book: Card = {
     { id: 'letgo', label: 'Crew: let a hand go', way: 'hold', enabled: true },
     { id: 'skill', label: 'Crew > Skills: add a point', way: 'hold', enabled: true },
     { id: 'respec', label: 'Crew > Skills: respec', way: 'hold', enabled: true },
-    { id: 'village', label: 'Villages: travel to a village', way: 'hold', enabled: true },
+    { id: 'village', label: 'Villages: travel to a village (Square: waypoint)', way: 'hold', enabled: true },
+    { id: 'place', label: 'Villages: waypoint on a village you cannot travel to', way: 'press', enabled: true },
   ],
 }
 const system: Group = { title: 'System menus', intro: 'Out-of-game and system menus: single press, except the rows marked.', cards: [title, ...pauseCards, book] }
