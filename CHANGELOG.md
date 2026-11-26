@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Q722: the train runners (the village skiffs that meet the trains) judge a rock buried by the sand at the rock, like the traders and skiffs, not at the runner: on a dune's slope a rock lower than the runner no longer drops out of what it steers round. A rock coming out of the sand under a runner no longer shoves it (the same buried memory as the other ships). Tests: test/trainWorldCache.test.ts.
+
 ## 0.8.0 (2026-11-25)
 
 - Fix (Pavel, 2026-11-25): at night the yellow-painted boats (the train tugs, some ships) no longer glow as if fluorescent: the night glow of lit windows also lit the model pack's yellow paint. Windows still glow; the lamps keep their flames.

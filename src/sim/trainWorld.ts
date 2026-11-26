@@ -4,7 +4,7 @@
 // trains see exactly what the player would see, not only what is streamed near the ship), and the open-water grid (`isOpen`: islands with their margin, rock villages, forests, rifts, the rim, every
 // village's pad and blend, the badlands), plus ground steeper than TUNING.trains.slopeMax. (The first design checked only a margin from a few features and a train drove through a scaled-up rock formation:
 // the props' colliders are the thing it missed.) Pure: no engine, no DOM.
-import { addColliders, buildHash, buried, nearby, removeColliders, type Collider, type ColliderHash } from './collision.ts'
+import { addColliders, buildHash, buried, ignoreBuried, nearby, removeColliders, type BuriedMemory, type Collider, type ColliderHash } from './collision.ts'
 import { layoutTile } from './props.ts'
 import { isOpen } from './routes.ts'
 import { heightAt } from './terrain.ts'
@@ -106,13 +106,17 @@ export function resetTrainCtx(ctx: TrainCtx): void { removeColliders(ctx.tileHas
 let GSEED = 1
 const ground = (gx: number, gz: number): number => heightAt(GSEED, gx, gz)
 const SOLIDS: Collider[] = []
-/** Every solid circle within `reach` m of (x, z) that a vessel's hull can hit (`vessels`: plus the other vessels' circles `ctx.ships`, for the runners): the world's (walls, towers, houses, docks, rifts) and the props' (not ships; not a rock the dune under (x, z) buries). Fills and returns `out` (default: ONE module array reused by every call: use it before the next call), so the per-tick cost is flat (Q316). */
-export function solidsAround(ctx: TrainCtx, x: number, z: number, reach: number, out: Collider[] = SOLIDS, vessels = false): Collider[] {
+/** Every solid circle within `reach` m of (x, z) that a vessel's hull can hit (`vessels`: plus the other vessels' circles `ctx.ships`, for the runners): the world's (walls, towers, houses, docks, rifts) and the props' (not ships; not a rock the dune buries, judged by the sand AT THE ROCK like the traders and skiffs, Q722: judged at (x, z), a rock lower on a dune's slope counted as buried and the arcs steered at it). With `mem` (a runner's, `hullReach` its hull's reach from (x, z)) a rock that came out of the sand under the hull stays ignored until the hull is clear of it (collision.ts ignoreBuried, Q681). Fills and returns `out` (default: ONE module array reused by every call: use it before the next call), so the per-tick cost is flat (Q316). */
+export function solidsAround(ctx: TrainCtx, x: number, z: number, reach: number, out: Collider[] = SOLIDS, vessels = false, mem?: BuriedMemory, hullReach = 0): Collider[] {
   ensureTiles(ctx, x, z, reach + BIG)
   out.length = 0
   GSEED = ctx.seed
-  for (const c of nearby(ctx.world.hash, x, z, reach)) if (c.kind !== 'ship' && !buried(c, ground, x, z)) out.push(c)
-  for (const c of nearby(ctx.tileHash, x, z, reach)) if (!buried(c, ground, x, z)) out.push(c)
+  const solid = (c: Collider): boolean => {
+    const b = buried(c, ground, c.x, c.z)
+    return mem ? !ignoreBuried(mem, c, b, Math.hypot(c.x - x, c.z - z) < c.r + hullReach) : !b
+  }
+  for (const c of nearby(ctx.world.hash, x, z, reach)) if (c.kind !== 'ship' && solid(c)) out.push(c)
+  for (const c of nearby(ctx.tileHash, x, z, reach)) if (solid(c)) out.push(c)
   if (vessels && ctx.ships) for (const c of ctx.ships) if (Math.abs(c.x - x) <= reach + c.r && Math.abs(c.z - z) <= reach + c.r) out.push(c) // (Q368: runners only)
   return out
 }

@@ -12,7 +12,7 @@
 // for `transferTime` s while people hop between runner and train (the people aboard the runner onto the train, the people on the train bound for that village onto the runner), peels away, sails back and
 // unloads onto the pier. A person is always in exactly one place (tested); everything is saved. Pure: no engine, no DOM.
 import { actionClip, CIVILIANS, crewPlacement, type CrewClip } from './crew.ts'
-import { type Collider } from './collision.ts'
+import { type BuriedMemory, type Collider } from './collision.ts'
 import { cellIndex, type Explored } from './explored.ts'
 import { HULLS } from './hulls.ts'
 import { getLighthouses } from './lighthouses.ts'
@@ -790,8 +790,8 @@ function finish(ctx: TrainCtx, r: Runner): void {
   pushOut(r, HULLS[RUNNER_HULL].circles, runnerSolids(ctx, r, 12))
 }
 
-/** A runner's steering memory (not saved: a restored runner starts fresh): the route round the villages, the progress watch and the escape from a wedge. */
-interface Nav { route?: [number, number][]; ri: number; rt: number; gx: number; gz: number; px: number; pz: number; acc: number; esc: number; escH: number; lastH: number; since: number }
+/** A runner's steering memory (not saved: a restored runner starts fresh): the route round the villages, the progress watch, the escape from a wedge and (Q722) the rocks it lay over while the sand buried them. */
+interface Nav extends BuriedMemory { route?: [number, number][]; ri: number; rt: number; gx: number; gz: number; px: number; pz: number; acc: number; esc: number; escH: number; lastH: number; since: number }
 const NAVS = new WeakMap<Runner, Nav>()
 function navOf(r: Runner): Nav {
   let n = NAVS.get(r)
@@ -835,8 +835,9 @@ function escape(ctx: TrainCtx, r: Runner, dt: number, n: Nav): void {
 /** Q368: what a runner's hull can hit within `reach` m: the world's solids, the other vessels' circles (`ctx.ships`: traders, skiffs, the player) and the other runners that are not alongside a train (those are placed by the choreography). */
 let VESSELS = true, GHOST_PLAYER = false // (set by stepRunner for the runner being stepped)
 let RUNNERS: readonly Runner[] = [] // (the runners of the state being stepped: set by stepTrains)
+const RUNNER_REACH = HULLS[RUNNER_HULL].circles.reduce((m, c) => Math.max(m, Math.abs(c.off) + c.r), 0) // (how far the hull reaches from its centre: overlapping a rock, for the buried memory)
 function runnerSolids(ctx: TrainCtx, r: Runner, reach: number): Collider[] {
-  const out = solidsAround(ctx, r.x, r.z, reach, undefined, VESSELS)
+  const out = solidsAround(ctx, r.x, r.z, reach, undefined, VESSELS, navOf(r), RUNNER_REACH)
   if (!VESSELS) return out
   const pl = ctx.player
   if (pl && !GHOST_PLAYER && Math.abs(pl.x - r.x) <= reach + pl.r && Math.abs(pl.z - r.z) <= reach + pl.r) out.push(pl)
