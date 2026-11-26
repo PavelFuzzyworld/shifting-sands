@@ -226,7 +226,7 @@ export function drawMinimap(a: MinimapArgs): void {
   }
   if (a.statue) {
     const [mx, my] = worldToMini(a.statue.x, a.statue.z, a.ship.x, a.ship.z, theta, r, range)
-    if (insideDisc(mx, my, r)) drawIcon('person', cx + mx, cy + my, 11, CSS.statue, { outline: '#2a2418', ctx })
+    if (insideDisc(mx, my, r)) drawIcon('statue', cx + mx, cy + my, 11, CSS.statue, { outline: '#2a2418', ctx })
   }
   for (const p of a.lighthouses ?? []) {
     const [mx, my] = worldToMini(p.x, p.z, a.ship.x, a.ship.z, theta, r, range)

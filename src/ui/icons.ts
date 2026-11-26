@@ -10,6 +10,7 @@ import { Color, mainContext } from 'littlejsengine'
 export const ICON_FILES = {
   house: 'structure_house', // a village (map, minimap, legend)
   person: 'pawn', // a village's traveller is aboard
+  statue: 'chess_queen', // Edith's place (Q724: her own icon, a crowned figure on a plinth; the traveller keeps the pawn)
   castle: 'structure_wall', // a rock village
   tower: 'structure_tower', // a lighthouse
   pennant: 'flag_triangle', // a forest post; the loading screen's sail

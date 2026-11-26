@@ -91,8 +91,8 @@ export function drawWarnBand(x0: number, y0: number, x1: number, y1: number, k =
 export function drawWarnMark(sx: number, sy: number, k = 1): void { drawIcon('warning', sx, sy, 24 * k, C.warnMark, { outline: '#000' }) } // (Q433: the Kenney warning icon)
 /** A find in the sand, once seen (Q440): the Kenney diamond icon in gold with a dark outline. */
 export function drawFindMark(sx: number, sy: number, k = 1): void { drawIcon('gem', sx, sy, 22 * k, C.find, { outline: '#000' }) }
-/** Edith's place (Q715), once Harold has told her story: the Kenney pawn icon in pale stone with a dark outline. */
-export function drawStatueMark(sx: number, sy: number, k = 1): void { drawIcon('person', sx, sy, 22 * k, C.statue, { outline: '#000' }) }
+/** Edith's place (Q715), once Harold has told her story: the Kenney chess queen icon (Q724: her own, not the stranded traveller's pawn) in pale stone with a dark outline. */
+export function drawStatueMark(sx: number, sy: number, k = 1): void { drawIcon('statue', sx, sy, 22 * k, C.statue, { outline: '#000' }) }
 /** A dust storm (legend sample): a small tan blob with a dashed outline and an arrow along its heading (+x). */
 export function drawStormSymbol(sx: number, sy: number, k = 1): void {
   mini(sx, sy, k, (c) => {
