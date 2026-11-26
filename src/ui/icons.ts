@@ -29,6 +29,10 @@ export const ICON_FILES = {
   musicOn: 'audioOn', // the music button: a speaker with sound waves (Pavel, Q420: "just a speaker icon")
   steps: 'steps', // the speed bar's thumb (Kenney Cursor Pack; Pavel 2026-11-20)
   musicOff: 'audioOff', // ... and without them (drawn red) when the music is off
+  touchButton: 'mc_a_button_circle', // Q709: a touch button's face (Kenney Mobile Controls, Style A: dark, drawn untinted)
+  touchButtonDown: 'mc_hl_button_circle_highlight', // ... its ring while a finger is on it (Highlights A, gold)
+  stickPad: 'mc_a_joystick_circle_pad_d', // the steer stick's base (it appears where the finger lands)
+  stickNub: 'mc_a_joystick_circle_nub_a', // ... and its knob
 } as const
 export type IconId = keyof typeof ICON_FILES
 

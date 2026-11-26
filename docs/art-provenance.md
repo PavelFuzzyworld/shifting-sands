@@ -343,6 +343,9 @@ Copied to `public/assets/ui-icons/` (Q433, `src/ui/icons.ts`): from `kenney_cros
 ## Kenney Cursor Pack 1.1 (CC0 1.0)
 Created/distributed by Kenney (www.kenney.nl). License: `public/assets/licenses/kenney-cursor-pack.txt`. Copied to `public/assets/ui-icons/` (`src/ui/icons.ts`): from `kenney_cursor-pack/PNG/Basic/Double/`: steps (the speed bar's thumb, Pavel 2026-11-20).
 
+## Kenney Mobile Controls 1.0 (CC0 1.0)
+Created/distributed by Kenney (www.kenney.nl). License: `public/assets/licenses/kenney-mobile-controls.txt`. Copied to `public/assets/ui-icons/` (Q709, `src/ui/touchOverlay.ts`): from `mobile-controls-1/Sprites/Style A/Large (2×)/` button_circle, joystick_circle_pad_d (the plain base: the stick steers sideways only), joystick_circle_nub_a and from `Highlights A/Large (2×)/` button_circle_highlight, renamed mc_a_button_circle, mc_hl_button_circle_highlight, mc_a_joystick_circle_pad_d, mc_a_joystick_circle_nub_a (the touch buttons, their pressed ring and the steer stick, Pavel 2026-11-25).
+
 ## Kenney Input Prompts 1.5 (CC0 1.0)
 License: `public/assets/licenses/kenney-input-prompts.txt`. Source: `PlayStation Series`, `Xbox Series`, `Nintendo Switch` and `Keyboard & Mouse` (each `Default/`). Files used (92), in `public/assets/ui/`:
 

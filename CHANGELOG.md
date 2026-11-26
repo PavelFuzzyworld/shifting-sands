@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- New look for the touch controls (Q709; Pavel, 2026-11-25): the on-screen buttons and the steering stick use Kenney's Mobile Controls art; a button you are pressing gets a gold ring.
 - The Store is now its own place in a village's menu, next to the Inn (Q720; Pavel, 2026-11-25), instead of a row inside the Inn.
 - The Logbook's Purse tab lists everything that came in and went out as a scrolled list, like the Log (Q718; Pavel, 2026-11-25): it remembers the last 300 lines instead of 12, and you can scroll through them all.
 - The Logbook's Villages tab can put a waypoint on a village (Q716; Pavel, 2026-11-25): Square (X or Delete on a keyboard) on any village, or a short tap on touch, sets the waypoint there instead of travelling; again removes it. A village you can't travel to (no dock yet, or you are there) takes the waypoint with Cross / Enter / a tap.

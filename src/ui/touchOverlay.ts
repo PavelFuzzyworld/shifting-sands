@@ -1,7 +1,7 @@
 // The touch widgets (Q251 stage 1), drawn in LittleJS screen space over the game: Pause, Map (or the X on the map screen), the steer stick while a finger
 // is on it, and the throttle / brake lever. Geometry from src/input/touch.ts (the same rects the finger hit-tests use). Drawn only while the last input was a touch.
 import { drawBorderFill } from './holdList.ts'
-import { Color, drawCircle, drawRect, drawTextScreen, vec2 } from 'littlejsengine'
+import { Color, drawRect, drawTextScreen, vec2 } from 'littlejsengine'
 import { HOLD_MARK } from '../content/menu.ts'
 import type { ButtonId, Rect, TouchLayout, TouchMode, TouchView } from '../input/touch.ts'
 import { TOUCH } from '../input/touch.ts'
@@ -19,7 +19,8 @@ export interface TouchState2 { tilt: boolean; /** Q677: the spyglass may open: d
 
 function button(r: Rect, id: ButtonId, down: boolean, scale: number, st: TouchState2): void {
   const [cx, cy] = ctr(r)
-  drawCircle(vec2(cx, cy), r.w, new Color(0.04, 0.05, 0.09, down ? 0.75 : 0.5), 3 * scale, new Color(1, 1, 1, down ? 0.95 : 0.6), false, true)
+  drawIcon('touchButton', cx, cy, r.w, undefined, { alpha: down ? 0.95 : 0.72 }) // (Q709: the Kenney Mobile Controls button, Style A; pressed: its gold highlight ring round it)
+  if (down) drawIcon('touchButtonDown', cx, cy, r.w * 1.12, undefined)
   const ink = new Color(1, 1, 1, down ? 1 : 0.85)
   const label = (t: string, size: number, dy = 0): void => drawTextScreen(t, vec2(cx, cy + dy), size * r.w, ink, 3 * scale, BLACK, 'center')
   if (id === 'pause') {
@@ -57,8 +58,8 @@ export function drawTouchOverlay(l: TouchLayout, v: TouchView, mode: TouchMode, 
   else if (st.aimOn) button(l.aim, 'aim', v.down.has('aim'), k, st)
   if (st.glassOn && !st.viewOn) button(l.glass, 'glass', v.down.has('glass'), k, st) // Q677: left of AIM
   if (st.interactOn) {
-    button(l.interact, 'interact', v.down.has('interact'), k, st)
     const hp = st.holdProgress ?? 0
+    button(l.interact, 'interact', v.down.has('interact') && hp <= 0, k, st) // (Q709: no gold pressed ring under the hold ring: one signal at a time)
     if (hp > 0) drawBorderFill(l.interact, hp, k, true) // (Q680, Pavel 2026-11-24: the hold fills a ring round the WHOLE button, clockwise, white -> blue, the action at 360°)
   }
   // Lever: a track, the notch (throttle above, brake below), the thumb where the level is.
@@ -75,9 +76,9 @@ export function drawTouchOverlay(l: TouchLayout, v: TouchView, mode: TouchMode, 
   // Steer stick: only while a finger is on it (floating: it appears where the finger landed).
   if (v.steerOrigin && v.steerKnob) {
     const R = TOUCH.steerRadius * k
-    drawCircle(vec2(v.steerOrigin.x, v.steerOrigin.y), R * 2, new Color(0.04, 0.05, 0.09, 0.3), 3 * k, new Color(1, 1, 1, 0.5), false, true)
+    drawIcon('stickPad', v.steerOrigin.x, v.steerOrigin.y, R * 2.3, undefined, { alpha: 0.6 }) // (Q709: the Kenney Mobile Controls stick, Style A)
     const dx = Math.max(-R, Math.min(R, v.steerKnob.x - v.steerOrigin.x))
-    drawCircle(vec2(v.steerOrigin.x + dx, v.steerOrigin.y), R * 0.8, new Color(1, 1, 1, 0.55), 0, BLACK, false, true)
+    drawIcon('stickNub', v.steerOrigin.x + dx, v.steerOrigin.y, R * 1.05, undefined, { alpha: 0.9 })
   }
   if (st.tilt) drawTextScreen('Tilt', vec2(l.steerZone.x + 30 * k, l.safe.y + l.safe.h - 14 * k), 12 * k, new Color(1, 0.85, 0.3, 0.8), 2 * k, BLACK, 'left') // reminder that the phone steers too
   if (help) { // the "?" help: the steer area outlined, a label next to every widget and gesture

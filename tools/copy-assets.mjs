@@ -33,6 +33,10 @@ const ICON_CURSOR = ['steps'] // (Pavel 2026-11-20: the speed bar's thumb is the
 const CROSSHAIR = join(KENNEY, 'kenney_crosshair-pack')
 const SHOOTER = join(KENNEY, 'kenney_space-shooter-remastered')
 const CURSOR = join(KENNEY, 'kenney_cursor-pack')
+// Q709 (Pavel 2026-11-25): the touch buttons and the steer stick from Kenney Mobile Controls (CC0; the pack has no kenney_ prefix). Copied as mc_<style>_<name> (the styles share file names).
+const MOBILE = join(KENNEY, 'mobile-controls-1')
+const ICON_MOBILE = ['mc_a_button_circle', 'mc_hl_button_circle_highlight', 'mc_a_joystick_circle_pad_d', 'mc_a_joystick_circle_nub_a']
+const MOBILE_DIR = { a: 'Style A', hl: 'Highlights A' }
 
 const MODELS = [
   'ship-small', 'ship-medium', 'ship-large', 'ship-pirate-small', 'ship-pirate-medium', 'ship-pirate-large',
@@ -259,6 +263,8 @@ for (const n of ICON_CROSSHAIR) copyFileSync(join(CROSSHAIR, 'PNG', 'White Retin
 for (const n of ICON_SHOOTER) copyFileSync(join(SHOOTER, 'PNG', 'Power-ups', `${n}.png`), `public/assets/ui-icons/${n}.png`)
 for (const n of ICON_CURSOR) copyFileSync(join(CURSOR, 'PNG', 'Basic', 'Double', `${n}.png`), `public/assets/ui-icons/${n}.png`)
 copyFileSync(join(CURSOR, 'License.txt'), 'public/assets/licenses/kenney-cursor-pack.txt')
+for (const n of ICON_MOBILE) { const [, style, ...rest] = n.split('_'); copyFileSync(join(MOBILE, 'Sprites', MOBILE_DIR[style], 'Large (2×)', `${rest.join('_')}.png`), `public/assets/ui-icons/${n}.png`) }
+copyFileSync(join(MOBILE, 'License.txt'), 'public/assets/licenses/kenney-mobile-controls.txt')
 copyFileSync(join(CROSSHAIR, 'License.txt'), 'public/assets/licenses/kenney-crosshair-pack.txt')
 copyFileSync(join(SHOOTER, 'License.txt'), 'public/assets/licenses/kenney-space-shooter-remastered.txt')
 
@@ -354,6 +360,9 @@ Copied to \`public/assets/ui-icons/\` (Q433, \`src/ui/icons.ts\`): from \`kenney
 
 ## Kenney Cursor Pack 1.1 (CC0 1.0)
 Created/distributed by Kenney (www.kenney.nl). License: \`public/assets/licenses/kenney-cursor-pack.txt\`. Copied to \`public/assets/ui-icons/\` (\`src/ui/icons.ts\`): from \`kenney_cursor-pack/PNG/Basic/Double/\`: ${ICON_CURSOR.join(', ')} (the speed bar's thumb, Pavel 2026-11-20).
+
+## Kenney Mobile Controls 1.0 (CC0 1.0)
+Created/distributed by Kenney (www.kenney.nl). License: \`public/assets/licenses/kenney-mobile-controls.txt\`. Copied to \`public/assets/ui-icons/\` (Q709, \`src/ui/touchOverlay.ts\`): from \`mobile-controls-1/Sprites/Style A/Large (2×)/\` button_circle, joystick_circle_pad_d (the plain base: the stick steers sideways only), joystick_circle_nub_a and from \`Highlights A/Large (2×)/\` button_circle_highlight, renamed ${ICON_MOBILE.join(', ')} (the touch buttons, their pressed ring and the steer stick, Pavel 2026-11-25).
 
 ## Kenney Input Prompts 1.5 (CC0 1.0)
 License: \`public/assets/licenses/kenney-input-prompts.txt\`. Source: \`PlayStation Series\`, \`Xbox Series\`, \`Nintendo Switch\` and \`Keyboard & Mouse\` (each \`Default/\`). Files used (${GLYPHS.length}), in \`public/assets/ui/\`:

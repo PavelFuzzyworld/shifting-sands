@@ -2107,3 +2107,8 @@ Pavel: "the transition to and from spyglass is instant. can we introduce a short
 
 - The top of a village's menu is Mayor, Harbour master, Inn, Store (then Set sail); the Store row is there whenever the Inn used to show it (a real dock, not the shout form or the dinghy) and is never greyed (its own rows say why). Back from the Store goes to the top. The Inn keeps Sleep, Take travellers aboard and Hire crew; with none of them it is greyed like any empty category. Harold's rows stay on the Store screen; his quest notes say "at the Store".
 
+## Q709: Kenney Mobile Controls for the touch UI (2026-11-25)
+
+- **Pack**: `~/code/kenney/mobile-controls-1` (Pavel's drop; CC0 1.0, its License.txt copied to `public/assets/licenses/kenney-mobile-controls.txt`; listed in docs/art-provenance.md by `npm run assets`). Four files, Large (2x), renamed `mc_<style>_<name>` (the eight styles share file names).
+- **Style A** (dark, solid, as the old translucent dark discs) for every round touch button (drawn untinted at 72 % alpha, 95 % pressed) with the gold **Highlights A** ring round a pressed button (the old pressed state was a brighter white ring); the steer stick is the plain Style A pad (pad_d: the four-arrow pad_a suggested a 2-axis stick, but it steers sideways only; reviewer) and the Style A knob. While the Interact button's hold ring fills, the gold pressed ring is left out (one signal at a time). The labels (Map, Book, Glass, Dock (hold) ...) and the Pause icon stay as they were; the hold ring (Q680) still fills round the Interact button. The lever (Go / Brake) is still drawn in code: the pack has no slider. Other styles (white B, outline C / D) are one file name away if Pavel prefers.
+
