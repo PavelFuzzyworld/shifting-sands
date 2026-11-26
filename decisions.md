@@ -2117,3 +2117,9 @@ Pavel: "the transition to and from spyglass is instant. can we introduce a short
 - **What (Pavel):** since Q720 the top screen at a real dock has five rows (Mayor, Harbour master, Inn, Store, Set sail) while the other screens had four places, so the desktop panel changed size from screen to screen; Pavel: make every village menu screen five rows tall (keep the menu scale constant).
 - **Phones (Pavel, 2026-11-26: "Desktop 5, phones 4"):** touch keeps four places (`VISIT_ROWS_TOUCH`): a fifth slot at 800x330 flips the panel into two columns. The touch top screen at a real dock still gets five places (two columns there), as since Q720.
 - **How:** `VISIT_ROWS_BASE` became `VISIT_ROWS_DESKTOP` = 5 / `VISIT_ROWS_TOUCH` = 4, `visitBase(touch)`, `visitPlaces(n, touch)` (src/sim/villageMenu.ts); the drawing and the hit tests (src/main.ts) pass the touch flag. At 852x393 the desktop shrink goes from 0.773 to 0.703 (above the 0.6 floor).
+
+## Q725: the phone top screen in one column (2026-11-26)
+
+- **What (Pavel):** on phones the top screen at a real dock (five rows since Q720) stays ONE column like every other village screen (it flipped to two at 800x330).
+- **The fit (Pavel's pick of four options, 2026-11-26):** at 800x330 the panel had room for four 44 px rows. On that screen only (`visitCompact`: touch, screen 'top', five places) the status line under the title goes (the Mayor's screen has the news), the header and foot are tighter, and rows may be `COMPACT_ROW_H` = 40 px: five fit exactly where four did. Rejected: scrolling Set sail out of sight, Set sail as a round top-band button, keeping two columns.
+

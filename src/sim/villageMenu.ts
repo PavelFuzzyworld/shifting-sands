@@ -91,7 +91,7 @@ export interface MenuLayout {
   /** The speaker's window, when the menu has a speaker and the screen has room for it (the panel then sits beside it). */
   portrait?: PortraitLayout
   x: number; y: number; w: number; h: number; rowH: number; top: number; header: number
-  /** Columns of rows (Q329): 1, or 2 on touch when the rows would be shorter than 44 CSS px in one column (the train menu's six rows on 800x330). Rows fill the first column top to bottom, then the second. */
+  /** Columns of rows (Q329): 1, or 2 on touch when the rows would be shorter than 44 CSS px in one column (the train menu's six rows on 800x330; Q725: 40 px for the compact village top screen). Rows fill the first column top to bottom, then the second. */
   cols: number
   /** Content padding inside the panel border, the title's centre y and size, and the status block (desktop: the inset's rectangle; touch: the one line's box). */
   pad: number; titleY: number; titleSize: number; status: Rect
@@ -122,7 +122,7 @@ export const PORTRAIT_MIN_W = 792
  * the rows are contiguous (a tap anywhere in a slot picks it). `scale` = canvas pixels per CSS pixel. Q579: a desktop panel too tall for a short screen is shrunk as a whole (`fit`, see `desktopFit`); touch is not.
  */
 /** With `safe` (touch only, CSS px scaled to canvas px like everything: the touch layout's safe-area rectangle) the panel, the window and the top band sit inside it. With `speaker` (Q327) the speaker's window sits beside the panel and `portrait` is set; Desktop: the window is 232 wide and the panel 520, 12 apart, centred as a group, and the window is left out below `PORTRAIT_MIN_W` (792) wide. Touch: the window is a left column under the top band, clamp(24 % of the width, 150..210 CSS px) wide, as tall as the panel, with the panel to its right. */
-export function villageMenuLayout(w: number, h: number, rows: number, touch: boolean, scale = 1, speaker = false, safe?: Rect, tabs = false): MenuLayout {
+export function villageMenuLayout(w: number, h: number, rows: number, touch: boolean, scale = 1, speaker = false, safe?: Rect, tabs = false, compact = false): MenuLayout {
   const fit = touch ? 1 : desktopFit(h, rows, scale, tabs ? DESKTOP_FIT_MIN : DESKTOP_FIT_HARD), s = scale * fit // (desktop, Q579: a short screen shrinks the whole panel, down to DESKTOP_FIT_MIN for the tabbed Logbook and DESKTOP_FIT_HARD for the other menus)
   const gap = (touch ? 8 : 12) * s
   const sx = touch && safe ? safe.x : 0, sw = touch && safe ? safe.w : w, sy = touch && safe ? safe.y : 0, sb = touch && safe ? safe.y + safe.h : h // (touch: everything sits inside the safe area, the notch's and the rounded corners' insets)
@@ -141,12 +141,12 @@ export function villageMenuLayout(w: number, h: number, rows: number, touch: boo
     return { ...base, portrait: { win, image: { x: box.x + (box.w - iw) / 2, y: box.y + (box.h - ih) / 2, w: iw, h: ih }, plate: { x: wx + pad, y: win.y + ph - pad - plateH, w: ww - 2 * pad, h: plateH } } }
   }
   if (touch) {
-    const pad = 10 * s, header = pad + (tabs ? 38 : 26) * s + 18 * s + 6 * s, foot = 10 * s, band = sy + TOUCH_TOP_BAND * s, avail = sb - band - 8 * s
-    const cols = rows > 1 && (avail - header - foot) / rows < 43 * s ? 2 : 1, per = Math.ceil(Math.max(1, rows) / cols) // (1 px of slack: the village menu's four rows sit right at 44 px on 800x330, and a fractional canvas scale must not flip it to two columns)
+    const pad = 10 * s, header = pad + (tabs ? 38 : 26) * s + (compact ? 2 * s : 18 * s + 6 * s), foot = (compact ? 8 : 10) * s, band = sy + TOUCH_TOP_BAND * s, avail = sb - band - 8 * s, minH = compact ? COMPACT_ROW_H : 44 // (Q725 `compact`: no status line, a tighter header and foot, rows down to 40 px: five fit where four did at 800x330)
+    const cols = rows > 1 && (avail - header - foot) / rows < (minH - 1) * s ? 2 : 1, per = Math.ceil(Math.max(1, rows) / cols) // (1 px of slack: the village menu's four rows sit right at 44 px on 800x330 (Q725: the compact top screen's five right at 40), and a fractional canvas scale must not flip it to two columns)
     if (cols === 2 && ww <= 0) { pw = Math.min(0.9 * sw, 1.25 * pw); x = sx + (sw - pw) / 2 } // (two columns: a wider panel, still inside the safe area)
-    const rowH = Math.max(44 * s, Math.min(56 * s, (avail - header - foot) / per)), ph = header + per * rowH + foot
+    const rowH = Math.max(minH * s, Math.min(56 * s, (avail - header - foot) / per)), ph = header + per * rowH + foot
     const y = band + (tabs ? 0 : Math.max(0, (avail - ph) / 2)) // (the book's tab strip stays put from tab to tab: the panel hangs from the top band)
-    return place({ x, y, w: pw, h: ph, rowH, cols, top: y + header, header, pad, titleY: y + pad + 13 * s, titleSize: 24 * s, status: { x: x + 20 * s, y: y + pad + (tabs ? 38 : 26) * s, w: pw - 40 * s, h: 18 * s }, ...(tabs ? { tabs: { x: x + pad, y: y + pad - 2 * s, w: pw - 2 * pad, h: 36 * s } } : {}) })
+    return place({ x, y, w: pw, h: ph, rowH, cols, top: y + header, header, pad, titleY: y + pad + 13 * s, titleSize: 24 * s, status: { x: x + 20 * s, y: y + pad + (tabs ? 38 : 26) * s, w: pw - 40 * s, h: compact ? 0 : 18 * s }, ...(tabs ? { tabs: { x: x + pad, y: y + pad - 2 * s, w: pw - 2 * pad, h: 36 * s } } : {}) })
   }
   const pad = 22 * s, rowH = 48 * s, y = DESKTOP_TOP, header = 196 * s, foot = 44 * s, ph = header + rows * rowH + foot
   const gw = 34 * s // (the book's strip leaves this much at each end for the previous / next tab glyphs)
@@ -220,11 +220,15 @@ export const visitBase = (touch: boolean): number => (touch ? VISIT_ROWS_TOUCH :
 export const visitPlaces = (n: number, touch: boolean): number => Math.min(MENU_ROWS_MAX, Math.max(visitBase(touch), n))
 export const VISIT_SLOTS = VISIT_ROWS_DESKTOP + 1
 export const VISIT_SLOTS_TOUCH = VISIT_ROWS_TOUCH
-/** The panel's row slots for a hold list of `n` row places (Q584: the train menu's list has six): desktop the rows and the description box, touch the rows only (the description is a card in the top band; more than four rows go to two columns). */
+/** Q725 (Pavel 2026-11-26): on touch the top screen at a real dock (five rows: Mayor, Harbour master, Inn, Store, Set sail) stays in ONE column: it drops the status line under the title (the Mayor's screen
+ *  has the same news) and its rows may be COMPACT_ROW_H = 40 px instead of 44, so at 800x330 five rows fit exactly where four did. Only that screen: every other touch screen keeps 44 px rows. */
+export const COMPACT_ROW_H = 40
+export const visitCompact = (touch: boolean, screen: string, places: number): boolean => touch && screen === 'top' && places === VISIT_ROWS_TOUCH + 1
+/** The panel's row slots for a hold list of `n` row places (Q584: the train menu's list has six): desktop the rows and the description box, touch the rows only (the description is a card in the top band; more than four rows go to two columns, except the compact top screen, Q725). */
 export const listSlots = (n: number, touch: boolean): number => (touch ? n : n + 1)
 /** Where the village list's rows and its description box are, for the drawing, the mouse and the touch hit tests: the same layout for all (`speaker` = the portrait window is beside the panel; `avoid` = the touch buttons in the top band, the card goes in the widest free stretch left between them). Rows in the order given. */
-export function villageListRects(w: number, h: number, touch: boolean, scale = 1, speaker = false, safe?: Rect, avoid: readonly Rect[] = [], n = visitBase(touch), scroll?: { pinned: boolean }): { rows: Rect[]; desc: Rect; marks?: { up: Rect; down: Rect }; fit?: number } {
-  const ns = listSlots(n, touch), lay = villageMenuLayout(w, h, ns, touch, scale, speaker, safe), slots = menuRowRects(lay, ns, scroll ? scrollGutterW(lay, touch, scale) : 0), rows = slots.slice(0, n) // (Q627: a scrolling list gives the rows' right end to the marker column; the desktop description box stays full width)
+export function villageListRects(w: number, h: number, touch: boolean, scale = 1, speaker = false, safe?: Rect, avoid: readonly Rect[] = [], n = visitBase(touch), scroll?: { pinned: boolean }, compact = false): { rows: Rect[]; desc: Rect; marks?: { up: Rect; down: Rect }; fit?: number } {
+  const ns = listSlots(n, touch), lay = villageMenuLayout(w, h, ns, touch, scale, speaker, safe, false, compact), slots = menuRowRects(lay, ns, scroll ? scrollGutterW(lay, touch, scale) : 0), rows = slots.slice(0, n) // (Q627: a scrolling list gives the rows' right end to the marker column; the desktop description box stays full width)
   const marks = scroll ? scrollMarkRects(lay, n, touch, scale, scroll.pinned) : undefined, m = marks ? { marks } : {}
   if (!touch) return { rows, desc: menuRowRects(lay, ns)[n]!, ...m, ...(lay.fit !== undefined ? { fit: lay.fit } : {}) } // (Q670: the desktop shrink, so a hit test scales its insets as the drawing does)
   const sx = safe?.x ?? 0, sw = safe?.w ?? w, sy = safe?.y ?? 0, band = TOUCH_TOP_BAND * scale, g = bandGap(avoid, sx + 8 * scale, sx + sw - 8 * scale, sy + band)

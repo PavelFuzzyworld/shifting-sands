@@ -16,7 +16,7 @@ import { applyAvailability, dockHint, newFeasibility, feasibleStaged, trainHint 
 import { dockText, holdTo, TOUCH_LABEL, touchLabel } from './content/dock.ts'
 import { drawLoading, loadingMark, loadingMarks, loadingPart, loadingStep, loadingYield } from './ui/loading.ts'
 import { blendCam, CUT_MIN, dockCamTarget, dockShot, planProgress, trainCamTarget, yawGap, type CamPose, type TrainCamPhase } from './sim/dockCamera.ts'
-import { adjustAt, heldValueInset, hireRowIndex, menuRowRects, scrollGutterW, scrollMarkRects, statusLines, tierOfRow, villageListRects, villageListAt, visitPlaces, villageMenuLayout, villageMenuPick, type VillageInfo, type VillageRowId } from './sim/villageMenu.ts'
+import { adjustAt, heldValueInset, hireRowIndex, menuRowRects, scrollGutterW, scrollMarkRects, statusLines, tierOfRow, villageListRects, villageListAt, visitCompact, visitPlaces, villageMenuLayout, villageMenuPick, type VillageInfo, type VillageRowId } from './sim/villageMenu.ts'
 import { abortTrainDock, beginApproach, beginCatch, catchBlackStep, beginCouple, switchRide, beginUncouple, beginUndock, boatFit, lockAt, resumeRide, newTrainDock, stepTrainDock, canCatch, toWorld, trainCatchLapseDone, trainCinematic, trainFrozen, trainKinematic, trainLapsing, trainOffer, trainRiding, trainSavePose, type TrainDockEvent, type TrainOffer } from './sim/trainDock.ts'
 import { TRAIN_LIST_ROWS, trainRows, trainSpec, type TrainInfo, type TrainRow } from './sim/trainMenu.ts'
 import { lookViewName, trainName, trainText } from './content/trains.ts'
@@ -1519,7 +1519,7 @@ const visitSpecNow = (): ReturnType<typeof visitSpec> => { const i = villageInfo
 /** Q471 / Q583: the village list's rows now, as the player sees them (hidden rows dropped: Q591 slice 4, the Ships screen's current tier). */
 const visitRowsNow = () => shownRows(visitSpecNow()) as ReturnType<typeof screenChoices>
 /** Q591 slice 4: where the village list's rows (on screen) and its description are: the panel has `visitPlaces` row places (Q723: 5 on desktop, 4 on touch, up to 6). */
-const visitRectsNow = (speaker: boolean) => villageListRects(mainCanvasSize.x, mainCanvasSize.y, touchWidgets(), touchDom?.layout().scale ?? 1, speaker, touchWidgets() && touchDom ? menuSafe(touchDom.layout()) : undefined, touchWidgets() && touchDom ? menuButtons(touchDom.layout()) : [], visitPlaces(visitRowsNow().length, touchWidgets()), scrollMarks(visitList, visitSpecNow()))
+const visitRectsNow = (speaker: boolean) => villageListRects(mainCanvasSize.x, mainCanvasSize.y, touchWidgets(), touchDom?.layout().scale ?? 1, speaker, touchWidgets() && touchDom ? menuSafe(touchDom.layout()) : undefined, touchWidgets() && touchDom ? menuButtons(touchDom.layout()) : [], visitPlaces(visitRowsNow().length, touchWidgets()), scrollMarks(visitList, visitSpecNow()), visitCompact(touchWidgets(), visitScreen, visitPlaces(visitRowsNow().length, touchWidgets())))
 /** The solid ships round the ship (traders, skiffs, runners, train cars): the autopilot waits for them. */
 function dockBlocked(): boolean {
   const run = dock.run, plan = dock.plan

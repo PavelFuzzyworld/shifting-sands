@@ -965,7 +965,7 @@ if (names.includes('spyglass-night')) { // Q678: the spyglass at NIGHT with the 
 }
 if (names.includes('store')) { // Q662: the Store (Q720: a row on the village's top screen, beside the Inn), desktop 1280x720 and touch 667x375, the sailboat at the home village with coins: the top screen (Store row), the Store with supplies to buy, the quantity lowered with Left (qty), after the buy (bought: the hold is not full), supplies from village 1 added (sell: Buy greyed 'Hold full', Sell rows), focus moved down (dpad), a row held (holding), the Inventory tab (Supplies row per lot): screenshots/store-<size>-<inn|inn5|store|qty|bought|sell|dpad|holding|inventory>.png only (not in the default list)
   const errors = []
-  for (const [label, viewport, query] of [['desktop', { width: 1280, height: 720 }, ''], ['touch-667x375', { width: 667, height: 375 }, '&touch&insets=0,47,21,47']]) {
+  for (const [label, viewport, query] of [['desktop', { width: 1280, height: 720 }, ''], ['touch-667x375', { width: 667, height: 375 }, '&touch&insets=0,47,21,47'], ['touch-800x330', { width: 800, height: 330 }, '&touch']]) { // (Q725: 800x330, the shortest phone: the top screen's five rows in one column)
     const page = await browser.newPage({ viewport, deviceScaleFactor: 1 })
     page.on('pageerror', (e) => errors.push(e.message))
     await page.addInitScript(() => { navigator.getGamepads = () => []; try { localStorage.clear() } catch { /* fresh */ } })

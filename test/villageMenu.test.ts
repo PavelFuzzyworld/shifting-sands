@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { menuButtons, menuSafe, touchLayout, type Rect } from '../src/input/touch.ts'
 import { pickRect } from '../src/sim/uiKit.ts'
 import { questCap, QUEST_ROWS_MAX } from '../src/sim/quests.ts'
-import { menuRowRects, scrollGutterW, scrollMarkRects, listSlots, DESKTOP_FIT_HARD, DESKTOP_FIT_MIN, VISIT_ROWS_DESKTOP, VISIT_ROWS_TOUCH, VISIT_SLOTS, VISIT_SLOTS_TOUCH, desktopFit, statusLines, villageListAt, villageListRects, villageMenuLayout, visitPlaces, villageMenuPick, type VillageInfo } from '../src/sim/villageMenu.ts'
+import { COMPACT_ROW_H, visitCompact, menuRowRects, scrollGutterW, scrollMarkRects, listSlots, DESKTOP_FIT_HARD, DESKTOP_FIT_MIN, VISIT_ROWS_DESKTOP, VISIT_ROWS_TOUCH, VISIT_SLOTS, VISIT_SLOTS_TOUCH, desktopFit, statusLines, villageListAt, villageListRects, villageMenuLayout, visitPlaces, villageMenuPick, type VillageInfo } from '../src/sim/villageMenu.ts'
 
 const base: VillageInfo = { name: 'Saltwick', slot: 1, slots: 3, people: 12, lost: 2, home: 1, trading: false, aboardHere: 0 }
 
@@ -98,6 +98,23 @@ describe('the village list layout (Q471 / Q583)', () => {
     for (const n of [5, 6]) for (const [w, h] of [[1280, 720], [1920, 1080], [852, 393]] as const) { // (desktop: one column, the box under the rows, the panel on screen)
       const r = villageListRects(w, h, false, 1, true, undefined, [], n), lay = villageMenuLayout(w, h, n + 1, false, 1, true)
       expect(lay.y + lay.h, `${w}x${h} ${n}`).toBeLessThanOrEqual(h); expect(r.desc.y).toBeGreaterThanOrEqual(r.rows[n - 1]!.y + r.rows[n - 1]!.h - 0.01)
+    }
+  })
+  it('Q725: on touch the top screen at a real dock (five rows) stays in ONE column: no status line, rows at least 40 CSS px, inside the screen, clear of Pause, Map and ?; only that screen', () => {
+    expect(visitCompact(true, 'top', 5)).toBe(true); expect(visitCompact(false, 'top', 5)).toBe(false); expect(visitCompact(true, 'inn', 5)).toBe(false); expect(visitCompact(true, 'top', 4)).toBe(false); expect(visitCompact(true, 'ships', 5)).toBe(false)
+    for (const [w, h, scale] of [[800, 330, 1], [844, 390, 1], [667, 375, 1], [1688, 780, 2]] as const) {
+      const t = touchLayout(w / scale, h / scale, { top: 0, right: 0, bottom: 0, left: 0 }, 1), r = villageListRects(w, h, true, scale, true, undefined, [], 5, undefined, true), lay = villageMenuLayout(w, h, 5, true, scale, true, undefined, false, true)
+      expect(lay.cols, `${w}x${h}: one column`).toBe(1); expect(lay.status.h).toBe(0); expect(r.rows).toHaveLength(5)
+      for (const b of r.rows) { expect(b.h, `${w}x${h}`).toBeGreaterThanOrEqual(COMPACT_ROW_H * scale - 0.01); expect(b.x).toBeGreaterThanOrEqual(0); expect(b.x + b.w).toBeLessThanOrEqual(w); expect(b.y + b.h).toBeLessThanOrEqual(h + 0.01); expect(hit(b, lay.portrait!.win)).toBe(false) }
+      for (let i = 0; i < 5; i++) for (let j = i + 1; j < 5; j++) expect(hit(r.rows[i]!, r.rows[j]!)).toBe(false)
+      if (scale === 1) for (const b of [t.pause, t.map, t.buttons.help]) for (const d of r.rows) expect(hit(d, b), `${w}x${h} button`).toBe(false)
+    }
+    expect(villageMenuLayout(800, 330, 5, true, 1, true).cols, 'without compact: still two columns').toBe(2)
+    expect(visitCompact(true, 'top', visitPlaces(5, true)), 'the five-row top screen gets five places, so it is compact').toBe(true)
+    for (const [w, h, ins] of [[844, 390, { top: 0, right: 47, bottom: 21, left: 47 }], [667, 375, { top: 0, right: 47, bottom: 21, left: 47 }], [800, 330, { top: 0, right: 0, bottom: 0, left: 0 }]] as const) { // (the real safe area and touch buttons, notch included)
+      const t = touchLayout(w, h, ins, 1), safe = menuSafe(t), avoid = menuButtons(t), r = villageListRects(w, h, true, 1, true, safe, avoid, 5, undefined, true), lay = villageMenuLayout(w, h, 5, true, 1, true, safe, false, true)
+      expect(lay.cols, `${w}x${h} insets`).toBe(1)
+      for (const b of r.rows) { expect(b.h).toBeGreaterThanOrEqual(COMPACT_ROW_H - 0.01); expect(b.y + b.h, `${w}x${h} bottom`).toBeLessThanOrEqual(safe.y + safe.h + 0.01); expect(b.x).toBeGreaterThanOrEqual(safe.x); expect(b.x + b.w).toBeLessThanOrEqual(safe.x + safe.w); for (const a of avoid) expect(hit(b, a), `${w}x${h} button`).toBe(false) }
     }
   })
   it('the list panel misses the touch Pause, Map and ? buttons and keeps clear of a notch (safe area)', () => {

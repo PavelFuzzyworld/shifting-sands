@@ -6,7 +6,7 @@ import { Color as ColorClass, drawCircle, drawRect, drawTile, timeReal, vec2 } f
 import { listKeyFooter, dockFooter } from '../input/bindings.ts'
 import type { PadFamily } from '../input/padLayouts.ts'
 import { type MenuRow, type Rect } from '../sim/uiKit.ts'
-import { visitBase, listSlots, STATUS_LINES_DESKTOP, adjustArrows, menuRowRects, scrollGutterW, scrollMarkRects, statusLines, villageListRects, villageMenuLayout, type VillageInfo, type VillageRow } from '../sim/villageMenu.ts'
+import { visitBase, visitCompact, listSlots, STATUS_LINES_DESKTOP, adjustArrows, menuRowRects, scrollGutterW, scrollMarkRects, statusLines, villageListRects, villageMenuLayout, type VillageInfo, type VillageRow } from '../sim/villageMenu.ts'
 import { logoText } from '../content/logo.ts'
 import { villageText } from '../content/village.ts'
 import { vesselText } from '../content/vessel.ts'
@@ -25,6 +25,8 @@ export interface HubMenuView {
   close?: { mouse: { x: number; y: number } }
   title: string
   lines: readonly string[]
+  /** Q725: touch, the village top screen's five rows in one column (no status line, 40 px rows; `visitCompact`). */
+  compact?: boolean
   rows: readonly MenuRow[]
   sel: number
   /** null = keyboard. */
@@ -83,7 +85,7 @@ export const focusedChoose = (rows: readonly { choose?: 'hold' | 'press' }[], fo
 export function drawVillageMenu(v: VillageMenuView): void {
   const logo = !!v.info.logo?.editing && !v.info.shout, ships = !!v.info.ships?.editing && !v.info.shout // (Q366 / Q591: the sail logo screen and Q505 / Q584: the Ships screen, village-list screens with their own titles)
   const listFoot = v.list ? { footer: menuFooter({ ...VISIT_CHOOSE, choose: focusedChoose(v.list.rows as readonly { choose?: 'hold' | 'press' }[], v.list.focus, VISIT_CHOOSE.choose), values: v.list.rows.some((r) => 'value' in r && !!r.value) }) } : {} // (Q591: no Circle / Back on any screen: the Back row goes up a level; a screen with value rows says Left / Right change them; Q679: the Cross line says hold only on a held row)
-  drawHubMenu({ ...v, sel: v.sel ?? 0, title: ships ? vesselText('shipsTitle') : logo ? logoText('title') : v.info.name, lines: statusLines(v.info), ...listFoot })
+  drawHubMenu({ ...v, sel: v.sel ?? 0, title: ships ? vesselText('shipsTitle') : logo ? logoText('title') : v.info.name, lines: statusLines(v.info), ...listFoot, compact: !!v.list && visitCompact(v.touch, v.screen ?? '', v.list.slots ?? visitBase(v.touch)) })
 }
 
 /** Q384: the tab strip: the open tab is the pressed (flat, lit) button, the others the normal wooden ones; on a desktop the previous / next tab glyphs (L1 / R1 on a pad; the keyboard's keys are in the footer) sit at its ends. */
@@ -132,7 +134,7 @@ function drawSparks(r: Rect, s: number, focus: boolean): void {
 }
 
 export function drawHubMenu(v: HubMenuView): void {
-  const s0 = v.scale ?? 1, nslots = v.slots ?? v.rows.length, lrows = v.list?.slots ?? visitBase(v.touch), lay = villageMenuLayout(v.w, v.h, v.list ? listSlots(lrows, v.touch) : nslots, v.touch, s0, !!v.speaker, v.safe, !!v.tabs), theme = THEMES.rpg, cx = lay.x + lay.w / 2
+  const s0 = v.scale ?? 1, nslots = v.slots ?? v.rows.length, lrows = v.list?.slots ?? visitBase(v.touch), lay = villageMenuLayout(v.w, v.h, v.list ? listSlots(lrows, v.touch) : nslots, v.touch, s0, !!v.speaker, v.safe, !!v.tabs, !!v.compact), theme = THEMES.rpg, cx = lay.x + lay.w / 2
   const s = s0 * (lay.fit ?? 1) // (Q579: a short desktop window shrinks the panel and everything drawn in it)
   if (v.speaker && lay.portrait) drawSpeaker(v.speaker, lay.portrait, s, v.touch)
   drawPanel({ x: lay.x, y: lay.y, w: lay.w, h: lay.h }, theme, s * (v.touch ? 0.6 : 0.8))
@@ -144,7 +146,7 @@ export function drawHubMenu(v: HubMenuView): void {
     drawTitleText(v.title, cx, lay.titleY, tsize, theme.inkPanel, 'center', Math.max(2, 3 * s), theme.outline)
   }
   if (v.close && lay.close && !v.touch) { const c = lay.close, cx2 = c.x + c.w / 2, cy2 = c.y + c.h / 2; const m = v.close.mouse, hover = m.x >= c.x && m.y >= c.y && m.x < c.x + c.w && m.y < c.y + c.h; drawSprite(hover ? 'rpg.squareFocus' : 'rpg.square', cx2, cy2, c.w, c.h); drawSprite(hover ? 'rpg.cross' : 'rpg.close', cx2, cy2, c.w * 0.5) } // (Q704: a wooden square with the cross; the mouse's way to close the book)
-  const lines = v.touch ? v.lines.slice(0, 1) : v.lines
+  const lines = v.compact ? [] : v.touch ? v.lines.slice(0, 1) : v.lines
   if (v.touch) lines.forEach((t) => drawUiText(t, cx, lay.status.y + lay.status.h / 2, Math.min(15 * s, 15 * s * (lay.w - 2 * lay.pad - 20 * s) / Math.max(1, measure(t, 15 * s))), theme.inkPanel, 'center', 2 * s, theme.outline))
   else {
     drawInset(lay.status, theme, s * 0.6)
@@ -159,7 +161,7 @@ export function drawHubMenu(v: HubMenuView): void {
     drawTile(vec2(px, py), vec2(d * 0.86, d * 0.86), v.preview.tile, v.preview.color, 0, false, undefined, false, true)
   }
   const gap = (v.touch ? 1 : 2) * s
-  if (v.list) drawHoldList({ ...v.list, family: v.family, touch: v.touch, rects: villageListRects(v.w, v.h, v.touch, s0, !!v.speaker, v.safe, v.avoid, lrows, v.list.scroll), ...(v.list.scroll ? { marks: v.list.scroll } : {}), scale: s })
+  if (v.list) drawHoldList({ ...v.list, family: v.family, touch: v.touch, rects: villageListRects(v.w, v.h, v.touch, s0, !!v.speaker, v.safe, v.avoid, lrows, v.list.scroll, !!v.compact), ...(v.list.scroll ? { marks: v.list.scroll } : {}), scale: s })
   else if (v.page) {
     const pg = v.page
     drawInset(pg.text, theme, s * 0.6)

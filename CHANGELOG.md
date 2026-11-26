@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Q725: on phones a village's top screen (Mayor, Harbour master, Inn, Store, Set sail) is one column like every other village screen, not two: it leaves out the line under the village name and its rows are a little shorter (40 px).
 - Q724: Edith has her own mark on the map, the minimap and the legend: a pale stone chess queen (Kenney Board Game Icons, CC0), no longer the stranded traveller's pawn.
 - Q723: on desktop every village screen is as tall as the top screen (five row places), so the village panel keeps one size from screen to screen; phones keep four (a fifth would split the panel into two columns).
 - Q722: the train runners (the village skiffs that meet the trains) judge a rock buried by the sand at the rock, like the traders and skiffs, not at the runner: on a dune's slope a rock lower than the runner no longer drops out of what it steers round. A rock coming out of the sand under a runner no longer shoves it (the same buried memory as the other ships). Tests: test/trainWorldCache.test.ts.
