@@ -198,9 +198,9 @@ export function walkGraphOf(o: Outcrop): WalkGraph {
   return g
 }
 
-const pathCache = new WeakMap<WalkGraph, Map<number, WalkPath>>()
+const pathCache = new WeakMap<object, Map<number, WalkPath>>()
 /** The shortest walk from node `a` to node `b` (Dijkstra; the graph is small). A zero-length path when a === b or `b` is out of reach. */
-export function pathOf(g: WalkGraph, a: number, b: number): WalkPath {
+export function pathOf(g: { nodes: readonly { x: number; z: number }[]; adj: readonly (readonly [number, number][])[] }, a: number, b: number): WalkPath {
   let m = pathCache.get(g)
   if (!m) { m = new Map(); pathCache.set(g, m) }
   const key = a * 1024 + b, hit = m.get(key)

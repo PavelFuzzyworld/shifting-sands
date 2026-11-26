@@ -6,6 +6,8 @@ import { Color, InstancedMesh3D, vec3 } from 'littlejsengine'
 import { TUNING } from '../sim/tuning.ts'
 import type { Placed } from '../sim/village.ts'
 import type { Catalog } from './modelCatalog.ts'
+import { onNightLevel } from './traffic.ts'
+import { buildWindowEmissiveMap } from './vesselLights.ts'
 
 export interface PropSets {
   readonly sets: readonly InstancedMesh3DType[]
@@ -33,6 +35,7 @@ export function buildPropSets(catalog: Catalog, placements: readonly Placed[]): 
   }
   const sets: InstancedMesh3DType[] = []
   const where = new Map<Placed, { set: InstancedMesh3DType; index: number }>()
+  const offs: (() => void)[] = []
   for (const [name, list] of byModel) {
     const entry = catalog.get(name)
     const set = new InstancedMesh3D(entry.mesh, list.length, entry.texture)
@@ -45,6 +48,10 @@ export function buildPropSets(catalog: Catalog, placements: readonly Placed[]): 
     })
     const tint = tintOf(name) // (a model with no base tint still takes a per-instance one: the broken dock's planks)
     if (tint || list.some((p) => p.tint)) { const base = tint ?? new Color(1, 1, 1); list.forEach((p, i) => set.setColorAt(i, p.tint ? new Color(Math.min(1, base.r * p.tint[0]), Math.min(1, base.g * p.tint[1]), Math.min(1, base.b * p.tint[2])) : base)) }
+    if (name.startsWith('water/boat-house')) { // Q238 slice 3: a houseboat village's windows glow at night, like the trains' houseboats (the fleet's lantern level)
+      const map = buildWindowEmissiveMap(catalog, name)
+      if (map) { set.emissiveMap = map; offs.push(onNightLevel((l) => { set.emissiveMapColor = new Color(l, l, l, 1) })) }
+    }
     set.radius = reach
     sets.push(set)
   }
@@ -68,6 +75,6 @@ export function buildPropSets(catalog: Catalog, placements: readonly Placed[]): 
       w.set.setTransformAt(w.index, vec3(x, y, z), vec3(0, yaw, 0), vec3(sc, sc, sc))
       w.set.radius = Math.max(w.set.radius, Math.hypot(x, y, z) + 10 * sc) // (the set is culled by one sphere round the origin, sized at build: a piece moved farther out must grow it, or the whole set vanishes)
     },
-    destroy: () => sets.forEach((s) => s.destroy()),
+    destroy: () => { offs.forEach((f) => f()); sets.forEach((s) => s.destroy()) },
   }
 }

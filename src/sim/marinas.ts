@@ -77,8 +77,8 @@ const PLATFORM = 'structure-platform', DOCK = 'structure-platform-dock', GANG = 
 const DOCK_DECK = 0.83
 /** The walkway's deck stands this high above the sand under it (m), the houseboats' keels this far below it (the hulls sit in the sand like the trains' on it). */
 const DECK_ABOVE = 0.3, HULL_SINK = 0.45
-const STEP = 2.5 // the platforms' size (m)
-const QUAY_V = [-5, -2.5, 0, 2.5, 5] as const
+export const STEP = 2.5 // the platforms' size (m)
+export const QUAY_V = [-5, -2.5, 0, 2.5, 5] as const
 const GAP = 1.5, STAGGER = 2.5, U_FIRST = 3.75 // between two houseboats on one side, between one and the next across the walkway (along u), and where the first one may start
 const APPROACH = 14, HALF_V = 11, END_PAD = 3 // the footprint: the quay's approach lane (m before the quay), the half width (houses reach 8.9 m, buoys a little more) and the pad beyond the walkway's end
 
@@ -240,7 +240,7 @@ const lowGround = (seed: number, x: number, z: number, yaw: number, hx: number, 
 }
 
 /** The deck's top height at local (u, v): DECK_ABOVE over the lowest ground of the platform there. */
-const deckAt = (m: Marina, u: number, v: number): number => {
+export const deckAt = (m: Marina, u: number, v: number): number => {
   const [x, z] = toWorld(m, u, v)
   return lowGround(m.seed, x, z, m.yaw, STEP / 2, STEP / 2) + DECK_ABOVE
 }
@@ -249,7 +249,10 @@ const deckAt = (m: Marina, u: number, v: number): number => {
 const deckNear = (m: Marina, u: number): number => deckAt(m, Math.max(0, Math.min(u, m.uEnd - STEP)), 0)
 
 /** Where the spear torches stand (local u, v): one at each end of the quay and each side of the walkway's far end. */
-const torchSpots = (m: Marina): readonly (readonly [number, number])[] => [[-0.6, QUAY_V[0] - 0.9], [-0.6, QUAY_V[4] + 0.9], [m.uEnd - 1, -1.6], [m.uEnd - 1, 1.6]]
+export const torchSpots = (m: Marina): readonly (readonly [number, number])[] => [[-0.6, QUAY_V[0] - 0.9], [-0.6, QUAY_V[4] + 0.9], [m.uEnd - 1, -1.6], [m.uEnd - 1, 1.6]]
+
+/** Where the crates stand (local u, v, model): on the quay's inner edge and the walkway (the people of slice 3 keep clear of them) and the flag stands at u = `uEnd - 1`, v = 0. */
+export const crateSpots = (m: Marina): readonly (readonly [number, number, string])[] => [[1.5, -2.4, 'crate'], [1.5, 2.2, 'crate-bottles'], [STEP * 2, 0.6, 'crate'], [m.uEnd - STEP * 1.5, -0.5, 'crate']]
 
 /** The spear torches' flame points (`spearFirePoint`), for the night. */
 function lanternsOf(m: Marina): Marina['lanterns'] {
@@ -344,7 +347,7 @@ export function marinaProps(m: Marina): IslandProp[] {
   for (const [u, v] of torchSpots(m)) put(SPEAR_MODEL, u, v, deckNear(m, u), 0, SPEAR_SCALE)
   const buoys: readonly (readonly [number, number])[] = [[-APPROACH + 1, -HALF_V + 1.5], [-APPROACH + 1, HALF_V - 1.5], [-5, -HALF_V + 0.5], [-5, HALF_V - 0.5], [m.uEnd * 0.5, -HALF_V + 0.5], [m.uEnd * 0.5, HALF_V - 0.5], [m.uEnd + 1, -HALF_V + 2], [m.uEnd + 1, HALF_V - 2]]
   for (const [u, v] of buoys) { const [bx, bz] = toWorld(m, u, v), g = lowGround(seed, bx, bz, 0, 0.5, 0.5); put('water/buoy', u, v, g - 0.35, rng() * Math.PI * 2, 1.5) }
-  for (const [u, v, model] of [[1.5, -2.4, 'crate'], [1.5, 2.2, 'crate-bottles'], [STEP * 2, 0.6, 'crate'], [m.uEnd - STEP * 1.5, -0.5, 'crate']] as const) put(model, u, v, deckNear(m, u), rng() * Math.PI * 2, 1.2)
+  for (const [u, v, model] of crateSpots(m)) put(model, u, v, deckNear(m, u), rng() * Math.PI * 2, 1.2)
   return out
 }
 

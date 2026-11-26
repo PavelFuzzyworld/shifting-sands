@@ -1,6 +1,6 @@
 // PLACEHOLDER TEXT (Q304): every player-facing dock hint, in one id -> text map. Pavel rewrites ALL of this before launch; keep the ids, change the words.
 // `{village}` and `{count}` are filled by `dockText` (src/content/dock.ts); the ids are chosen by the pure `dockHint` (src/sim/dockHint.ts).
-export type DockTextId = 'hold' | 'tooFast' | 'noPath' | 'noPathClose' | 'busy' | 'taken' | 'tapReminder' | 'peopleAboard' | 'line' | 'lineTap' | 'lineCaption' | 'lineMakeWay' | 'hail' | 'lineGiveUp' | 'docking' | 'leaving'
+export type DockTextId = 'hold' | 'tooFast' | 'noPath' | 'noPathClose' | 'busy' | 'taken' | 'tapReminder' | 'peopleAboard' | 'line' | 'lineTap' | 'lineCaption' | 'lineMakeWay' | 'hail' | 'lineGiveUp' | 'docking' | 'leaving' | 'dockingMarina'
 
 export const DOCK_TEXT: Record<DockTextId, string> = {
   hold: 'Hold to dock at {village}', // (Q683, Pavel 2026-11-24: no dock number: which dock does not matter, only the village)
@@ -21,6 +21,8 @@ export const DOCK_TEXT: Record<DockTextId, string> = {
   // the docking scene's caption (Q347; Q699, Pavel 2026-11-24: no dock number, as Q683 asked: it said 'Docking at Saltwick, dock 2')
   docking: 'Docking at {village}',
   leaving: 'Leaving {village}',
+  // Q238 (Pavel 2026-11-26: "houseboat village, maybe give each a name"): docking at a houseboat village names it and says what it is
+  dockingMarina: 'Docking at {village}, a houseboat village',
 }
 
 /** The text of `id` with `{village}` / `{count}` filled (a missing village drops " at {village}"). */

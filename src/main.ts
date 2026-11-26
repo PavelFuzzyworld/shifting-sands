@@ -101,6 +101,7 @@ import { exploredMarinas, getMarinas, marinaAtVi, marinaDockSource, marinaNear, 
 import { marinaNewsLines, marinaNewsTalk, marinaSale, marinaSaleInfo, sellAtMarina } from './sim/marinaVisit.ts'
 import { edgeRadius, forestTint, getForests } from './sim/forests.ts'
 import { exploredForestPosts, folkCtxOf, folkPose, settleForest, stepForest, type FolkCtx } from './sim/forestFolk.ts'
+import { marinaFolkCtxs, marinaPose, settleMarina, stepMarina, type MarinaFolkCtx } from './sim/marinaFolk.ts'
 import { exploredOutcrops, inhCtxOf, inhabitantPose, settleOutcrop, stepOutcrop, walkGraphOf, type InhCtx } from './sim/inhabitants.ts'
 import { activeVillages, buildWorld, getWorld, resetWorldCache, setDockLevels, type World } from './sim/world.ts'
 import { acceptTimberTask, buildDock, deliverTimber, dockLevelOf, encodeDockProgress, loadTimber, markVisited, migrateVisited, flagLegacyVisited, savesFreeSailing, newDockProgress, type DockProgress } from './sim/dockProgress.ts'
@@ -343,6 +344,8 @@ let outcropFolk: InhCtx[] = []
 let lighthouseList: readonly Lighthouse[] = []
 /** The people on the forests' posts (Q289 slice C, src/sim/forestFolk.ts), one entry per forest (empty without props); their simulation state is `agents.forests`. */
 let forestFolk: FolkCtx[] = []
+/** The people of the houseboat villages (Q238 slice 3, src/sim/marinaFolk.ts), one entry per marina (empty without props): the roster and the walk graph; their simulation state is `agents.marinas`. */
+let marinaFolk: MarinaFolkCtx[] = []
 /** The crews (Q274, src/sim/crew.ts, src/render/characters.ts): the little people on the vessels near the camera and on the player's ship. Built once the character models have loaded (they load in the background). */
 let characterView: CharacterView | undefined
 let charactersBanned = false
@@ -895,6 +898,8 @@ function setVillage(sc: Scene | undefined, buildSets = true): void {
   lighthouseList = world && propStream && sc?.terrain?.biome !== 'dunes' ? getLighthouses(world.seed) : []
   forestFolk = world && propStream && sc?.terrain?.biome !== 'dunes' ? getForests(world.seed).map(folkCtxOf) : [] // (a forest is drawn only with props)
   if (agents.forests) agents.forests.length = forestFolk.length
+  marinaFolk = world && propStream && sc?.terrain?.biome !== 'dunes' ? marinaFolkCtxs(world.seed) : [] // (a houseboat village is drawn only with props)
+  if (agents.marinas) agents.marinas.length = marinaFolk.length
   animalView?.destroy(); animalView = undefined
   schoolView?.destroy(); schoolView = undefined
   trainView?.destroy(); trainView = undefined
@@ -2135,7 +2140,7 @@ const dormantRoutesNow = (): boolean[] => { const routes = world?.routes ?? [], 
 function dockCaption(name: string): string {
   if (dock.phase === 'waiting') return dockText(dock.makingWay ? 'lineMakeWay' : 'lineCaption', { village: name }) // Q365
   if (dock.phase === 'undocking') return dockText('leaving', { village: name }) // (Q542: no mayor's farewell line)
-  return dockText('docking', { village: name }) // (Q470: the mayor's welcome is a conversation after the scene; Q699: no dock number)
+  return dockText(marinaOfVi(dock.vi) !== undefined ? 'dockingMarina' : 'docking', { village: name }) // (Q470: the mayor's welcome is a conversation after the scene; Q699: no dock number)
 }
 /** A placement's identity across a world rebuild (Q347: the pieces a new dock added). */
 const pieceKey = (p: Placed): string => `${p.model}|${p.x.toFixed(2)}|${p.z.toFixed(2)}`
@@ -3816,6 +3821,11 @@ function updateCharacters(_dt: number): void {
     if (!sv || Math.hypot(ctx.f.x - cam3.x, ctx.f.z - cam3.z) > range + ctx.f.rMax) return
     sv.agents.forEach((a, i) => { const q = folkPose(a, ctx.people[i]!, ctx, sim); reqs.push({ key: q.key, model: q.model, x: q.x, y: q.y, z: q.z, rotX: 0, rotY: q.rotY, rotZ: 0, clip: q.clip }) })
   })
+  marinaFolk.forEach((ctx, mi) => { // the people of the houseboat villages (Q238 slice 3): only the villages near the camera; the ones asleep are inside their houseboats (not drawn)
+    const sv = agents.marinas?.[mi]
+    if (!sv || Math.hypot(ctx.m.cx - cam3.x, ctx.m.cz - cam3.z) > range + ctx.m.reach) return
+    sv.agents.forEach((a, i) => { const q = marinaPose(a, ctx.people[i]!, ctx, villageClock(marinaVi(ctx.m.index)), sv.acc); if (q.visible) reqs.push({ key: q.key, model: q.model, x: q.x, y: q.y, z: q.z, rotX: 0, rotY: q.rotY, rotZ: 0, clip: q.clip }) })
+  })
   if (trainsState && trainCtx) for (const q of personPoses(trainsState, trainCtx.seed, ghostClock())) { // the Ridge Line's people (Q260): waiting on a pier, on a runner's deck, hopping; near the camera
     if (Math.hypot(q.x - cam3.x, q.z - cam3.z) > range + 30) continue
     reqs.push({ key: q.key, model: q.model, x: q.x, y: q.y, z: q.z, rotX: q.rotX, rotY: q.rotY, rotZ: q.rotZ, clip: q.clip })
@@ -3905,6 +3915,7 @@ function stepAgents(now: number): void {
   }
   stepOutcropFolk(now)
   stepForestFolk(now)
+  stepMarinaFolk()
 }
 /** Steps the rock villages' people near the player (Q286 slice C: the same fixed ticks and catch-up as the villagers; a rock village first seen settles at `now`). */
 function stepOutcropFolk(now: number): void {
@@ -3915,6 +3926,18 @@ function stepOutcropFolk(now: number): void {
     const sv = list[oi]
     if (!sv) list[oi] = settleOutcrop(ctx, now)
     else stepOutcrop(sv, ctx, now)
+  })
+}
+/** Steps the people of the houseboat villages near the player (Q238 slice 3: the same fixed ticks and catch-up as the villagers, the same darkness rule; a village first seen settles at the clock). */
+function stepMarinaFolk(): void {
+  if (!marinaFolk.length) return
+  const list = (agents.marinas ??= [])
+  marinaFolk.forEach((ctx, mi) => {
+    if (Math.hypot(ctx.m.cx - sim.x, ctx.m.cz - sim.z) > TUNING.agents.simRange + ctx.m.reach) return
+    const vi = marinaVi(ctx.m.index), clock = villageClock(vi), night = villageHere(vi) ? () => nightOf(dayTime) : nightOf // (docked, its people live on their own clock like a village's, Q540)
+    const sv = list[mi]
+    if (!sv) list[mi] = settleMarina(ctx, clock, night)
+    else stepMarina(sv, ctx, clock, night)
   })
 }
 /** Steps the people on the forests' posts near the player (Q289 slice C: the same fixed ticks and catch-up as the villagers; a forest first seen settles at `now`). */
@@ -5087,6 +5110,8 @@ async function gameInit(): Promise<void> {
     /** The forests (Q289) of this scene's seed, for the screenshots: centre, widest reach, vertex radii and the posts. */
     forests: () => getForests(SEED).map((f) => ({ index: f.index, x: f.x, z: f.z, rMax: f.rMax, R: f.R, posts: f.posts })),
     /** For screenshots and checks (tools/screenshots.mjs `forest-life`): the people on the forests' posts now (goal, clip, turn). */
+    /** For screenshots and checks (Q238 slice 3): the people of the houseboat villages now (goal, node, clip, whether she is drawn). */
+    marinaLife: () => marinaFolk.map((ctx, mi) => { const sv = agents.marinas?.[mi]; return { index: ctx.m.index, nodes: ctx.graph.nodes.length, people: (sv?.agents ?? []).map((a, i) => { const q = marinaPose(a, ctx.people[i]!, ctx, villageClock(marinaVi(ctx.m.index)), 0); return { key: q.key, model: q.model, role: ctx.people[i]!.role, goal: a.goal, tired: a.tired, clip: q.clip.name, visible: q.visible, x: q.x, y: q.y, z: q.z, rotY: q.rotY } }) } }),
     forestLife: () => forestFolk.map((ctx, fi) => { const sv = agents.forests?.[fi]; return { index: ctx.f.index, people: (sv?.agents ?? []).map((a, i) => { const q = folkPose(a, ctx.people[i]!, ctx, sim); return { key: q.key, model: q.model, kind: ctx.people[i]!.kind, goal: a.goal, clip: q.clip.name, x: q.x, y: q.y, z: q.z, rotY: q.rotY } }) } }),
     stranded: () => ({ sites: strandedList.map((t) => ({ id: t.id, x: t.x, y: t.y, z: t.z, face: t.face })), rescued: [...rescued], home: [...homeList], boarding, hint: boardHint }),
     /** For screenshots: put the camera `yaw` radians round from behind the ship, at `pitch` and `distance`, and keep it there. */
@@ -5463,6 +5488,7 @@ function gameUpdateBody(): void {
   lapSkip() // (the input and menu work above belongs to no phase)
   fireGlows.length = 0
   for (const s of campList) if (!rescuedSet.has(s.id) && s.camp[0] && Math.hypot(s.x - sim.x, s.z - sim.z) < 600) { const f = s.camp[0]; fireGlows.push({ x: f.x, y: s.y + 0.3, z: f.z }) } // an unrescued camp's fire is a night signal; a rescued one stays cold
+  for (const ctx of marinaFolk) if (Math.hypot(ctx.m.cx - sim.x, ctx.m.cz - sim.z) < 600) for (const l of ctx.m.lanterns) fireGlows.push(l) // the houseboat villages' spear torches burn at night (Q238 slice 3: the village flames and glows, no light slot of their own)
   updateLanterns(lampsNow(), lanternVillages, sim.x, sim.z, daylight.night)
   setNightLevel(lanternLevel(daylight.night)) // the fleet's lit windows
   vesselLights?.update(lightVessels(), sim.x, sim.z, daylight.night)
@@ -6295,7 +6321,7 @@ function gameRenderPostBody(): void {
   if (barsNow() > 0.001 && !pause.map) { // the docking / leaving / coming alongside scene: the letterbox over everything, the caption and the Skip hint in the bottom bar
     const trainBars = trainDock.bars > dock.bars, bars = barsNow()
     drawLetterbox(W, H, bars)
-    const name = world?.villages[dock.vi]?.name ?? 'the village', tn = trainName(trainsState?.trains[trainDock.train]?.kind ?? 'passenger')
+    const name = placeNameOf(dock.vi) ?? 'the village', tn = trainName(trainsState?.trains[trainDock.train]?.kind ?? 'passenger')
     if (vig) captionKept = vignetteLine(vig) || captionKept
     else if (dockBuild) captionKept = buildCaptionStage(dockBuild) === 'built' ? (buildRoutes.length ? sceneText('routeOpen', { other: buildRoutes.join(' and ') }) : shoutText('buildDone', { village: world?.villages[dockBuild.vi]?.name })) : '' // (Q542: no announcer's line while it is built: the caption comes when the dock stands)
     else if (fight?.show) captionKept = fight.show.s.phase === 'result' ? fight.show.s.text : '' // (Q585: the result of the action just shown)

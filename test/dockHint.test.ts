@@ -35,6 +35,7 @@ describe('the dock hint (Pavel 2026-11-15: say why, never a false hold to dock)'
     expect(dockText('hold', { village: "Gale's End" })).toBe("Hold to dock at Gale's End") // (Q683: no dock number)
     expect(dockText('hold')).toBe('Hold to dock')
     expect(dockText('docking', { village: 'Saltwick' })).toBe('Docking at Saltwick'); expect(dockText('leaving', { village: 'Saltwick' })).toBe('Leaving Saltwick') // (Q699: the scene caption, no dock number)
+    expect(dockText('dockingMarina', { village: 'Driftwood Row' })).toBe('Docking at Driftwood Row, a houseboat village') // (Q238: a houseboat village's caption names it)
     expect(Object.values(DOCK_TEXT).some((s) => /dock \{|\{slot\}/i.test(s))).toBe(false)
     expect(dockText('peopleAboard', { count: 3 })).toBe('3 of their people aboard: bring them home inside')
     for (const id of Object.keys(DOCK_TEXT) as (keyof typeof DOCK_TEXT)[]) expect(dockText(id, { village: 'X', count: 1 }).length).toBeGreaterThan(5)
