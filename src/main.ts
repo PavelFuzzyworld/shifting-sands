@@ -182,7 +182,7 @@ import type { SizeClass } from './sim/villageSpec.ts'
 import { defenceOf, guardFlame, guardsOf } from './sim/villageDefence.ts'
 import { SPEAR_MODEL } from './sim/villageSpots.ts'
 import { DRESSING_MODELS } from './sim/villageDressing.ts'
-import { fillSkiffs, newSkiffs, skiffColliders, skiffPlacements, stepSkiffs, type BigShip, type SkiffCtx, type Skiffs } from './sim/skiffs.ts'
+import { fillSkiffs, moorAtMarina, newSkiffs, skiffColliders, skiffPlacements, stepSkiffs, type BigShip, type SkiffCtx, type Skiffs } from './sim/skiffs.ts'
 import type { Vessel } from './sim/vesselLights.ts'
 import { makeShipFx, type ShipFx, type ShipFxState } from './render/shipFx.ts'
 import { makeSandTrailsView, type SandTrailsView } from './render/sandTrails.ts'
@@ -2009,13 +2009,14 @@ function stepAlmanacNotice(): void {
   const m = msgs.list.find((x) => x.text === text.trim()) // (pushMessage merges the same text: the message is found by its text, not by the counter)
   almanacNotice = m ? { id, msg: m.id } : undefined
 }
-const ALMANAC_POLL: readonly AlmanacId[] = ['liners', 'traders', 'skiffs', 'ghost', 'cats', 'housecats', 'herds', 'trains'] // (trains: the sighting scene unlocks them quietly; the poll covers Utopia, scenes and a world with the tour off, Q544 review)
+const ALMANAC_POLL: readonly AlmanacId[] = ['marinas', 'liners', 'traders', 'skiffs', 'ghost', 'cats', 'housecats', 'herds', 'trains'] // (trains: the sighting scene unlocks them quietly; the poll covers Utopia, scenes and a world with the tour off, Q544 review)
 /** Q544: every `TUNING.almanac.pollTicks` ticks, the nearest still-locked kind of ship or animal in sight within `sightRange` unlocks (at most one a poll). */
 function pollAlmanac(): void {
   if (!world || (SCENE && !SCENE.almanac) || (almanacPollT = (almanacPollT + 1) % TUNING.almanac.pollTicks) !== 0 || ALMANAC_POLL.every((id) => almanac.unlocked.includes(id))) return
   const c: { id: AlmanacId; x: number; z: number }[] = []
   for (const t of traffic.ships) if (!/^(pirate|ghost)/.test(t.hull)) c.push({ id: t.hull === 'liner' || t.hull === 'linerSmall' ? 'liners' : 'traders', x: t.x, z: t.z })
   if (skiffsOn) for (const k of skiffs.skiffs) c.push({ id: 'skiffs', x: k.x, z: k.z })
+  if (!TERRAIN_DUNES()) for (const m of getMarinas(SEED)) c.push({ id: 'marinas', x: m.cx, z: m.cz }) // (Q238 slice 4: a houseboat village seen, within the sight range of its middle)
   if (ghostOn && ghostNow && ghostNow.alpha > 0.25) c.push({ id: 'ghost', x: ghostNow.x, z: ghostNow.z })
   for (const k of agents.animals?.cats ?? []) c.push({ id: 'cats', x: k.x, z: k.z })
   for (const h of agents.animals?.herds ?? []) c.push({ id: 'herds', x: h.x, z: h.z })
@@ -5043,6 +5044,8 @@ async function gameInit(): Promise<void> {
     build: () => { const b = dockBuild, st = b && world?.villages[b.vi]?.village.sites.find((x) => x.slot === b.slot); return b ? { t: b.t, pieces: b.pieces.length, models: b.pieces.map((p) => p.piece.model), bars: b.bars, shipToQuay: st ? Math.hypot(st.quay.x - sim.x, st.quay.z - sim.z) : -1, camDist: cam.distance } : undefined },
     /** For screenshots: every village's dock sites (built or not; an unbuilt one is drawn as a broken dock). */
     sites: () => world ? world.villages.map((v, vi) => ({ vi, sites: v.village.sites })) : [],
+    /** Q238 slice 4, for screenshots and the Almanac picture: empties the skiff bubble and moors one skiff (`hull`, default a sail boat) at the `side` (1 / -1) end of houseboat village `mi`'s quay for a long stay. Returns its place. */
+    marinaSkiff: (mi = 0, side: 1 | -1 = 1, hull: 'row' | 'speed' | 'fishing' | 'sail' | 'canoe' = 'sail'): { x: number; z: number; heading: number } | undefined => { skiffs = newSkiffs(); const k = moorAtMarina(skiffs, SEED, mi, side, hull); return k && { x: k.x, z: k.z, heading: k.heading } },
     teleport: (x: number, z: number, heading: number, refill = true) => { resetDock(); sim.x = x; sim.z = z; sim.heading = heading; sim.vx = sim.vz = 0; if (skiffsOn && refill) skiffs = fillSkiffs(SEED, skiffCtx()); cam.snap() },
     /** For screenshots: give the ship this speed (m/s) along its heading. */
     setSpeed: (v: number) => { const [fx, fz] = forward(sim.heading); sim.vx = fx * v; sim.vz = fz * v },

@@ -66,7 +66,7 @@ describe('the fleet scenes', () => {
   })
   it('only the ghost scene (and free sailing) have a ghost; only scenes that ask have skiffs', () => {
     expect(SCENES.filter((x) => x.ghost).map((x) => x.name)).toEqual(['ghost-ship'])
-    expect(SCENES.filter((x) => x.traffic?.skiffs).map((x) => x.name).sort()).toEqual(['night-fleet', 'skiffs'])
+    expect(SCENES.filter((x) => x.traffic?.skiffs).map((x) => x.name).sort()).toEqual(['marina-skiff', 'night-fleet', 'skiffs'])
   })
   it('night-fleet: night with the lanterns fully lit, and a liner / trader within the vessel-light range of the player (the nearest gets the real light)', () => {
     const sc = scene('night-fleet'), w = sceneWorld(sc)!, tr = sceneTraffic(w.routes, sc), s = sceneStart(sc)

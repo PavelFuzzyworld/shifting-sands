@@ -214,6 +214,6 @@ describe('marina folk: the scenes', () => {
     expect(n.time).toEqual({ at: 'midnight', plus: 0 })
     expect(d.time).toBeUndefined()
     expect(n.start).toBe(d.start); expect(n.seed).toBe(d.seed); expect(n.props).toBe(true)
-    expect(SCENES.filter((s) => s.name.startsWith('marina')).map((s) => s.name)).toEqual(['marina', 'marina-dock', 'marina-night'])
+    expect(SCENES.filter((s) => s.name.startsWith('marina')).map((s) => s.name)).toEqual(['marina', 'marina-dock', 'marina-skiff', 'marina-night'])
   })
 })

@@ -39,7 +39,7 @@ const VIEWS = { 'village-home': [Math.PI, 0.5, 70], 'night-village': [Math.PI, 0
 const SECONDS = { 'village-home': 0, rim: 14, rocks: 4, 'green-props': 4, 'palm-grove': 12, 'island-green': 3, 'island-rock': 3, 'island-wooded': 3, 'island-spires': 3, 'island-mesa': 9, 'trade-ship': 12, 'village-docks': 40, 'trade-ship-blocked': 17, herd: 4, hunt: 24, 'cat-fight': 7, sandfish: 8, 'train-runner': 12, 'train-obstacle': 6, 'train-bump': 9, 'train-night': 12 }
 // Scenes shot without the controls panel.
 const CLEAN = new Set(['fleet-harbor', 'liner-anchorage', 'skiffs', 'ghost-ship', 'night-fleet', 'crew-harbor'])
-const list = names.length ? names.filter((n) => n !== 'harold' && n !== 'minimap' && n !== 'battle-crew' && n !== 'title' && n !== 'title-ride' && n !== 'title-resume' && n !== 'fast-travel' && n !== 'legend' && n !== 'arrival' && n !== 'pirates' && n !== 'pirates-cine' && n !== 'intro' && n !== 'sailboat' && n !== 'mesa' && n !== 'crews' && n !== 'sink' && n !== 'rescue' && n !== 'trails' && n !== 'rift' && n !== 'outcrop' && n !== 'marina' && n !== 'marina-dock' && n !== 'marina-folk' && n !== 'outcrop-life' && n !== 'forest' && n !== 'forest-life' && n !== 'lighthouse' && n !== 'lighthouse-far' && n !== 'lighthouse-far-dust' && n !== 'homecoming' && n !== 'homecoming-whole' && n !== 'dock' && n !== 'talk' && n !== 'talk-choices' && n !== 'train-ride' && n !== 'train-look' && n !== 'dial' && n !== 'timber' && n !== 'train-dock' && n !== 'train-catch' && n !== 'dock-cannot' && n !== 'menu-ui' && n !== 'top-row' && n !== 'menu-pause' && n !== 'now-playing' && n !== 'pause-tabs' && n !== 'menu-scroll' && n !== 'menu-controls' && n !== 'pause-device' && n !== 'book' && n !== 'book-scroll' && n !== 'book-crew' && n !== 'book-skills' && n !== 'book-mates' && n !== 'inn-hire' && n !== 'store' && n !== 'spyglass-photo' && n !== 'spyglass-night' && n !== 'spyglass' && n !== 'hud' && n !== 'beds' && n !== 'garden' && n !== 'animals' && n !== 'trains' && n !== 'runner-behind' && !n.startsWith('waypoint')) : all
+const list = names.length ? names.filter((n) => n !== 'harold' && n !== 'minimap' && n !== 'battle-crew' && n !== 'title' && n !== 'title-ride' && n !== 'title-resume' && n !== 'fast-travel' && n !== 'legend' && n !== 'arrival' && n !== 'pirates' && n !== 'pirates-cine' && n !== 'intro' && n !== 'sailboat' && n !== 'mesa' && n !== 'crews' && n !== 'sink' && n !== 'rescue' && n !== 'trails' && n !== 'rift' && n !== 'outcrop' && n !== 'marina' && n !== 'marina-dock' && n !== 'marina-folk' && n !== 'marina-skiff' && n !== 'outcrop-life' && n !== 'forest' && n !== 'forest-life' && n !== 'lighthouse' && n !== 'lighthouse-far' && n !== 'lighthouse-far-dust' && n !== 'homecoming' && n !== 'homecoming-whole' && n !== 'dock' && n !== 'talk' && n !== 'talk-choices' && n !== 'train-ride' && n !== 'train-look' && n !== 'dial' && n !== 'timber' && n !== 'train-dock' && n !== 'train-catch' && n !== 'dock-cannot' && n !== 'menu-ui' && n !== 'top-row' && n !== 'menu-pause' && n !== 'now-playing' && n !== 'pause-tabs' && n !== 'menu-scroll' && n !== 'menu-controls' && n !== 'pause-device' && n !== 'book' && n !== 'book-scroll' && n !== 'book-crew' && n !== 'book-skills' && n !== 'book-mates' && n !== 'inn-hire' && n !== 'store' && n !== 'spyglass-photo' && n !== 'spyglass-night' && n !== 'spyglass' && n !== 'hud' && n !== 'beds' && n !== 'garden' && n !== 'animals' && n !== 'trains' && n !== 'runner-behind' && !n.startsWith('waypoint')) : all
 if (names.includes('minimap')) { // the minimap (Q212): free sailing at the home village, desktop and touch (800x330), mid range heading up + far range north up. Writes screenshots/minimap-*.png only.
   for (const [label, viewport, query] of [['desktop', { width: 1280, height: 720 }, ''], ['touch', { width: 800, height: 330 }, '&touch']]) {
     for (const [mode, northUp] of [['mid', false], ['far', true]]) {
@@ -2392,6 +2392,35 @@ if (names.includes('marina-folk')) { // Q238 slice 3: the people of the houseboa
     await page.close()
   }
   console.log('marina-folk', errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
+}
+if (names.includes('marina-skiff')) { // Q238 slice 4: a village skiff lies at the end of the big houseboat village's quay (scene `marina-skiff`, hook `__spike.marinaSkiff()`), the player's ship drawn up at the berth beside it: screenshots/q238/<date>-marina-skiff-*.png
+  mkdirSync('screenshots/q238', { recursive: true })
+  const errors = [], out = (n) => shotPath(`screenshots/q238/marina-skiff-${n}.png`)
+  const local = (m, u, v) => ({ x: m.x + u * Math.cos(m.yaw) - v * Math.sin(m.yaw), z: m.z + u * Math.sin(m.yaw) + v * Math.cos(m.yaw) })
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 })
+  page.on('pageerror', (e) => errors.push(e.message))
+  await page.addInitScript(() => { navigator.getGamepads = () => [] })
+  await page.goto(`${base}?scene=marina-skiff`)
+  await page.waitForFunction(() => window.__spike, null, { timeout: 30000 })
+  await page.evaluate(() => window.__spike.setControls(false))
+  const m = (await page.evaluate(() => window.__spike.marinas())).list[0]
+  const k = await page.evaluate(() => window.__spike.marinaSkiff(0, 1, 'sail'))
+  await page.evaluate(([x, z, h]) => window.__spike.teleport(x, z, h, false), [m.harbor.x, m.harbor.z, m.harbor.heading]) // (the player's ship at the berth)
+  await page.waitForTimeout(1500)
+  console.log('marina-skiff', JSON.stringify({ skiff: k, harbor: m.harbor, traffic: (await page.evaluate(() => window.__spike.traffic())).skiffs }))
+  const tipView = async (name, yaw, pitch, dist, lift = 0.8) => {
+    await page.evaluate(([x, y, z, a, b, d]) => { window.__spike.focus(x, y, z); window.__spike.view(a, b, d) }, [k.x, m.groundY + lift, k.z, yaw, pitch, dist])
+    await page.waitForTimeout(1500)
+    await page.screenshot({ path: out(name) })
+  }
+  await tipView('close', 0.9, 0.3, 14)
+  await tipView('side', 2.4, 0.25, 22)
+  const mid = local(m, 0, 0)
+  await page.evaluate(([x, y, z]) => { window.__spike.focus(x, y + 1, z); window.__spike.view(0.6, 0.55, 38) }, [mid.x, m.groundY, mid.z])
+  await page.waitForTimeout(1500)
+  await page.screenshot({ path: out('above') })
+  await page.close()
+  console.log('marina-skiff', errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
 }
 for (const name of list) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: process.env.SHOT_SCALE ? Number(process.env.SHOT_SCALE) : 1 }) // SHOT_SCALE=2: a sharper picture for crops

@@ -62,7 +62,7 @@ describe('the list', () => {
     const all = some([...ALMANAC_ORDER]), { rows } = almanacRows(all)
     expect(rows.map((r) => r.kind)).toEqual([...Array<string>(ALMANAC_ORDER.length).fill('entry')])
     expect(rows.filter((r) => r.entry).map((r) => r.entry)).toEqual(ALMANAC_ORDER); expect(new Set(rows.map((r) => r.id)).size).toBe(rows.length)
-    expect(ALMANAC_ORDER).toHaveLength(14)
+    expect(ALMANAC_ORDER).toHaveLength(15)
     expect(almanacRows(emptyAlmanac()).rows.map((r) => [r.id, r.enabled])).toEqual([['empty', false]])
   })
   it('the status line counts the entries found', () => {
@@ -187,7 +187,7 @@ describe('the wiring in main.ts', () => {
   const src = readFileSync('src/main.ts', 'utf8')
   it('every unlock hook is in place', () => {
     for (const id of ['villages', 'pirates', 'pirateLine', 'trains', 'finds', 'storms', 'sandfish']) expect(src, id).toMatch(new RegExp(`unlockAlmanac\\('${id}'`))
-    expect(src).toMatch(/const ALMANAC_POLL: readonly AlmanacId\[\] = \['liners', 'traders', 'skiffs', 'ghost', 'cats', 'housecats', 'herds', 'trains'\]/)
+    expect(src).toMatch(/const ALMANAC_POLL: readonly AlmanacId\[\] = \['marinas', 'liners', 'traders', 'skiffs', 'ghost', 'cats', 'housecats', 'herds', 'trains'\]/)
   })
   it('the Almanac is saved only in free sailing, cleared by Reset everything, and a notice opens its entry from openQuests', () => {
     expect(src).toMatch(/const saveAlmanacNow = \(\): void => \{ if \(!persistent \|\| !world \|\| SCENE \|\| UTOPIA\) return; if \(!titleReady \|\| titleUp\) \{ almanacDirty = true; return \}/) // (Q544 review: nothing written while the main menu is up)

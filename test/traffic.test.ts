@@ -704,7 +704,7 @@ describe('the trade-ship scenes', () => {
   it('trade-ship: the home ship comes in and is berthed 14 +- 2 s after the scene starts, within 25 m of the player at the dock; only these scenes spawn scripted ships', () => {
     const sc = sceneByName('trade-ship')!
     expect(sc).toBeDefined()
-    expect(SCENES.filter((s) => s.traffic).map((s) => s.name)).toEqual(['trade-ship', 'trade-ship-blocked', 'fleet-harbor', 'liner-anchorage', 'skiffs', 'crew-harbor', 'village-docks', 'night-fleet', 'homecoming-whole', 'dock-approach-busy'])
+    expect(SCENES.filter((s) => s.traffic).map((s) => s.name)).toEqual(['trade-ship', 'trade-ship-blocked', 'fleet-harbor', 'liner-anchorage', 'skiffs', 'crew-harbor', 'village-docks', 'night-fleet', 'marina-skiff', 'homecoming-whole', 'dock-approach-busy'])
     const w = getWorld(sc.seed), tr = spawnAt(w.routes, sc.traffic!.spawn), t = tr.ships[0]!, s = sceneStart(sc)
     expect(tr.ships).toHaveLength(1)
     expect(Math.hypot(t.x - w.routes[0]!.berthFrom.x, t.z - w.routes[0]!.berthFrom.z)).toBeGreaterThan(60) // still some way off at the start
