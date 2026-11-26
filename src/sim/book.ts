@@ -114,8 +114,10 @@ export const BOOK_SKILL_ROW = /^skill:(pilot|fighter|trader|engineer)$/
 /** Q667 (Pavel 2026-11-24): 'Your skills' respec row: HELD, takes every point back to spend again. Labelled buggy (sparks fly off it, src/ui/villageMenu.ts `spark`): a joke for now, to be "fixed eventually". */
 export const BOOK_RESPEC_ROW = 'respec'
 const info = (id: string, label: string, note?: string, enabled = false): MenuRow => ({ id, label, enabled, ...(note ? { note } : {}) })
+/** Q718: a line of a scrolled list (the Purse's ledger): selectable (the focus moves over it and the list follows), choosing it does nothing, as a Log entry. */
+const line = (id: string, label: string, note?: string): MenuRow => info(id, label, note, true)
 
-/** The rows of an information tab (display-only, greyed except the Inventory's lots and the Crew tab's spots; no Close row, Q696: the book closes by its own controls). `max` = the most rows the screen has room for (the Crew tab ignores it: it scrolls, Q636). */
+/** The rows of an information tab (display-only, greyed except the Inventory's lots, the Crew tab's spots and (Q718) the Purse's lines, selectable so the list scrolls; no Close row, Q696: the book closes by its own controls). `max` = the most rows the screen has room for (the Crew and Purse tabs ignore it: they scroll, Q636 / Q718). */
 export function bookInfoRows(tab: 'inventory' | 'personnel' | 'purse' | 'ship', b: BookInfo, max = 6): MenuRow[] {
   if (tab === 'inventory') {
     return [
@@ -150,11 +152,9 @@ export function bookInfoRows(tab: 'inventory' | 'personnel' | 'purse' | 'ship', 
     const apart = (b.apart ?? []).map((t, i) => info(`apart:${i}`, t.name, t.riding ? bookText('riding', { village: t.riding }) : t.village ? bookText('waitingAt', { village: t.village }) : bookText('missing')))
     return [info('crew:0', b.vessel === 'dinghy' ? DINGHY_ROLE : CAPTAIN_ROLE, b.skills ? captainNote(b.skills) : bookText('you'), !!b.skills), ...spots, ...folk, ...apart]
   }
-  if (tab === 'purse') { // Q405: what came in lately (newest first; as many lines as fit, then 'and n more')
-    const lines = [...(b.ledger ?? [])].reverse().map((e, i) => info(`ledger:${i}`, moneyText(e.kind, { village: e.village }), e.kind === 'robbed' || e.kind === 'repair' || e.kind === 'goods' ? moneyText('ledgerNote', { kept: e.kept }) : e.kept === e.gross ? moneyText('ledgerNote', { kept: e.kept }) : moneyText('ledgerShared', { kept: e.kept, gross: e.gross })))
-    let rows = lines.length ? lines : [info('empty', moneyText('purseEmpty'))] // (Q684, Pavel 2026-11-24: no 'Coins' row: the status line above says 'Your purse: N')
-    if (rows.length > max) { const keep = Math.max(1, max - 1); rows = [...rows.slice(0, keep), info('more', bookText('andMoreLines', { n: rows.length - keep }))] }
-    return rows
+  if (tab === 'purse') { // Q405: what came in (newest first). Q718 (Pavel 2026-11-25: "make it be similar to the log list, where it can be an infinite scrollable list"): every line the ledger keeps (TUNING.money.ledger), selectable so the list scrolls (src/main.ts), no 'and n more'
+    const lines = [...(b.ledger ?? [])].reverse().map((e, i) => line(`ledger:${i}`, moneyText(e.kind, { village: e.village }), e.kind === 'robbed' || e.kind === 'repair' || e.kind === 'goods' ? moneyText('ledgerNote', { kept: e.kept }) : e.kept === e.gross ? moneyText('ledgerNote', { kept: e.kept }) : moneyText('ledgerShared', { kept: e.kept, gross: e.gross })))
+    return lines.length ? lines : [info('empty', moneyText('purseEmpty'))] // (Q684, Pavel 2026-11-24: no 'Coins' row: the status line above says 'Your purse: N')
   }
   // Q608: Seats and Hold share one Room row. Short of room (a phone holds 2 rows), rows go in this order: the logo (the header's disc shows it), the vessel (the header's status line names it), the top speed, the working spots; Room and the Hull stay. Only if even they do not fit, the last give way to 'and n more', so the list always fits.
   let rows = [

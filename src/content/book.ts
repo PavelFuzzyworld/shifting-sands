@@ -8,7 +8,7 @@ export const BOOK_TAB_NAMES: Record<BookTab, string> = { quests: 'Quests', news:
 
 export type BookTextId =
   | 'holdToss' | 'inventoryStatus' | 'timber' | 'each' | 'fromInHold' | 'spotEmpty' | 'pickBack' | 'pickStatus' | 'crewStatus' | 'eachToss' | 'inventoryOver'
-  | 'personnelNone' | 'from' | 'andMoreLines' | 'andMoreRows' | 'you' | 'missing' | 'waitingAt' | 'riding'
+  | 'personnelNone' | 'from' | 'andMoreRows' | 'you' | 'missing' | 'waitingAt' | 'riding'
   | 'shipStatusDinghy' | 'shipStatusSailboat' | 'shipStatusShip' | 'shipStatusShipSmall' | 'shipStatusShipLarge' | 'vessel' | 'vesselDinghy' | 'vesselSailboat' | 'vesselShip' | 'vesselShipSmall' | 'vesselShipLarge' | 'work' | 'workNote' | 'logo' | 'logoNote' | 'speed' | 'speedNote' | 'room' | 'roomNote' | 'roomNoSeats' | 'hull'
 
 export const BOOK_TEXT: Record<BookTextId, string> = {
@@ -25,7 +25,6 @@ export const BOOK_TEXT: Record<BookTextId, string> = {
   eachToss: '{size} each · hold to toss one', // Q591 slice 7: the lumber row's note while there is lumber: holding Cross on it tosses one load
   personnelNone: 'Nobody else yet',
   from: 'from {village}',
-  andMoreLines: 'and {n} older',
   andMoreRows: 'and {n} more', // (Q608: the Ship tab on a very small screen)
   you: 'you',
   missing: 'missing in the desert',

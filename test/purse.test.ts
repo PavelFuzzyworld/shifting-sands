@@ -154,20 +154,28 @@ describe('the book: Inventory coins and the Purse tab', () => {
     const rows = bookInfoRows('purse', info({ ledger: [{ kind: 'bounty', gross: 40, kept: 30, village: 'Saltwick' }, { kind: 'loot', gross: 30, kept: 30 }, { kind: 'robbed', gross: 20, kept: -20 }] }))
     expect(rows.map((r) => r.label)).toEqual(['Robbed by pirates', 'Loot from pirates', 'Reward: Saltwick'])
     expect(rows.map((r) => r.note ?? '')).toEqual([`-20 ${COIN}`, `30 ${COIN}`, `40 ${COIN} (-10 for crew)`])
-    expect(rows.every((r) => !r.enabled)).toBe(true)
+    expect(rows.every((r) => r.enabled)).toBe(true) // (Q718: selectable lines, so the list scrolls like the Log)
     expect(bookInfoStatus('purse', info())).toEqual([`Your purse: 70 ${COIN}`])
   })
-  it('Purse: an empty ledger says so; too many lines end with "and n older"', () => {
-    expect(bookInfoRows('purse', info({ coins: 0 })).map((r) => r.label)).toEqual(['No coins earned yet'])
-    const many = Array.from({ length: 12 }, () => ({ kind: 'loot' as const, gross: 30, kept: 30 }))
+  it('Purse: an empty ledger says so (not selectable); Q718: every ledger line is a row, never cut to the screen (the list scrolls), and the ledger keeps 300', () => {
+    const empty = bookInfoRows('purse', info({ coins: 0 }))
+    expect(empty.map((r) => r.label)).toEqual(['No coins earned yet']); expect(empty[0]!.enabled).toBe(false)
+    const many = Array.from({ length: 40 }, () => ({ kind: 'loot' as const, gross: 30, kept: 30 }))
     const rows = bookInfoRows('purse', info({ ledger: many }), 5)
-    expect(rows).toHaveLength(5)
-    expect(rows[4]!.label).toBe('and 8 older')
+    expect(rows).toHaveLength(40)
+    expect(new Set(rows.map((r) => r.id)).size).toBe(40)
+    expect(TUNING.money.ledger).toBe(300)
   })
 })
 
 describe('the wiring in main.ts', () => {
   const src = readFileSync('src/main.ts', 'utf8')
+  it('Q718: the Purse tab scrolls (in the book\'s scrolling tabs and slots), is drawn as a scrolled list and its rows are memoised on the ledger', () => {
+    expect(src).toMatch(/scrolls = tab === 'news' \|\| tab === 'personnel' \|\| tab === 'villages' \|\| tab === 'purse' \|\|/)
+    expect(src).toMatch(/curBookTab\(\) === 'villages' \|\| curBookTab\(\) === 'purse' \? Math\.min\(rows, bookListSlots\(\)\)/)
+    expect(src).toMatch(/if \(tab === 'purse'\) \{ const v = menuView\(bookList, bookSpecNow\(q\)\); drawHubMenu\(\{[^\n]*scroll: v\.marks/)
+    expect(src).toMatch(/purseMemo\.ledger !== purse\.ledger/)
+  })
   it('the purse is saved in one place, only in free sailing outside Utopia, loaded per seed and cleared by Reset everything', () => {
     expect([...src.matchAll(/\bsavePurse\(/g)].length).toBe(1)
     expect(src).toMatch(/const savePurseNow = \(\): void => \{ if \(persistent && world && !UTOPIA\) savePurse\(/)

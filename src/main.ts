@@ -3141,9 +3141,9 @@ let crewPick: number | undefined
 /** Q657: the Crew tab shows 'Your skills' (the Captain row opened it): a skill row is HELD to add a point, Back / Circle returns. */
 let skillsOpen = false
 /** Q591 slice 7: the open tab as a menu (src/sim/menuList.ts): rows chosen as Cross goes down (a click, a finger down), the Inventory's lumber row HELD (Pavel's answer 2: tossing is a costly in-world choice; `BOOK_HOLD_ROWS`). Circle closes the book (an open Almanac entry: back to the list).
- *  The Quests, Inventory, Crew, Purse and Ship tabs fit their rows to the screen (`questCap`, "and n more"), so their limit is the rows' count; the Log and the Almanac LIST (Q633 / Q634) scroll: `bookListSlots` rows on screen (Q627). No row closes the book (Q696): R1 / Q / Esc / Circle do, and the touch Book button. */
+ *  The Quests, Inventory and Ship tabs fit their rows to the screen (`questCap`, "and n more"), so their limit is the rows' count; the Log, the Almanac LIST (Q633 / Q634), the Crew (Q636), Villages (Q655) and Purse (Q718) tabs scroll: `bookListSlots` rows on screen (Q627). No row closes the book (Q696): R1 / Q / Esc / Circle do, and the touch Book button. */
 function bookSpecNow(q = questWorldNow()): MenuSpec {
-  const rows = q ? questMenuRows(q) : [], tab = curBookTab(), inv = tab === 'inventory', scrolls = tab === 'news' || tab === 'personnel' || tab === 'villages' || (tab === 'almanac' && !almanacView) || (tab === 'photos' && !photosView) // (Q655: the Villages tab scrolls too: every village found; Q636: the Crew tab scrolls too: a large ship's spots and everyone aboard)
+  const rows = q ? questMenuRows(q) : [], tab = curBookTab(), inv = tab === 'inventory', scrolls = tab === 'news' || tab === 'personnel' || tab === 'villages' || tab === 'purse' || (tab === 'almanac' && !almanacView) || (tab === 'photos' && !photosView) // (Q655: the Villages tab scrolls too: every village found; Q636: the Crew tab scrolls too: a large ship's spots and everyone aboard)
   return { id: `book:${tab}${almanacView || photosView ? ':entry' : ''}${tab === 'personnel' && crewPick !== undefined ? ':pick' : ''}${tab === 'personnel' && skillsOpen ? ':skills' : ''}`, rows: rows.map((r) => ((inv && isBookHoldRow(r.id)) || (tab === 'villages' && BOOK_TRAVEL_ROW.test(r.id)) || (tab === 'personnel' && skillsOpen && (BOOK_SKILL_ROW.test(r.id) || r.id === BOOK_RESPEC_ROW)) || (tab === 'photos' && !!photosView && r.id === PHOTO_DELETE_ROW) || (tab === 'personnel' && BOOK_LETGO_ROW.test(r.id)) ? { ...r, choose: 'hold' as const } : r)) /* (Q655: a village to travel to is held like the lumber row; Q657: so is a skill to add a point to) */, choose: 'press', circle: 'back', limit: scrolls ? bookListSlots() : Math.max(1, rows.length) }
 }
 /** Q657: the footer's label for the choosing button on the Crew tab's held rows (a skill to add a point to, a hired hand to let go), else undefined. */
@@ -3176,7 +3176,7 @@ function almanacViewRows(v: { id: AlmanacId; page: number }): { id: string; labe
   return [...(pg.pages.length > 1 ? [{ id: 'more', label: almanacText('more', { n: pg.page + 1, of: pg.pages.length }), enabled: true }] : []), { id: 'back', label: almanacText('back'), enabled: true }]
 }
 /** The row slots the open tab's panel is laid out in (the Almanac keeps one size for its list and its entries). */
-const bookSlots = (rows: number): number => (curBookTab() === 'almanac' || curBookTab() === 'photos' ? bookListSlots() : curBookTab() === 'news' || curBookTab() === 'personnel' || curBookTab() === 'villages' ? Math.min(rows, bookListSlots()) : rows)
+const bookSlots = (rows: number): number => (curBookTab() === 'almanac' || curBookTab() === 'photos' ? bookListSlots() : curBookTab() === 'news' || curBookTab() === 'personnel' || curBookTab() === 'villages' || curBookTab() === 'purse' ? Math.min(rows, bookListSlots()) : rows)
 /** An Almanac entry opened: no longer new; the first button is selected. */
 function openAlmanacEntry(id: AlmanacId): void {
   almanacView = { id, page: 0 }
@@ -3282,9 +3282,12 @@ function questMenuRows(q: QuestWorld): { id: string; label: string; enabled: boo
   if (tab === 'almanac') return almanacView ? almanacViewRows(almanacView) : almanacRowsNow().rows
   if (tab === 'photos') return photosView ? photosViewRows() : shelfRows(photosShelf?.recs ?? [], !!photosShelf?.loaded, touchWidgets())
   if (tab === 'villages') return villagesRows(travelRows(travelWorldNow()), (vi) => world?.villages[vi]?.name ?? '') // (Q655)
+  if (tab === 'purse') { if (!purseMemo || purseMemo.ledger !== purse.ledger || purseMemo.world !== world) purseMemo = { ledger: purse.ledger, world, rows: bookInfoRows('purse', bookInfoNow()) }; return purseMemo.rows } // (Q718: up to 300 lines, built once per change: the ledger is replaced, never changed in place)
   const { t, l } = bookScreen()
   return bookInfoRows(tab, bookInfoNow(), questCap(mainCanvasSize.x, mainCanvasSize.y, t, l?.scale ?? 1, l ? menuSafe(l) : undefined, 0))
 }
+/** Q718: the Purse tab's rows, kept until the ledger (or the world, for the village names) changes. */
+let purseMemo: { ledger: unknown; world: unknown; rows: ReturnType<typeof bookInfoRows> } | undefined
 /** Where the book sits this frame (the same call for drawing, taps and hover). */
 const questsLayout = (rows: number) => { const { t, l } = bookScreen(); return villageMenuLayout(mainCanvasSize.x, mainCanvasSize.y, rows, t, l?.scale ?? 1, false, l ? menuSafe(l) : undefined, true) }
 /** Q384: open tab `i` (the selection goes to its first enabled row, else row 0). */
@@ -3353,7 +3356,7 @@ function chooseBookRow(q: QuestWorld, rows: readonly { id: string }[], i: number
   else if (tab === 'personnel') chooseCrew(rows[i]!.id)
   else if (tab === 'villages' && BOOK_TRAVEL_ROW.test(rows[i]!.id)) uiPlay(fastTravel(Number(rows[i]!.id.slice(8))) ? 'select' : 'back') // Q655: held to the end, the boat is docked at that village (the book closes)
   else if (tab === 'villages' && villageOfRow(rows[i]!.id) !== undefined) markVillage(q, villageOfRow(rows[i]!.id)!) // Q716: a village you cannot travel to (here, no dock yet, ...): choosing it puts the waypoint on it
-  // (the other rows are display-only: never enabled, so never chosen; the book closes by its own controls, Q696)
+  // (the other rows are display-only: never enabled, so never chosen, or (Q718: the Purse's lines) enabled only so the list scrolls, and choosing does nothing; the book closes by its own controls, Q696)
 }
 /** Q636 (Pavel 2026-11-23: choosing an empty spot = pick a traveller aboard, a filled one = free it; instant, like the sail logo: cheap and undone the same way): a Crew row chosen. A Mate's spot: filled = freed (they go back to the travellers' list), empty = the picker (the travellers aboard not working, and Back);
  *  in the picker a traveller takes the spot, Back (or Circle) returns to the list on that spot's row. A Mate works for the crew's skills and takes a cut (Q657 S2); a HIRED spot (Q657 S3) opens 'Let them go' (held) instead. */
@@ -3511,6 +3514,7 @@ function drawQuests(family: ReturnType<typeof padFamilyOf> | null): void {
   }
   if (tab === 'quests') { const { rows, more } = questRowsNow(q); drawHubMenu({ ...base, title: questText('title'), lines: questStatus(q, more), rows }); return }
   if (tab === 'personnel') { const v = menuView(bookList, bookSpecNow(q)), fid = v.rows[v.focus]?.id, held = fid && ((skillsOpen && (BOOK_SKILL_ROW.test(fid) || fid === BOOK_RESPEC_ROW)) || BOOK_LETGO_ROW.test(fid)) && v.rows[v.focus]?.enabled ? { id: fid, progress: holdShare(bookList, TUNING.holdList.hold) } : undefined; drawHubMenu({ ...base, sel: v.focus, title: bookTabName(tab), lines: bookInfoStatus(tab, bookInfoNow()), slots: bookSlots(v.total), rows: v.rows, held, ...(skillsOpen ? { spark: BOOK_RESPEC_ROW } : {}), ...(v.marks ? { scroll: v.marks } : {}) }); return } // (Q667: the respec row throws sparks; Q636: a scrolled list like the Log)
+  if (tab === 'purse') { const v = menuView(bookList, bookSpecNow(q)); drawHubMenu({ ...base, sel: v.focus, title: bookTabName(tab), lines: bookInfoStatus(tab, bookInfoNow()), slots: bookSlots(v.total), rows: v.rows, ...(v.marks ? { scroll: v.marks } : {}) }); return } // (Q718: a scrolled list like the Log)
   if (tab === 'villages') { const v = menuView(bookList, bookSpecNow(q)), fid = v.rows[v.focus]?.id, held = fid && BOOK_TRAVEL_ROW.test(fid) && v.rows[v.focus]?.enabled ? { id: fid, progress: holdShare(bookList, TUNING.holdList.hold) } : undefined; drawHubMenu({ ...base, sel: v.focus, title: bookTabName(tab), lines: [villagesStatus()], slots: bookSlots(v.total), rows: v.rows, held, ...(v.marks ? { scroll: v.marks } : {}) }); return } // (Q655: a scrolled list like the Crew tab; the village row being held shows its ring)
   const b = bookInfoNow(), iv = menuView(bookList, bookSpecNow(q)), hid = iv.rows[iv.focus]?.enabled && isBookHoldRow(iv.rows[iv.focus]!.id) ? iv.rows[iv.focus]!.id : undefined, held = tab === 'inventory' && hid ? { id: hid, progress: holdShare(bookList, TUNING.holdList.hold) } : undefined // (Q591 slice 7: the lumber row is held: its ring)
   drawHubMenu({ ...base, title: bookTabName(tab), lines: bookInfoStatus(tab, b), rows: questMenuRows(q), held, preview: tab === 'ship' && logoAtlas ? { tile: logoAtlas.tile(playerLogo.icon), color: logoColor(playerLogo.colour) } : undefined })
@@ -4721,6 +4725,8 @@ async function gameInit(): Promise<void> {
     /** Q405, for tests and screenshots: income comes in as a job pays it (kind, gross; the purse after), and the purse now. */
     earn: (kind: IncomeKind, gross: number) => { earnCoins(kind, gross, 0); return purse },
     purse: () => purse,
+    /** Q718, for screenshots: earns `n` coins as a job of `kind` would (a ledger line); returns what was kept. */
+    earnCoins: (n: number, kind: IncomeKind = 'loot') => earnCoins(kind, n).kept,
     loseCoins: (n: number) => { const r = loseCoins(purse, n); purse = r.purse; savePurseNow(); return r.lost },
     setBookTab: (i: number) => { const q = questWorldNow(); if (q && questsOpen) openBookTab(q, stepBookTab(0, i, bookTabsNow().length)) }, // (Q384: screenshots / tests switch tabs)
     addEvent: (e: LogEvent) => addEvent(e), // (Q354: screenshots / tests fill the log)

@@ -2099,3 +2099,7 @@ Pavel: "the transition to and from spyglass is instant. can we introduce a short
 - **Touch**: a tap on a travel row is the waypoint only when lifted within `TAP_MARK` 0.25 s (reviewer: without a cap a player who changed their mind at 90 % of a travel hold got a waypoint; the map instead cancels a lifted finger hold); a held finger travels, a later lift cancels. A place row is chosen as the finger goes down and its lift is spent; a tap so quick that the menu never saw the finger down also marks it. The tab opens on its first travel row (`firstRowOf`), as before.
 - **Mouse**: no own gesture (a click starts the travel hold); desktop players have X / Delete.
 
+## Q718: the Purse as a scrolled list (2026-11-25)
+
+- The ledger keeps 300 lines (`TUNING.money.ledger`, was 12), the Log's own cap; saved as before (about 15 bytes a line). Its rows are selectable (`line` in src/sim/book.ts, as a Log entry: choosing does nothing) so the shared menu core scrolls them; the 'and n older' cut and its text are gone. main.ts draws the tab as a scrolled list (the Crew / Villages pattern). A ledger saved with 12 lines grows from there.
+
