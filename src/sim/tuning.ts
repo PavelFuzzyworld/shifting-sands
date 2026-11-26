@@ -560,7 +560,7 @@ export const TUNING = {
     spacing: 150,
   },
   marinas: {
-    /** Houseboat villages (Q238, src/sim/marinas.ts; internal id "marina"): moored houseboats on a plank walkway, standing on the flats (dune weight 0: the ground never drifts under them), fixed by the seed. `count` of them, the first BIG (`bigMin`..`bigMax` houseboats), the next SMALL (`smallMin`..`smallMax`); the houseboats are drawn at `scale` (the express's cars are the same models at 2). `tries` throws of a random place and turn per marina. */
+    /** Houseboat villages (Q238, src/sim/marinas.ts; internal id "marina"): moored houseboats on a plank walkway, standing on level ground (dune weight 0: the ground never drifts under them; `relax` below loosens that for a world with no such place), fixed by the seed. `count` of them, the first BIG (`bigMin`..`bigMax` houseboats), the next SMALL (`smallMin`..`smallMax`); the houseboats are drawn at `scale` (the express's cars are the same models at 2). `tries` throws of a random place and turn per marina. */
     count: 2,
     bigMin: 6,
     bigMax: 10,
@@ -588,6 +588,19 @@ export const TUNING = {
     laneOff: 5,
     lead: 50,
     laneCheck: 60,
+    /** The pasture keep-out beyond each pasture's radius (m). */
+    pastureClear: 20,
+    /** Q727: every world has both. A marina the strict pass above did not find is looked for again with these passes, one after the other, each laying its values over the ones above. */
+    relax: [
+      // 1: ground that drifts only a little (dune weight 0.02 = at most 0.15 m of drift) and a little less level
+      { duneMax: 0.02, relief: 0.9 },
+      // 2: and nearer the camps, finds, Edith, pastures, rifts, rock villages / forests and the home dock
+      { duneMax: 0.02, relief: 0.9, homeClear: 100, campClear: 40, findClear: 25, edithClear: 60, pastureClear: 8, riftClear: 30, packClear: 40 },
+      // 3: and nearer the villages, islands and trade lanes, with more throws
+      { duneMax: 0.02, relief: 0.9, homeClear: 60, campClear: 30, findClear: 20, edithClear: 60, pastureClear: 0, riftClear: 20, packClear: 30, villageClear: 30, islandClear: 12, laneClear: 30, tries: 20000 },
+      // 4: the last resort: ground that drifts 0.3 m, relief 1.2 m, the keep-outs near their safe minimum, 40000 throws (Edith stays 60 in every pass: her swell reaches 45 m, TUNING.edith.reach)
+      { duneMax: 0.04, relief: 1.2, homeClear: 40, campClear: 20, findClear: 15, edithClear: 60, pastureClear: 0, riftClear: 10, packClear: 20, villageClear: 15, islandClear: 6, laneClear: 20, spacing: 150, tries: 40000 },
+    ] as Partial<Record<'duneMax' | 'relief' | 'homeClear' | 'riftClear' | 'packClear' | 'laneClear' | 'campClear' | 'findClear' | 'edithClear' | 'pastureClear' | 'villageClear' | 'islandClear' | 'spacing' | 'tries', number>>[],
   },
   lighthouses: {
     /** Lighthouses (Q268, src/sim/lighthouses.ts, src/render/lighthouses.ts): a pirate-kit tower on the broad flat top of a big rock: the top tier of a mesa island or an outcrop's plateau (a spire's top only as a last resort). How many in the world; the least distance between two (m); the beam's turns a second (it turns with the day clock, a machine: Q268); beam length and width (m); the ONE real light's distance along the beam (m) and radius (m); night factor above which the lamp is lit; the far beacon's glow size (m at the sky radius, scaled by how squarely the beam points at the camera); the far beacon's range (Pavel 2026-11-15: not visible across the whole world or through rock): full out to fadeStart m, fading to nothing at visibleRange m (both shortened in dust by the dust factor 1 - dust.beaconDim x dust, which also dims it), its size shrinking to farScale of the near size at visibleRange; whether it is hidden is a line of sight from the camera to the lamp (ground, mesa bodies mesaBulk m high, loaded rock colliders), marched every losStep m and redone every losEvery s, the visibility easing over `fade` s (no popping); the tower's piece scale and how deep (fraction of the tower's height) it sinks into a spire top; the real light's height above the (averaged) ground under it (m) and the time constant (s) it eases to a new height with (so it does not bob as the beam sweeps over dunes); the gap (m) between a mesa top's river and the tower, the margin (m) from the tower's footprint to the rim (a mesa top must give half-width + margin of room). A spire carries a tower only if its top radius reaches the tower's half width plus rimMargin. Not in the T panel (the placement is cached per seed). */

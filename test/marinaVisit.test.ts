@@ -22,7 +22,8 @@ import { SOAK } from './soak.ts'
 
 afterEach(() => resetMarinaCache())
 
-const SEEDS = SOAK ? [1, 2, 3, 4, 5, 6, 7, 8, 14, 18] : [1, 2, 3, 4, 5, 6]
+// (seeds 5, 6, 7, 9, 16, 18 have a marina placed by a relaxed pass, Q727)
+const SEEDS = SOAK ? [1, 2, 3, 4, 5, 6, 7, 8, 9, 14, 16, 18, 49, 53, 74] : [1, 3, 5, 6, 9, 16]
 const INFO: MarinaInfo = { sleepOk: true, sale: { n: 8, gross: 96, profit: 16, pct: 20 }, news: ['Saltwick: Nobody from there is lost'] }
 const NONE: MarinaInfo = { ...INFO, sale: { n: 0, gross: 0, profit: 0, pct: 0 } }
 const village = (m: MarinaInfo, supplies = 0): VillageInfo => ({ name: 'Driftwood Row', slot: 0, slots: 1, people: 0, lost: 0, home: 0, trading: false, aboardHere: 0, marina: { ...m, supplies } })

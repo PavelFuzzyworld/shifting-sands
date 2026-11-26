@@ -1,7 +1,7 @@
-// Houseboat villages (Q238 slice 1; internal id "marina", the player reads "houseboat village"): houseboats of the Watercraft Pack moored side by side along a plank walkway, standing on the flats. Two per world, fixed by the
+// Houseboat villages (Q238 slice 1; internal id "marina", the player reads "houseboat village"): houseboats of the Watercraft Pack moored side by side along a plank walkway, standing on the flats. Exactly two per world (Q727), fixed by the
 // seed (the first BIG, 6-10 houseboats, the second SMALL, 2-5). NOT a village: not in `world.villages`, no discovery, routes, trains or story; a place to sail to, round and (slices 2-4) to dock at.
 // Like the outcrops (outcrops.ts) the pieces carry their exact height and their own circles and are streamed through `layoutTile` (`marinaPropsInTile`); unlike them the ground is NOT changed: a marina stands where the dunes'
-// weight is 0 (the ground never drifts there) and the ground at rest is nearly level, and each piece sits on its own bit of ground. Pure: no engine, no DOM.
+// weight is 0 (the ground never drifts there; the relaxed passes of Q727 allow up to 0.04: at most 0.3 m of drift) and the ground at rest is nearly level, and each piece sits on its own bit of ground. Pure: no engine, no DOM.
 //
 // Local frame: the origin is the middle of the T-quay, local +u runs from the quay along the walkway (world direction (cos yaw, sin yaw)), local +v is (-sin yaw, cos yaw). The quay is five dock platforms along v at u = 0; the
 // walkway is a row of platforms along +u from 2.5 m; the houseboats lie along it, alternating sides, each on a gangplank across the walkway's edge; the mooring lane for a ship alongside the quay is `laneOff` m out at u = -laneOff,
@@ -65,6 +65,8 @@ export interface Marina {
   lanterns: { x: number; y: number; z: number }[]
   propSeed: number
   seed: number
+  /** Which pass placed it: 0 = the strict one, n = `TUNING.marinas.relax[n - 1]` (Q727). */
+  relaxed: number
 }
 
 /** The models a marina draws (kenneyPacks.ts lists them; the view loads them with the packs'). */
@@ -121,81 +123,110 @@ function reachGrid(seed: number): ReturnType<typeof floodGrid> {
   return floodGrid((x, z) => isOpenBoat(seed, x, z, -1, -1, 0), Math.ceil(TUNING.world.size / FILL_CELL), FILL_CELL, berthStarts(seed))
 }
 
-/** Places the marinas: for each of `count`, `tries` throws of a random place, turn and houseboat count until one keeps every clearance on level flats with dune weight 0, an open lane the flood reaches, and a props tile of its own. */
+/** What one placement pass may relax (`TUNING.marinas.relax`, the values of `TUNING.marinas` it replaces): the strict pass is the plain tuning. */
+export type MarinaRelax = (typeof TUNING.marinas.relax)[number]
+
+/** Everything the placement reads, built once per seed. */
+interface PlaceCtx {
+  seed: number
+  villages: ReturnType<typeof placeVillages>
+  islands: ReturnType<typeof getIslands>
+  routes: ReturnType<typeof getRoutes>
+  camps: ReturnType<typeof strandedSites>
+  pastures: ReturnType<typeof getPastures>
+  finds: ReturnType<typeof scatterFinds>
+  edith: ReturnType<typeof edithSite>
+  lim: number
+  grid?: ReturnType<typeof reachGrid>
+}
+
+/** Test hook: per-filter rejection counts of the last placement (cleared by the caller). */
+export const placeStats: Record<string, number> = {}
+const rej = (why: string): false => { placeStats[why] = (placeStats[why] ?? 0) + 1; return false }
+
+/** `tries` throws of a random place, turn and houseboat count (drawn from `rng`) until one keeps every clearance of `K` (the tuning with `relax` laid over it) on ground with dune weight <= duneMax and level within `relief`, an open lane the flood reaches, and a props tile of its own. */
+function placeOne(c: PlaceCtx, rng: () => number, size: MarinaSize, placed: readonly Marina[], relax: MarinaRelax): Marina | undefined {
+  const K = { ...TUNING.marinas, ...relax }, strict = Object.keys(relax).length === 0, V = TUNING.village, W = TUNING.world, seed = c.seed, { lim } = c
+  const T = TUNING.props.tile, w4 = [0, 0, 0, 0], dunes = BIOMES.indexOf('dunes'), flats = BIOMES.indexOf('flats')
+  const [lo, hi] = size === 'big' ? [K.bigMin, K.bigMax] : [K.smallMin, K.smallMax]
+  for (let attempt = 0; attempt < K.tries; attempt++) {
+    // every draw is made whether or not the try is kept
+    const x = (rng() * 2 - 1) * lim, z = (rng() * 2 - 1) * lim, yaw = rng() * Math.PI * 2, n = lo + Math.floor(rng() * (hi - lo + 1))
+    const picks = Array.from({ length: hi }, () => Math.floor(rng() * HOUSE_MODELS.length))
+    const { houses, uEnd } = houseRow(n, picks, K.scale)
+    const uMin = -APPROACH, uMax = uEnd + END_PAD, hv = HALF_V
+    const m: Marina = { index: placed.length, x, z, yaw, size, name: '', houses, uEnd, uMin, uMax, hv, cx: 0, cz: 0, reach: 0, harbor: undefined as never, quay: { x, z }, walkEnd: { x, z }, lanterns: [], propSeed: 0, seed, relaxed: 0 }
+    const [cx, cz] = toWorld(m, (uMin + uMax) / 2, 0), body = Math.hypot((uMax - uMin) / 2, hv)
+    m.cx = cx; m.cz = cz; m.reach = body
+    // the footprint's corners inside the rim's keep-out; every other clearance is measured from the footprint's rectangle (`marinaDist`), the ones that need a point and a radius from its bounding circle
+    const corners = [[uMin, -hv], [uMin, hv], [uMax, -hv], [uMax, hv]].map(([u, v]) => toWorld(m, u!, v!))
+    if (corners.some(([px, pz]) => Math.max(Math.abs(px!), Math.abs(pz!)) > lim)) { rej('rim'); continue }
+    if (c.villages.some((v) => marinaDist(m, v.cx, v.cz) < V.padRadius + (strict ? 0 : v.spec?.padExtra ?? 0) + V.padBlend + K.villageClear)) { rej('village'); continue }
+    if (marinaDist(m, W.homeX, W.homeZ) < K.homeClear) { rej('home'); continue }
+    if (c.islands.some((i) => marinaDist(m, i.x, i.z) < islandKeepOut(i) + K.islandClear)) { rej('island'); continue }
+    if (placed.some((o) => Math.hypot(o.cx - cx, o.cz - cz) < K.spacing)) { rej('spacing'); continue }
+    if (c.camps.some((q) => marinaDist(m, q.x, q.z) < K.campClear) || c.finds.some((f) => marinaDist(m, f.x, f.z) < K.findClear)) { rej('camp/find'); continue }
+    if (c.pastures.some((p) => marinaDist(m, p.x, p.z) < p.r + K.pastureClear)) { rej('pasture'); continue }
+    if (c.edith && marinaDist(m, c.edith.x, c.edith.z) < K.edithClear) { rej('edith'); continue }
+    if (riftNear(seed, cx, cz, body + K.riftClear) || outcropNear(seed, cx, cz, body + K.packClear) || forestNear(seed, cx, cz, body + K.packClear)) { rej('rift/pack'); continue }
+    const segs = laneSegments(c.routes, cx - body, cz - body, cx + body, cz + body, TUNING.traffic.laneHalf + K.laneClear)
+    if (segs.length && inLane(segs, cx, cz, body + K.laneClear)) { rej('lane'); continue }
+    // the corners and the lane's far points must lie outside the pirate line's cut-off region (NPC boats keep out of it)
+    if ([[uMin, -hv], [uMin, hv], [uMax, -hv], [uMax, hv], [0, 0]].some(([u, v]) => inCutOff(seed, ...toWorld(m, u!, v!)))) { rej('cutoff'); continue }
+    // the ground under the walkway and the houses: dune weight <= duneMax at every sample (`flatsMin` can ask for flats too, 0 = any ground) and the ground at rest level; the approach lane may lie on any ground
+    let ok = true, lowY = Infinity, highY = -Infinity
+    for (let u = -3; ok && u <= uEnd + 1e-9; u = u >= uEnd ? uEnd + 1 : Math.min(uEnd, u + 6)) // (every 6 m, the last sample exactly at the walkway's end)
+      for (let v = -9; v <= 9 + 1e-9; v += 4.5) {
+        const [px, pz] = toWorld(m, u, v)
+        biomeWeightsAt(seed, px, pz, w4)
+        if (w4[dunes]! > K.duneMax || w4[flats]! < K.flatsMin) { ok = false; break }
+        { const h = heightAtRest(seed, px, pz); lowY = Math.min(lowY, h); highY = Math.max(highY, h) }
+      }
+    if (!ok) { rej('dunes'); continue }
+    if (highY - lowY > K.relief) { rej('relief'); continue }
+    // its own props tiles: none the islands', outcrops', forests' or lighthouses' props also use (their tile budgets are pinned)
+    let shared = false
+    const xs = [0, 1, 2, 3].map((q) => toWorld(m, q % 2 ? uMax : uMin, q < 2 ? -hv : hv))
+    for (let tx = Math.floor(Math.min(...xs.map((p) => p[0])) / T); tx <= Math.floor(Math.max(...xs.map((p) => p[0])) / T) && !shared; tx++)
+      for (let tz = Math.floor(Math.min(...xs.map((p) => p[1])) / T); tz <= Math.floor(Math.max(...xs.map((p) => p[1])) / T); tz++)
+        if (islandPropsInTile(seed, tx, tz).length || outcropPropsInTile(seed, tx, tz).length || forestPropsInTile(seed, tx, tz).length || lighthousePropsInTile(seed, tx, tz).length) { shared = true; break }
+    if (shared) { rej('tiles'); continue }
+    // the mooring lane: open water for boats 60 m each way, and its ends reached by the flood from the villages' berths (Q625)
+    const [hx, hz] = toWorld(m, -K.laneOff, 0), dvx = -Math.sin(yaw), dvz = Math.cos(yaw), lead = K.lead
+    let open = true
+    for (let d = -K.laneCheck; d <= K.laneCheck && open; d += 10) open = isOpenBoat(seed, hx + dvx * d, hz + dvz * d)
+    if (!open) { rej('lane-water'); continue }
+    c.grid ??= reachGrid(seed)
+    if (!reachedAt(c.grid, hx - dvx * lead, hz - dvz * lead, 1.5 * FILL_CELL) || !reachedAt(c.grid, hx + dvx * lead, hz + dvz * lead, 1.5 * FILL_CELL)) { rej('flood'); continue }
+    m.harbor = { x: hx, z: hz, heading: Math.atan2(-dvx, -dvz), entry: { x: hx - dvx * lead, z: hz - dvz * lead }, exit: { x: hx + dvx * lead, z: hz + dvz * lead } }
+    const [qx, qz] = toWorld(m, 0, 0), [ex, ez] = toWorld(m, uEnd, 0)
+    m.quay = { x: qx, z: qz }; m.walkEnd = { x: ex, z: ez }
+    return m
+  }
+  return undefined
+}
+
+/** Places the marinas: the strict pass first (the big one, then the small one, from the stream 'marinas': what slice 1 placed, so those marinas do not move), then, for each one still missing, the relaxed passes `TUNING.marinas.relax` one after the other (Q727: every world has both), from a stream of their own. The list is big first. */
 export function placeMarinas(seed: number): Marina[] {
-  const K = TUNING.marinas, V = TUNING.village, W = TUNING.world
-  const rng = stream(seed, 'marinas')
-  const out: Marina[] = []
+  const K = TUNING.marinas, W = TUNING.world
   const wasPlacing = placing
   placing = true
+  const slots: (Marina | undefined)[] = []
   try {
-    const villages = placeVillages(seed), islands = getIslands(seed), routes = getRoutes(seed), camps = strandedSites(seed), pastures = getPastures(seed), finds = scatterFinds(seed), edith = edithSite(seed)
+    const c: PlaceCtx = { seed, villages: placeVillages(seed), islands: getIslands(seed), routes: getRoutes(seed), camps: strandedSites(seed), pastures: getPastures(seed), finds: scatterFinds(seed), edith: edithSite(seed), lim: W.size / 2 - W.rimWidth - K.rimClear }
     getRifts(seed)
-    const lim = W.size / 2 - W.rimWidth - K.rimClear, T = TUNING.props.tile
-    let grid: ReturnType<typeof reachGrid> | undefined
-    const w4 = [0, 0, 0, 0], dunes = BIOMES.indexOf('dunes'), flats = BIOMES.indexOf('flats')
-    for (let k = 0; k < K.count; k++) {
-      const size: MarinaSize = k === 0 ? 'big' : 'small', [lo, hi] = size === 'big' ? [K.bigMin, K.bigMax] : [K.smallMin, K.smallMax]
-      for (let attempt = 0; attempt < K.tries; attempt++) {
-        // every draw is made whether or not the try is kept
-        const x = (rng() * 2 - 1) * lim, z = (rng() * 2 - 1) * lim, yaw = rng() * Math.PI * 2, n = lo + Math.floor(rng() * (hi - lo + 1))
-        const picks = Array.from({ length: hi }, () => Math.floor(rng() * HOUSE_MODELS.length))
-        const { houses, uEnd } = houseRow(n, picks, K.scale)
-        const uMin = -APPROACH, uMax = uEnd + END_PAD, hv = HALF_V
-        const m: Marina = { index: out.length, x, z, yaw, size, name: '', houses, uEnd, uMin, uMax, hv, cx: 0, cz: 0, reach: 0, harbor: undefined as never, quay: { x, z }, walkEnd: { x, z }, lanterns: [], propSeed: hashString(`marina,${seed},${out.length}`), seed }
-        const [cx, cz] = toWorld(m, (uMin + uMax) / 2, 0), body = Math.hypot((uMax - uMin) / 2, hv)
-        m.cx = cx; m.cz = cz; m.reach = body
-        // the footprint's corners inside the rim's keep-out; every other clearance is measured from the footprint's rectangle (`marinaDist`), the ones that need a point and a radius from its bounding circle
-        const corners = [[uMin, -hv], [uMin, hv], [uMax, -hv], [uMax, hv]].map(([u, v]) => toWorld(m, u!, v!))
-        if (corners.some(([px, pz]) => Math.max(Math.abs(px!), Math.abs(pz!)) > lim)) continue
-        if (villages.some((v) => marinaDist(m, v.cx, v.cz) < V.padRadius + V.padBlend + K.villageClear)) continue
-        if (marinaDist(m, W.homeX, W.homeZ) < K.homeClear) continue
-        if (islands.some((i) => marinaDist(m, i.x, i.z) < islandKeepOut(i) + K.islandClear)) continue
-        if (out.some((o) => Math.hypot(o.cx - cx, o.cz - cz) < K.spacing)) continue
-        if (camps.some((c) => marinaDist(m, c.x, c.z) < K.campClear) || finds.some((f) => marinaDist(m, f.x, f.z) < K.findClear)) continue
-        if (pastures.some((p) => marinaDist(m, p.x, p.z) < p.r + 20)) continue
-        if (edith && marinaDist(m, edith.x, edith.z) < K.edithClear) continue
-        if (riftNear(seed, cx, cz, body + K.riftClear) || outcropNear(seed, cx, cz, body + K.packClear) || forestNear(seed, cx, cz, body + K.packClear)) continue
-        const segs = laneSegments(routes, cx - body, cz - body, cx + body, cz + body, TUNING.traffic.laneHalf + K.laneClear)
-        if (segs.length && inLane(segs, cx, cz, body + K.laneClear)) continue
-        // the corners and the lane's far points must lie outside the pirate line's cut-off region (NPC boats keep out of it)
-        if ([[uMin, -hv], [uMin, hv], [uMax, -hv], [uMax, hv], [0, 0]].some(([u, v]) => inCutOff(seed, ...toWorld(m, u!, v!)))) continue
-        // the ground under the walkway and the houses: dune weight 0 at every sample (so nothing drifts; `flatsMin` can ask for flats too, 0 = any ground) and the ground at rest level; the approach lane may lie on any ground
-        let ok = true, lowY = Infinity, highY = -Infinity
-        for (let u = -3; ok && u <= uEnd + 1e-9; u = u >= uEnd ? uEnd + 1 : Math.min(uEnd, u + 6)) // (every 6 m, the last sample exactly at the walkway's end)
-          for (let v = -9; v <= 9 + 1e-9; v += 4.5) {
-            const [px, pz] = toWorld(m, u, v)
-            biomeWeightsAt(seed, px, pz, w4)
-            if (w4[dunes]! > K.duneMax || w4[flats]! < K.flatsMin) { ok = false; break }
-            { const h = heightAtRest(seed, px, pz); lowY = Math.min(lowY, h); highY = Math.max(highY, h) }
-          }
-        if (!ok || highY - lowY > K.relief) continue
-        // its own props tiles: none the islands', outcrops', forests' or lighthouses' props also use (their tile budgets are pinned)
-        let shared = false
-        const xs = [0, 1, 2, 3].map((q) => toWorld(m, q % 2 ? uMax : uMin, q < 2 ? -hv : hv))
-        for (let tx = Math.floor(Math.min(...xs.map((p) => p[0])) / T); tx <= Math.floor(Math.max(...xs.map((p) => p[0])) / T) && !shared; tx++)
-          for (let tz = Math.floor(Math.min(...xs.map((p) => p[1])) / T); tz <= Math.floor(Math.max(...xs.map((p) => p[1])) / T); tz++)
-            if (islandPropsInTile(seed, tx, tz).length || outcropPropsInTile(seed, tx, tz).length || forestPropsInTile(seed, tx, tz).length || lighthousePropsInTile(seed, tx, tz).length) { shared = true; break }
-        if (shared) continue
-        // the mooring lane: open water for boats 60 m each way, and its ends reached by the flood from the villages' berths (Q625)
-        const [hx, hz] = toWorld(m, -K.laneOff, 0), dvx = -Math.sin(yaw), dvz = Math.cos(yaw), lead = K.lead
-        let open = true
-        for (let d = -K.laneCheck; d <= K.laneCheck && open; d += 10) open = isOpenBoat(seed, hx + dvx * d, hz + dvz * d)
-        if (!open) continue
-        grid ??= reachGrid(seed)
-        if (!reachedAt(grid, hx - dvx * lead, hz - dvz * lead, 1.5 * FILL_CELL) || !reachedAt(grid, hx + dvx * lead, hz + dvz * lead, 1.5 * FILL_CELL)) continue
-        m.harbor = { x: hx, z: hz, heading: Math.atan2(-dvx, -dvz), entry: { x: hx - dvx * lead, z: hz - dvz * lead }, exit: { x: hx + dvx * lead, z: hz + dvz * lead } }
-        const [qx, qz] = toWorld(m, 0, 0), [ex, ez] = toWorld(m, uEnd, 0)
-        m.quay = { x: qx, z: qz }; m.walkEnd = { x: ex, z: ez }
-        out.push(m)
-        break
-      }
-    }
-    // names: a shuffle of the content list by the seed, the first two
-    const rn = stream(seed, 'marina-names'), pool = [...MARINA_NAMES]
-    for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(rn() * (i + 1)); [pool[i], pool[j]] = [pool[j]!, pool[i]!] }
-    out.forEach((m, i) => { m.name = pool[i % pool.length]! })
+    const rng = stream(seed, 'marinas'), placed = (): Marina[] => slots.filter((m): m is Marina => !!m)
+    for (let k = 0; k < K.count; k++) slots[k] = placeOne(c, rng, k === 0 ? 'big' : 'small', placed(), {})
+    const rng2 = stream(seed, 'marinas-relaxed')
+    K.relax.forEach((relax, r) => {
+      for (let k = 0; k < K.count; k++) if (!slots[k]) { const m = placeOne(c, rng2, k === 0 ? 'big' : 'small', placed(), relax); if (m) { m.relaxed = r + 1; slots[k] = m } }
+    })
   } finally { placing = wasPlacing }
+  const out = slots.filter((m): m is Marina => !!m)
+  // names: a shuffle of the content list by the seed, the first two
+  const rn = stream(seed, 'marina-names'), pool = [...MARINA_NAMES]
+  for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(rn() * (i + 1)); [pool[i], pool[j]] = [pool[j]!, pool[i]!] }
+  out.forEach((m, i) => { m.index = i; m.propSeed = hashString(`marina,${seed},${i}`); m.name = pool[i % pool.length]! })
   for (const m of out) m.lanterns = lanternsOf(m)
   return out
 }

@@ -111,20 +111,25 @@ describe('marinas: placement', () => {
     expect(placeMarinas(1)).toEqual(placeMarinas(1))
     expect(placeMarinas(1)).not.toEqual(placeMarinas(2))
   })
-  it('seed 1 has both: a big one (6-10 houseboats) and a small one (2-5); no seed has more than `count`, and the first is always the big one', () => {
-    const one = getMarinas(1)
-    expect(one.map((m) => m.size)).toEqual(['big', 'small'])
-    expect(one[0]!.houses.length).toBeGreaterThanOrEqual(K.bigMin); expect(one[0]!.houses.length).toBeLessThanOrEqual(K.bigMax)
-    expect(one[1]!.houses.length).toBeGreaterThanOrEqual(K.smallMin); expect(one[1]!.houses.length).toBeLessThanOrEqual(K.smallMax)
-    let total = 0
-    for (let s = 1; s <= tier(8, 20); s++) {
+  it('EVERY world has both (Q727): exactly two, the first big (6-10 houseboats) and the second small (2-5), on seeds 1-20 (SOAK: 1-80), whichever pass placed them', () => {
+    for (let s = 1; s <= tier(20, 80); s++) {
       const list = getMarinas(s)
-      expect(list.length, `seed ${s}`).toBeLessThanOrEqual(K.count)
-      total += list.length
-      list.forEach((m, i) => { expect(m.index).toBe(i); expect(MARINA_NAMES).toContain(m.name); expect(m.seed).toBe(s) })
+      expect(list.map((m) => m.size), `seed ${s}`).toEqual(['big', 'small'])
+      expect(list[0]!.houses.length, `seed ${s}`).toBeGreaterThanOrEqual(K.bigMin); expect(list[0]!.houses.length, `seed ${s}`).toBeLessThanOrEqual(K.bigMax)
+      expect(list[1]!.houses.length, `seed ${s}`).toBeGreaterThanOrEqual(K.smallMin); expect(list[1]!.houses.length, `seed ${s}`).toBeLessThanOrEqual(K.smallMax)
+      list.forEach((m, i) => { expect(m.index).toBe(i); expect(MARINA_NAMES).toContain(m.name); expect(m.seed).toBe(s); expect(m.relaxed).toBeLessThanOrEqual(K.relax.length) })
       expect(new Set(list.map((m) => m.name)).size).toBe(list.length) // one name each
     }
-    expect(total).toBeGreaterThanOrEqual(tier(8, 20)) // (about 1.5 per seed: measured 13 of 16 on seeds 1-8, 32 of 40 on seeds 1-20)
+  }, ciTime(120_000))
+  it('the strict pass keeps what it found: seeds 1 and 14 keep their pinned marinas, and the strict marinas of the seeds that were missing one stay where slice 1 put them', () => {
+    expect(getMarinas(1).map((m) => [m.size, m.houses.length, Math.round(m.x), Math.round(m.z), m.relaxed])).toEqual([['big', 6, -567, -333, 0], ['small', 2, -416, -600, 0]])
+    // seeds 9 and 16 had none before Q727; 5, 6, 8 had only a small one, 7 and 18 only one of each size but not both
+    expect(getMarinas(9).map((m) => m.relaxed).every((r) => r > 0)).toBe(true)
+    expect(getMarinas(16).map((m) => m.relaxed).every((r) => r > 0)).toBe(true)
+    expect(getMarinas(5).map((m) => [m.size, Math.round(m.x), Math.round(m.z), m.relaxed])).toEqual([['big', -308, 520, 3], ['small', -530, 605, 0]])
+    const strictOf = (s: number): unknown[] => getMarinas(s).filter((m) => m.relaxed === 0).map((m) => [m.size, Math.round(m.x), Math.round(m.z)])
+    expect(strictOf(6)).toEqual([['small', -116, -593]]); expect(strictOf(7)).toEqual([['big', -1, -455]]); expect(strictOf(8)).toEqual([['small', 101, -602]])
+    expect(strictOf(14)).toEqual([['big', -504, -441], ['small', 532, 268]]); expect(strictOf(18)).toEqual([['big', -296, -512]])
   })
   it('count 0 gives nothing, and the nearness and the steering answer "no marina"', () => {
     K.count = 0; resetMarinaCache()
@@ -133,13 +138,13 @@ describe('marinas: placement', () => {
     expect(marinaNear(1, 0, 0, 500)).toBe(false)
     expect(marinaAt(1, 0, 0, 500)).toBeUndefined()
   })
-  it('keeps every clearance on seeds 1-30 (SOAK; else 1-8): villages, home, islands, rifts, rock villages, forests, lanes, camps, pastures, finds, Edith, each other, the rim and the cut-off; level flats with dune weight 0', () => {
+  it('keeps every clearance of the pass that placed it on seeds 1-30 (SOAK; else 1-8, 9, 16, 18): villages, home, islands, rifts, rock villages, forests, lanes, camps, pastures, finds, Edith, each other, the rim and the cut-off; ground within the pass\'s dune weight and relief', () => {
     const w = [0, 0, 0, 0], V = TUNING.village, W = TUNING.world
-    for (let seed = 1; seed <= tier(8, 30); seed++) {
+    for (const seed of tier([1, 2, 3, 5, 6, 7, 8, 9, 16, 18], Array.from({ length: 30 }, (_, i) => i + 1))) {
       const villages = placeVillages(seed), islands = getIslands(seed), list = getMarinas(seed), routes = getRoutes(seed), edith = edithSite(seed)
-      const lim = W.size / 2 - W.rimWidth - K.rimClear
+      const lim = W.size / 2 - W.rimWidth - TUNING.marinas.rimClear
       for (const m of list) {
-        const body = m.reach
+        const body = m.reach, K = { ...TUNING.marinas, ...(m.relaxed ? TUNING.marinas.relax[m.relaxed - 1] : {}) } // (the values of the pass that placed it)
         for (const v of villages) expect(marinaDist(m, v.cx, v.cz), `seed ${seed} village`).toBeGreaterThanOrEqual(V.padRadius + V.padBlend + K.villageClear)
         expect(marinaDist(m, W.homeX, W.homeZ), `seed ${seed} home`).toBeGreaterThanOrEqual(K.homeClear)
         for (const i of islands) expect(marinaDist(m, i.x, i.z), `seed ${seed} island`).toBeGreaterThanOrEqual(islandKeepOut(i) + K.islandClear)
@@ -148,7 +153,7 @@ describe('marinas: placement', () => {
         expect(forestNear(seed, m.cx, m.cz, body + K.packClear), `seed ${seed} forest`).toBe(false)
         expect(inLane(laneSegments(routes, m.cx - body, m.cz - body, m.cx + body, m.cz + body, TUNING.traffic.laneHalf + K.laneClear), m.cx, m.cz, body + K.laneClear), `seed ${seed} lane`).toBe(false)
         for (const c of strandedSites(seed)) expect(marinaDist(m, c.x, c.z), `seed ${seed} camp`).toBeGreaterThanOrEqual(K.campClear)
-        for (const p of getPastures(seed)) expect(marinaDist(m, p.x, p.z), `seed ${seed} pasture`).toBeGreaterThanOrEqual(p.r + 20)
+        for (const p of getPastures(seed)) expect(marinaDist(m, p.x, p.z), `seed ${seed} pasture`).toBeGreaterThanOrEqual(p.r + K.pastureClear)
         for (const f of scatterFinds(seed)) expect(marinaDist(m, f.x, f.z), `seed ${seed} find`).toBeGreaterThanOrEqual(K.findClear)
         if (edith) expect(marinaDist(m, edith.x, edith.z), `seed ${seed} Edith`).toBeGreaterThanOrEqual(K.edithClear)
         for (const o of list) if (o !== m) expect(Math.hypot(o.cx - m.cx, o.cz - m.cz), `seed ${seed} other`).toBeGreaterThanOrEqual(K.spacing)
@@ -167,7 +172,7 @@ describe('marinas: placement', () => {
         }
         expect(hi - lo, `seed ${seed} relief`).toBeLessThanOrEqual(K.relief + 0.15) // (the placement samples every 4.5 m; this every 3 m)
         // no drift: the ground a day on is the ground at rest
-        for (const [u, v] of [[0, 0], [m.uEnd / 2, 0], [m.uEnd, 5]] as const) { const [x, z] = toWorld(m, u, v); expect(withSandTime(480 * 3, () => heightAt(seed, x, z)), `seed ${seed} drift`).toBe(heightAtRest(seed, x, z)) }
+        for (const [u, v] of [[0, 0], [m.uEnd / 2, 0], [m.uEnd, 5]] as const) { const [x, z] = toWorld(m, u, v); expect(Math.abs(withSandTime(480 * 3, () => heightAt(seed, x, z)) - heightAtRest(seed, x, z)), `seed ${seed} drift`).toBeLessThanOrEqual(m.relaxed ? K.duneMax * TUNING.terrain.duneHeight + 1e-9 : 0) }
       }
     }
   }, ciTime(180_000))
@@ -198,6 +203,17 @@ describe('marinas: geometry', () => {
         expect(Number.isFinite(p.y)).toBe(true)
         const [u, v] = local(p)
         expect(marinaDist(m, p.x, p.z), `${p.model} at ${u.toFixed(1)},${v.toFixed(1)}`).toBe(0)
+      }
+    }
+  })
+  it('a marina placed by a relaxed pass (seeds 5, 9, 16, 49, 53) keeps its deck a hand above the sand under it, now and as the dunes move: 0.1-0.4 m over the ground at every platform\'s middle, at four sand times', () => {
+    for (const s of [5, 9, 16, 49, 53]) for (const m of getMarinas(s)) {
+      for (const p of marinaProps(m).filter((q) => q.model === 'structure-platform' || q.model === 'structure-platform-dock')) {
+        const deck = p.top! - 1
+        for (const t of [0, 1440, 2880, 4320]) {
+          const above = deck - withSandTime(t, () => heightAt(s, p.x, p.z))
+          expect(above, `seed ${s} ${m.name} deck above the sand at t ${t}`).toBeGreaterThan(0.1); expect(above, `seed ${s} ${m.name} deck above the sand at t ${t}`).toBeLessThan(0.4)
+        }
       }
     }
   })
@@ -330,10 +346,10 @@ describe('marinas: solid and steering', () => {
 
 // ---------------------------------------------------------------------------------------------------------------------------------------------------------------------
 describe('marinas: reachable, and not a village', () => {
-  it('the lane is open water for boats 60 m each way and the Q625 flood from the villages\' berths reaches its entry and exit, on seeds 1-20 (SOAK; else 1-8)', () => {
-    for (let seed = 1; seed <= tier(8, 20); seed++) {
+  it('the lane is open water for boats 60 m each way and the Q625 flood from the villages\' berths reaches its entry and exit, on seeds 1-20 (SOAK; else 1-8, 9, 16, 18)', () => {
+    for (const seed of tier([1, 2, 3, 4, 5, 6, 7, 8, 9, 16, 18], Array.from({ length: 20 }, (_, i) => i + 1))) {
       const list = getMarinas(seed)
-      if (!list.length) continue
+      expect(list.length, `seed ${seed}`).toBe(2)
       const grid = floodGrid((x, z) => isOpenBoat(seed, x, z, -1, -1, 0), Math.ceil(TUNING.world.size / FILL_CELL), FILL_CELL, berthStarts(seed))
       for (const m of list) {
         const vx = -Math.sin(m.yaw), vz = Math.cos(m.yaw)
