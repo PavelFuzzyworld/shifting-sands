@@ -42,7 +42,7 @@ import { eventLine, eventRows, eventStatus, logEvent, openAfterAdd, OUTCOME_IDS,
 import { OUTCOME_ONGOING, actText, addLanded, groupAddAct, groupAddShot, newGroup, newVolleys, packGroup, reportOfShot, shotText, takeVolleys, unpackGroup, type ActId, type FightGroup } from './sim/shotReport.ts'
 import { eventPageText } from './content/events.ts'
 import { newPortrait, portraitFrame, react, reactionFor } from './sim/portraitAnim.ts'
-import { personName, speakerName, speakerOf, speakerTitle, type SpeakerRole } from './sim/speakers.ts'
+import { marinaKeeper, personName, speakerName, speakerOf, speakerTitle, type Speaker, type SpeakerRole } from './sim/speakers.ts'
 import { type Job } from './sim/speakerTag.ts'
 import { drawStormWall, setStormWall } from './render/stormWall.ts'
 import { drawRiftFog } from './render/riftFog.ts'
@@ -97,7 +97,8 @@ import { biomeWeightsAt, dominantBiome } from './sim/biomes.ts'
 import { rimRise } from './sim/rim.ts'
 import { getRifts, riftNear, riftTint } from './sim/rifts.ts'
 import { getOutcrops, outcropGround, outcropWeight } from './sim/outcrops.ts'
-import { exploredMarinas, getMarinas, marinaNear, resetMarinaCache, toWorld as marinaPoint } from './sim/marinas.ts'
+import { exploredMarinas, getMarinas, marinaAtVi, marinaDockSource, marinaNear, marinaOfVi, marinaSourceAt, marinaVi, resetMarinaCache, toWorld as marinaPoint, type Marina } from './sim/marinas.ts'
+import { marinaNewsLines, marinaNewsTalk, marinaSale, marinaSaleInfo, sellAtMarina } from './sim/marinaVisit.ts'
 import { edgeRadius, forestTint, getForests } from './sim/forests.ts'
 import { exploredForestPosts, folkCtxOf, folkPose, settleForest, stepForest, type FolkCtx } from './sim/forestFolk.ts'
 import { exploredOutcrops, inhCtxOf, inhabitantPose, settleOutcrop, stepOutcrop, walkGraphOf, type InhCtx } from './sim/inhabitants.ts'
@@ -698,12 +699,22 @@ const fleetLogoItems: FleetLogoItem[] = []
 const portrait = newPortrait(0) // the village menu's speaker portrait animation (Q327): idle, with a nod / head shake on a choice
 /** The mayor beside the village menu (Q327): the town person's model, the frame now, the title and the name. */
 const NO_PEOPLE: readonly never[] = [] // (one shared empty list: speakers are cached per people-array identity, a fresh [] each frame would fill that cache)
-const speakerViewNow = (role: SpeakerRole = 'mayor', vi = dock.vi): SpeakerView | undefined => { const sp = world && speakerOf(world.seed, vi, rosterPeople[vi] ?? NO_PEOPLE, role); return sp ? { model: sp.model, frame: portraitFrame(portrait, performance.now() / 1000), title: speakerTitle(sp.role), name: (world && characterNames(charactersOf(world)).get(sp.key)?.name) || speakerName(sp), color: jobColor(ROLE_JOB[sp.role]), logo: captionLogo(vi) } : undefined } // (Q377: the job colour and the village logo)
+/** The person who speaks for place `vi`: a village's mayor / shopkeeper / mechanic, or a houseboat village's keeper (Q238 slice 2: whatever the role, the keeper speaks there; none for a place the world does not have). */
+const speakerForNow = (vi: number, role: SpeakerRole): Speaker | undefined => (!world ? undefined : marinaOfVi(vi) !== undefined ? (marinaAtVi(SEED, vi) ? marinaKeeper(world.seed, vi) : undefined) : speakerOf(world.seed, vi, rosterPeople[vi] ?? NO_PEOPLE, role))
+const speakerViewNow = (role: SpeakerRole = 'mayor', vi = dock.vi): SpeakerView | undefined => { const sp = speakerForNow(vi, role); return sp ? { model: sp.model, frame: portraitFrame(portrait, performance.now() / 1000), title: speakerTitle(sp.role), name: (world && characterNames(charactersOf(world)).get(sp.key)?.name) || speakerName(sp), color: jobColor(ROLE_JOB[sp.role]), logo: captionLogo(vi) } : undefined } // (Q377: the job colour and the village logo)
 let holdHintT = 0
 const dockFeas = newFeasibility() // is there a docking plan from here? cached (src/sim/dockHint.ts)
+/** Q238 slice 2: what the dock flow reads of place `vi`: a village's (docks, harbor) or a houseboat village's one dock (place ids from MARINA_VI up, src/sim/marinas.ts). */
+const dockSourceOf = (vi: number): Pick<Village, 'harbor' | 'docks'> | undefined => (world ? world.villages[vi]?.village ?? marinaSourceAt(SEED, vi) : undefined)
+const dockFrameOf = (vi: number, slot: number): DockFrame | undefined => { const src = dockSourceOf(vi); return src ? dockFrame(src, vi, slot) : undefined }
+/** The name of place `vi` (a village or a houseboat village), for the prompts and toasts. */
+const placeNameOf = (vi: number): string | undefined => world?.villages[vi]?.name ?? marinaAtVi(SEED, vi)?.name
+const NO_CLAIMS: ReadonlySet<number> = new Set()
+/** The trade berths of place `vi` a trader holds: none at a houseboat village (no route ends there). */
+const claimsOf = (vi: number): ReadonlySet<number> => (!world || marinaOfVi(vi) !== undefined ? NO_CLAIMS : berthClaims(traffic, world.routes, vi))
 /** The plan for the offered dock from the ship's pose now, or the failure (the hold's start and end, and the availability check). */
-function dockPlanFor(vi: number, slot: number): ReturnType<typeof planDocking> { const f = world?.villages[vi] ? dockFrame(world.villages[vi]!.village, vi, slot) : undefined; return f ? planDocking({ x: sim.x, z: sim.z, heading: sim.heading, speed: speedOf(sim) }, f, staticColliders, SEED) : 'blocked' }
-const dockFeasibleStart = (vi: number, slot: number): ReturnType<typeof feasibilityJob> => { const f = world?.villages[vi] ? dockFrame(world.villages[vi]!.village, vi, slot) : undefined; return f ? feasibilityJob({ x: sim.x, z: sim.z, heading: sim.heading, speed: speedOf(sim) }, f, staticColliders, SEED) : { step: () => false } }
+function dockPlanFor(vi: number, slot: number): ReturnType<typeof planDocking> { const f = dockFrameOf(vi, slot); return f ? planDocking({ x: sim.x, z: sim.z, heading: sim.heading, speed: speedOf(sim) }, f, staticColliders, SEED) : 'blocked' }
+const dockFeasibleStart = (vi: number, slot: number): ReturnType<typeof feasibilityJob> => { const f = dockFrameOf(vi, slot); return f ? feasibilityJob({ x: sim.x, z: sim.z, heading: sim.heading, speed: speedOf(sim) }, f, staticColliders, SEED) : { step: () => false } }
 const dockFeasible = (o: DockOffer): boolean => feasibleStaged(dockFeas, sim, o.vi, o.slot, 1 / 60, dockFeasibleStart, 2) // at most 2 units of planning per frame (a failing check used to cost up to 10 ms in one)
 const fireGlows: LanternPoint[] = []
 /** Q483: the flames of the village guards' spears this frame (made by updateCharacters, lit with the village lanterns). */
@@ -1465,8 +1476,35 @@ function payOwedAt(vi: number, first: boolean): void {
 }
 /** The found villages, for the dock offer (Q302). */
 const foundVillages = (): { vi: number; found: boolean; village: Village }[] => (world ? world.villages.map((w, vi) => ({ vi, found: discovery.found.includes(vi), village: w.village })) : [])
-/** What the village menu says about the village the ship lies at. */
+/** Q238 slice 2: the houseboat villages the ship may dock at, as dock-offer places (found = the fog cell of its middle is explored, as the maps' marks (`exploredMarinas`); place id MARINA_VI + index). */
+const foundMarinas = (): { vi: number; found: boolean; village: Pick<Village, 'harbor' | 'docks'> }[] => {
+  if (!world || TERRAIN_DUNES()) return []
+  return getMarinas(SEED).filter((m) => explored.bits[cellIndex(explored, m.cx, m.cz)] === 1).map((m) => ({ vi: marinaVi(m.index), found: true, village: marinaDockSource(m) }))
+}
+/** Every place a dock can be offered at: the found villages and the found houseboat villages. */
+const dockPlaces = (): { vi: number; found: boolean; village: Pick<Village, 'harbor' | 'docks'> }[] => [...foundVillages(), ...foundMarinas()]
+/** Metres from village `from` to houseboat village `m` (the trade price grows with it; a village the world lacks: 0). */
+const marinaFromVillage = (m: Marina, from: number): number => { const v = world?.villages[from]?.village; return v ? Math.hypot(v.cx - m.cx, v.cz - m.cz) : 0 }
+/** What the houseboat village's menu says (Q238 slice 2, src/sim/marinaVisit.ts): the keeper buys the supplies aboard, the news is how the villages found are doing. */
+function marinaInfoNow(): VillageInfo | undefined {
+  const m = world ? marinaAtVi(SEED, dock.vi) : undefined
+  if (!world || !m) return undefined
+  const news = marinaNewsLines(discovery.found.filter((vi) => world!.villages[vi]).map((vi) => { const p = villageProgress(world!.seed, vi, { home: homeList }); return { name: world!.villages[vi]!.name, lost: p.lost, home: p.home } }))
+  return { marina: { sleepOk: canSleep(dayTime), sale: marinaSaleInfo(marinaSale(cargo, (from) => marinaFromVillage(m, from), crewNow().trader)), news, supplies: goodsCount(cargo) }, name: m.name, slot: dock.slot, slots: 1, people: 0, lost: 0, home: 0, trading: false, aboardHere: 0 }
+}
+/** Q238 slice 2: Sell supplies at a houseboat village, held to the end: the keeper buys every unit aboard (the ledger line has v = the place id). The cargo is saved BEFORE the purse: a crash between loses the pay, it can never pay twice. */
+function sellAtMarinaNow(): void {
+  const m = world ? marinaAtVi(SEED, dock.vi) : undefined
+  const r = m && dock.slot >= 0 && !sim.dinghy ? sellAtMarina(purse, cargo, (from) => marinaFromVillage(m, from), crewNow().trader, incomeFxNow().cuts.map((cut) => ({ cut })), dock.vi) : undefined
+  if (!r) { uiPlay('back'); return }
+  cargo = r.cargo; saveCargoNow()
+  purse = r.purse; savePurseNow()
+  notify(r.payouts.some((x) => x.amount > 0) ? moneyText('earnedShared', { kept: r.kept, gross: r.gross }) : moneyText('earned', { kept: r.kept }), 2.5)
+  uiPlay('select'); rumblePulse(0.2, 0.3, 90)
+}
+/** What the village menu says about the village the ship lies at (a houseboat village: its own flat menu). */
 function villageInfoNow(): VillageInfo | undefined {
+  if (marinaOfVi(dock.vi) !== undefined) return marinaInfoNow()
   const w = world?.villages[dock.vi]
   if (!world || !w) return undefined
   const p = villageProgress(world.seed, dock.vi, { home: homeList })
@@ -1650,7 +1688,7 @@ function updateQueueCamera(): void {
 function openVisit(vi: number, welcome: boolean, events = true): void {
   visitScreen = 'top'; pendingTalks = []; resetVisitList(); buyQty = { n: 0, max: -1 } // (Q669: the Store's quantity starts at the max at every arrival)
   if (welcome) openWelcome(vi)
-  if (events && dock.slot >= 0) { learnOfTravellers(vi, aboardFor(strandedList, rescued, vi).length > 0 || stepOffAt(strandedList, rescued, rescued.map((id) => rescuedAt.get(id) ?? -1), vi).length > 0); stepOffHere(vi, true); homeAtDock(vi, true, true) } // (Q550: the step-off message, then Q549: its message goes FIRST, before the welcome)
+  if (events && dock.slot >= 0 && marinaOfVi(vi) === undefined) { learnOfTravellers(vi, aboardFor(strandedList, rescued, vi).length > 0 || stepOffAt(strandedList, rescued, rescued.map((id) => rescuedAt.get(id) ?? -1), vi).length > 0); stepOffHere(vi, true); homeAtDock(vi, true, true) } // (Q550: the step-off message, then Q549: its message goes FIRST, before the welcome)
   const w = world?.villages[vi]
   const tr = takeTimberReward(timberReward, vi, simTime)
   if (tr.talk && w) queueTalk(vi, timberRewardTalk(vi, w.name, moneyText('coinsNote', { n: tr.talk.coins })))
@@ -1728,11 +1766,12 @@ function onDockEvent(e: DockEvent): void {
       else if (e.row === 'haroldEdith') haroldTellEdith()
       else if (e.row === 'haroldShowEdith') haroldShowEdith()
       else if (e.row === 'buyGoods') buySupplies()
-      else if (e.row === 'sellGoods') sellSupplies(false)
+      else if (e.row === 'sellGoods') { if (marinaOfVi(dock.vi) !== undefined) sellAtMarinaNow(); else sellSupplies(false) }
       else if (e.row === 'sellBack') sellSupplies(true)
       else if (hireRowIndex(e.row) >= 0) hireHere(hireRowIndex(e.row))
       else if (e.row === 'back') visitScreen = parentScreen(visitScreen) ?? 'top' // (Q583: the list's last row Back on a sub-screen, the only way up since Q591; Q584: from Ships back to the Harbour master)
       else if (e.row === 'logoIcon' || e.row === 'logoColour') adjustDockRow(e.row, 1) // (a value row picked as a row: one step forward, as Cross does; `__spike.dockRow`)
+      else if (e.row === 'news' && marinaOfVi(dock.vi) !== undefined) { const m = marinaAtVi(SEED, dock.vi), i = marinaInfoNow(); if (m && i?.marina) queueTalk(dock.vi, marinaNewsTalk(dock.vi, m.name, i.marina.news)) } // Q238 slice 2: the keeper reads out how the villages found are doing
       else if (e.row === 'news') { const w = world?.villages[dock.vi], i = villageInfoNow(); if (w && i) queueTalk(dock.vi, newsTalk(dock.vi, w.name, statusLines({ ...i, logo: undefined, timber: undefined }))) } // Q472: the mayor reads out today's status lines (Q489, Pavel 2026-11-20: not the timber in the player's hold: that is not village news)
       else if (e.row === 'undock' && dock.slot < 0) endShout() // (Q343: Sail on: the ship was only hove to)
       else if (e.row === 'undock' && dock.frame && !SCENE && !storyFlags.sailTips && !introPending && !talk) talk = newTalk(sailTipsTalk(dock.vi, sailTipsButtonsNow(), pointsLeft(playerSkills))) // Q545: the first time the player sets sail, the tips come first; their reply sets sail
@@ -1872,7 +1911,7 @@ function frameShot(shot: 0 | 1, focus: { x: number; z: number }, away: { x: numb
   framePivot(focus, away, f.distance, f.pitch, back, f.swing, cut)
 }
 /** Q377: the job colour each speaker role is drawn in. */
-const ROLE_JOB: Record<SpeakerRole, Job> = { mayor: 'mayor', shopkeeper: 'merchant', mechanic: 'mechanic' }
+const ROLE_JOB: Record<SpeakerRole, Job> = { mayor: 'mayor', shopkeeper: 'merchant', mechanic: 'mechanic', keeper: 'merchant' }
 /** Q377: a village's logo for a caption's speaker (none before the atlas is in or for vi -1). */
 const captionLogo = (vi: number): { tile: TileInfo; color: Color } | undefined => { const l = villageLogoList[vi]; return logoAtlas && l ? { tile: logoAtlas.tile(l.icon), color: logoColor(l.colour) } : undefined }
 /** Q375: the first-arrival tour of a village (src/sim/arrivalTour.ts); Q620: like every introduction scene, from the player's view with the time frozen: the camera flies to the village, circles it
@@ -2250,7 +2289,7 @@ function enterSceneDock(): void {
   if (!SCENE && introPending) { enterIntroDock(); return }
   enterSceneTrainDock(ride)
   const d = SCENE?.dock
-  const f = d && d.at === 'docked' && world?.villages[d.village] ? dockFrame(world.villages[d.village]!.village, d.village, d.slot) : undefined
+  const f = d && d.at === 'docked' ? dockFrameOf(d.village, d.slot) : undefined
   if (!f) return
   dockAt(dock, f)
   dockCam = { yaw: f.moor.heading, pitch: 0.4, distance: dockPole() }
@@ -2260,6 +2299,7 @@ function enterSceneDock(): void {
   if (SCENE?.talk === 'intro') talk = newTalk(introTalk(d!.village, world!.villages[d!.village]!.name)) // (Q475: the new game's scene)
   if (SCENE?.talk === 'choices') talk = newTalk(choicesTestTalk(d!.village)) // (Q591 slice 8: the several-replies test)
   if (SCENE?.talk === 'welcome') talk = newTalk(welcomeTalk(d!.village, world!.villages[d!.village]!.name, true)) // (Q470: the conversation scene: the first-visit welcome)
+  if (marinaOfVi(d!.village) !== undefined) return // (Q238 slice 2: a houseboat village has no travellers, no mayor, no harbour: the menu alone)
   stepOffHere(d!.village, true) // (Q550: travellers of other villages step off, as in a real docking)
   if (SCENE?.visit === 'events') homeAtDock(d!.village, true) // (Q549: the 'back home' message first, then the welcome)
   if (SCENE?.harbour && world) { // (Q471: the Harbour master has something to do: the sand ship's hull is damaged and a traveller waits at this village's pier)
@@ -2855,7 +2895,7 @@ function sleepNow(): void {
   dayTime = sleepTarget; sleepTarget = undefined
   daylight = applyDaylight(dayTime, true, localDust(), camDistNow())
   if (blackout) blackout.done = true
-  notify(sleepText('woke', { village: world?.villages[dock.vi]?.name }), 4)
+  notify(sleepText('woke', { village: placeNameOf(dock.vi) }), 4)
   saveRunNow()
 }
 /** At any dock, for coins (Pavel 2026-11-20: "repairing the hull at a village should cost money"): Q692: one PACK of TUNING.money.repairPack points (capped at the max) for pack x the point price (TUNING.money.repairPoint, less with an Engineer), all or nothing. Scenes and Utopia use the same in-memory purse as `earnCoins` (they just never save it), so a scene starts with 0 coins and the row is greyed there until the `earn` test hook adds some. A lost fight destroys the ship instead (wakeUp, not this). */
@@ -3274,7 +3314,7 @@ function choosePhotos(r: { id: string; kind?: string; photo?: string }): void {
 function bookInfoNow(): BookInfo {
   const logo = { icon: LOGO_ICONS[playerLogo.icon]?.id ?? '', colour: LOGO_COLOURS[playerLogo.colour]?.id ?? '' }
   const travellers = rescued.flatMap((id) => { const st = strandedList.find((x) => x.id === id), n = st && world ? personName(world.seed, `v${st.home}:r${st.id}`, st.model) : undefined; return st ? [{ id, name: n ? n.name : 'A traveller', village: world?.villages[st.home]?.name ?? '', ...(world ? { skills: personSkills(world.seed, `v${st.home}:r${st.id}`) } : {}) }] : [{ id, name: 'A traveller', village: '' }] }) // (Q474: one entry per traveller aboard, so the book's rows and the hold count agree)
-  return { vessel: playerVessel, mates, hired: purse.hires.map((h) => { return { spot: h.spot, name: hireNameOf(h), skills: world ? hireSkills(world.seed, h, fullCastOf(world)) : BASE_SKILLS, cut: h.cut, village: world?.villages[h.vi]?.name ?? '', ...hireCharacter(h) } }), crewFrom: crewMemoNow().from, ...(touchWidgets() ? { touch: true } : {}), ...(crewPick !== undefined ? { crewPick } : {}), skills: playerSkills, crew: crewNow(), ...(skillsOpen ? { skillsOpen, ...(BOOK_SKILL_ROW.test(bookList.focusId ?? '') ? { skillFocus: bookList.focusId!.slice(6) as SkillId } : {}), ...(touchWidgets() ? { touch: true } : {}) } : {}), coins: purse.coins, ledger: purse.ledger.map((e) => ({ kind: e.kind, gross: e.gross, kept: e.kept, village: world?.villages[e.v]?.name })), timber: dockProg.timber, goods: cargo.lots.map((l) => ({ n: l.n, village: world?.villages[l.from]?.name ?? '' })), holdCap: holdCap(playerVessel, cargoExtra()), travellers, logo, topSpeed: vesselCls().speed * skillMuls(crewNow()).speed, hull: { now: playerHull, max: hullMax(playerVessel) }, apart: [...scatter.strays.map((x) => ({ name: travellerName(x.id) })), ...scatter.waiting.map((x) => x.mv ? { name: travellerName(x.id), riding: world?.villages[strandedList[x.id]?.home ?? 0]?.name } : { name: travellerName(x.id), village: world?.villages[x.vi]?.name }), ...scatter.riding.map((x) => ({ name: travellerName(x.id), riding: world?.villages[x.to]?.name }))] }
+  return { vessel: playerVessel, mates, hired: purse.hires.map((h) => { return { spot: h.spot, name: hireNameOf(h), skills: world ? hireSkills(world.seed, h, fullCastOf(world)) : BASE_SKILLS, cut: h.cut, village: world?.villages[h.vi]?.name ?? '', ...hireCharacter(h) } }), crewFrom: crewMemoNow().from, ...(touchWidgets() ? { touch: true } : {}), ...(crewPick !== undefined ? { crewPick } : {}), skills: playerSkills, crew: crewNow(), ...(skillsOpen ? { skillsOpen, ...(BOOK_SKILL_ROW.test(bookList.focusId ?? '') ? { skillFocus: bookList.focusId!.slice(6) as SkillId } : {}), ...(touchWidgets() ? { touch: true } : {}) } : {}), coins: purse.coins, ledger: purse.ledger.map((e) => ({ kind: e.kind, gross: e.gross, kept: e.kept, village: placeNameOf(e.v) })), timber: dockProg.timber, goods: cargo.lots.map((l) => ({ n: l.n, village: world?.villages[l.from]?.name ?? '' })), holdCap: holdCap(playerVessel, cargoExtra()), travellers, logo, topSpeed: vesselCls().speed * skillMuls(crewNow()).speed, hull: { now: playerHull, max: hullMax(playerVessel) }, apart: [...scatter.strays.map((x) => ({ name: travellerName(x.id) })), ...scatter.waiting.map((x) => x.mv ? { name: travellerName(x.id), riding: world?.villages[strandedList[x.id]?.home ?? 0]?.name } : { name: travellerName(x.id), village: world?.villages[x.vi]?.name }), ...scatter.riding.map((x) => ({ name: travellerName(x.id), riding: world?.villages[x.to]?.name }))] }
 }
 /** The rows the book shows now (the open tab's), as plain menu rows. */
 function questMenuRows(q: QuestWorld): { id: string; label: string; enabled: boolean; note?: string }[] {
@@ -4858,7 +4898,7 @@ async function gameInit(): Promise<void> {
     /** The village menu's row ids and whether each can be chosen (Q400 checks). */
     dock: () => ({ phase: dock.phase, vi: dock.vi, slot: dock.slot, hold: dock.hold, bars: dock.bars, leg: dock.run?.leg, s: dock.run?.s, v: dock.run?.v, plan: dock.plan ? { length: dock.plan.length, legs: dock.plan.legs.length } : undefined, offer: dockOfferNow, interact: interactNow, cam: { yaw: cam.yaw, pitch: cam.pitch, distance: cam.distance }, sim: { x: sim.x, z: sim.z, heading: sim.heading, vx: sim.vx, vz: sim.vz } }),
     dockNow: (): boolean => {
-      const o = world ? offerDock(foundVillages(), sim, (vi) => berthClaims(traffic, world!.routes, vi)) : undefined, f = o && world?.villages[o.vi] ? dockFrame(world.villages[o.vi]!.village, o.vi, o.slot) : undefined
+      const o = world ? offerDock(dockPlaces(), sim, claimsOf) : undefined, f = o ? dockFrameOf(o.vi, o.slot) : undefined
       const plan = f ? planDocking({ x: sim.x, z: sim.z, heading: sim.heading, speed: speedOf(sim) }, f, staticColliders, SEED) : undefined
       if (!o || !plan || typeof plan === 'string') return false
       onDockEvent(startDocking(dock, o.vi, o.slot, plan, speedOf(sim)))
@@ -4881,7 +4921,7 @@ async function gameInit(): Promise<void> {
     /** Q366: the player's logo and the villages' (indices into LOGO_ICONS / LOGO_COLOURS). */
     logos: () => ({ player: playerLogo, villages: villageLogoList }),
     dockedNow: (vi?: number, slot?: number, events = false): boolean => {
-      const o = vi === undefined ? dockOfferNow : { vi, slot: slot ?? 0 }, f = o && world?.villages[o.vi] ? dockFrame(world.villages[o.vi]!.village, o.vi, o.slot) : undefined
+      const o = vi === undefined ? dockOfferNow : { vi, slot: slot ?? 0 }, f = o ? dockFrameOf(o.vi, o.slot) : undefined
       if (!f) return false
       jumpWatch.respawn('player'); dockAt(dock, f); applyDockPose({ ...f.moor, vx: 0, vz: 0 }); dockCam = { yaw: f.moor.heading, pitch: 0.4, distance: dockPole() }; cam.snap()
       openVisit(f.vi, false, events) // (Q471 / Q472: the village list on its top screen; `events` false = a quiet list: nobody steps off, nobody is home at once; true = as after a real docking)
@@ -5573,10 +5613,10 @@ function gameUpdateBody(): void {
     if (trainLapsing(trainDock) !== wasLapsing) { wasLapsing = trainLapsing(trainDock); if (perf) noteDiscontinuity(perf, performance.now() / 1000) }
     const idleish = dock.phase === 'idle' || dock.phase === 'prompt' || dock.phase === 'holding'
     const trainOn = trainKinematic(trainDock) // (a train lock has the ship: the village dock flow stays idle)
-    if (world && dockOfferNow) { const sp = speakerOf(world.seed, dockOfferNow.vi, rosterPeople[dockOfferNow.vi] ?? NO_PEOPLE, 'mayor'); if (sp) preloadPortrait(sp.model) } // (the mayor's atlas is fetched while the offer is up, ready by the time the menu opens)
+    if (world && dockOfferNow) { const sp = speakerForNow(dockOfferNow.vi, 'mayor'); if (sp) preloadPortrait(sp.model) } // (the mayor's atlas is fetched while the offer is up, ready by the time the menu opens)
     const fighting = !!fight || !!blackout || !!outScene // (Q376 / Q497: no dock, shout, train or traveller offer during a fight)
     if (undockLock >= 0 && (!TUNING.dock.undockLock || !world?.villages[undockLock] || !nearVillage(world.villages[undockLock]!.village, sim.x, sim.z, TUNING.dock.offerRange + TUNING.dock.rearmMargin, SHOUT_RANGE + TUNING.dock.rearmMargin))) undockLock = -1 // out of reach of the village's offers: it may be docked at again on the way back (2026-11-23: just past the offer ranges)
-    dockOfferNow = world && idleish && !trainOn && !boardHint && !pause.map && !fighting ? offerDock(foundVillages().filter((e) => e.vi !== undockLock), sim, (vi) => berthClaims(traffic, world!.routes, vi)) : undefined
+    dockOfferNow = world && idleish && !trainOn && !boardHint && !pause.map && !fighting ? offerDock(dockPlaces().filter((e) => e.vi !== undockLock), sim, claimsOf) : undefined
     if (dock.phase !== 'holding') dockOfferNow = applyAvailability(dockOfferNow, !!boarding || !!landing, dockFeasible) // busy / no way from here: said instead of 'hold to dock' (a running hold keeps its offer)
     shoutOfferNow = world && !SCENE && idleish && !trainOn && !boardHint && !pause.map && !boarding && !landing && !fighting ? shoutOffer(foundVillages().filter((e) => e.vi !== undockLock), sim) : undefined // (the village just left is skipped, so a neighbour in reach is still offered; Q343: free sailing only; test scenes are the perfect world)
     applyTrainPilot()
@@ -5633,7 +5673,7 @@ function gameUpdateBody(): void {
         const t = world ? waitsForPlayer(traffic, world.routes, dock.vi) : undefined, f = t && world?.villages[dock.vi] ? dockFrame(world.villages[dock.vi]!.village, dock.vi, dock.slot) : undefined
         return t && f && world ? planMakeWay({ x: sim.x, z: sim.z, heading: sim.heading, speed: speedOf(sim) }, f, [...hullColliders(t, t.hull), ...shipsNear(sim.x, sim.z)], [...leavingLane(t, world.routes), ...shipsNear(sim.x, sim.z)], staticColliders, SEED) : undefined
       },
-      free: dock.phase === 'waiting' && queueFreeNow(), worldDt: wdt + queued, moorFrame: () => world?.villages[dock.vi] ? dockFrame(world.villages[dock.vi]!.village, dock.vi, dock.slot) : undefined,
+      free: dock.phase === 'waiting' && queueFreeNow(), worldDt: wdt + queued, moorFrame: () => dockFrameOf(dock.vi, dock.slot),
       endClear: (p) => poseClearOfShips(p, shipsNear(p.x, p.z)),
       unplan: () => planUndockingNow(dock.frame!),
       blocked: cinematic(dock) && !dock.makingWay && dockBlocked(), ship: { x: sim.x, z: sim.z, heading: sim.heading, speed: speedOf(sim) }, dt: 1 / 60,
@@ -6068,7 +6108,7 @@ function drawBoardHint(family: ReturnType<typeof padFamilyOf> | null): void {
   if (!io) { if (boardFull && !boarding) say(vesselText(boardWhy === 'lumber' ? 'noRoomLumber' : boardWhy === 'goods' ? 'noRoomGoods' : 'noRoomFull')); return } // (Q607 / Q608: a traveller in reach and no room aboard: nothing is offered, so say why)
   if (io.kind === 'dock' && !freeze.frozen && canQueue(dockOfferNow, speedOf(sim))) { // Q365: hold to get in line (the glyph and the ring, like Hold to dock)
     if (touchWidgets()) return
-    const o = dockOfferNow!, text = dockText('line', { village: world?.villages[o.vi]?.name }), g = group(text)
+    const o = dockOfferNow!, text = dockText('line', { village: placeNameOf(o.vi) }), g = group(text)
     drawGlyph(family ? padGlyphId(family, 'south') : 'key_e', g.gx, y, 44 * k, 1)
     if (dock.phase === 'holding') drawHoldRing(g.gx, y, 32 * k, dock.hold / TUNING.dock.holdSeconds)
     drawTextScreen(text, vec2(g.tx, y + 2 * k), g.size, WHITE, 3, BLACK, 'left')
@@ -6122,7 +6162,7 @@ function drawBoardHint(family: ReturnType<typeof padFamilyOf> | null): void {
   if (slow) { say(io.kind === 'land' ? 'Slow down to bring them home' : 'Slow down to take them aboard'); return }
   if (touchWidgets()) return
   if (io.kind === 'dock') {
-    const o = dockOfferNow, name = o && world ? world.villages[o.vi]?.name : undefined, aboard = o ? aboardFor(strandedList, rescued, o.vi).length : 0
+    const o = dockOfferNow, name = o && world ? placeNameOf(o.vi) : undefined, aboard = o ? aboardFor(strandedList, rescued, o.vi).length : 0
     const text = dockText('hold', { village: name }), g = group(text)
     drawGlyph(family ? padGlyphId(family, 'south') : 'key_e', g.gx, y, 44 * k, 1)
     if (dock.phase === 'holding') drawHoldRing(g.gx, y, 32 * k, dock.hold / TUNING.dock.holdSeconds)

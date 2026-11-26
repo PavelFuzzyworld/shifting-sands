@@ -16,6 +16,7 @@ import { tradeText } from '../content/trade.ts'
 import { moneyText } from '../content/money.ts'
 import { TUNING } from './tuning.ts'
 import type { BuyQuote } from './goods.ts'
+import { marinaStatusLines, type MarinaInfo } from './marinaVisit.ts'
 
 /** What a village list row does (the game's `onDockEvent` 'row' event carries it). */
 export type VillageRowId = 'mayor' | 'harbour' | 'inn' | 'back' | 'undock' | 'task' | 'handOver' | 'news' | 'logo' | 'logoIcon' | 'logoColour' | 'pickUp' | 'repair' | 'sleep' | 'ships' | 'hireCrew' | 'store' | 'buyGoods' | 'sellGoods' | 'sellBack' | 'haroldAsk' | 'haroldShow' | 'haroldEdith' | 'haroldShowEdith' | HireRowId | ShipRowId
@@ -29,6 +30,8 @@ export const tierOfRow = (id: string): TierVessel | undefined => { const m = /^s
 export type VillageRow = MenuRow<VillageRowId>
 export interface VillageInfo {
   name: string
+  /** Q238 slice 2: this is a HOUSEBOAT VILLAGE's menu (src/sim/marinaVisit.ts): its one flat screen and status lines; `supplies` = the units aboard. The village fields are unused then. */
+  marina?: MarinaInfo & { supplies: number }
   /** The dock (0-based) and how many docks the village has built. */
   slot: number
   slots: number
@@ -69,6 +72,7 @@ export interface VillageInfo {
 }
 
 export function statusLines(i: VillageInfo): string[] {
+  if (i.marina) return marinaStatusLines(i.marina, i.marina.supplies)
   if (i.ships?.editing && !i.shout) { const c = i.ships.current; return [vesselText('shipsDeal'), vesselText('shipsYours', { name: c === 'dinghy' ? 'Dinghy' : TIER_NAMES[c] }), vesselText('shipsAboard', { n: i.ships.travellers, used: i.ships.used, cap: i.ships.cap }), vesselText('shipsRule')] }
   if (i.trade?.editing && !i.shout) { const t = i.trade; return [...(t.coins !== undefined ? [moneyText('purseStatus', { n: t.coins })] : []), ...(t.open ? [] : [tradeText('statusClosed', { n: t.missing })]), tradeText('statusAboard', { n: t.aboard, used: t.used, cap: t.cap }), tradeText('statusPrice', { price: TUNING.trade.price }), tradeText('statusRule')] }
   if (i.hire?.editing && !i.shout) return [skillsText('hireStatus', { village: i.name }), skillsText('hireStatusSpots', { n: i.hire.free }), skillsText('hireStatusRule')]

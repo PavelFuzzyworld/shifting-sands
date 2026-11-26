@@ -22,6 +22,7 @@ import type { HoldRow } from './holdList.ts'
 import { MENU_ROWS_MAX, type MenuSpec } from './menuList.ts'
 import { repairOffer } from './encounter.ts'
 import { shipRowId, type VillageInfo, type VillageRowId } from './villageMenu.ts'
+import { marinaChoices } from './marinaVisit.ts'
 import { tierOf } from './vessel.ts'
 import type { SwitchBlock } from './shipSwitch.ts'
 import { TIER_NAMES } from '../content/vessel.ts'
@@ -100,6 +101,7 @@ export function haroldChoices(h: VillageInfo['harold']): VisitRow[] {
 }
 /** What a screen offers: the top's categories, or a category's own choices (without Back). A category with none is empty. */
 export function categoryChoices(screen: Screen, i: VillageInfo): VisitRow[] {
+  if (i.marina) return screen === 'top' ? marinaChoices(i.marina) : [] // (Q238 slice 2: a houseboat village has ONE flat screen: Sleep, Sell supplies, News, then Set sail)
   if (screen === 'top') {
     const mayor = choice('mayor', villageText('mayor'), villageText('descMayor', { village: i.name }))
     if (i.shout) return [mayor]

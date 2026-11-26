@@ -30,6 +30,7 @@ import { TUNING } from './tuning.ts'
 import { placeVillages } from './villagePlacement.ts'
 import { DECK_TOP, SPEAR_MODEL, SPEAR_SCALE, spearFirePoint } from './villageSpots.ts'
 import { MARINA_NAMES } from '../content/marinas.ts'
+import type { Village } from './village.ts'
 
 export type MarinaSize = 'big' | 'small'
 
@@ -349,3 +350,25 @@ export function marinaSpot(world: { seed: number }, standoff = 55): { x: number;
   }
   throw new Error('no clear approach to the marina')
 }
+
+/** Q238 slice 2: a houseboat village is a PLACE a ship can dock at, like a village; its place id (`vi`, what the dock flow, the dock offer and the visit carry) is MARINA_VI + its index, so it never meets a village's index (the world has at most a dozen villages). */
+export const MARINA_VI = 100
+export const marinaVi = (mi: number): number => MARINA_VI + mi
+/** The index of the marina place `vi` is (the caller looks it up in `getMarinas`), or undefined when `vi` is a village (or -1: no place). */
+export const marinaOfVi = (vi: number): number | undefined => (Number.isInteger(vi) && vi >= MARINA_VI ? vi - MARINA_VI : undefined)
+/** The marina place `vi` is in this world, or undefined (a village, no place, or an index the world does not have). */
+export const marinaAtVi = (seed: number, vi: number): Marina | undefined => { const mi = marinaOfVi(vi); return mi === undefined ? undefined : getMarinas(seed)[mi] }
+
+const dockSources = new WeakMap<Marina, Pick<Village, 'harbor' | 'docks'>>()
+/** What the dock flow (autodock.ts `dockFrame` / `offerDock`) reads of a place: one dock, slot 0, its moor on the mooring lane beside the quay's middle (the lane the player and the village docks share the geometry of), the quay's ship side as the `pier`, and the berth's lead points. `harbor` = the way out of the quay (the lane's open side). Built once per marina. */
+export function marinaDockSource(m: Marina): Pick<Village, 'harbor' | 'docks'> {
+  let s = dockSources.get(m)
+  if (!s) {
+    const [px, pz] = toWorld(m, -STEP / 2, 0), h = m.harbor
+    s = { harbor: [-Math.cos(m.yaw), -Math.sin(m.yaw)], docks: [{ slot: 0, pier: { x: px, z: pz }, x: h.x, z: h.z, heading: h.heading, berth: { x: h.x, z: h.z, heading: h.heading, entry: h.entry, exit: h.exit } }] }
+    dockSources.set(m, s)
+  }
+  return s
+}
+/** The dock source of place `vi` when it is a marina of this world (a village's comes from the world). */
+export const marinaSourceAt = (seed: number, vi: number): Pick<Village, 'harbor' | 'docks'> | undefined => { const m = marinaAtVi(seed, vi); return m ? marinaDockSource(m) : undefined }

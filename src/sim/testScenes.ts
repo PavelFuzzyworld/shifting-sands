@@ -30,7 +30,7 @@ import { alongsidePoint, carFrame, carOffsets, decodeTrains, encodeTrains, newTr
 import { blockedAt, checkRadius, makeTrainCtx } from './trainWorld.ts'
 import { layoutTile } from './props.ts'
 import { isOpen } from './routes.ts'
-import { marinaSpot } from './marinas.ts'
+import { marinaSourceAt, marinaSpot } from './marinas.ts'
 import { TUNING } from './tuning.ts'
 import { newDuel, type Fight } from './fight.ts'
 
@@ -214,6 +214,8 @@ export const SCENES: readonly Scene[] = [
     seed: 1, world: true, props: true, wind: BEAM, start: 'outcrop', gear: 0, speed: 0, script: () => none, seconds: 60 },
   { name: 'marina', description: "Noon, 55 m from the big houseboat village of world 1 (Q238; internal id `marina`): 6-10 Kenney houseboats moored along a plank walkway, each on its own gangplank, with a T-shaped quay at the near end, buoys, a flag and spear torches, standing on level flats where the dunes never drift. You face the middle of the walkway, gear 2. The houseboats and the walkway are solid (circles along each hull, the walkway one group): with &auto the ship rolls up to the houseboats, bounces off them (rumble) and slides along.",
     seed: 1, world: true, props: true, wind: BEAM, start: 'marina', gear: 2, speed: 8, script: () => none, seconds: 20 },
+  { name: 'marina-dock', description: "Noon, the ship lies at the T-quay of seed 1's big houseboat village (Driftwood Row; Q238 slice 2, place id 100) with its menu open: the keeper's window beside the panel, four rows (Sleep and Sell supplies held, News, Set sail). Undock and dock again with the __spike.dockNow() test hook.",
+    seed: 1, world: true, props: true, wind: BEAM, start: 'dock', dock: { village: 100, slot: 0, at: 'docked' }, gear: 0, speed: 0, script: () => none, seconds: 20 },
   { name: 'forest', description: 'Noon, 55 m from a forest (Q289): an irregular wooded region about 70-250 m across of Kenney Mini Forest trees (7-14 m tall), boulders and undergrowth on a dark forest floor, with 2 to 4 posts (a lookout, a treehouse, a stone ledge) 8-20 m in from the edge, each with a person on the deck. You face the forest at the side of its first post, gear 2. Q473: every tree of the edge ring and the interior can be felled: below 3 m/s the ring is solid (like a rock), at 3 m/s or more with &auto the ship tears trees down (each gives a load of timber if the hold has room). The minimap and the map show a dark green patch.',
     seed: 1, world: true, props: true, wind: BEAM, start: 'forest', gear: 2, speed: 8, script: () => none, seconds: 20 },
   { name: 'forest-life', description: 'Noon, 32 m from a forest (Q289 slice C): the same forest, parked at the edge in front of its first post, gear 0. The people on the posts idle and look about (simulated agents, not a function of the clock); within 60 m they turn to face the ship, and turn back to their own watch when it leaves (steer the camera round with the mouse or the right stick).',
@@ -578,7 +580,7 @@ export function sceneTrains(scene: Scene): TrainsState | undefined {
 export const DOCK_APPROACH = 42
 /** The spot of a `dock` start. */
 export function dockSpot(scene: Scene): { x: number; z: number; heading: number } {
-  const d = scene.dock, v = d ? getWorld(scene.seed).villages[d.village]?.village : undefined, f = d && v ? dockFrame(v, d.village, d.slot) : undefined
+  const d = scene.dock, v = d ? getWorld(scene.seed).villages[d.village]?.village ?? marinaSourceAt(scene.seed, d.village) : undefined, f = d && v ? dockFrame(v, d.village, d.slot) : undefined // (Q238 slice 2: place ids from MARINA_VI up are houseboat villages)
   if (!d || !f) return { x: 0, z: 0, heading: 0 }
   if (d.at === 'docked') return { ...f.moor }
   const p = lanePoint(f, -DOCK_APPROACH)

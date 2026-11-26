@@ -39,7 +39,7 @@ const VIEWS = { 'village-home': [Math.PI, 0.5, 70], 'night-village': [Math.PI, 0
 const SECONDS = { 'village-home': 0, rim: 14, rocks: 4, 'green-props': 4, 'palm-grove': 12, 'island-green': 3, 'island-rock': 3, 'island-wooded': 3, 'island-spires': 3, 'island-mesa': 9, 'trade-ship': 12, 'village-docks': 40, 'trade-ship-blocked': 17, herd: 4, hunt: 24, 'cat-fight': 7, sandfish: 8, 'train-runner': 12, 'train-obstacle': 6, 'train-bump': 9, 'train-night': 12 }
 // Scenes shot without the controls panel.
 const CLEAN = new Set(['fleet-harbor', 'liner-anchorage', 'skiffs', 'ghost-ship', 'night-fleet', 'crew-harbor'])
-const list = names.length ? names.filter((n) => n !== 'harold' && n !== 'minimap' && n !== 'battle-crew' && n !== 'title' && n !== 'title-ride' && n !== 'title-resume' && n !== 'fast-travel' && n !== 'legend' && n !== 'arrival' && n !== 'pirates' && n !== 'pirates-cine' && n !== 'intro' && n !== 'sailboat' && n !== 'mesa' && n !== 'crews' && n !== 'sink' && n !== 'rescue' && n !== 'trails' && n !== 'rift' && n !== 'outcrop' && n !== 'marina' && n !== 'outcrop-life' && n !== 'forest' && n !== 'forest-life' && n !== 'lighthouse' && n !== 'lighthouse-far' && n !== 'lighthouse-far-dust' && n !== 'homecoming' && n !== 'homecoming-whole' && n !== 'dock' && n !== 'talk' && n !== 'talk-choices' && n !== 'train-ride' && n !== 'train-look' && n !== 'dial' && n !== 'timber' && n !== 'train-dock' && n !== 'train-catch' && n !== 'dock-cannot' && n !== 'menu-ui' && n !== 'top-row' && n !== 'menu-pause' && n !== 'now-playing' && n !== 'pause-tabs' && n !== 'menu-scroll' && n !== 'menu-controls' && n !== 'pause-device' && n !== 'book' && n !== 'book-scroll' && n !== 'book-crew' && n !== 'book-skills' && n !== 'book-mates' && n !== 'inn-hire' && n !== 'store' && n !== 'spyglass-photo' && n !== 'spyglass-night' && n !== 'spyglass' && n !== 'hud' && n !== 'beds' && n !== 'garden' && n !== 'animals' && n !== 'trains' && n !== 'runner-behind' && !n.startsWith('waypoint')) : all
+const list = names.length ? names.filter((n) => n !== 'harold' && n !== 'minimap' && n !== 'battle-crew' && n !== 'title' && n !== 'title-ride' && n !== 'title-resume' && n !== 'fast-travel' && n !== 'legend' && n !== 'arrival' && n !== 'pirates' && n !== 'pirates-cine' && n !== 'intro' && n !== 'sailboat' && n !== 'mesa' && n !== 'crews' && n !== 'sink' && n !== 'rescue' && n !== 'trails' && n !== 'rift' && n !== 'outcrop' && n !== 'marina' && n !== 'marina-dock' && n !== 'outcrop-life' && n !== 'forest' && n !== 'forest-life' && n !== 'lighthouse' && n !== 'lighthouse-far' && n !== 'lighthouse-far-dust' && n !== 'homecoming' && n !== 'homecoming-whole' && n !== 'dock' && n !== 'talk' && n !== 'talk-choices' && n !== 'train-ride' && n !== 'train-look' && n !== 'dial' && n !== 'timber' && n !== 'train-dock' && n !== 'train-catch' && n !== 'dock-cannot' && n !== 'menu-ui' && n !== 'top-row' && n !== 'menu-pause' && n !== 'now-playing' && n !== 'pause-tabs' && n !== 'menu-scroll' && n !== 'menu-controls' && n !== 'pause-device' && n !== 'book' && n !== 'book-scroll' && n !== 'book-crew' && n !== 'book-skills' && n !== 'book-mates' && n !== 'inn-hire' && n !== 'store' && n !== 'spyglass-photo' && n !== 'spyglass-night' && n !== 'spyglass' && n !== 'hud' && n !== 'beds' && n !== 'garden' && n !== 'animals' && n !== 'trains' && n !== 'runner-behind' && !n.startsWith('waypoint')) : all
 if (names.includes('minimap')) { // the minimap (Q212): free sailing at the home village, desktop and touch (800x330), mid range heading up + far range north up. Writes screenshots/minimap-*.png only.
   for (const [label, viewport, query] of [['desktop', { width: 1280, height: 720 }, ''], ['touch', { width: 800, height: 330 }, '&touch']]) {
     for (const [mode, northUp] of [['mid', false], ['far', true]]) {
@@ -2315,6 +2315,43 @@ if (names.includes('marina')) { // Q238 slice 1: the houseboat villages of world
   console.log('express placed', placed, JSON.stringify(await tp.evaluate(() => window.__spike.trains()?.trains.map((t) => [t.kind, t.x, t.z]))), 'marina', Math.round(tm.cx), Math.round(tm.cz))
   await tp.close()
   console.log('marina', errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
+}
+if (names.includes('marina-dock')) { // Q238 slice 2: docked at the big houseboat village of world 1 (scene `marina-dock`, place id 100): the keeper's menu (Sleep, Sell supplies, News, Set sail) on desktop 1280x720 and touch 800x330 / 844x390 / 667x375, with supplies aboard (the sell row), the hold on Sell supplies, and the ship at the quay seen from outside. Writes screenshots/q238/<date>-marina-dock-<size>-<step>.png
+  mkdirSync('screenshots/q238', { recursive: true })
+  const errors = []
+  for (const [label, viewport, query] of [['desktop', { width: 1280, height: 720 }, ''], ['touch-800x330', { width: 800, height: 330 }, '&touch'], ['touch-844x390', { width: 844, height: 390 }, '&touch&insets=0,47,21,47'], ['touch-667x375', { width: 667, height: 375 }, '&touch&insets=0,47,21,47']]) {
+    const page = await browser.newPage({ viewport, deviceScaleFactor: 1 })
+    page.on('pageerror', (e) => errors.push(e.message))
+    await page.addInitScript(() => { navigator.getGamepads = () => []; try { localStorage.clear() } catch { /* fresh */ } })
+    await page.goto(`${base}?scene=marina-dock${query}`)
+    await page.waitForFunction(() => window.__spike, null, { timeout: 30000 })
+    await page.evaluate(() => window.__spike.advance(1))
+    await page.waitForTimeout(2500)
+    const rows = () => page.evaluate(() => { const v = window.__spike.visit(); return { dock: window.__spike.dock().phase, screen: v.screen, choices: v.choices.map((r) => `${r.id}${r.enabled ? '' : ' (grey)'}`), cargo: window.__spike.cargo().n, coins: window.__spike.purse().coins } })
+    const snap = async (step) => { await page.waitForTimeout(500); await page.screenshot({ path: shotPath(`screenshots/q238/marina-dock-${label}-${step}.png`) }); console.log('marina-dock', label, step, JSON.stringify(await rows())) }
+    await snap('top') // (nothing aboard: Sell supplies greyed)
+    await page.evaluate(() => window.__spike.setCargo([{ from: 1, n: 5, paid: 50 }, { from: 0, n: 3, paid: 30 }])); await snap('supplies')
+    await page.keyboard.press('ArrowDown'); await page.waitForTimeout(200)
+    await page.keyboard.down('Enter'); await page.waitForTimeout(350); await snap('holding'); await page.keyboard.up('Enter') // (the hold on Sell supplies)
+    if (label === 'desktop') {
+      await page.evaluate(() => window.__spike.dockRow('news')); await page.waitForTimeout(1500); await snap('news')
+      await page.evaluate(() => window.__spike.endTalk())
+      await page.evaluate(() => { const s = window.__spike; s.undockNow(); s.advance(60) }); await page.waitForTimeout(800)
+      await page.evaluate(() => window.__spike.exploreAll(400))
+      for (let i = 0; i < 8; i++) { await page.evaluate(() => window.__spike.advance(1)); await page.waitForTimeout(50) }
+      const o = await page.evaluate(() => window.__spike.dock()); console.log('marina-dock after undock', JSON.stringify({ phase: o.phase, offer: o.offer, sim: o.sim }))
+      await page.evaluate(() => { window.__spike.dockNow() })
+      let shot = false
+      for (let i = 0; i < 400; i++) {
+        const st = await page.evaluate(() => { window.__spike.advance(0.25); const d = window.__spike.dock(); return { phase: d.phase, v: d.v ?? 99, leg: d.leg, legs: d.plan?.legs } })
+        if (!shot && st.phase === 'docking' && st.leg === st.legs - 1 && st.v < 2.5) { shot = true; await page.waitForTimeout(1200); await page.screenshot({ path: shotPath('screenshots/q238/marina-dock-quay.png') }) } // (the docking cinematic, the ship drawing up beside the quay)
+        if (st.phase === 'docked') break
+      }
+      await page.waitForTimeout(1500); await snap('redocked')
+    }
+    await page.close()
+  }
+  console.log('marina-dock', errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
 }
 for (const name of list) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: process.env.SHOT_SCALE ? Number(process.env.SHOT_SCALE) : 1 }) // SHOT_SCALE=2: a sharper picture for crops

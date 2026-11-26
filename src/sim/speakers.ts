@@ -8,7 +8,7 @@ import { hashString } from './rng.ts'
 import type { Villager } from './villagers.ts'
 
 /** Append-only: ids are stable. */
-export type SpeakerRole = 'mayor' | 'shopkeeper' | 'mechanic'
+export type SpeakerRole = 'mayor' | 'shopkeeper' | 'mechanic' | 'keeper'
 export interface Speaker {
   role: SpeakerRole
   village: number
@@ -56,5 +56,10 @@ export function speakersOf(seed: number, vi: number, people: readonly Villager[]
   const out = [...make('mayor', mayor), ...make('shopkeeper', shop), ...make('mechanic', mechanic)]
   m.set(ck, out)
   return out
+}
+/** Q238 slice 2: the keeper of houseboat village place `vi` (src/sim/marinas.ts MARINA_VI + index): one of the villagers' character models, chosen by the seed and the place; no village person (a houseboat village has none of the world's people). */
+export function marinaKeeper(seed: number, vi: number): Speaker {
+  const model = CIVILIANS[hashString(`${seed}:marina:${vi}:keeper`) % CIVILIANS.length]!, key = `m${vi}:keeper`
+  return { role: 'keeper', village: vi, key, model, ...personName(seed, key, model) }
 }
 export const speakerOf = (seed: number, vi: number, people: readonly Villager[], role: SpeakerRole): Speaker | undefined => speakersOf(seed, vi, people).find((s) => s.role === role)
