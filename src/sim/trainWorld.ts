@@ -6,7 +6,7 @@
 // the props' colliders are the thing it missed.) Pure: no engine, no DOM.
 import { addColliders, buildHash, buried, ignoreBuried, nearby, removeColliders, type BuriedMemory, type Collider, type ColliderHash } from './collision.ts'
 import { layoutTile } from './props.ts'
-import { isOpen } from './routes.ts'
+import { isOpenSteer as isOpen } from './openSteer.ts' // (Q238: also not near a houseboat village)
 import { heightAt } from './terrain.ts'
 import { TUNING } from './tuning.ts'
 import type { World } from './world.ts'

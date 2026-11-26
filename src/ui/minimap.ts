@@ -53,6 +53,8 @@ export interface MinimapArgs {
   homeBound?: readonly { cx: number; cz: number }[]
   /** The explored rock villages (Q286 slice C): a small terracotta stepped mark, only inside the disc. */
   outcrops?: readonly { x: number; z: number }[]
+  /** The explored houseboat villages (Q238): two little hulls with pitched roofs, only inside the disc. */
+  marinas?: readonly { x: number; z: number }[]
   /** The explored lighthouses (Q268): a small pale tower with a yellow lamp and rays, only inside the disc. */
   lighthouses?: readonly { x: number; z: number }[]
   /** The Ridge Line's explored pieces and termini (Q260): a dark brown line, small dark squares at the stations, only inside the disc. */
@@ -104,7 +106,7 @@ function fogCanvas(ex: Explored, version: number): HTMLCanvasElement {
 const CSS = {
   wall: rgbHex(MARK_RGB.villageWall), railDot: rgbHex(MARK_RGB.railDot, 0.7), passenger: rgbHex(MARK_RGB.trainPassenger), cargo: rgbHex(MARK_RGB.trainCargo),
   trader: rgbHex(MARK_RGB.trader), pirate: rgbHex(MARK_RGB.pirate), storm: rgbHex(MARK_RGB.storm), find: rgbHex(MARK_RGB.find), statue: rgbHex(MARK_RGB.statue), stormFill: rgbHex(MARK_RGB.storm, 0.18), ship: rgbHex(MARK_RGB.ship), wind: rgbHex(MARK_RGB.wind), waypoint: rgbHex(MARK_RGB.waypoint), stranded: rgbHex(MARK_RGB.stranded),
-  outBase: rgbHex(MARK_RGB.outcropBase), lamp: rgbHex(MARK_RGB.lighthouseLamp),
+  outBase: rgbHex(MARK_RGB.outcropBase), lamp: rgbHex(MARK_RGB.lighthouseLamp), marinaHull: rgbHex(MARK_RGB.marinaHull), marinaRoof: rgbHex(MARK_RGB.marinaRoof),
   flag: rgbHex(MARK_RGB.forestFlag), herd: rgbHex(MARK_RGB.herd), cat: rgbHex(MARK_RGB.cat), housecat: rgbHex(MARK_RGB.housecat),
 }
 /** A Kenney arrow icon (Q433) centred at (x, y) pointing along the screen direction (dirX, dirY), `len` px from the centre to the tip, in `fill` with a dark outline. */
@@ -220,6 +222,10 @@ export function drawMinimap(a: MinimapArgs): void {
     const [mx, my] = worldToMini(p.x, p.z, a.ship.x, a.ship.z, theta, r, range)
     if (insideDisc(mx, my, r)) outcropMark(ctx, cx + mx, cy + my)
   }
+  for (const p of a.marinas ?? []) {
+    const [mx, my] = worldToMini(p.x, p.z, a.ship.x, a.ship.z, theta, r, range)
+    if (insideDisc(mx, my, r)) marinaMark(ctx, cx + mx, cy + my)
+  }
   for (const p of a.finds ?? []) {
     const [mx, my] = worldToMini(p.x, p.z, a.ship.x, a.ship.z, theta, r, range)
     if (insideDisc(mx, my, r)) drawIcon('gem', cx + mx, cy + my, 11, CSS.find, { outline: '#2a2418', ctx })
@@ -295,6 +301,19 @@ function ghostMark(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: num
 /** A rock village (Q286 slice C): the Kenney castle-wall icon (Q433), terracotta with a dark outline. */
 export function outcropMark(ctx: CanvasRenderingContext2D, x: number, y: number): void {
   drawIcon('castle', x, y - 1, 14, CSS.outBase, { outline: '#2a1a14', ctx })
+}
+
+/** A houseboat village (Q238): two little hulls side by side, each with a cabin under a pitched roof (the hull teal, the roof sand), a dark outline; clearly not the train's bar. About 16 x 11 units centred at (x, y); `k` scales it (the minimap 0.85, the world map and the legend more). */
+export function marinaMark(ctx: CanvasRenderingContext2D, x: number, y: number, k = 0.85): void {
+  ctx.save(); ctx.translate(x, y); ctx.scale(k, k)
+  ctx.lineWidth = 1.3; ctx.lineJoin = 'round'; ctx.strokeStyle = 'rgba(30,24,20,0.9)'
+  for (const [dx, dy] of [[-4.2, 2.4], [4.2, -0.6]] as const) {
+    ctx.beginPath(); ctx.moveTo(dx - 4.6, dy + 0.4); ctx.lineTo(dx + 4.6, dy + 0.4); ctx.lineTo(dx + 3, dy + 3.6); ctx.lineTo(dx - 3, dy + 3.6); ctx.closePath()
+    ctx.fillStyle = CSS.marinaHull; ctx.fill(); ctx.stroke() // the hull
+    ctx.beginPath(); ctx.moveTo(dx - 4, dy + 0.4); ctx.lineTo(dx, dy - 3.8); ctx.lineTo(dx + 4, dy + 0.4); ctx.closePath()
+    ctx.fillStyle = CSS.marinaRoof; ctx.fill(); ctx.stroke() // the pitched roof over the cabin
+  }
+  ctx.restore()
 }
 
 /** A herd (light brown), a big cat group (orange-red) or a group of house cats (cream, a little smaller) as a small dot with a dark outline (Q261). */

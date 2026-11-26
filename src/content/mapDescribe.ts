@@ -6,6 +6,7 @@ export const DESCRIBE_TEXT = {
   waypoint: 'Your waypoint',
   village: '{name}',
   rockVillage: 'A rock village',
+  marina: 'A houseboat village: {name}',
   lighthouse: 'A lighthouse',
   forestPost: 'A forest post',
   find: 'Something half buried in the sand',

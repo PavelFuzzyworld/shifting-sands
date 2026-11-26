@@ -559,6 +559,36 @@ export const TUNING = {
     laneClear: 40,
     spacing: 150,
   },
+  marinas: {
+    /** Houseboat villages (Q238, src/sim/marinas.ts; internal id "marina"): moored houseboats on a plank walkway, standing on the flats (dune weight 0: the ground never drifts under them), fixed by the seed. `count` of them, the first BIG (`bigMin`..`bigMax` houseboats), the next SMALL (`smallMin`..`smallMax`); the houseboats are drawn at `scale` (the express's cars are the same models at 2). `tries` throws of a random place and turn per marina. */
+    count: 2,
+    bigMin: 6,
+    bigMax: 10,
+    smallMin: 2,
+    smallMax: 5,
+    scale: 2,
+    tries: 4000,
+    /** The ground under the walkway and the houseboats: the heaviest dune weight allowed (the dunes' gain is exactly 0 below 0.001, so nothing drifts), the least flats weight (0: any ground; the level rule below decides) and the most the ground at rest may rise and fall over it (m). The approach lane before the quay may lie on any ground. */
+    duneMax: 0.001,
+    flatsMin: 0,
+    relief: 0.6,
+    /** Keep-outs (m), measured from the footprint's rectangle (the quay's approach lane, the walkway, the houseboats and their buoys; rifts, rock villages, forests and the trade lanes from its bounding circle): a village pad (beyond pad + blend), the home dock, an island (beyond its keep-out), a rift's edge, a rock village / forest, a trade lane's edge, a stranded camp, a find, Edith (centre) and the rim (the footprint's corners inside it); `spacing` between two marinas' centres. Measured on seeds 1-20 (docs/world.md, decisions.md): wider values left most seeds with none (dune-free level ground is scarce). A marina also keeps its own props tiles (no island, rock village, forest or lighthouse props) and 20 m beyond each pasture's radius. */
+    villageClear: 60,
+    homeClear: 200,
+    islandClear: 30,
+    riftClear: 60,
+    packClear: 80,
+    laneClear: 60,
+    campClear: 60,
+    findClear: 40,
+    edithClear: 120,
+    rimClear: 50,
+    spacing: 250,
+    /** The mooring lane lies this far (m) out from the quay's middle (the villages' DOCK_LANE 22 less QUAY_W 17), the lane's entry and exit points `lead` m along it each way, and it must be open water for `laneCheck` m each way. */
+    laneOff: 5,
+    lead: 50,
+    laneCheck: 60,
+  },
   lighthouses: {
     /** Lighthouses (Q268, src/sim/lighthouses.ts, src/render/lighthouses.ts): a pirate-kit tower on the broad flat top of a big rock: the top tier of a mesa island or an outcrop's plateau (a spire's top only as a last resort). How many in the world; the least distance between two (m); the beam's turns a second (it turns with the day clock, a machine: Q268); beam length and width (m); the ONE real light's distance along the beam (m) and radius (m); night factor above which the lamp is lit; the far beacon's glow size (m at the sky radius, scaled by how squarely the beam points at the camera); the far beacon's range (Pavel 2026-11-15: not visible across the whole world or through rock): full out to fadeStart m, fading to nothing at visibleRange m (both shortened in dust by the dust factor 1 - dust.beaconDim x dust, which also dims it), its size shrinking to farScale of the near size at visibleRange; whether it is hidden is a line of sight from the camera to the lamp (ground, mesa bodies mesaBulk m high, loaded rock colliders), marched every losStep m and redone every losEvery s, the visibility easing over `fade` s (no popping); the tower's piece scale and how deep (fraction of the tower's height) it sinks into a spire top; the real light's height above the (averaged) ground under it (m) and the time constant (s) it eases to a new height with (so it does not bob as the beam sweeps over dunes); the gap (m) between a mesa top's river and the tower, the margin (m) from the tower's footprint to the rim (a mesa top must give half-width + margin of room). A spire carries a tower only if its top radius reaches the tower's half width plus rimMargin. Not in the T panel (the placement is cached per seed). */
     count: 2,

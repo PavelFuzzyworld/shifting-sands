@@ -2,3 +2,6 @@
 // The same lists as tools/copy-assets.mjs ships (test/outcrops.test.ts checks every file exists).
 export const ARENA_MODELS: readonly string[] = ['block', 'stairs', 'stairs-corner', 'stairs-corner-inner', 'floor-detail', 'column', 'column-damaged', 'wall', 'wall-corner', 'banner', 'statue', 'tree', 'bricks', 'weapon-rack'].map((m) => `arena/${m}`)
 export const FOREST_MODELS: readonly string[] = ['tree', 'tree-high', 'rocks-high', 'rocks-low', 'rocks-ramp', 'stones', 'patch-grass', 'plant', 'platform', 'building-platform', 'building-roof', 'ladder', 'bridge', 'flag', 'fence'].map((m) => `forest/${m}`)
+// Q238: the pieces of a houseboat village (marinas.ts): the Watercraft Pack's houseboats and buoy (folder water/), the pirate kit's platforms, flag and crates (top level) and the characters pack's spear, the torch (chars/).
+export const HOUSE_MODELS: readonly string[] = ['a', 'b', 'c', 'd'].map((v) => `water/boat-house-${v}`)
+export const MARINA_MODELS: readonly string[] = [...HOUSE_MODELS, 'water/buoy', 'structure-platform', 'structure-platform-dock', 'structure-platform-small', 'flag-high', 'crate', 'crate-bottles', 'chars/weapon-spear']

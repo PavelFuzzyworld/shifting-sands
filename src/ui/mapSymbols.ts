@@ -4,7 +4,7 @@
 import { Color, drawEllipse, drawLine, drawRect, drawTextScreen, mainContext, vec2 } from 'littlejsengine'
 import { MARK_RGB, rgbHex, type MarkKind } from '../sim/mapLegend.ts'
 import { BIOME_RGB, type Rgb } from '../sim/mapView.ts'
-import { animalDot, ghostGlow, tradeArrow, windArrow } from './minimap.ts'
+import { animalDot, ghostGlow, marinaMark, tradeArrow, windArrow } from './minimap.ts'
 import { angleTo, drawIcon } from './icons.ts'
 
 const col = (c: Rgb, a = 1): Color => new Color(c[0], c[1], c[2], a)
@@ -35,6 +35,8 @@ export function drawStrandedMark(sx: number, sy: number, k = 1): void { E(0, 0, 
 export function drawOutcropMark(sx: number, sy: number, k = 1): void {
   drawIcon('castle', sx, sy, 28 * k, C.outBase, { outline: '#000' })
 }
+/** A houseboat village (Q238): the minimap's two little hulls with roofs (src/ui/minimap.ts `marinaMark`), drawn larger. */
+export function drawMarinaMark(sx: number, sy: number, k = 1): void { marinaMark(mainContext, sx, sy, 1.75 * k) }
 /** A lighthouse: the Kenney tower icon (Q433), lamp yellow with a dark outline. */
 export function drawLighthouseMark(sx: number, sy: number, k = 1): void {
   drawIcon('tower', sx, sy, 28 * k, C.lamp, { outline: '#000' })
@@ -141,7 +143,7 @@ export function drawMarkSymbol(kind: MarkKind, x: number, y: number, k: number, 
     case 'wind': mini(x, y, k, (c) => windArrow(c, 0, 0, 1, 0, 6)); break
     case 'north': drawNorthArrow(x, y + 8 * k * 0.65, k * 0.65, false); break // (centred in its row: the arrow is drawn 8 k above its point)
     case 'scale': drawLine(vec2(x - 14 * k, y), vec2(x + 14 * k, y), 5 * k, MAP_INK, vec2(), 0, false, true); break
-    case 'marina': break // Q238 draws the icon when houseboats exist (the legend row is hidden until then)
+    case 'marina': drawMarinaMark(x, y, k); break
     default: { const never: never = kind; void never }
   }
 }

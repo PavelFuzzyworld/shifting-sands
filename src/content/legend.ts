@@ -30,7 +30,7 @@ export const LEGEND_TEXT: Record<MarkKind | GroundKind, string> = {
   wind: 'Wind direction',
   north: 'North',
   scale: '200 m (map)',
-  marina: 'Marina: houseboats',
+  marina: 'Houseboat village',
   fog: 'Not explored yet',
   dunes: 'Dunes',
   flats: 'Flats',

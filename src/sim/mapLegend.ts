@@ -30,7 +30,7 @@ export const MARK_RGB = {
   ship: [1, 0.9, 0.25], villageWall: [1, 1, 1], villageRoof: [0.9, 0.25, 0.2], stranded: [1, 0.48, 0.1],
   outcropBase: [0.85, 0.54, 0.42], outcropTop: [0.94, 0.7, 0.58], lighthouseTower: [0.95, 0.92, 0.84], lighthouseLamp: [1, 0.83, 0.29],
   forestPole: [0.74, 0.55, 0.3], forestFlag: [0.5, 0.82, 0.44], trainPassenger: [0.85, 0.78, 0.6], trainCargo: [0.4, 0.28, 0.18], railDot: [0.25, 0.16, 0.09],
-  waypoint: [0.25, 1, 0.8], trader: [1, 0.7, 0.28], herd: [0.79, 0.64, 0.42], cat: [0.89, 0.33, 0.17], housecat: [1, 0.84, 0.5], wind: [0.35, 0.65, 1], pirate: [0.92, 0.2, 0.17], storm: [0.78, 0.6, 0.38], find: [1, 0.82, 0.3], statue: [0.78, 0.8, 0.86],
+  marinaHull: [0.36, 0.66, 0.74], marinaRoof: [0.96, 0.78, 0.52], waypoint: [0.25, 1, 0.8], trader: [1, 0.7, 0.28], herd: [0.79, 0.64, 0.42], cat: [0.89, 0.33, 0.17], housecat: [1, 0.84, 0.5], wind: [0.35, 0.65, 1], pirate: [0.92, 0.2, 0.17], storm: [0.78, 0.6, 0.38], find: [1, 0.82, 0.3], statue: [0.78, 0.8, 0.86],
 } as const satisfies Record<string, Rgb>
 
 /** A CSS colour string for canvas 2D (build it once at module level, not per frame). */
@@ -47,7 +47,7 @@ export interface LegendEntry {
   where: 'both' | 'map' | 'minimap'
   /** Only listed while this option is on: `wind` (TUNING.ship.windEnabled), `trainPlan` (TUNING.trains.showPlan). */
   when?: 'wind' | 'trainPlan'
-  /** Not drawn by the game yet: listed in the data but never shown (Q238 sets this to false when it draws the icon). */
+  /** Not drawn by the game yet: listed in the data but never shown (none now: Q238's houseboat village mark is drawn). */
   planned?: boolean
   /** Ground rows: the swatch colour (a reference to the mapView export). */
   rgb?: Rgb
@@ -86,7 +86,7 @@ export const LEGEND: readonly LegendEntry[] = [
   m('wind', LEGEND_TEXT.wind, 'both', { when: 'wind' }),
   m('north', LEGEND_TEXT.north, 'both'),
   m('scale', LEGEND_TEXT.scale, 'map'),
-  m('marina', LEGEND_TEXT.marina, 'both', { planned: true }), // Q238 sets planned false when it draws the icon
+  m('marina', LEGEND_TEXT.marina, 'both'),
   g('fog', LEGEND_TEXT.fog, FOG_RGB),
   g('dunes', LEGEND_TEXT.dunes, BIOME_RGB[BIOMES.indexOf('dunes')]!),
   g('flats', LEGEND_TEXT.flats, BIOME_RGB[BIOMES.indexOf('flats')]!),
@@ -219,12 +219,12 @@ export const nextLegendStep = (page: LegendPage, part: number, parts: number): {
 /** The marks' argument fields of the world map (MapArgs) and the minimap (MinimapArgs) and the legend marks each one draws; 'none' = not a mark. test/mapLegend.test.ts reads both interfaces and fails when a field is missing here (so a new mark needs a legend entry). */
 export const MAP_ARG_KINDS: Record<string, MarkKind[] | 'none'> = {
   w: 'none', h: 'none', view: 'none', seed: 'none', dunesOnly: 'none', explored: 'none',
-  villages: ['village', 'villageCount', 'aboard'], routes: ['route'], stranded: ['stranded'], outcrops: ['outcrop'], lighthouses: ['lighthouse'],
+  villages: ['village', 'villageCount', 'aboard'], routes: ['route'], stranded: ['stranded'], outcrops: ['outcrop'], marinas: ['marina'], lighthouses: ['lighthouse'],
   rail: ['railPlan'], trains: ['trainPassenger', 'trainCargo'], forestPosts: ['forestPost'], animals: ['herd', 'cat', 'housecat'], traders: ['trader'], pirates: ['pirate'], warnRoutes: ['pirateRoute'], storms: ['storm'], finds: ['find'], statue: ['statue'], ghost: ['ghost'], wind: ['wind'], ship: ['ship', 'north', 'scale'],
   cursor: ['cursor'], readout: 'none', waypoint: ['waypoint'], padConnected: 'none', family: 'none', closeRect: 'none', legend: 'none', layout: 'none',
 }
 export const MINIMAP_ARG_KINDS: Record<string, MarkKind[] | 'none'> = {
   rect: 'none', mode: 'none', northUp: ['north'], seed: 'none', dunesOnly: 'none', explored: 'none', fogVersion: 'none', found: 'none',
   ship: ['ship'], now: 'none', data: ['village', 'route'], traders: ['trader'], pirates: ['pirate'], storms: ['storm'], finds: ['find'], statue: ['statue'], wind: ['wind'], ghost: ['ghost'], stranded: ['stranded'], homeBound: ['aboard'],
-  outcrops: ['outcrop'], lighthouses: ['lighthouse'], rail: ['railPlan'], trains: ['trainPassenger', 'trainCargo'], waypoint: ['waypoint'], forestPosts: ['forestPost'], animals: ['herd', 'cat', 'housecat'],
+  outcrops: ['outcrop'], marinas: ['marina'], lighthouses: ['lighthouse'], rail: ['railPlan'], trains: ['trainPassenger', 'trainCargo'], waypoint: ['waypoint'], forestPosts: ['forestPost'], animals: ['herd', 'cat', 'housecat'],
 }

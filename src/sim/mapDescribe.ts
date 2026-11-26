@@ -21,6 +21,8 @@ export interface DescribeCtx {
   villages?: readonly (Spot & { name: string; known: boolean })[]
   lighthouses?: readonly Spot[]
   outcrops?: readonly Spot[]
+  /** Q238: the explored houseboat villages (with their names). */
+  marinas?: readonly (Spot & { name: string })[]
   forestPosts?: readonly Spot[]
   finds?: readonly Spot[]
   /** Q715: Edith's place, once marked. */
@@ -66,6 +68,8 @@ export function describeAt(x: number, z: number, c: DescribeCtx): { id: Describe
   if (v) return { id: 'village', name: v.name }
   if (near(c.lighthouses, 25)) return { id: 'lighthouse' }
   if (near(c.outcrops, 45)) return { id: 'rockVillage' }
+  const mr = near(c.marinas, 45) as (Spot & { name: string }) | undefined
+  if (mr) return { id: 'marina', name: mr.name }
   if (near(c.forestPosts, 25)) return { id: 'forestPost' }
   if (near(c.finds, 15)) return { id: 'find' }
   if (c.statue && near([c.statue], 20)) return { id: 'statue' }

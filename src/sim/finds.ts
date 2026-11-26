@@ -150,8 +150,8 @@ export function markSeen(st: FindsState, id: number): boolean {
 export const findSightRange = (dust: number): number => TUNING.finds.sight * (1 - TUNING.finds.sightDust * Math.max(0, Math.min(1, dust)))
 
 /** A dust storm has died: uncovers up to `perStorm` finds in the band it swept (its path from where it was born to where it died, `radius` m either side), kept clear of other finds and of villages, lanes
- *  and slopes like the scatter, never beyond `stormMax` waiting in all. Deterministic per storm id. Adds them to `st.storm` and returns them. */
-export function uncoverAfterStorm(seed: number, st: FindsState, s: { id: number; bornX: number; bornZ: number; x: number; z: number; radius: number }): Find[] {
+ *  and slopes like the scatter, never beyond `stormMax` waiting in all (`avoid`: more places to skip, e.g. a houseboat village, Q238: the caller's, since this module sits under the terrain's own imports and must not import the marinas). Deterministic per storm id. Adds them to `st.storm` and returns them. */
+export function uncoverAfterStorm(seed: number, st: FindsState, s: { id: number; bornX: number; bornZ: number; x: number; z: number; radius: number }, avoid?: (x: number, z: number) => boolean): Find[] {
   if (st.uncovered.includes(s.id)) return []
   st.uncovered.push(s.id)
   if (st.uncovered.length > 64) st.uncovered.splice(0, st.uncovered.length - 64) // (storm ids only grow: the recent ones are enough)
@@ -166,7 +166,7 @@ export function uncoverAfterStorm(seed: number, st: FindsState, s: { id: number;
     if (Math.max(Math.abs(x), Math.abs(z)) > TUNING.world.size / 2) continue
     const near = (f: Find): boolean => Math.hypot(f.x - x, f.z - z) < T.spacing / 3
     if (scatter.some(near) || st.storm.some(near) || out.some(near)) continue
-    if (!goodGround(seed, segs, x, z) || nearEdith(seed, x, z, 15)) continue // (Q715: nothing new is dropped in Edith's bowl)
+    if (!goodGround(seed, segs, x, z) || nearEdith(seed, x, z, 15) || avoid?.(x, z)) continue // (Q715: nothing new is dropped in Edith's bowl)
     const t0 = sandTime(), f: Find = { id: STORM_FIND_BASE + s.id * 100 + out.length, kind, source: 'storm', x, z, face, ...rw, ...(t0 > 0 ? { t0 } : {}) } // (Q681: dropped on the sand as it is now)
     out.push(f); st.storm.push(f)
   }

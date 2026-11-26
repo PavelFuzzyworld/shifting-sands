@@ -97,6 +97,7 @@ import { biomeWeightsAt, dominantBiome } from './sim/biomes.ts'
 import { rimRise } from './sim/rim.ts'
 import { getRifts, riftNear, riftTint } from './sim/rifts.ts'
 import { getOutcrops, outcropGround, outcropWeight } from './sim/outcrops.ts'
+import { exploredMarinas, getMarinas, marinaNear, resetMarinaCache, toWorld as marinaPoint } from './sim/marinas.ts'
 import { edgeRadius, forestTint, getForests } from './sim/forests.ts'
 import { exploredForestPosts, folkCtxOf, folkPose, settleForest, stepForest, type FolkCtx } from './sim/forestFolk.ts'
 import { exploredOutcrops, inhCtxOf, inhabitantPose, settleOutcrop, stepOutcrop, walkGraphOf, type InhCtx } from './sim/inhabitants.ts'
@@ -161,7 +162,7 @@ import { fishPoses, newSchoolState, spawnSchool, stepSchool, type SchoolState } 
 import { buildAnimalView, loadAnimalModels, type AnimalView } from './render/animals.ts'
 import { buildSandFishView, type SandFishView } from './render/sandfish.ts'
 import { blockedAt, makeTrainCtx, solidsNear, type TrainCtx } from './sim/trainWorld.ts'
-import { trainSpeed, CONSISTS, TRAIN_MODELS, census, newTrains, nearestTrain, slotFrame, personPoses, runnerPoses, trainColliders, RUNNER_HULL, stepTrains, trainVessels, trainMarks, trainStats, planDots, bodyPoint, carFrame, carPoseOf, trainDiscs, type TrainDisc, type TrainsState } from './sim/trains.ts'
+import { placeTrain, trainSpeed, CONSISTS, TRAIN_MODELS, census, newTrains, nearestTrain, slotFrame, personPoses, runnerPoses, trainColliders, RUNNER_HULL, stepTrains, trainVessels, trainMarks, trainStats, planDots, bodyPoint, carFrame, carPoseOf, trainDiscs, type TrainDisc, type TrainsState } from './sim/trains.ts'
 import { buildTrainView, drawTrainGlows, trainLightOn, updateTrainGlows, type TrainView } from './render/trains.ts'
 import type { GLTFModel } from 'littlejsengine'
 import { SPEAR, PLAYER_CREW, crewAnimation, crewOf, crewPlacement, type CrewMember } from './sim/crew.ts'
@@ -846,6 +847,7 @@ function setVillage(sc: Scene | undefined, buildSets = true): void {
   ghostView = undefined
   mapRoutes = undefined
   resetWorldCache() // TUNING.village (the panel) changes the layout heights
+  resetMarinaCache() // (and the houseboat villages' ground and clearances)
   if (sc) { dockProg = { ...newDockProgress(), timber: sc.timber ?? 0 }; dockProgLoaded = undefined } // (Q473: a scene fells trees and fills the hold in memory, never in the real progression: free sailing reads its own save again afterwards)
   if (!sc && UTOPIA && dockProgLoaded !== BASE_SEED) { dockProg = { ...newDockProgress(), perfect: true }; dockProgLoaded = BASE_SEED } // (Q378: Utopia keeps its own progress in memory: the real save is never read or written)
   else if (!sc && dockProgLoaded !== BASE_SEED) { const hadDock = hasDockProgress(BASE_SEED); dockProg = loadDockProgress(BASE_SEED); dockProgLoaded = BASE_SEED; flagLegacyVisited(dockProg, hadDock, hasSavedWorld(BASE_SEED, TUNING.world.size / 2)) } // (Q338: free sailing is built from the saved dock progression, read once; test scenes are the perfect world)
@@ -1587,7 +1589,7 @@ function stepDustStorms(dt: number): void {
 /** Q439 / Q440: a storm blew itself out: the sand it moved uncovers finds along its path (no time limit on them). */
 function onStormDied(s: Storm): void {
   if (!findsOn || !world) return
-  const got = uncoverAfterStorm(world.seed, finds, s).length // (it notes the storm: one that comes back after a crash uncovers nothing twice)
+  const got = uncoverAfterStorm(world.seed, finds, s, (x, z) => marinaNear(world!.seed, x, z, 15)).length // (it notes the storm: one that comes back after a crash uncovers nothing twice)
   saveFindsNow()
   if (persistent && stormsOn) saveStorms(world.seed, storms) // (the dead storm off the save at once, with the finds)
   if (got) refreshFinds()
@@ -3657,6 +3659,8 @@ function stepTitleMenu(act: Actions): void {
 const homeBoundMarks = (): { cx: number; cz: number }[] => (world && rescued.length ? world.villages.filter((_, vi) => discovery.found.includes(vi) && aboardFor(strandedList, rescued, vi).length).map((v) => v.village) : [])
 /** The rock villages whose fog cell has been explored (Q286 slice C), for the minimap and the world map. */
 const outcropMarks = (): { x: number; z: number }[] => (outcropFolk.length ? exploredOutcrops(SEED, mapEx()) : [])
+/** The houseboat villages whose fog cell has been explored (Q238), with their names, for the minimaps and the world map (none in a scene with plain dunes: it lays out no props). */
+const marinaMarks = (): { x: number; z: number; name: string }[] => (TERRAIN_DUNES() ? [] : exploredMarinas(SEED, mapEx()))
 /** The lighthouses whose fog cell has been explored (Q268), for the minimap and the world map. */
 const lighthouseMarks = (): { x: number; z: number }[] => (lighthouseList.length ? exploredLighthouses(SEED, mapEx()) : [])
 /** The posts of the forests whose fog cell has been explored (Q289 slice C), for the minimap and the world map. */
@@ -3985,7 +3989,7 @@ function cursorDescription(): string {
   const d = describeAt(mapCursor.x, mapCursor.z, {
     seed: SEED, dunesOnly: TERRAIN_DUNES(), explored: (x, z) => isExplored(mapEx(), Math.floor((x + half) / cell), Math.floor((z + half) / cell)),
     ship: sim, waypoint, villages: world ? world.villages.map((v, i) => ({ name: v.name, x: v.village.cx, z: v.village.cz, known: mapKnown(i) })) : [],
-    lighthouses: lighthouseMarks(), outcrops: outcropMarks(), forestPosts: forestMarks(), finds: findsOn ? findMarks : [], statue: edithMark(), stranded: strandedMarks(), traders: minimapTraders(), pirates: piratePoints(),
+    lighthouses: lighthouseMarks(), outcrops: outcropMarks(), marinas: marinaMarks(), forestPosts: forestMarks(), finds: findsOn ? findMarks : [], statue: edithMark(), stranded: strandedMarks(), traders: minimapTraders(), pirates: piratePoints(),
     storm: stormsOn && stormPoints().length ? (() => { const seen = stormsInSight(storms, sim.x, sim.z, currentDust()); return (x: number, z: number) => stormStrengthAt(seen, x, z) })() : undefined, // (storms IN SIGHT only)
     mPerPx: 1 / scaleOf(mapView, lay.map.w, lay.map.h),
   })
@@ -5028,10 +5032,14 @@ async function gameInit(): Promise<void> {
     rifts: () => getRifts(SEED).map((r) => { const i = r.hw.indexOf(Math.max(...r.hw)); return { x: r.x[i]!, z: r.z[i]!, hw: r.hw[i]!, index: r.index } }),
     /** The Ridge Line (Q260) of this scene's world, for the screenshots: the line's ends and middle, the trains and the passengers' census. */
     trains: () => trainsState ? { trains: trainsState.trains.map((t) => ({ kind: t.kind, x: Math.round(t.x), z: Math.round(t.z), v: Math.round(trainSpeed(t) * 100) / 100, wx: Math.round(t.wx), wz: Math.round(t.wz), plan: t.plan ? t.plan.pts.length / 4 : 0 })), runners: trainsState.runners.map((r) => ({ vi: r.vi, ph: r.ph, x: Math.round(r.x), z: Math.round(r.z), v: Math.round(r.v * 10) / 10 })), census: census(trainsState), clock: Math.round(trainsState.clock) } : undefined,
+    /** Q238 (screenshots): puts train `i`'s head at (x, z) heading `h` (the routes are replanned from there); false without trains. */
+    placeTrain: (i: number, x: number, z: number, h: number) => { const t = trainsState?.trains[i]; if (!t || !trainCtx) return false; placeTrain(trainCtx, t, x, z, h, 300); return true },
     /** Where train `i`'s middle is (for the screenshots' camera focus). */
     trainAt: (i: number, d = 20) => { const t = trainsState?.trains[i]; if (!t) return undefined; const p = bodyPoint(t, d); return { x: p.x, z: p.z, y: heightAt(SEED, p.x, p.z) } },
     /** The lighthouses (Q268) of this scene's seed, for the screenshots: position, tower base height, lamp position and where the beam points now. */
     lighthouses: () => lighthouseList.map((l) => ({ id: l.id, source: l.source, x: l.x, z: l.z, baseY: l.baseY, lamp: lampPos(l), angle: beamAngle(l, lighthouseSpin()), lit: l.lit })),
+    /** Q238: the houseboat villages (marinas) of this scene's seed, for the screenshots and tests: place, size, the walkway's end, the mooring, the houseboats and the marks the maps show now. */
+    marinas: () => ({ list: TERRAIN_DUNES() ? [] : getMarinas(SEED).map((m) => ({ index: m.index, name: m.name, size: m.size, x: m.x, z: m.z, yaw: m.yaw, cx: m.cx, cz: m.cz, reach: m.reach, uEnd: m.uEnd, harbor: m.harbor, quay: m.quay, walkEnd: m.walkEnd, houses: m.houses.map((h) => { const [x, z] = marinaPoint(m, h.u, h.v); return { model: h.model, u: h.u, v: h.v, side: h.side, length: h.length, x, z, y: heightAt(SEED, x, z) } }), lanterns: m.lanterns, groundY: heightAt(SEED, m.cx, m.cz) })), marks: marinaMarks() }),
     /** The outcrops (rock villages, Q286) of this scene's seed, for the screenshots: centre, size, top height, the foot of the staircase and the spots. */
     outcrops: () => getOutcrops(SEED).map((o) => ({ index: o.index, x: o.x, z: o.z, w: o.w, d: o.d, tiers: o.tiers, baseY: o.baseY, top: outcropGround(o, o.x, o.z), stairs: o.stairs, spots: o.spots })),
     /** For screenshots and checks (tools/screenshots.mjs `outcrop-life`): the rock villages' people now (pose, goal, node ids) and each outcrop's walk graph. */
@@ -6185,7 +6193,7 @@ function gameRenderPostBody(): void {
       routes: routeLines().filter((r) => mapKnown(r.from) && mapKnown(r.to)),
       ship: { x: sim.x, z: sim.z, heading: sim.heading }, padConnected: gamepadConnected(), family,
       cursor: mapCursor, readout: { coord: cursorDescription(), fromShip: '', village: '', waypoint: '', travel: mapTravelNow() }, waypoint, // (Pavel, 2026-11-18: no position: what the cursor points at)
-      stranded: strandedMarks(), outcrops: outcropMarks(), lighthouses: lighthouseMarks(), rail: railMarks(), trains: trainDots(), forestPosts: forestMarks(), animals: animalDots(), traders: minimapTraders(), pirates: piratePoints(), storms: stormPoints(), finds: findsOn ? findMarks : undefined, statue: edithMark(), warnRoutes: warnLines(), ghost: ghostOn && ghostNow ? ghostNow : undefined, wind: TUNING.ship.windEnabled ? windNow() : undefined, closeRect: touchWidgets() && touchDom ? touchDom.layout().mapClose : undefined,
+      stranded: strandedMarks(), outcrops: outcropMarks(), marinas: marinaMarks(), lighthouses: lighthouseMarks(), rail: railMarks(), trains: trainDots(), forestPosts: forestMarks(), animals: animalDots(), traders: minimapTraders(), pirates: piratePoints(), storms: stormPoints(), finds: findsOn ? findMarks : undefined, statue: edithMark(), warnRoutes: warnLines(), ghost: ghostOn && ghostNow ? ghostNow : undefined, wind: TUNING.ship.windEnabled ? windNow() : undefined, closeRect: touchWidgets() && touchDom ? touchDom.layout().mapClose : undefined,
       legend: { page: legendNow(), part: legendPart, wind: TUNING.ship.windEnabled, trainPlan: TUNING.trains.showPlan, scale: touchWidgets() && touchDom ? touchDom.layout().scale : 1 },
     })
   }
@@ -6209,7 +6217,7 @@ function gameRenderPostBody(): void {
     drawMinimap({
       rect: hudNow().minimap, mode: settings.minimap, northUp: settings.minimapNorthUp,
       seed: SEED, dunesOnly: TERRAIN_DUNES(), explored: mapEx(), fogVersion, found: mapReveal ? -1 - discovery.found.length : discovery.found.length, ship: sim, now: performance.now() / 1000,
-      data: minimapData, waypoint, traders: minimapTraders(), pirates: piratePoints(), storms: stormPoints(), finds: findsOn ? findMarks : undefined, statue: edithMark(), ghost: ghostOn && ghostNow ? ghostNow : undefined, stranded: strandedMarks(), homeBound: homeBoundMarks(), outcrops: outcropMarks(), lighthouses: lighthouseMarks(), rail: railMarks(), trains: trainDots(), forestPosts: forestMarks(), animals: animalDots(), wind: TUNING.ship.windEnabled ? windNow() : undefined,
+      data: minimapData, waypoint, traders: minimapTraders(), pirates: piratePoints(), storms: stormPoints(), finds: findsOn ? findMarks : undefined, statue: edithMark(), ghost: ghostOn && ghostNow ? ghostNow : undefined, stranded: strandedMarks(), homeBound: homeBoundMarks(), outcrops: outcropMarks(), marinas: marinaMarks(), lighthouses: lighthouseMarks(), rail: railMarks(), trains: trainDots(), forestPosts: forestMarks(), animals: animalDots(), wind: TUNING.ship.windEnabled ? windNow() : undefined,
     })
   }
   if (!pause.map && !pause.paused && !cine && !docked && !fight?.aim && !glass.on && settings.minimap === 'off') drawPosition(hudNow().minimap, sim.x, sim.z, false, hudNow().safe) // Q275: the position stays when the minimap is off (Q434: bottom-left corner)

@@ -19,9 +19,9 @@ describe('legend data', () => {
     expect(LEGEND.filter((e) => (MARKS as readonly string[]).includes(e.id)).every((e) => e.page === 'marks')).toBe(true)
     expect(LEGEND.filter((e) => (GROUNDS as readonly string[]).includes(e.id)).every((e) => e.page === 'ground' && e.rgb)).toBe(true)
   })
-  it('only the marina is planned, and it is hidden', () => {
-    expect(LEGEND.filter((e) => e.planned).map((e) => e.id)).toEqual(['marina'])
-    expect(legendRows('on', all).some((e) => e.id === 'marina')).toBe(false)
+  it('nothing is planned any more: the marina row (Q238, "houseboat village") is drawn and shown', () => {
+    expect(LEGEND.filter((e) => e.planned).map((e) => e.id)).toEqual([])
+    expect(legendRows('on', all).some((e) => e.id === 'marina')).toBe(true)
   })
   it('the wind and train-plan rows depend on their options; off has no rows', () => {
     const ids = (o: typeof OPTS): string[] => legendRows('on', o).map((e) => e.id)

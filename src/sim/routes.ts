@@ -511,6 +511,15 @@ const START_R = 48
 /** Q625: a flood fill (4-neighbour) over a square grid of `n` x `n` cells of `cell` metres, the grid centred on the origin: from the `starts` points over every cell where `open(x, z)` is true (a start's own cell counts as open
  *  even when `open` says no: a berth lies inside its village's blocked area); returns, per `targets` point, whether a reached cell lies within `tol` metres of it. Pure: a test feeds it a synthetic `open`. */
 export function floodReach(open: (x: number, z: number) => boolean, n: number, cell: number, starts: readonly (readonly [number, number])[], targets: readonly (readonly [number, number])[], tol: number): boolean[] {
+  const g = floodGrid(open, n, cell, starts)
+  return targets.map(([x, z]) => reachedAt(g, x, z, tol))
+}
+
+/** Q238: the flood's result, kept for several questions: the reached cells (`seen`, row by row) of an `n` x `n` grid of `cell` m centred on the origin. */
+export interface FloodGrid { seen: Uint8Array; n: number; cell: number }
+
+/** Q625 / Q238: the flood fill of `floodReach`, returning the reached cells (ask `reachedAt`). */
+export function floodGrid(open: (x: number, z: number) => boolean, n: number, cell: number, starts: readonly (readonly [number, number])[]): FloodGrid {
   const half = (n * cell) / 2, seen = new Uint8Array(n * n), stack: number[] = []
   const at = (v: number): number => Math.floor((v + half) / cell)
   const push = (i: number, j: number): void => { if (i >= 0 && j >= 0 && i < n && j < n && !seen[j * n + i]) { seen[j * n + i] = 1; stack.push(j * n + i) } }
@@ -523,14 +532,17 @@ export function floodReach(open: (x: number, z: number) => boolean, n: number, c
       if (open(-half + (a + 0.5) * cell, -half + (b + 0.5) * cell)) push(a, b)
     }
   }
-  const r = Math.ceil(tol / cell)
-  return targets.map(([x, z]) => {
-    const ci = at(x), cj = at(z)
-    for (let j = cj - r; j <= cj + r; j++)
-      for (let i = ci - r; i <= ci + r; i++)
-        if (i >= 0 && j >= 0 && i < n && j < n && seen[j * n + i] && Math.hypot(-half + (i + 0.5) * cell - x, -half + (j + 0.5) * cell - z) <= tol) return true
-    return false
-  })
+  return { seen, n, cell }
+}
+
+/** Does a reached cell of `g` lie within `tol` metres of (x, z)? */
+export function reachedAt(g: FloodGrid, x: number, z: number, tol: number): boolean {
+  const { seen, n, cell } = g, half = (n * cell) / 2, at = (v: number): number => Math.floor((v + half) / cell)
+  const ci = at(x), cj = at(z), r = Math.ceil(tol / cell)
+  for (let j = cj - r; j <= cj + r; j++)
+    for (let i = ci - r; i <= ci + r; i++)
+      if (i >= 0 && j >= 0 && i < n && j < n && seen[j * n + i] && Math.hypot(-half + (i + 0.5) * cell - x, -half + (j + 0.5) * cell - z) <= tol) return true
+  return false
 }
 
 /** Q625 (Pavel, 2026-11-23: "the world check counts ROCK villages: a world passes only if every rock village can be REACHED by sailing", "sure" to the pirate line counting as crossable, "yes" to the reroll): can a ship sail from the villages' berths to the foot of

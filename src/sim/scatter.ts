@@ -6,6 +6,7 @@
 // (boarding, src/sim/stranded.ts stepBoarding). Someone waiting at a village comes back
 // aboard when the ship lies at its dock (`rejoinAt`). Replaces the old rule "losing never costs travellers; the crew always comes back" (decisions.md Q395). Pure: no engine, no DOM; saved per world seed.
 import { isOpen } from './routes.ts'
+import { marinaNear } from './marinas.ts'
 import { stream } from './rng.ts'
 import { heightAt } from './terrain.ts'
 import { TUNING } from './tuning.ts'
@@ -59,7 +60,7 @@ export function strandSpot(seed: number, x: number, z: number, rng: () => number
     const a = rng() * Math.PI * 2, d = S.minDist + rng() * (S.maxDist - S.minDist), face = rng() * Math.PI * 2
     const px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d
     if (Math.max(Math.abs(px), Math.abs(pz)) > half) continue
-    if (!isOpen(seed, px, pz)) continue
+    if (!isOpen(seed, px, pz) || marinaNear(seed, px, pz, 10)) continue // (Q238: not in a houseboat village)
     if (w.villages.some((v) => Math.hypot(v.village.cx - px, v.village.cz - pz) < S.villageClear)) continue
     if (taken.some((t) => Math.hypot(t.x - px, t.z - pz) < S.spacing)) continue
     return { x: px, z: pz, face }

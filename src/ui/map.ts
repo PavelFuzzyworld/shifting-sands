@@ -9,7 +9,7 @@ import type { MapLayout, Rect } from '../sim/mapLayout.ts'
 import { ghostMarkStrength } from '../sim/minimapView.ts'
 import { LEGEND_HEADING } from '../content/legend.ts'
 import { MARK_RGB, rgbHex, wrapLabel, type LegendPage, type LegendPanel } from '../sim/mapLegend.ts'
-import { drawAboardMark, drawAnimalMark, drawCursorMark, drawFindMark, drawStatueMark, drawForestPostMark, drawGhostMark, drawGroundSwatch, drawLighthouseMark, drawMarkSymbol, drawNorthArrow, drawOutcropMark, drawPirateMark, drawWarnBand, drawWarnMark, drawRailDot, drawRouteSample, drawShipArrow, drawStrandedMark, drawTraderMark, drawTrainMark, drawVillageIcon, drawWaypointMark, drawWindMark } from './mapSymbols.ts'
+import { drawAboardMark, drawAnimalMark, drawCursorMark, drawFindMark, drawStatueMark, drawForestPostMark, drawGhostMark, drawGroundSwatch, drawLighthouseMark, drawMarinaMark, drawMarkSymbol, drawNorthArrow, drawOutcropMark, drawPirateMark, drawWarnBand, drawWarnMark, drawRailDot, drawRouteSample, drawShipArrow, drawStrandedMark, drawTraderMark, drawTrainMark, drawVillageIcon, drawWaypointMark, drawWindMark } from './mapSymbols.ts'
 import { tradeArrow } from './minimap.ts'
 import { exploredCount, type Explored } from '../sim/explored.ts'
 import { TUNING } from '../sim/tuning.ts'
@@ -57,6 +57,8 @@ export interface MapArgs {
   stranded?: readonly { x: number; z: number }[]
   /** The explored rock villages (Q286 slice C): a stepped terracotta mark. */
   outcrops?: readonly { x: number; z: number }[]
+  /** The explored houseboat villages (Q238): two little hulls with roofs, and the name under each. */
+  marinas?: readonly { x: number; z: number; name: string }[]
   /** The explored lighthouses (Q268): the Kenney tower icon (Q433). */
   lighthouses?: readonly { x: number; z: number }[]
   /** The explored trains' broadcast schedules (Q260): faint brown dots along where they will be. */
@@ -168,6 +170,12 @@ export function drawWorldMap(a: MapArgs): void {
     const [sx, sy] = worldToMap(view, mw, mh, p.x, p.z)
     if (sx < -30 || sy < -30 || sx > mw + 30 || sy > mh + 30) continue
     drawOutcropMark(sx, sy)
+  }
+  for (const p of a.marinas ?? []) { // Q238: the houseboat villages (explored), named
+    const [sx, sy] = worldToMap(view, mw, mh, p.x, p.z)
+    if (sx < -60 || sy < -40 || sx > mw + 60 || sy > mh + 40) continue
+    drawMarinaMark(sx, sy)
+    mapText(p.name, sx, sy + 30, 16, WHITE, 'center', 3, BLACK)
   }
   for (const p of a.finds ?? []) { // Q440: seen finds
     const [sx, sy] = worldToMap(view, mw, mh, p.x, p.z)

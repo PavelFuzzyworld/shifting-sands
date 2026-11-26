@@ -28,7 +28,7 @@ import { TUNING } from './tuning.ts'
 import { placeVillages } from './villagePlacement.ts'
 import { getIslands, islandKeepOut, islandReach } from './islands.ts'
 import { type Disc, chooseArc, escapeHeading, headingToward, laneEntry, onLane, pathLength, pushOut, routeVia, segmentCuts, segmentsOpen, turnTo, villageKeepOuts } from './vesselSteer.ts'
-import { isOpen } from './routes.ts'
+import { isOpenSteer as isOpen } from './openSteer.ts' // (Q238: the trains and their runners also keep off the houseboat villages)
 
 export type TrainKind = 'passenger' | 'cargo'
 

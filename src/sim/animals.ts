@@ -16,8 +16,11 @@ import { stream, hashString } from './rng.ts'
 import { heightAt } from './terrain.ts'
 import { noteRelocation } from './relocations.ts'
 import { TUNING } from './tuning.ts'
-import { getPastures, greenWeight, newPastureState, regrowPastures, standable } from './pastures.ts'
+import { getPastures, greenWeight, newPastureState, regrowPastures, standable as standableOpen } from './pastures.ts'
 import { isOpen } from './routes.ts'
+import { marinaNear } from './marinas.ts'
+/** Open grazeable ground that is not in a houseboat village (Q238; runtime only: the pastures and the seeded lists never asked). */
+const standable = (seed: number, x: number, z: number): boolean => standableOpen(seed, x, z) && !marinaNear(seed, x, z, 10)
 
 export type Species = 'cow' | 'deer' | 'lion' | 'tiger'
 export type HerdMode = 'graze' | 'move' | 'flee' | 'regroup'
@@ -497,7 +500,7 @@ function viewFrom(seed: number, x: number, z: number, d: number, from = 0, avoid
   let best: [number, number] | undefined
   for (let k = 0; k < 16 && !best; k++) {
     const a = from + k * Math.PI / 8, px = x + Math.sin(a) * d, pz = z + Math.cos(a) * d
-    if (isOpen(seed, px, pz) && avoid.every((o) => Math.hypot(o.x - px, o.z - pz) >= 40)) best = [px, pz]
+    if (isOpen(seed, px, pz) && !marinaNear(seed, px, pz, 10) && avoid.every((o) => Math.hypot(o.x - px, o.z - pz) >= 40)) best = [px, pz]
   }
   const [px, pz] = best ?? [x + Math.sin(from) * d, z + Math.cos(from) * d]
   return { x: px, z: pz, heading: Math.atan2(-(x - px), -(z - pz)) }

@@ -39,7 +39,7 @@ const VIEWS = { 'village-home': [Math.PI, 0.5, 70], 'night-village': [Math.PI, 0
 const SECONDS = { 'village-home': 0, rim: 14, rocks: 4, 'green-props': 4, 'palm-grove': 12, 'island-green': 3, 'island-rock': 3, 'island-wooded': 3, 'island-spires': 3, 'island-mesa': 9, 'trade-ship': 12, 'village-docks': 40, 'trade-ship-blocked': 17, herd: 4, hunt: 24, 'cat-fight': 7, sandfish: 8, 'train-runner': 12, 'train-obstacle': 6, 'train-bump': 9, 'train-night': 12 }
 // Scenes shot without the controls panel.
 const CLEAN = new Set(['fleet-harbor', 'liner-anchorage', 'skiffs', 'ghost-ship', 'night-fleet', 'crew-harbor'])
-const list = names.length ? names.filter((n) => n !== 'harold' && n !== 'minimap' && n !== 'battle-crew' && n !== 'title' && n !== 'title-ride' && n !== 'title-resume' && n !== 'fast-travel' && n !== 'legend' && n !== 'arrival' && n !== 'pirates' && n !== 'pirates-cine' && n !== 'intro' && n !== 'sailboat' && n !== 'mesa' && n !== 'crews' && n !== 'sink' && n !== 'rescue' && n !== 'trails' && n !== 'rift' && n !== 'outcrop' && n !== 'outcrop-life' && n !== 'forest' && n !== 'forest-life' && n !== 'lighthouse' && n !== 'lighthouse-far' && n !== 'lighthouse-far-dust' && n !== 'homecoming' && n !== 'homecoming-whole' && n !== 'dock' && n !== 'talk' && n !== 'talk-choices' && n !== 'train-ride' && n !== 'train-look' && n !== 'dial' && n !== 'timber' && n !== 'train-dock' && n !== 'train-catch' && n !== 'dock-cannot' && n !== 'menu-ui' && n !== 'top-row' && n !== 'menu-pause' && n !== 'now-playing' && n !== 'pause-tabs' && n !== 'menu-scroll' && n !== 'menu-controls' && n !== 'pause-device' && n !== 'book' && n !== 'book-scroll' && n !== 'book-crew' && n !== 'book-skills' && n !== 'book-mates' && n !== 'inn-hire' && n !== 'store' && n !== 'spyglass-photo' && n !== 'spyglass-night' && n !== 'spyglass' && n !== 'hud' && n !== 'beds' && n !== 'garden' && n !== 'animals' && n !== 'trains' && n !== 'runner-behind' && !n.startsWith('waypoint')) : all
+const list = names.length ? names.filter((n) => n !== 'harold' && n !== 'minimap' && n !== 'battle-crew' && n !== 'title' && n !== 'title-ride' && n !== 'title-resume' && n !== 'fast-travel' && n !== 'legend' && n !== 'arrival' && n !== 'pirates' && n !== 'pirates-cine' && n !== 'intro' && n !== 'sailboat' && n !== 'mesa' && n !== 'crews' && n !== 'sink' && n !== 'rescue' && n !== 'trails' && n !== 'rift' && n !== 'outcrop' && n !== 'marina' && n !== 'outcrop-life' && n !== 'forest' && n !== 'forest-life' && n !== 'lighthouse' && n !== 'lighthouse-far' && n !== 'lighthouse-far-dust' && n !== 'homecoming' && n !== 'homecoming-whole' && n !== 'dock' && n !== 'talk' && n !== 'talk-choices' && n !== 'train-ride' && n !== 'train-look' && n !== 'dial' && n !== 'timber' && n !== 'train-dock' && n !== 'train-catch' && n !== 'dock-cannot' && n !== 'menu-ui' && n !== 'top-row' && n !== 'menu-pause' && n !== 'now-playing' && n !== 'pause-tabs' && n !== 'menu-scroll' && n !== 'menu-controls' && n !== 'pause-device' && n !== 'book' && n !== 'book-scroll' && n !== 'book-crew' && n !== 'book-skills' && n !== 'book-mates' && n !== 'inn-hire' && n !== 'store' && n !== 'spyglass-photo' && n !== 'spyglass-night' && n !== 'spyglass' && n !== 'hud' && n !== 'beds' && n !== 'garden' && n !== 'animals' && n !== 'trains' && n !== 'runner-behind' && !n.startsWith('waypoint')) : all
 if (names.includes('minimap')) { // the minimap (Q212): free sailing at the home village, desktop and touch (800x330), mid range heading up + far range north up. Writes screenshots/minimap-*.png only.
   for (const [label, viewport, query] of [['desktop', { width: 1280, height: 720 }, ''], ['touch', { width: 800, height: 330 }, '&touch']]) {
     for (const [mode, northUp] of [['mid', false], ['far', true]]) {
@@ -2236,6 +2236,85 @@ if (names.some((n) => n.startsWith('waypoint'))) { // the waypoint (Q297 highlig
   await touch.screenshot({ path: shotPath('screenshots/waypoint-touch-map.png') })
   console.log('touch map', JSON.stringify(await touch.evaluate(() => window.__spike.waypoint())), errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
   await touch.close()
+}
+if (names.includes('marina')) { // Q238 slice 1: the houseboat villages of world 1 (scene `marina`, internal id marina): the approach along the quay's lane, a gangplank close-up, the top-down layout, the bounce off a houseboat (&auto), the minimap, the world map with the legend, and the express beside one (its cars are the same houseboats): screenshots/q238/<date>-marina-*.png
+  mkdirSync('screenshots/q238', { recursive: true })
+  const out = (n) => shotPath(`screenshots/q238/marina-${n}.png`), errors = []
+  const open = async (url, viewport = { width: 1280, height: 720 }) => {
+    const page = await browser.newPage({ viewport, deviceScaleFactor: 1 })
+    page.on('pageerror', (e) => errors.push(e.message))
+    await page.addInitScript(() => { navigator.getGamepads = () => [] })
+    await page.goto(`${base}${url}`)
+    await page.waitForFunction(() => window.__spike, null, { timeout: 30000 })
+    return page
+  }
+  const local = (m, u, v) => ({ x: m.x + u * Math.cos(m.yaw) - v * Math.sin(m.yaw), z: m.z + u * Math.sin(m.yaw) + v * Math.cos(m.yaw) }) // a marina's frame (src/sim/marinas.ts toWorld)
+  const settle = async (page, secs = 1) => { await page.evaluate((s) => window.__spike.advance(s), secs); await page.waitForTimeout(2500) }
+  const page = await open('?scene=marina')
+  const info = await page.evaluate(() => window.__spike.marinas())
+  console.log('marinas', JSON.stringify(info.list.map((m) => ({ name: m.name, size: m.size, houses: m.houses.length, x: Math.round(m.x), z: Math.round(m.z), uEnd: m.uEnd }))))
+  const [m, m2] = info.list
+  const dir = { x: m.harbor.exit.x - m.harbor.entry.x, z: m.harbor.exit.z - m.harbor.entry.z }, dl = Math.hypot(dir.x, dir.z)
+  const onLane = (s) => ({ x: m.harbor.x + dir.x / dl * s, z: m.harbor.z + dir.z / dl * s })
+  // 1. the approach: 45 m before the quay's middle on its lane, heading along it (a ship sails by with the houseboats on one side)
+  const a = onLane(-45)
+  await page.evaluate(([x, z, h]) => { window.__spike.setControls(false); window.__spike.teleport(x, z, h) }, [a.x, a.z, m.harbor.heading])
+  await settle(page)
+  await page.evaluate(([x, y, z]) => { window.__spike.focus(x, y + 2, z); window.__spike.view(0.75, 0.28, 62) }, [(a.x + m.cx) / 2, m.groundY, (a.z + m.cz) / 2]) // (the camera orbits the point between the ship and the village)
+  await page.waitForTimeout(1500)
+  await page.screenshot({ path: out('approach') })
+  await page.evaluate(() => window.__spike.focus())
+  const b = onLane(-12)
+  await page.evaluate(([x, z, h]) => { window.__spike.teleport(x, z, h); window.__spike.view(0.9, 0.3, 24) }, [b.x, b.z, m.harbor.heading])
+  await settle(page, 0.2)
+  await page.screenshot({ path: out('quay') })
+  // 2. a gangplank close-up (the first houseboat's): the camera orbits the plank
+  const h0 = info.list[0].houses[0], gu = Math.max(2.5, Math.round(h0.u / 2.5) * 2.5), gp = local(m, gu, h0.side * 2.5)
+  await page.evaluate(([x, y, z]) => { window.__spike.focus(x, y + 1, z); window.__spike.view(-0.8, 0.35, 9) }, [gp.x, info.list[0].groundY, gp.z])
+  await settle(page, 0.2)
+  await page.screenshot({ path: out('gangplank') })
+  await page.evaluate(([x, y, z]) => { window.__spike.focus(x, y + 1, z); window.__spike.view(2.3, 0.25, 12) }, [gp.x, info.list[0].groundY, gp.z])
+  await page.waitForTimeout(1500)
+  await page.screenshot({ path: out('gangplank-b') })
+  // 3. top-down over the whole village
+  const mid = local(m, m.uEnd / 2, 0)
+  await page.evaluate(([x, y, z, d]) => { window.__spike.focus(x, y, z); window.__spike.view(0, 1.5, d) }, [mid.x, m.groundY, mid.z, Math.max(70, m.uEnd * 1.25)])
+  await page.waitForTimeout(2000)
+  await page.screenshot({ path: out('top-down') })
+  await page.evaluate(([x, y, z, d]) => { window.__spike.focus(x, y, z); window.__spike.view(0.6, 0.45, d) }, [mid.x, m.groundY, mid.z, Math.max(60, m.uEnd * 1.1)])
+  await page.waitForTimeout(1500)
+  await page.screenshot({ path: out('overview') })
+  // 5. the minimap (mid range, ship 70 m off the quay) and 6. the world map with the legend on
+  await page.evaluate(([x, z, h]) => { window.__spike.focus(); window.__spike.view(0, 0.5, 30); window.__spike.teleport(x, z, h); window.__spike.exploreAll(1500); window.__spike.setMinimap('mid', false); window.__spike.setControls(false) }, [onLane(-70).x, onLane(-70).z, m.harbor.heading])
+  await page.waitForTimeout(2500)
+  await page.screenshot({ path: out('minimap') })
+  const marks = (await page.evaluate(() => window.__spike.marinas())).marks
+  await page.evaluate(([x, z]) => { window.__spike.setLegend('on'); window.__spike.showMap(); window.__spike.setCursor(x, z) }, [m.cx + 70, m.cz + 90]) // (the cursor beside the mark, not on it)
+  await page.waitForTimeout(1500)
+  await page.screenshot({ path: out('world-map') })
+  console.log('marks on the maps', JSON.stringify(marks))
+  await page.close()
+  // 4. the bounce: &auto, the ship rolls at the houseboats at 8 m/s
+  const bp = await open('?scene=marina&auto')
+  await bp.evaluate(() => { window.__spike.setControls(false) })
+  for (const s of [3, 7, 12]) { await bp.evaluate((t) => window.__spike.advance(t), s === 3 ? 3 : 4); await bp.waitForTimeout(1200); await bp.screenshot({ path: out(`bounce-${s}s`) }); console.log('bounce', s, 'ship', JSON.stringify(await bp.evaluate(() => window.__spike.shipPos()))) }
+  await bp.close()
+  // 7. the express beside a houseboat village: its cars are the same houseboats. The head starts 56 m (4 s at cruise) short of where it should be: advance(4) leaves the train abreast of the walkway, 40 m off its +v side
+  const tp = await open('?scene=train-obstacle')
+  const ti = await tp.evaluate(() => window.__spike.marinas())
+  const tm = ti.list[0], ux = Math.cos(tm.yaw), uz = Math.sin(tm.yaw), side = 1
+  const head = local(tm, tm.uEnd * 0.5 + 40 - 56, side * 40), psi = Math.atan2(-ux, -uz)
+  const placed = await tp.evaluate(([x, z, h]) => window.__spike.placeTrain(0, x, z, h), [head.x, head.z, psi])
+  const eye = local(tm, -45, 0)
+  await tp.evaluate(([x, z, h]) => { window.__spike.setControls(false); window.__spike.teleport(x, z, h) }, [eye.x, eye.z, tm.harbor.heading])
+  await tp.evaluate(() => window.__spike.advance(4))
+  const mid2 = local(tm, tm.uEnd * 0.5, side * 22)
+  await tp.evaluate(([x, y, z]) => { window.__spike.focus(x, y + 2, z); window.__spike.view(2.4, 0.3, 75) }, [mid2.x, tm.groundY, mid2.z])
+  await tp.waitForTimeout(2500)
+  await tp.screenshot({ path: out('express') })
+  console.log('express placed', placed, JSON.stringify(await tp.evaluate(() => window.__spike.trains()?.trains.map((t) => [t.kind, t.x, t.z]))), 'marina', Math.round(tm.cx), Math.round(tm.cz))
+  await tp.close()
+  console.log('marina', errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
 }
 for (const name of list) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: process.env.SHOT_SCALE ? Number(process.env.SHOT_SCALE) : 1 }) // SHOT_SCALE=2: a sharper picture for crops

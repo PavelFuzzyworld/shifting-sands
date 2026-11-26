@@ -13,7 +13,7 @@ import { islandKeepOut, islandReach, type Island } from './islands.ts'
 import { MODEL_FOOTPRINTS } from './modelFootprints.ts'
 import { heightAt } from './terrain.ts'
 import { stream } from './rng.ts'
-import { isOpenBoat as isOpen } from './routes.ts' // (Q518: NPC boats also keep out of the pirate line's cut-off region)
+import { isOpenBoatSteer as isOpen } from './openSteer.ts' // (Q518: NPC boats also keep out of the pirate line's cut-off region; Q238: and of the houseboat villages)
 import { hullColliders, placementAt, type ShipPlacement, type ShipPose } from './traffic.ts'
 import { TUNING } from './tuning.ts'
 import type { Village } from './village.ts'

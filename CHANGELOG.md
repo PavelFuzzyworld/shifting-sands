@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Houseboat villages, first step (Q238; Pavel, 2026-11-26: two per world, one big and one small, called "houseboat village"): each world has up to two places where houseboats lie moored along a plank walkway with a T-shaped quay, buoys, a flag and spear torches, standing on level flats where the dunes never drift (about one and a half a world: seed 1 has both). They are solid (you bounce off a houseboat and slide along the walkway), traders, skiffs, pirates and the trains steer round them, and they show on the minimap and the world map once explored, with their name and a legend row. They are not villages (no docking, people or menu yet: those are the next steps). Try `?scene=marina`.
 - Q431 (first step): `npm run itch:zip` builds the itch version and zips it for upload (`dist-itch-zip/shifting-sands-<version>-html5.zip`, index.html at the root), checking itch's file-count and size limits.
 - Q430: the store screenshots are described in one data file, `marketing/shots.json` (the shot, its steps, its size, which stores want it); `npm run shots` (tools/store-shots.mjs, was tools/steam-shots.mjs) renders them for Steam and for itch (`marketing/itch/screenshots/`, new) and cuts the Steam capsules. Steam images re-rendered on the current game.
 - Q725: on phones a village's top screen (Mayor, Harbour master, Inn, Store, Set sail) is one column like every other village screen, not two: it leaves out the line under the village name and its rows are a little shorter (40 px).
