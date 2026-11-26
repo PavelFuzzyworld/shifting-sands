@@ -836,8 +836,7 @@ if (names.includes('harold')) { // Q660 S2: Harold, his camera and Chubs; deskto
   await page.waitForTimeout(2500)
   for (let i = 0; i < 8 && await page.evaluate(() => window.__spike.talk() !== null); i++) { await page.evaluate(() => window.__spike.endTalk()); await page.waitForTimeout(400) }
   const rows = () => page.evaluate(() => { const v = window.__spike.visit(); return { screen: v.screen, choices: v.choices.map((r) => `${r.id}${r.enabled ? '' : ' (grey)'}`) } })
-  await page.evaluate(() => window.__spike.dockRow('inn')); await page.waitForTimeout(400)
-  await page.evaluate(() => window.__spike.dockRow('store')); await snap('store-row'); console.log('harold', 'store', JSON.stringify(await rows()), 'stage', (await page.evaluate(() => window.__spike.photo())).stage)
+  await page.evaluate(() => window.__spike.dockRow('store')); await snap('store-row') // (Q720: the Store is on the top screen); console.log('harold', 'store', JSON.stringify(await rows()), 'stage', (await page.evaluate(() => window.__spike.photo())).stage)
   // 3. his talk: the camera is handed over
   await page.evaluate(() => window.__spike.dockRow('haroldAsk')); await page.waitForTimeout(1200)
   await page.keyboard.press('Enter'); await page.waitForTimeout(250); await page.keyboard.press('Enter'); await page.waitForTimeout(250); await page.keyboard.press('Enter'); await page.waitForTimeout(2500) // (finish line 1, on to line 2)
@@ -878,7 +877,7 @@ if (names.includes('harold')) { // Q660 S2: Harold, his camera and Chubs; deskto
   for (let i = 0; i < 400; i++) { if (await page.evaluate(() => { window.__spike.advance(0.5); return window.__spike.dock().phase === 'docked' })) break }
   await page.waitForTimeout(2500)
   for (let i = 0; i < 8 && await page.evaluate(() => window.__spike.talk() !== null); i++) { await page.evaluate(() => window.__spike.endTalk()); await page.waitForTimeout(400) }
-  await page.evaluate(() => window.__spike.dockRow('inn')); await page.waitForTimeout(400); await page.evaluate(() => window.__spike.dockRow('store'))
+  await page.evaluate(() => window.__spike.dockRow('store'))
   await snap('show-row'); console.log('harold', 'store 2', JSON.stringify(await rows()), 'coins', coins0)
   await page.evaluate(() => window.__spike.dockRow('haroldShow')); await page.waitForTimeout(1500)
   await page.keyboard.press('Enter'); await page.waitForTimeout(250); await page.keyboard.press('Enter'); await page.waitForTimeout(2500)
@@ -964,7 +963,7 @@ if (names.includes('spyglass-night')) { // Q678: the spyglass at NIGHT with the 
   }
   console.log('spyglass-night', errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
 }
-if (names.includes('store')) { // Q662: the Store under the Inn, desktop 1280x720 and touch 667x375, the sailboat at the home village with coins: the Inn (Store row), the Store with supplies to buy, the quantity lowered with Left (qty), after the buy (bought: the hold is not full), supplies from village 1 added (sell: Buy greyed 'Hold full', Sell rows), focus moved down (dpad), a row held (holding), the Inventory tab (Supplies row per lot): screenshots/store-<size>-<inn|inn5|store|qty|bought|sell|dpad|holding|inventory>.png only (not in the default list)
+if (names.includes('store')) { // Q662: the Store (Q720: a row on the village's top screen, beside the Inn), desktop 1280x720 and touch 667x375, the sailboat at the home village with coins: the top screen (Store row), the Store with supplies to buy, the quantity lowered with Left (qty), after the buy (bought: the hold is not full), supplies from village 1 added (sell: Buy greyed 'Hold full', Sell rows), focus moved down (dpad), a row held (holding), the Inventory tab (Supplies row per lot): screenshots/store-<size>-<inn|inn5|store|qty|bought|sell|dpad|holding|inventory>.png only (not in the default list)
   const errors = []
   for (const [label, viewport, query] of [['desktop', { width: 1280, height: 720 }, ''], ['touch-667x375', { width: 667, height: 375 }, '&touch&insets=0,47,21,47']]) {
     const page = await browser.newPage({ viewport, deviceScaleFactor: 1 })
@@ -982,8 +981,7 @@ if (names.includes('store')) { // Q662: the Store under the Inn, desktop 1280x72
     for (let i = 0; i < 8 && await page.evaluate(() => window.__spike.talk() !== null); i++) { await page.evaluate(() => window.__spike.endTalk()); await page.waitForTimeout(400) }
     const rows = () => page.evaluate(() => { const v = window.__spike.visit(); return { screen: v.screen, choices: v.choices.map((r) => `${r.id}${r.enabled ? '' : ' (grey)'}`), cargo: window.__spike.cargo().n, coins: window.__spike.purse().coins } })
     const snap = async (step) => { await page.waitForTimeout(500); await page.screenshot({ path: shotPath(`screenshots/store-${label}-${step}.png`) }); console.log('store', label, step, JSON.stringify(await rows())) }
-    await page.evaluate(() => window.__spike.dockRow('inn')); await snap('inn')
-    await page.evaluate(() => window.__spike.setRiders([[0, 0]], [])); await snap('inn5') // (a traveller waits at the bar: five rows, Sleep, Take aboard, Hire crew, Store, Back)
+    await snap('top') // (Q720: Mayor, Harbour master, Inn, Store, Set sail)
     await page.evaluate(() => window.__spike.dockRow('store')); await snap('store')
     for (let i = 0; i < 3; i++) { await page.keyboard.press('ArrowLeft'); await page.waitForTimeout(150) } await snap('qty') // (Q669: the quantity lowered from the most, 8, to 5)
     await page.evaluate(() => window.__spike.dockRow('buyGoods')) // (the row event itself, buying the chosen quantity)

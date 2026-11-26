@@ -1314,7 +1314,7 @@ const villageDist = (a: number, b: number): number => { const va = world?.villag
 /** Q662: this village trades (its lost home AND a built dock; the ship lies at a real dock then). */
 const tradesHere = (): boolean => !!world && canTradeAt(tradesAt(strandedList, world.seed, dock.vi, { home: homeList }), world.villages[dock.vi]?.village.docks.length ?? 0)
 const saleHere = (): ReturnType<typeof saleQuote> => saleQuote(cargo, dock.vi, (from) => villageDist(from, dock.vi), crewNow().trader)
-/** Q662: the Store's numbers for the village list (the Inn's Store row and screen): undefined in the shout form and the dinghy (the caller leaves it out). */
+/** Q662: the Store's numbers for the village list (the Store row (Q720: on the top, beside the Inn) and screen): undefined in the shout form and the dinghy (the caller leaves it out). */
 function tradeInfoNow(w: NonNullable<typeof world>['villages'][number], p: ReturnType<typeof villageProgress>, trading: boolean): VillageInfo['trade'] {
   if (dock.slot < 0 || sim.dinghy) return undefined
   const sale = saleHere(), back = backQuote(cargo, dock.vi), open = canTradeAt(trading, w.village.docks.length)
@@ -1720,7 +1720,7 @@ function onDockEvent(e: DockEvent): void {
       react(portrait, reactionFor(e.row, 'row'), performance.now() / 1000)
       if (e.row === 'mayor' || e.row === 'harbour' || e.row === 'inn' || e.row === 'ships' || e.row === 'logo') visitScreen = e.row // Q471: a category of the village list; Q584: the Harbour master's Ships screen (100% off, Q505); Q591: the sail logo screen (Q366)
       else if (e.row === 'hireCrew') visitScreen = 'hire' // Q657 S3: the Inn's hire screen
-      else if (e.row === 'store') { visitScreen = 'store'; buyQty = { n: 0, max: -1 } } // Q662: the Inn's Store
+      else if (e.row === 'store') { visitScreen = 'store'; buyQty = { n: 0, max: -1 } } // Q662: the Store (Q720: a top-level row)
       else if (e.row === 'haroldAsk') haroldAsk()
       else if (e.row === 'haroldShow') haroldShow()
       else if (e.row === 'haroldEdith') haroldTellEdith()

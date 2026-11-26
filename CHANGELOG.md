@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The Store is now its own place in a village's menu, next to the Inn (Q720; Pavel, 2026-11-25), instead of a row inside the Inn.
 - The Logbook's Purse tab lists everything that came in and went out as a scrolled list, like the Log (Q718; Pavel, 2026-11-25): it remembers the last 300 lines instead of 12, and you can scroll through them all.
 - The Logbook's Villages tab can put a waypoint on a village (Q716; Pavel, 2026-11-25): Square (X or Delete on a keyboard) on any village, or a short tap on touch, sets the waypoint there instead of travelling; again removes it. A village you can't travel to (no dock yet, or you are there) takes the waypoint with Cross / Enter / a tap.
 - Fix (Q714): some trade ships no longer sail a long way round between two villages: on world 1 the ships from village 3 back to the home village took a 1.7 km detour for berths 434 m apart, and now sail about 560 m. A few routes on other worlds got shorter in the same way. On world 1 Edith now stands 20 m further north.

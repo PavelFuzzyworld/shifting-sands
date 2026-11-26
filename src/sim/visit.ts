@@ -4,7 +4,7 @@
 //   2. Travellers of this village aboard are home at once (Q549, Pavel 2026-11-21: no walk ashore; one MESSAGE pops up first, before the welcome, with who is back and the coins earned;
 //      the game does it, src/main.ts homeAtDock). Timber is NEVER handed over by itself (Q546, Pavel 2026-11-21: "let's not
 //      automatically do anything like completing a quest"): once the village has asked and lumber is aboard, the Mayor's screen offers "I've got your lumber right here" (up).
-//   3. The village LIST (src/sim/holdList.ts; Q583, Pavel 2026-11-21, was the four-direction dial of Q471): every screen has up to THREE choices (four rows with Back; Q591 slice 4: a menu shows up to six, the Ships screen from the dinghy has five), each a name, an optional note and a description, all of them actions (Pavel, 2026-11-20); the D-pad
+//   3. The village LIST (src/sim/holdList.ts; Q583, Pavel 2026-11-21, was the four-direction dial of Q471): every screen has up to THREE choices (four rows with Back; Q720: the top at a real dock has four, Mayor / Harbour master / Inn / Store, and Set sail; Q591 slice 4: a menu shows up to six, the Ships screen from the dinghy has five), each a name, an optional note and a description, all of them actions (Pavel, 2026-11-20); the D-pad
 //      steps the focus, Cross chooses the focused row: a single PRESS, but HELD on the rows that commit to something (Q679, `VISIT_HOLD`); the last row is Back below the top screen and Set sail on it (Pavel 2026-11-21: the only way to set sail). Circle / Backspace / Esc do nothing on any screen (Q591, Pavel 2026-11-22: the Back row goes up a level). `screenChoices` builds them.
 //      Top: Mayor, Harbour master, Inn. Mayor: ask for timber for a new dock (once asked and with lumber aboard: hand it over, Q546), news of the village. Harbour master: repair the hull, sail logo, Ships (Q505: switch to any tier, 100% off; Q584: its own hold-list screen under the Harbour master, Back returns there).
 //      Inn: sleep, take waiting travellers aboard, Hire crew (Q657 S3: the villagers who would sail with you, their own hold-list screen under the Inn) (the travellers wait at the bar). The top screen's last row is Set sail. The shout form (no dock): the Mayor (asks for timber) and Sail on.
@@ -76,7 +76,7 @@ export function hireChoices(h: NonNullable<VillageInfo['hire']>): VisitRow[] {
     return choice(`hire:${k}`, label, desc, ok, missing > 0 ? skillsText('hireLost') : h.free > 0 ? skillsText('hireNote', { skills, cut: o.cut }) : skillsText('noSpot'))
   })
 }
-/** Q662: the Inn's Store screen's choices: Buy supplies (a quantity, starting at the most the free hold and the purse allow: Left / Right step it, the note says how many for how much; greyed with the reason when this village does not trade yet, the hold is full or the purse is short), Sell supplies (while any bought elsewhere are aboard) and Sell back (while any bought here are aboard); all HELD like the rest of the village list. */
+/** Q662: the Store screen's choices (Q720: reached from the top, beside the Inn): Buy supplies (a quantity, starting at the most the free hold and the purse allow: Left / Right step it, the note says how many for how much; greyed with the reason when this village does not trade yet, the hold is full or the purse is short), Sell supplies (while any bought elsewhere are aboard) and Sell back (while any bought here are aboard); all HELD like the rest of the village list. */
 export function storeChoices(t: NonNullable<VillageInfo['trade']>): VisitRow[] {
   const price = TUNING.trade.price, out: VisitRow[] = []
   const closed = tradeText('notTrading'), closedDesc = tradeText('descNotTrading', { n: t.missing })
@@ -108,7 +108,7 @@ export function categoryChoices(screen: Screen, i: VillageInfo): VisitRow[] {
       return cs.some((c) => c.enabled) ? { enabled: true } : { enabled: false, note: cs[0]?.note ?? villageText('footNothing') }
     }
     const h = grey('harbour'), n = grey('inn')
-    return [mayor, choice('harbour', villageText('harbour'), villageText('descHarbour'), h.enabled, h.note), choice('inn', villageText('inn'), villageText('descInn'), n.enabled, n.note)]
+    return [mayor, choice('harbour', villageText('harbour'), villageText('descHarbour'), h.enabled, h.note), choice('inn', villageText('inn'), villageText('descInn'), n.enabled, n.note), ...(i.trade ? [choice('store', tradeText('row'), tradeText('descRow'))] : [])] // (Q720, Pavel 2026-11-25: the Store is its own place beside the Inn; always open to look at: its rows are greyed with the reason)
   }
   const asked = !!i.timber?.asked
   if (screen === 'mayor') {
@@ -135,13 +135,12 @@ export function categoryChoices(screen: Screen, i: VillageInfo): VisitRow[] {
   if (i.sleep) out.push(i.sleep.ok ? choice('sleep', sleepText('row'), villageText('descSleep')) : choice('sleep', sleepText('row'), villageText('descSleep'), false, sleepText('notTired')))
   if (i.pickUp && i.pickUp.n > 0) out.push(i.pickUp.room > 0 ? choice('pickUp', vesselText('pickUp', { n: i.pickUp.n }), villageText('descPickUp')) : choice('pickUp', vesselText('pickUp', { n: i.pickUp.n }), villageText('descPickUp'), false, vesselText('noRoom')))
   if (i.hire && i.hire.offers.length > 0) out.push(choice('hireCrew', skillsText('hireRow', { n: i.hire.offers.length }), skillsText('descHireRow'))) // (Q657 S3: always open to look at: the rows inside are greyed with the reason (lost people not home yet, or no free spot) when no spot is free)
-  if (i.trade) out.push(choice('store', tradeText('row'), tradeText('descRow'))) // (Q662: the Store, always open to look at: its rows are greyed with the reason)
   return out
 }
 
 /** True when a category has nothing of its own left (its last choice was used up): the game goes back to the top. */
 export const categoryEmpty = (screen: Screen, i: VillageInfo): boolean => screen !== 'top' && categoryChoices(screen, i).length === 0
 /** The screen the Back row goes back to: the Ships and sail logo screens to the Harbour master (Q584, Q591), a category to the top; the top has none (Circle does nothing there: Set sail is a row, Pavel 2026-11-21). */
-export const parentScreen = (s: Screen): Screen | undefined => (s === 'top' ? undefined : s === 'ships' || s === 'logo' ? 'harbour' : s === 'hire' || s === 'store' ? 'inn' : 'top')
+export const parentScreen = (s: Screen): Screen | undefined => (s === 'top' ? undefined : s === 'ships' || s === 'logo' ? 'harbour' : s === 'hire' ? 'inn' : 'top') // (Q720: the Store goes back to the top, beside the Inn)
 /** The speaker role (src/sim/speakers.ts) whose portrait sits beside each screen: the Mayor, the Harbour master (the village's mechanic) and the Inn (the shopkeeper). */
 export const SCREEN_ROLE: Record<Screen, 'mayor' | 'mechanic' | 'shopkeeper'> = { top: 'mayor', mayor: 'mayor', harbour: 'mechanic', inn: 'shopkeeper', ships: 'mechanic', logo: 'mechanic', hire: 'shopkeeper', store: 'shopkeeper' }

@@ -1,4 +1,4 @@
-// PLACEHOLDER TEXT (Q304, Q662): the Store under the Inn, where the player buys Supplies at one village and sells them at another (src/sim/goods.ts, src/sim/visit.ts builds the rows).
+// PLACEHOLDER TEXT (Q304, Q662): the Store (Q720: its own row on the village's top screen, beside the Inn), where the player buys Supplies at one village and sells them at another (src/sim/goods.ts, src/sim/visit.ts builds the rows).
 // Pavel rewrites ALL of this before launch; keep the ids, change the words. `{n}`, `{cost}`, `{gross}`, `{profit}`, `{pct}`, `{price}`, `{used}`, `{cap}`, `{village}`, `{capital}` are filled by `tradeText`; `{coin}` is the coin icon.
 // Keep the lines short: a 667 px wide phone shows one status line and a two-line description card.
 import { withCoin } from './money.ts'

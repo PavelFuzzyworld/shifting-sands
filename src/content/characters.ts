@@ -50,7 +50,7 @@ const CHARACTER_TEXT: Record<CharacterTextId, string> = {
   questChubs: 'Photograph Chubs for Harold',
   questChubsNote: 'a big orange and white cat; look through the spyglass ({button}) and take the photo',
   questShow: 'Show Harold the photo',
-  questShowNote: "at the Inn's Store",
+  questShowNote: "at the Store",
   toastChubs: 'Got Chubs! Show Harold the photo.',
   toastSet: '{what} is marked on your map', // choosing Harold's quest in the Logbook
   // Q715 Edith (Harold's second quest, after Chubs): a statue the drifting dunes nearly always bury

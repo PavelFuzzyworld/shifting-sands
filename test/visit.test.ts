@@ -108,7 +108,7 @@ describe('the village list screens (Q471 / Q472 / Q583)', () => {
   })
   it('Back goes from a category to the top, the top has no parent; each screen has a portrait role', () => {
     expect(parentScreen('harbour')).toBe('top'); expect(parentScreen('top')).toBeUndefined()
-    expect(SCREEN_ROLE).toEqual({ top: 'mayor', mayor: 'mayor', harbour: 'mechanic', inn: 'shopkeeper', ships: 'mechanic', logo: 'mechanic', hire: 'shopkeeper', store: 'shopkeeper' }); expect(parentScreen('hire')).toBe('inn'); expect(parentScreen('store')).toBe('inn'); expect(parentScreen('ships')).toBe('harbour'); expect(parentScreen('logo')).toBe('harbour')
+    expect(SCREEN_ROLE).toEqual({ top: 'mayor', mayor: 'mayor', harbour: 'mechanic', inn: 'shopkeeper', ships: 'mechanic', logo: 'mechanic', hire: 'shopkeeper', store: 'shopkeeper' }); expect(parentScreen('hire')).toBe('inn'); expect(parentScreen('store')).toBe('top'); expect(parentScreen('ships')).toBe('harbour'); expect(parentScreen('logo')).toBe('harbour')
   })
 })
 
@@ -180,13 +180,16 @@ describe('the back-home message (Q549)', () => {
   })
 })
 
-describe('the Store under the Inn (Q662)', () => {
+describe('the Store (Q662; Q720: a top-level row beside the Inn)', () => {
   const trade = (o: Partial<NonNullable<VillageInfo['trade']>> = {}): NonNullable<VillageInfo['trade']> => ({ open: true, missing: 0, buy: { n: 8, cost: 80 }, sale: { n: 0, gross: 0, profit: 0, pct: 0 }, back: { n: 0, capital: 0 }, aboard: 0, used: 0, cap: 8, editing: false, ...o })
   const withTrade = (o: Partial<NonNullable<VillageInfo['trade']>> = {}): VillageInfo => ({ ...full, trade: trade(o) })
-  it('the Inn has a Store row only while the village shows a Store (never in the shout form or without trade info)', () => {
-    expect(screenChoices('inn', withTrade()).map((c) => c.id)).toEqual(['sleep', 'pickUp', 'store', 'back'])
-    expect(screenChoices('inn', full).some((c) => c.id === 'store')).toBe(false)
-    expect(screenChoices('inn', { ...withTrade(), shout: true, slot: -1 }).map((c) => c.id)).toEqual(['back']) // (the shout form has no Inn rows)
+  it('Q720: the Store is a top-level row after the Inn, only while the village shows a Store (never in the shout form or without trade info); the Inn has no Store row', () => {
+    expect(screenChoices('top', withTrade()).map((c) => c.id)).toEqual(['mayor', 'harbour', 'inn', 'store', 'undock'])
+    expect(screenChoices('top', { ...withTrade(), trade: undefined, dinghy: true }).some((c) => c.id === 'store')).toBe(false) // (the dinghy: main.ts gives no trade info, so no Store)
+    expect(screenChoices('top', withTrade()).find((c) => c.id === 'store')).toMatchObject({ enabled: true })
+    expect(screenChoices('inn', withTrade()).map((c) => c.id)).toEqual(['sleep', 'pickUp', 'back'])
+    expect(screenChoices('top', full).some((c) => c.id === 'store')).toBe(false)
+    expect(screenChoices('top', { ...withTrade(), shout: true, slot: -1 }).some((c) => c.id === 'store')).toBe(false) // (the shout form: only the Mayor)
   })
   it('Buy supplies: starts at the most that fits and is paid; its note says how many for how much', () => {
     const r = screenChoices('store', withTrade()).find((c) => c.id === 'buyGoods')!

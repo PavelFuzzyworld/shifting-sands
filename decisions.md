@@ -2103,3 +2103,7 @@ Pavel: "the transition to and from spyglass is instant. can we introduce a short
 
 - The ledger keeps 300 lines (`TUNING.money.ledger`, was 12), the Log's own cap; saved as before (about 15 bytes a line). Its rows are selectable (`line` in src/sim/book.ts, as a Log entry: choosing does nothing) so the shared menu core scrolls them; the 'and n older' cut and its text are gone. main.ts draws the tab as a scrolled list (the Crew / Villages pattern). A ledger saved with 12 lines grows from there.
 
+## Q720: the Store beside the Inn (2026-11-25)
+
+- The top of a village's menu is Mayor, Harbour master, Inn, Store (then Set sail); the Store row is there whenever the Inn used to show it (a real dock, not the shout form or the dinghy) and is never greyed (its own rows say why). Back from the Store goes to the top. The Inn keeps Sleep, Take travellers aboard and Hire crew; with none of them it is greyed like any empty category. Harold's rows stay on the Store screen; his quest notes say "at the Store".
+
