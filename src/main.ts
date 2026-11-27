@@ -3570,7 +3570,9 @@ function drawQuests(family: ReturnType<typeof padFamilyOf> | null): void {
 /** Q373: where the main menu's panel sits this frame (the same call for drawing, taps and hover). */
 const titleLayoutNow = (rows: number) => { const t = touchWidgets(), l = t && touchDom ? touchDom.layout() : undefined; return titleLayout(mainCanvasSize.x, mainCanvasSize.y, rows, t, l?.scale ?? Math.max(0.5, Math.min(mainCanvasSize.x / 1280, mainCanvasSize.y / 720)), l ? menuSafe(l) : undefined) }
 /** The rows the main menu shows now (src/sim/titleMenu.ts): a finished story counts as a returning player. */
-const titleRowsNow = (): TitleRowId[] => titleRows({ returning: returningPlayer || STORY_DONE, storyDone: STORY_DONE, dev: import.meta.env.DEV, trains: titleTrainsNow() })
+/** Pavel 2026-11-26: the main menu's Fullscreen checkbox shows where the page can go fullscreen (not iPhone Safari; not under the headless tools, whose title shots pin their rows, unless `?fullscreenRow`). */
+const fullscreenAvail = (): boolean => { try { return !!document.fullscreenEnabled && (!navigator.webdriver || PARAMS.has('fullscreenRow')) } catch { return false } }
+const titleRowsNow = (): TitleRowId[] => titleRows({ returning: returningPlayer || STORY_DONE, storyDone: STORY_DONE, dev: import.meta.env.DEV, trains: titleTrainsNow(), fullscreen: fullscreenAvail() })
 /** Q640 (Pavel 2026-11-23: "after discovering either train, add a new launch game type to the main menu: ride on the train"): the trains the main menu offers to ride, the ones the player has SEEN (src/sim/titleMenu.ts seenTrains: the saved sightings, backfilled from the Almanac's trains entry); none for a new player, in a test scene or Utopia, or while the intro is still to play (no world of the player's own yet). */
 const titleTrainsNow = (): number[] => (SCENE || UTOPIA || introPending || titleHeld() || !trainsState ? [] : seenTrains(storyFlags.trains, almanac.unlocked.includes('trains'), trainsState.trains.length))
 /** The train the Ride a train row shows (Left / Right step it among the seen ones), and its name; undefined when none was seen. */
@@ -3675,6 +3677,7 @@ function startNewGame(): void {
 }
 /** A main menu row chosen: Resume plays on, New game starts over, Free roam and Race are not built yet (they unlock after the story, Q340). */
 function chooseTitleRow(id: TitleRowId): void {
+  if (id === 'fullscreen') { const was = isFullscreen(); toggleFullscreen(); uiPlay('select'); setTimeout(() => { if (isFullscreen() === was) notify(TITLE_TEXT.fullscreenRefused, 3) }, 600); return } // (Pavel 2026-11-26: a cheap toggle, a press; the menu stays up. The browser decides: a click or a key counts as the user's gesture, a pad button may not)
   if (id === 'freeRoam' || id === 'race') { notify(TITLE_TEXT.comingSoon, 2.5); uiPlay('back'); return }
   uiPlay('select')
   if (id === 'utopia') { const u = new URL(location.href); u.searchParams.set('utopia', ''); u.searchParams.set('vessel', 'ship'); u.searchParams.set('notitle', ''); location.assign(u.toString()); return } // (Q378: a local run only; the title stays up, so nothing is saved on the way out)
@@ -5147,6 +5150,15 @@ let aboutDrag: { y: number; top: number; live: boolean } | null = null
 const wheelStep = (): -1 | 0 | 1 => (mouseWheel > 0 ? 1 : mouseWheel < 0 ? -1 : 0)
 /** The pointer cursor over a clickable menu row, the normal arrow elsewhere (the canvas shows no custom cursor; only written when it changes). */
 let cursorNow = '', cursorWant = ''
+/** Pavel 2026-11-26: "hide the mouse on desktop once the game starts": no pointer while sailing / walking / a cinematic / looking round (a drag still orbits the camera). It comes back for 2 s whenever the mouse moves with no button down (to reach a clickable thing), over a clickable row (`cursorWant` set), and in every menu, the map and the Logbook (their own modes). */
+const CURSOR_SHOW = 2000
+let cursorSeenAt = -1e9
+const HIDE_MODES = new Set(['play', 'debug', 'cinematic', 'look'])
+function cursorFor(want: string): string {
+  if (want || touchWidgets() || titleUp || !HIDE_MODES.has(claudeMode)) return want
+  if (mouseMoved() && !mouseIsDown(0) && !mouseIsDown(2)) cursorSeenAt = performance.now()
+  return performance.now() - cursorSeenAt < CURSOR_SHOW ? '' : 'none'
+}
 const setCursor = (c: string): void => { if (c !== cursorNow) { cursorNow = c; try { document.body.style.cursor = c } catch { /* no DOM */ } } }
 let menuListPrev = menuItems(false, false, 0, false, DEBUG_OK, updateReady()), menuTabPrev = 0 // the row list the selection index refers to (and the tab it belongs to)
 const pauseItems = (touch = touchWidgets()): ReturnType<typeof menuItems> => menuItems(touch, reportAvail(), menu.tab, showPieces(settings), DEBUG_OK, updateReady(), travelPlacesNow().length > 0) // the rows of the open tab (Q655: the Travel row only while there is a place to go)
@@ -5446,7 +5458,7 @@ function updateShipLanternsNow(dt: number): void {
 }
 
 /** One tick, timed for the performance monitor (the update time counts toward the frame's CPU time). */
-function gameUpdate(): void { updateBegin(); cursorWant = ''; setPointerHold(false) /* (Q680: set again by a menu whose row a finger / the mouse holds) */; gameUpdateBody(); setCursor(cursorWant); uiSync(); updateEnd() }
+function gameUpdate(): void { updateBegin(); cursorWant = ''; setPointerHold(false) /* (Q680: set again by a menu whose row a finger / the mouse holds) */; gameUpdateBody(); setCursor(cursorFor(cursorWant)); uiSync(); updateEnd() }
 function gameUpdateBody(): void {
   // LittleJS calls gameUpdate at a fixed 60 Hz, so one update = one sim tick.
   uiRestore()
@@ -6251,7 +6263,7 @@ function gameRenderPostBody(): void {
   if ((pause.paused || pause.map || questsOpen) && !titleUp && (catchBlack > 0.002 || trainLapsing(trainDock))) drawRect(vec2(W / 2, H / 2), vec2(W, H), new Color(0, 0, 0, trainLapsing(trainDock) ? 1 : catchBlack), 0, false, true) // Q639: a pause (the menu, the map, the Logbook) in the middle of the hidden lapse: the world behind it stays hidden, the black is drawn under the menus
   if (titleUp) { // Q373: the main menu: the frozen world behind it, no HUD (minimap, speed, clock, hints, touch widgets)
     const t = touchWidgets(), l = t && touchDom ? touchDom.layout() : undefined
-    drawTitle({ rows: titleRowsNow(), ride: titleRideNow(), resume: titleResumeNow(), state: title, version: `v${__VERSION__}${THIS_CHANNEL === 'stable' ? '' : ` (${CHANNEL_TEXT[THIS_CHANNEL]})`}`, family, w: W, h: H, touch: t, scale: l?.scale ?? Math.max(0.5, Math.min(W / 1280, H / 720)), safe: l ? menuSafe(l) : undefined })
+    drawTitle({ rows: titleRowsNow(), fullscreen: isFullscreen(), ride: titleRideNow(), resume: titleResumeNow(), state: title, version: `v${__VERSION__}${THIS_CHANNEL === 'stable' ? '' : ` (${CHANNEL_TEXT[THIS_CHANNEL]})`}`, family, w: W, h: H, touch: t, scale: l?.scale ?? Math.max(0.5, Math.min(W / 1280, H / 720)), safe: l ? menuSafe(l) : undefined })
     drawToast(W, H)
     return
   }

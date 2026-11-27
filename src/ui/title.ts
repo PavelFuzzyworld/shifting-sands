@@ -18,6 +18,8 @@ export interface TitleView {
   version: string
   /** Q640: the Ride a train row's chosen train name, and whether several were seen (then its arrows show and Left / Right step it). */
   ride?: { name: string; several: boolean }
+  /** The page is fullscreen now (the Fullscreen row's checkbox). */
+  fullscreen?: boolean
   /** Q651: the Resume row's place (the last location or a village), and whether there is a choice (then its arrows show). */
   resume?: { name: string; several: boolean }
   family: PadFamily | null
@@ -43,6 +45,12 @@ export function drawTitle(v: TitleView): void {
       const ar = adjustArrows(slot)
       drawRow(rect, label, undefined, focus ? 'focus' : 'normal', theme, s, rect.x + rect.w - ar.l.x + 16 * s)
       for (const [sp, a] of [['kit.arrowW', ar.l], ['kit.arrowE', ar.r]] as const) drawSprite(sp, a.x + a.w / 2, a.y + a.h / 2, a.w, a.h, arrowColor(theme, focus))
+      return
+    }
+    if (id === 'fullscreen') { // (Pavel 2026-11-26: a checkbox row, as the pause menu's toggles draw it)
+      const c = rect.h * 0.62, cx2 = rect.x + rect.w - 14 * s - c / 2
+      drawRow(rect, label, undefined, focus ? 'focus' : 'normal', theme, s, rect.x + rect.w - (cx2 - c / 2) + 10 * s)
+      drawSprite(v.fullscreen ? 'kit.checkOn' : 'kit.checkOff', cx2, rect.y + rect.h / 2, c, c)
       return
     }
     drawRow(rect, label, undefined, focus ? 'focus' : 'normal', theme, s)

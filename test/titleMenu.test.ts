@@ -22,6 +22,10 @@ describe('title menu rows (Q373)', () => {
     expect(titleRows({ returning: false, storyDone: true, dev: true }).at(-1)).toBe('utopia')
     expect(titleRows({ returning: true, storyDone: true, dev: false })).not.toContain('utopia')
     expect(titleRows({ returning: true, storyDone: true })).toEqual(['resume', 'new', 'freeRoam', 'race'])
+    // (Pavel 2026-11-26: the Fullscreen checkbox, where the page can go fullscreen: after the game rows, before the dev row)
+    expect(titleRows({ returning: false, storyDone: false, fullscreen: true })).toEqual(['new', 'fullscreen'])
+    expect(titleRows({ returning: true, storyDone: false, dev: true, fullscreen: true })).toEqual(['resume', 'new', 'fullscreen', 'utopia'])
+    expect(TITLE_TEXT.rows.fullscreen).toBe('Fullscreen')
     expect(titleRows({ returning: false, storyDone: true })).toEqual(['resume', 'new', 'freeRoam', 'race']) // (a finished story implies a saved world)
   })
   it('every row has words', () => {

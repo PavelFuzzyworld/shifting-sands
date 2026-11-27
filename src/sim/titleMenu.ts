@@ -9,12 +9,14 @@ import { newMenu, type MenuSpec, type MenuState } from './menuList.ts'
 /** How fast the camera circles the ship behind the menu (rad per second: one turn in about a minute). */
 export const TITLE_ORBIT = 0.1
 
-export type TitleRowId = 'resume' | 'ride' | 'new' | 'freeRoam' | 'race' | 'utopia'
+export type TitleRowId = 'resume' | 'ride' | 'new' | 'freeRoam' | 'race' | 'fullscreen' | 'utopia'
 
 /** Who is looking at the menu. `returning` = a saved world exists (src/mapStore.ts hasSavedWorld); `storyDone` = the story was finished (storyFinished: nothing sets it yet, the story is Q340). */
 export interface TitleWho { returning: boolean; storyDone: boolean; /** A local run (the vite dev server): adds 'Free sail - Utopia' at the end (Pavel, 2026-11-17: "only be enabled on local runs"). */ dev?: boolean
   /** Q640: the trains the player has seen (ids from `seenTrains`): with one or more, a returning player gets the 'ride' row after Resume. */
-  trains?: readonly number[] }
+  trains?: readonly number[]
+  /** Pavel 2026-11-26: the page can go fullscreen (the browser's fullscreenEnabled; false on iPhone Safari): adds the 'Fullscreen' checkbox row after the game rows (before the dev row). */
+  fullscreen?: boolean }
 
 /**
  * The rows, top to bottom. A new player: New game. A returning player: Resume (selected first), New game. A player who finished the story: Resume, New game, then the modes the story unlocks (Free roam, Race; more later).
@@ -23,6 +25,7 @@ export interface TitleWho { returning: boolean; storyDone: boolean; /** A local 
 export function titleRows(w: TitleWho): TitleRowId[] {
   const rows: TitleRowId[] = w.storyDone ? ['resume', 'new', 'freeRoam', 'race'] : w.returning ? ['resume', 'new'] : ['new']
   if (w.trains?.length && (w.returning || w.storyDone)) rows.splice(1, 0, 'ride') // (Q640: after Resume, before New game)
+  if (w.fullscreen) rows.push('fullscreen')
   return w.dev ? [...rows, 'utopia'] : rows
 }
 
