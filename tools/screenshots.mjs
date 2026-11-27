@@ -2432,7 +2432,7 @@ if (names.includes('races') || names.includes('races-overview') || names.include
       await page.close()
     }
   }
-  // the course of village 1 from above (every mark's gate / buoys), at noon, at night and at two sand times (the gates ride the live sand)
+  // the course of village 1 from above (since the gates redesign only the armed start gate and its arrow stand), at noon, at night and at two sand times (the gates ride the live sand)
   for (const [tag, query, night] of [['noon', '', false], ['night', '', true], ['sand240', '&sand=240', false], ['sand420', '&sand=420', false]]) {
     const page = await open(`?scene=race-start${query}`, { width: 1280, height: 720 })
     const info = await page.evaluate(() => window.__spike.race())
@@ -2450,6 +2450,33 @@ if (names.includes('races') || names.includes('races-overview') || names.include
     await page.close()
   }
   console.log('races', errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
+}
+if (names.includes('race-gates')) { // Q239 gates redesign (Pavel 2026-11-26): the start gate with its arrow from the approach side, from the side, the next (plain) gate of a run and the finish gate: screenshots/q239/<date>-gates-*.png
+  mkdirSync('screenshots/q239', { recursive: true })
+  const errors = []
+  const open = async (url) => {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 })
+    page.on('pageerror', (e) => errors.push(e.message))
+    await page.addInitScript(() => { navigator.getGamepads = () => []; try { localStorage.clear() } catch { /* fresh */ } })
+    await page.goto(`${base}${url}`)
+    await page.waitForFunction(() => window.__spike, null, { timeout: 60000 })
+    await page.evaluate(() => { window.__spike.advance(0.1); window.__spike.setControls(false) }); await page.waitForTimeout(2500)
+    return page
+  }
+  const shot = async (page, name) => { await page.waitForTimeout(400); await page.screenshot({ path: shotPath(`screenshots/q239/gates-${name}.png`) }); console.log('gates', name, JSON.stringify(await page.evaluate(() => ({ gates: window.__spike.raceGates(), hud: window.__spike.race().hud })))) }
+  let page = await open('?scene=race-start')
+  await shot(page, 'start-approach') // (the scene's own view: 45 m before the gate)
+  // from beside the gate, the ship facing the gate's side so the arch is seen edge-on, then from high above
+  await page.evaluate(() => { const m = window.__spike.race().courses.find((q) => q.vi === 1).marks[0], px = Math.cos(m.heading), pz = -Math.sin(m.heading); window.__spike.teleport(m.x + px * 70, m.z + pz * 70, Math.atan2(px, pz)); window.__spike.setCam(0.3, 0.25, 30) })
+  await shot(page, 'start-side')
+  await page.evaluate(() => { const m = window.__spike.race().courses.find((q) => q.vi === 1).marks[0], dx = Math.sin(m.heading), dz = Math.cos(m.heading); window.__spike.teleport(m.x - dx * 70, m.z - dz * 70, Math.atan2(-dx, -dz)); window.__spike.setCam(0, 1.2, 120) })
+  await shot(page, 'start-above')
+  await page.evaluate(() => { const m = window.__spike.race().courses.find((q) => q.vi === 1).marks[0], dx = Math.sin(m.heading), dz = Math.cos(m.heading), px = Math.cos(m.heading), pz = -Math.sin(m.heading); window.__spike.teleport(m.x - dx * 25 + px * 12, m.z - dz * 25 + pz * 12, Math.atan2(-dx, -dz)); window.__spike.setCam(0, 1.0, 30) })
+  await shot(page, 'start-arrow-close')
+  await page.close()
+  page = await open('?scene=race-run'); await shot(page, 'run-next'); await page.close()
+  page = await open('?scene=race-finish'); await shot(page, 'finish'); await page.close()
+  console.log('race-gates', errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
 }
 if (names.includes('marina-skiff')) { // Q238 slice 4: a village skiff lies at the end of the big houseboat village's quay (scene `marina-skiff`, hook `__spike.marinaSkiff()`), the player's ship drawn up at the berth beside it: screenshots/q238/<date>-marina-skiff-*.png
   mkdirSync('screenshots/q238', { recursive: true })

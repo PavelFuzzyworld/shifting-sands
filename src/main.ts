@@ -101,7 +101,7 @@ import { armRace, stepRace, type Race, type RaceEvent } from './sim/race.ts'
 import { courseDist, courseOf, getCourses, type RaceCourse } from './sim/raceCourses.ts'
 import { raceRule, type Medal } from './sim/raceRule.ts'
 import { acceptRequest, anyRaced, bestsText, emptyRaceBook, mayorKey, raceInfoFor, raceQuestRows, reportRequest, withRecord, wonRequests, type RaceBook, type RaceRequest } from './sim/raceRequests.ts'
-import { raceArrowDir, raceHudText, raceQuitStep, raceOffersOff, raceVoids, raceBroken, finishRun } from './sim/raceFlow.ts'
+import { raceArrowDir, raceGuidePoint, raceHudText, raceQuitStep, raceOffersOff, raceVoids, raceBroken, finishRun } from './sim/raceFlow.ts'
 import { courseName, raceText } from './content/races.ts'
 import { loadRaces, saveRaces, clearRaces } from './mapStore.ts'
 import { exploredMarinas, getMarinas, marinaAtVi, marinaDockSource, marinaNear, marinaOfVi, marinaSourceAt, marinaVi, resetMarinaCache, toWorld as marinaPoint, type Marina } from './sim/marinas.ts'
@@ -216,6 +216,7 @@ import type { ShipPose } from './sim/shipLanterns.ts'
 import type { Part } from './sim/battle.ts'
 import { drawAim, drawFightHud, fightHudRect } from './ui/aim.ts'
 import { buildShipGuns, type ShipGuns } from './render/shipGuns.ts'
+import { buildRaceGates, type RaceGates } from './render/raceGates.ts'
 import { buildWreckView, type WreckView } from './render/wrecks.ts'
 import { buildEdithView, type EdithView } from './render/edith.ts'
 import { edithShown, edithSite, nextPeak, swellPeriod, firstPeak, type EdithSite } from './sim/edith.ts'
@@ -559,6 +560,8 @@ let photoFlash = -1
 let photoFlashHold = false // (screenshots: keeps the flash on screen)
 let outScene: { s: OutScene; loss?: ScatterResult } | undefined
 let shipGuns: ShipGuns | undefined
+/** Q239 (gates redesign): the race gates' view (src/render/raceGates.ts). */
+let raceGates: RaceGates | undefined
 let wreckView: WreckView | undefined
 let edithView: EdithView | undefined
 /** Q715: Edith's collider (a rock circle as high as her head: `buried` lets the ship over her while the sand covers her), made once per seed. */
@@ -1940,10 +1943,12 @@ function endRace(notice?: string): void {
   race = undefined; raceQuitT = 0; raceQuitLatch = true
   if (notice) notify(notice, 3.5)
 }
+let raceWrongAt = -1e9
 /** Q239: what the race's steps said (src/sim/race.ts): a finish is judged by the rule and recorded, a loss is one notice, a mark / the start say nothing (the HUD timer shows them). */
 function onRaceEvents(ev: RaceEvent[], c: RaceCourse): void {
   for (const e of ev) {
     if (e.k === 'lost') endRace(e.why === 'far' ? raceText('far') : (e.mark ?? 0) >= c.marks.length - 1 ? raceText('lostFinish') : raceText('lost', { n: e.mark ?? 0, k: c.marks.length - 2 }))
+    else if (e.k === 'wrongWay') { if (performance.now() - raceWrongAt > 4000) { raceWrongAt = performance.now(); notify(raceText('wrongWay'), 3) } } // (the gate looks the same from both sides: say so, but not on every wobble across the line)
     else if (e.k === 'finished' && race) {
       const run = race, v = finishRun(run, c, e.t, raceBook.records[c.vi])
       endRace()
@@ -1978,7 +1983,14 @@ function stepRaceQuit(down: boolean, offerShowing: boolean): void {
   if (r.done) { raceQuitLatch = true; endRace(raceText('abandoned')); uiPlay('back') }
 }
 /** Q239: the HUD timer line and the next mark (the gold column). */
-const raceHudNow = (): string | undefined => { const c = raceCourseNow(), m = raceMarkNow(); return race && c && m && race.phase !== 'over' ? raceHudText(race, c, Math.hypot(m.x - sim.x, m.z - sim.z)) : undefined }
+const raceHudNow = (): string | undefined => { const c = raceCourseNow(), m = raceGuideNow(); return race && c && m && race.phase !== 'over' ? raceHudText(race, c, Math.hypot(m.x - sim.x, m.z - sim.z)) : undefined }
+/** Q239: the pieces of the race in progress: armed = its start gate and arrow, running = only the next gate, none otherwise (src/render/raceGates.ts, src/sim/raceGateSet.ts). */
+function updateRaceGatesNow(): void {
+  if (!raceGates) return
+  raceGates.update(raceCourseNow(), race, groundHere)
+}
+/** Q239 (gates review): where the HUD arrow, its distance and the minimap flag lead: the next gate, or its approach side while the ship is past its line (src/sim/raceFlow.ts raceGuidePoint). The gold column stays on the gate itself (`raceMarkNow`). */
+const raceGuideNow = (): { x: number; z: number } | undefined => { const c = raceCourseNow(), m = race && c && race.phase !== 'over' ? c.marks[race.phase === 'armed' ? 0 : race.next] : undefined; return m ? raceGuidePoint(m, sim.x, sim.z) : undefined }
 const raceMarkNow = (): { x: number; z: number } | undefined => { const c = raceCourseNow(), m = race && c && race.phase !== 'over' ? c.marks[race.phase === 'armed' ? 0 : race.next] : undefined; return m ? { x: m.x, z: m.z } : undefined }
 /** Q239: the Mayor's race info for village `vi` (src/sim/raceRequests.ts), or none (no course, or a houseboat village). */
 function raceInfoNow(vi: number): VillageInfo['race'] {
@@ -4796,6 +4808,7 @@ async function gameInit(): Promise<void> {
   loadingStep('world'); await loadingYield()
   vesselLights = buildVesselLights()
   shipGuns = buildShipGuns(catalog)
+  raceGates = buildRaceGates(catalog)
   wreckView = buildWreckView(catalog)
   edithView = buildEdithView(catalog)
   findView = buildFindView(catalog)
@@ -5253,6 +5266,7 @@ async function gameInit(): Promise<void> {
     lighthouses: () => lighthouseList.map((l) => ({ id: l.id, source: l.source, x: l.x, z: l.z, baseY: l.baseY, lamp: lampPos(l), angle: beamAngle(l, lighthouseSpin()), lit: l.lit })),
     /** Q238: the houseboat villages (marinas) of this scene's seed, for the screenshots and tests: place, size, the walkway's end, the mooring, the houseboats and the marks the maps show now. */
     race: () => ({ phase: race?.phase, vi: race?.vi, next: race?.next, t: race?.t, voided: race?.voided, vessel: race?.vessel, hud: raceHudNow(), quitT: raceQuitT, offer: interactNow?.kind, mark: raceMarkNow(), want: raceWant, book: raceBook, courses: TERRAIN_DUNES() ? [] : getCourses(SEED).map((c) => ({ vi: c.vi, name: c.name, length: Math.round(c.length), marks: c.marks.map((m) => ({ x: Math.round(m.x), z: Math.round(m.z), heading: m.heading, half: m.half, kind: m.kind })) })) }), // Q239: the race state for tests and screenshots
+    raceGates: () => raceGates?.count() ?? 0, // (Q239 gates redesign: how many race pieces stand)
     raceArm: (vi: number) => { race = armRace(vi, playerVessel); raceQuitT = 0; raceQuitLatch = false }, // (Q239: arm a race at once, as the Mayor's row does at the undocking)
     raceSet: (p: Partial<Race>) => { if (race) Object.assign(race, p) },
     raceBookSet: (b: RaceBook) => { raceBook = b },
@@ -5752,7 +5766,7 @@ function gameUpdateBody(): void {
   audio.setMusic(musicGain(settings, document.hidden)) // (Q333: also while paused and on the map)
   audio.setMaster(audioMasterNow = masterGain(settings, pause.paused || questsOpen || titleUp, pause.map, document.hidden)) // (also while paused: the master ramps to 0)
   if (!soundToasted && feelT > 1 && (settings.soundOn || settings.musicOn) && audio.state() === 'locked' && devices.last === 'pad') { soundToasted = true; notify('Sound: click, tap or press a key to start', 4) } // a pad press is no user gesture: say how to start it, once
-  if (pause.paused || questsOpen || titleUp) { lookH.armed = false; lookH.t = 0; /* (Q630: the Circle that resumes must be let go before it counts) */ listsOff(); photoFlash = -1; if (fight?.aim) { const u = fight.aim.ui; holdOff(u); if (u.ask) holdOff(u.ask); if (u.out) holdOff(u.out) } /* (Q585 review: Cross pressed on Resume and kept down must not fill a fight row) */ updateShipLanternsNow(0); shipGuns?.update(shipPoseNow(), isShipTier(playerVessel) && !fight && !ownBoatHidden(), playerVessel); updateGardens(); updateCharacters(0); updateAnimals(); updateTrains(); haptics.update(); return } // (the characters keep animating while paused: the sword must keep following its hand) // the watchdog keeps running (a menu test pulse may be playing)
+  if (pause.paused || questsOpen || titleUp) { lookH.armed = false; lookH.t = 0; /* (Q630: the Circle that resumes must be let go before it counts) */ listsOff(); photoFlash = -1; if (fight?.aim) { const u = fight.aim.ui; holdOff(u); if (u.ask) holdOff(u.ask); if (u.out) holdOff(u.out) } /* (Q585 review: Cross pressed on Resume and kept down must not fill a fight row) */ updateShipLanternsNow(0); shipGuns?.update(shipPoseNow(), isShipTier(playerVessel) && !fight && !ownBoatHidden(), playerVessel); updateRaceGatesNow(); updateGardens(); updateCharacters(0); updateAnimals(); updateTrains(); haptics.update(); return } // (the characters keep animating while paused: the sword must keep following its hand) // the watchdog keeps running (a menu test pulse may be playing)
   if (waypointReached(waypoint, sim.x, sim.z) && !waypoint?.quest?.startsWith('harold:edith|')) { setWaypointNow(null); notify('Waypoint reached', 3) } // sailing within 30 m clears it (Q715: not Edith's: the player waits there for her, and her photo moves it on to Harold's village)
   else if (waypoint?.quest && (questCheckT = (questCheckT + 1) % 30) === 0) checkQuestWaypoint(waypoint.quest) // Q353: a quest waypoint whose step is done moves on (Cut timber -> the village) or clears itself (checked twice a second)
   freeze.village = dock.phase === 'docked' && !!world // Q540: docked at a village (the village list, a conversation, the menu): the world clock, weather, traffic, pirates and storms hold still; not the docking / undocking cinematic
@@ -5898,6 +5912,7 @@ function gameUpdateBody(): void {
   ship.pos3D = vec3(sim.x, heightAt(SEED, sim.x, sim.z) - sinkNow(), sim.z)
   if (fight && battleView) { const k = battleView.sinkOf('you:0'); ship.pos3D = vec3(sim.x, ship.pos3D.y - k.drop, sim.z); ship.rotation3D = vec3(-sim.pitch + k.pitch, sim.heading + Math.PI, sim.roll + k.roll) } // (a sinking ship drops and tips)
   updateShipLanternsNow(1 / 60)
+  updateRaceGatesNow()
   shipGuns?.update(shipPoseNow(), isShipTier(playerVessel) && !fight && !ownBoatHidden(), playerVessel) // (Q376: the sand ship's cannons stand on its deck always; a fight mounts its own)
   // Pavel, 2026-11-18: every out-sailing action that a tap used to do (take aboard, bring home, salvage, dig / search) now needs Interact HELD TUNING.dock.actionHold s (the ring fills); one action per hold (release to do the next). Fights are not affected.
   { const k = interactNow?.kind, ok = (k === 'board' || k === 'land') ? interactNow?.state === 'ok' : k === 'wreck' ? !!wreckOfferNow : (k === 'dig' || k === 'search') ? findOfferNow?.state === 'ok' : false
@@ -6232,7 +6247,7 @@ function drawRaceTimer(): void {
   const L = hudNow(), r = L.race, size = fitSize(text.length, r.w, L.touch ? 20 * L.scale : 34 * L.scale, 11), w = Math.min(r.w, textWidth(text.length, size) + 28 * L.scale)
   drawRect(vec2(r.x + r.w / 2, r.y + r.h / 2), vec2(w, Math.min(r.h, size * 1.5)), new Color(0.04, 0.05, 0.09, 0.45), 0, false, true)
   drawTextScreen(text, vec2(r.x + r.w / 2, r.y + r.h / 2), size, new Color(1, 0.9, 0.45), 3, BLACK, 'center', undefined, undefined, r.w)
-  const mk = raceMarkNow() // (Pavel's play-test 2026-11-26: which way is the gate? A gold arrow under the line points at the next gate / mark as seen from the camera: up = straight ahead on screen)
+  const mk = raceGuideNow() // (Pavel's play-test 2026-11-26: which way is the gate? A gold arrow under the line points at the next gate / mark as seen from the camera: up = straight ahead on screen)
   if (!mk || !cam) return
   const dd = raceArrowDir(sim.x, sim.z, mk.x, mk.z, cam.yaw)
   if (!dd) return
@@ -6483,7 +6498,7 @@ function gameRenderPostBody(): void {
     drawMinimap({
       rect: hudNow().minimap, mode: settings.minimap, northUp: settings.minimapNorthUp,
       seed: SEED, dunesOnly: TERRAIN_DUNES(), explored: mapEx(), fogVersion, found: mapReveal ? -1 - discovery.found.length : discovery.found.length, ship: sim, now: performance.now() / 1000,
-      data: minimapData, waypoint, raceMark: raceMarkNow(), traders: minimapTraders(), pirates: piratePoints(), storms: stormPoints(), finds: findsOn ? findMarks : undefined, statue: edithMark(), ghost: ghostOn && ghostNow ? ghostNow : undefined, stranded: strandedMarks(), homeBound: homeBoundMarks(), outcrops: outcropMarks(), marinas: marinaMarks(), lighthouses: lighthouseMarks(), rail: railMarks(), trains: trainDots(), forestPosts: forestMarks(), animals: animalDots(), wind: TUNING.ship.windEnabled ? windNow() : undefined,
+      data: minimapData, waypoint, raceMark: raceGuideNow(), traders: minimapTraders(), pirates: piratePoints(), storms: stormPoints(), finds: findsOn ? findMarks : undefined, statue: edithMark(), ghost: ghostOn && ghostNow ? ghostNow : undefined, stranded: strandedMarks(), homeBound: homeBoundMarks(), outcrops: outcropMarks(), marinas: marinaMarks(), lighthouses: lighthouseMarks(), rail: railMarks(), trains: trainDots(), forestPosts: forestMarks(), animals: animalDots(), wind: TUNING.ship.windEnabled ? windNow() : undefined,
     })
   }
   if (!pause.map && !pause.paused && !cine && !docked && !fight?.aim && !glass.on && settings.minimap === 'off') drawPosition(hudNow().minimap, sim.x, sim.z, false, hudNow().safe) // Q275: the position stays when the minimap is off (Q434: bottom-left corner)

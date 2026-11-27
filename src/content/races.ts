@@ -13,7 +13,7 @@ export type RaceTextId =
   | 'askRow' | 'askDesc' | 'askNote' | 'askAccepted' | 'askAcceptedDesc'
   | 'reportRow' | 'reportDesc' | 'reportNote'
   | 'questWin' | 'questWinNote' | 'questTell' | 'questTellNote'
-  | 'hudStart' | 'hudMark' | 'hudFinish' | 'quitHint' | 'quitLabel' | 'lostFinish'
+  | 'hudStart' | 'hudMark' | 'hudFinish' | 'quitHint' | 'quitLabel' | 'lostFinish' | 'wrongWay'
   | 'lost' | 'far' | 'abandoned' | 'finished' | 'finishedBest' | 'finishedNone'
   | 'logLine' | 'tab' | 'tabStatus' | 'tabEmpty' | 'tabRowNote' | 'tabRowNoBest'
 
@@ -42,6 +42,7 @@ export const RACE_TEXT: Record<RaceTextId, string> = {
   quitLabel: 'Quit',
   lost: 'Missed mark {n} of {k}: race lost',
   lostFinish: 'Missed the finish gate: race lost',
+  wrongWay: 'Wrong way through the gate: it does not count',
   far: 'Left the course: race lost',
   abandoned: 'Race abandoned',
   finished: '{time}: {medal}!',

@@ -29,6 +29,8 @@ export type RaceEvent =
   | { k: 'finished'; t: number }
   | { k: 'lost'; why: 'missed' | 'far'; mark?: number }
   | { k: 'abandoned'; why: 'quit' | 'dock' | 'fight' | 'travel' }
+  /** The ship went through the opening of the gate it is to take (the start gate while armed, else the next mark) the WRONG way: it does not count (Pavel 2026-11-26: "i passed through the finish gate, but the game didn't register it": a gate looks the same from both sides, so the player is told). */
+  | { k: 'wrongWay'; mark: number }
 
 export const armRace = (vi: number, vessel: Vessel): Race => ({ vi, phase: 'armed', next: 0, t: 0, vessel, splits: [], voided: false })
 
@@ -41,6 +43,15 @@ export function crossing(m: RaceMark, p: { x: number; z: number }, q: { x: numbe
   return { f, off: (p.x + (q.x - p.x) * f - m.x) * px + (p.z + (q.z - p.z) * f - m.z) * pz }
 }
 
+/** Did the segment (p -> q) go through the opening of `m` the WRONG way (from its far side to its near side)? */
+export function crossedBack(m: RaceMark, p: { x: number; z: number }, q: { x: number; z: number }): boolean {
+  const [dx, dz] = markDir(m.heading), [px, pz] = markPerp(m.heading)
+  const a = (p.x - m.x) * dx + (p.z - m.z) * dz, b = (q.x - m.x) * dx + (q.z - m.z) * dz
+  if (!(a >= 0 && b < 0)) return false
+  const f = a / (a - b)
+  return Math.abs((p.x + (q.x - p.x) * f - m.x) * px + (p.z + (q.z - p.z) * f - m.z) * pz) <= m.half
+}
+
 /** Follows the ship from `prev` to `now` over `dt` s of world time; changes `race` and returns what happened (usually nothing). Once the race is over it does nothing. */
 export function stepRace(race: Race, course: RaceCourse, prev: { x: number; z: number }, now: { x: number; z: number }, dt: number): RaceEvent[] {
   const ev: RaceEvent[] = []
@@ -49,6 +60,7 @@ export function stepRace(race: Race, course: RaceCourse, prev: { x: number; z: n
   if (race.phase === 'armed') {
     const c = crossing(course.marks[0]!, prev, now)
     if (c && Math.abs(c.off) <= course.marks[0]!.half) { race.phase = 'running'; race.next = 1; race.t = step * (1 - c.f); ev.push({ k: 'started' }) }
+    else if (crossedBack(course.marks[0]!, prev, now)) ev.push({ k: 'wrongWay', mark: 0 })
     return ev
   }
   // running: take the crossings in the order they happen along the segment
@@ -72,6 +84,7 @@ export function stepRace(race: Race, course: RaceCourse, prev: { x: number; z: n
     } else { race.t = at; race.phase = 'over'; ev.push({ k: 'lost', why: 'missed', mark: race.next }) } // outside the opening (in the wing), or a later mark taken first
   }
   if (race.phase === 'running') {
+    if (!ev.length && crossedBack(course.marks[race.next]!, prev, now)) ev.push({ k: 'wrongWay', mark: race.next })
     race.t = t0 + step
     if (courseDist(course, now.x, now.z) > R.leaveDist) { race.phase = 'over'; ev.push({ k: 'lost', why: 'far' }) }
   }

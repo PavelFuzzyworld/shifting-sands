@@ -48,7 +48,7 @@ describe('props: layout', () => {
     for (const m of PROP_MODELS) expect(MODEL_FOOTPRINTS[m], m).toBeDefined()
     const ik = islandKeys(1)
     for (const t of allTiles()) for (const p of t.props) {
-      if (p.kind === 'forest' || p.kind === 'marina' || p.kind === 'race') continue // (a race course's gates, buoys and arrows carry their exact height and stand where the course puts them, Q239) a forest's props carry their own exact height and may straddle tiles (Q289; forests.test.ts); so do a houseboat village's walkway and houseboats (Q238; marinas.test.ts)
+      if (p.kind === 'forest' || p.kind === 'marina') continue // a forest's props carry their own exact height and may straddle tiles (Q289; forests.test.ts); so do a houseboat village's walkway and houseboats (Q238; marinas.test.ts)
       if (p.scale && ik.has(`${p.model},${p.x},${p.z}`)) continue // an island's big rocks belong to the tile of their centre and may straddle its border
       const r = spacingRadius(p.model) * (p.scale ?? 1)
       expect(p.x - r).toBeGreaterThanOrEqual(t.tx * T - 1e-9)
@@ -71,7 +71,7 @@ describe('props: layout', () => {
             if (!o) continue
             for (const p of t.props) for (const q of o.props) {
               if (camps.has(`${p.model},${p.x},${p.z}`) || camps.has(`${q.model},${q.x},${q.z}`)) continue
-              if (p.kind === 'arena' || q.kind === 'arena' || p.kind === 'forest' || q.kind === 'forest' || p.kind === 'lighthouse' || q.kind === 'lighthouse' || p.kind === 'marina' || q.kind === 'marina' || p.kind === 'race' || q.kind === 'race') continue // (Q239: a race course's pieces stand where the course puts them; the scatter keeps off its gates and buoys: raceCourses.test.ts) a rock village's blocks, stairs and dressing sit close on purpose (Q286; outcrops.test.ts); a lighthouse's tower stands on a spire or a plateau on purpose (Q268; lighthouses.test.ts)
+              if (p.kind === 'arena' || q.kind === 'arena' || p.kind === 'forest' || q.kind === 'forest' || p.kind === 'lighthouse' || q.kind === 'lighthouse' || p.kind === 'marina' || q.kind === 'marina') continue // a rock village's blocks, stairs and dressing sit close on purpose (Q286; outcrops.test.ts); a lighthouse's tower stands on a spire or a plateau on purpose (Q268; lighthouses.test.ts)
               if (p === q || sameIsland(seed, p, q)) continue // both are props of one island: its ring rocks overlap their neighbours by up to 28 % (islands.test.ts)
               if (ik.has(`${p.model},${p.x},${p.z}`) && ik.has(`${q.model},${q.x},${q.z}`)) continue // both are island props: an island's big rocks overlap on purpose (wall, boulders) and may straddle tiles
               expect(Math.hypot(p.x - q.x, p.z - q.z), `${p.model} vs ${q.model}`).toBeGreaterThanOrEqual(spacingRadius(p.model) * (p.scale ?? 1) + spacingRadius(q.model) * (q.scale ?? 1) - 1e-9)
@@ -142,10 +142,9 @@ describe('props: layout', () => {
       const cubeCircles = t.solidProps.filter((p) => p.model === 'nature-cliff_block_rock').length
       const arenaCircles = t.solidProps.filter((p) => p.kind === 'arena' || p.kind === 'forest').length // Q286 / Q289: the rock villages' and the forests' ring circles
       const marinaCircles = t.solidProps.filter((p) => p.kind === 'marina').length // Q238: a houseboat village's circles (every hull, every platform)
-      const raceCircles = t.solidProps.filter((p) => p.kind === 'race').length // Q239: a course's gate posts and buoys
       const lighthouseCircles = t.solidProps.filter((p) => p.kind === 'lighthouse').length // Q268: a tower on an outcrop has one solid circle (on a mesa or spire the host's own circles cover it)
       expect(lighthouseCircles).toBeLessThanOrEqual(t.props.filter((p) => p.kind === 'lighthouse').length)
-      expect(t.colliders).toHaveLength(cubeCircles + arenaCircles + marinaCircles + raceCircles + lighthouseCircles + solid.reduce((n, p) => n + (p.scale && (p.kind === 'rocks' || p.kind === 'rocksSand') ? t.solidProps.filter((q) => q === p).length /* the tight fit's count varies (Pavel 2026-11-14) */ : (p.kind === 'kitRock' || p.kind === 'kitSolid') && MODEL_CIRCLES[p.model] ? MODEL_CIRCLES[p.model]!.length : 1), 0)) // a big rock has MOUND_CIRCLES circles that hug its mound (Q228); a kit boulder / tent the circles fitted to its mesh (Q265)
+      expect(t.colliders).toHaveLength(cubeCircles + arenaCircles + marinaCircles + lighthouseCircles + solid.reduce((n, p) => n + (p.scale && (p.kind === 'rocks' || p.kind === 'rocksSand') ? t.solidProps.filter((q) => q === p).length /* the tight fit's count varies (Pavel 2026-11-14) */ : (p.kind === 'kitRock' || p.kind === 'kitSolid') && MODEL_CIRCLES[p.model] ? MODEL_CIRCLES[p.model]!.length : 1), 0)) // a big rock has MOUND_CIRCLES circles that hug its mound (Q228); a kit boulder / tent the circles fitted to its mesh (Q265)
       for (const p of t.props) expect(!!solidPart(p.model), p.model).toBe(p.model.startsWith('rocks-') || p.model.startsWith('palm-') || p.model.startsWith('nature-tree_') || p.model.startsWith('nature-rock_') || p.model.startsWith('nature-tent_') || p.model.startsWith('nature-log_') || p.model.startsWith('nature-statue_')) // Q241 stage 2: the camp's tent and log stack are solid too
     }
     expect(solidPart('grass')).toBeUndefined()

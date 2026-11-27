@@ -621,16 +621,12 @@ export const TUNING = {
     turnSkew: 1.6,
     corridor: 14,
     clear: 8,
-    /** What a mark is made of: the gates' scale (the start and finish gate: Kenney gate, 6.2 m wide at 1, an opening of about 2 x 9.2 m at 4), the flag buoys' scale, the standing arrow's scale and how far before its mark it stands (m), a mark's half opening (m: the two buoys stand at +-markHalf), and a gate's half opening. The gate's two posts stand at +-`postOff` x the scale (m at scale 1), each a solid circle of `postR` x the scale; a buoy's solid circle is `buoyR` x the scale. */
-    gateScale: 4,
-    buoyScale: 3,
-    arrowScale: 3,
-    arrowBefore: 25,
+    /** What a mark is: its half opening (m: `markHalf` for a mark, `gateHalf` for the start and finish; the LOGICAL line race.ts crosses, nothing is solid), and `nearPad` (m) the scatter's grass and patches keep from a mark's spot. */
     markHalf: 10,
     gateHalf: 9,
-    postOff: 2.7,
-    postR: 0.5,
-    buoyR: 0.45,
+    nearPad: 9,
+    /** The gates (Pavel 2026-11-26: "let's not use the buoys anymore ... only add the starting gate to the world"; "let's not add the start gate to the world by default. player has to first talk to the mayor and ask to race"; then "the gates aren't complete circles. let's not have them spin or float or resize. just add an arrow pointing at the starting gate from the direction it should be approached"): static Kenney gates (6.2 m wide at 1) standing upright on the live sand, `sink` m into it, facing the way a ship passes; the standing arrow (`arrowScale`) stands `arrowBefore` m before the START gate on its centre line, pointing at it. They exist ONLY for the race in progress (armed: the start gate and arrow; running: the next gate) and nothing is solid. */
+    gate: { scale: 4, sink: 0.3, arrowScale: 3, arrowBefore: 25 },
     /** A mark is MISSED (the race is lost at once) when the ship crosses its line, extended `wing` m outside the opening each side, outside the opening, heading the right way, or crosses the opening of a later mark or the finish; more than `leaveDist` m from the course is lost too. Holding Cross for `quitHold` s quits. `requestPay`: the coins the Mayor's Bronze, Silver and Gold requests pay (phase B). */
     wing: 60,
     leaveDist: 300,

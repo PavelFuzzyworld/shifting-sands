@@ -81,7 +81,7 @@ describe('race: the flow', () => {
   it('the start gate counts only inside its opening and the right way', () => {
     const r = armed()
     expect(stepRace(r, course, { x: -5, z: G + 5 }, { x: 5, z: G + 5 }, dt), 'past the opening').toEqual([])
-    expect(stepRace(r, course, { x: 5, z: 0 }, { x: -5, z: 0 }, dt), 'the wrong way').toEqual([])
+    expect(stepRace(r, course, { x: 5, z: 0 }, { x: -5, z: 0 }, dt), 'the wrong way is reported, not counted').toEqual([{ k: 'wrongWay', mark: 0 }])
     expect(r.phase).toBe('armed')
     expect(stepRace(r, course, { x: -5, z: G - 1 }, { x: 5, z: G - 1 }, dt)).toEqual([{ k: 'started' }])
     expect(r.phase).toBe('running'); expect(r.next).toBe(1)

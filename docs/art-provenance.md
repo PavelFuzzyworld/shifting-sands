@@ -178,7 +178,6 @@ Source: `kenney_watercraft-pack/Models/GLB format/`, each copied as `water/<name
 - water/buoy.glb
 - water/gate.glb
 - water/gate-finish.glb
-- water/buoy-flag.glb
 - water/arrow-standing.glb
 
 ## Kenney Mini Shop 2.1 (CC0 1.0)

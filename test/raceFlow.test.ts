@@ -3,8 +3,8 @@ import { describe, expect, it } from 'vitest'
 import { forward, right } from '../src/sim/axes.ts'
 import { worldToMini } from '../src/sim/minimapView.ts'
 import { armRace, stepRace } from '../src/sim/race.ts'
-import { courseOf } from '../src/sim/raceCourses.ts'
-import { finishRun, raceArrowDir, raceBroken, raceHudText, raceOffersOff, raceQuitStep, raceVoids } from '../src/sim/raceFlow.ts'
+import { courseOf, markDir } from '../src/sim/raceCourses.ts'
+import { finishRun, raceArrowDir, raceGuidePoint, raceBroken, raceHudText, raceOffersOff, raceQuitStep, raceVoids } from '../src/sim/raceFlow.ts'
 import { parRule, raceRule } from '../src/sim/raceRule.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 import { sailCourse } from './raceBot.ts'
@@ -91,4 +91,13 @@ describe('the HUD arrow (Pavel\'s play-test 2026-11-26: it pointed backwards)', 
     expect(raceArrowDir(0, 0, -rx * 50, -rz * 50, h)!.x).toBeCloseTo(-1)
   })
   it('the mark under the ship: no arrow', () => { expect(raceArrowDir(5, 5, 5.2, 5.1, 0)).toBeUndefined() })
+})
+
+describe('the guide leads round to the approach side (gates review 2026-11-26)', () => {
+  it('before the line: the gate itself; level with or past it: a point 40 m before it on the approach side', () => {
+    const m = c.marks[0]!, [dx, dz] = markDir(m.heading)
+    expect(raceGuidePoint(m, m.x - dx * 100, m.z - dz * 100)).toEqual({ x: m.x, z: m.z })
+    const g = raceGuidePoint(m, m.x + dx * 60, m.z + dz * 60)
+    expect(g.x).toBeCloseTo(m.x - dx * 40); expect(g.z).toBeCloseTo(m.z - dz * 40)
+  })
 })

@@ -22,7 +22,7 @@ Version **0.8.0** (2026-11-25).
 - 🧭 **Hire a crew.** Spend points on four skills (Pilot, Fighter, Trader, Engineer) and hire villagers at the Inn, each with their own skills and traits. Pirate crews have skills too.
 - 🔭 **Look through the spyglass.** Time stands still while you look; it names what is in the middle. Once Harold lends you his camera, take photos for your Logbook.
 - 🏴‍☠️ **Face the pirates.** A pirate ship that catches you starts a fight in real time: both ships keep sailing and shooting, and you press Square to pause and aim at its sails, crew, guns or hull (the cannons only reach where they point: you see the zones on the sand).
-- 🏁 **Race.** Each village has a race course of gates and flag buoys. The Mayor lets you race it for a Bronze, Silver or Gold medal (the times fit your ship, and a good crew helps), and asks for each medal in turn: accept the request, win the medal, then report back to be paid.
+- 🏁 **Race.** Each village has a race course of gates (they appear when you ask the Mayor to race; the start gate has an arrow pointing at it). The Mayor lets you race it for a Bronze, Silver or Gold medal (the times fit your ship, and a good crew helps), and asks for each medal in turn: accept the request, win the medal, then report back to be paid.
 - 🗺️ **Explore.** Dig up finds half-buried in the sand, ride out dust storms, and mark the map with a waypoint.
 - 📖 **Fill the Almanac.** Everything you meet, from big cats to the ghost ship, gets an entry with a picture in your Logbook.
 

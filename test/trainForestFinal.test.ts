@@ -41,11 +41,11 @@ describe('trains: forests (Pavel 2026-11-15, second report)', () => {
     expect(lastResorts, 'the thin-margin last resort is never needed').toBe(0)
   }, ciTime(600000))
 
-  it('seeds 1-10 and 300 s each (SOAK; else seeds 1, 3, 4: 12 s each, and seed 3 watching train 0 for 100 s, a run that squeezes (first at 84 s; Q443: the village whim change moved the squeeze of seed 7 away)) with the player watching each train in turn: no train in view ever stops or sinks (counts printed: squeezes / last resorts / sinks)', () => {
+  it('seeds 1-10 and 300 s each (SOAK; else seeds 1, 3, 4: 12 s each, and seed 1 watching train 0 for 215 s, a run that squeezes (first at 207 s; Q239 gates redesign, 2026-11-26: the race gate and buoy solid circles are gone, which moved the old squeeze of seed 3 at 84 s (a train squeezing between a course posts); Q443: the village whim change had moved the squeeze of seed 7 away)) with the player watching each train in turn: no train in view ever stops or sinks (counts printed: squeezes / last resorts / sinks)', () => {
     const K = TUNING.trains, dt = 1 / 30
     let squeezeTotal = 0, resortTotal = 0, sinkTotal = 0, worst = Infinity
     for (const seed of tier([1, 3, 4], [1, 2, 3, 4, 5, 6, 7, 8, 9, 10])) for (const watch of [0, 1]) {
-      const secs = tier(seed === 3 && watch === 0 ? 100 : 12, 300) // (quick: seed 3 watching train 0 squeezes at 84 s; the other runs are short)
+      const secs = tier(seed === 1 && watch === 0 ? 215 : 12, 300) // (quick: seed 1 watching train 0 squeezes at 207 s (was seed 3 at 84 s before the race gates stopped being solid); the other runs are short)
       const ctx = makeTrainCtx(getWorld(seed)), st = newTrains(ctx), t = st.trains[watch]!
       resetTrainCounters()
       for (let i = 0; i < secs / dt; i++) {
@@ -60,7 +60,7 @@ describe('trains: forests (Pavel 2026-11-15, second report)', () => {
     console.log(`forest-run TOTAL squeezes ${squeezeTotal}, last resorts ${resortTotal}, sinks ${sinkTotal}`)
     expect(worst, 'it never stops: every step is cruise x dt').toBeGreaterThan(K.cruise * dt * 0.99)
     expect(sinkTotal).toBe(0)
-    if (!SOAK) expect(squeezeTotal, 'the quick run must reach the squeezes of seed 3, or it asserts nothing about them').toBeGreaterThan(0)
+    if (!SOAK) expect(squeezeTotal, 'the quick run must reach the squeezes of seed 1, or it asserts nothing about them').toBeGreaterThan(0)
     expect(resortTotal, 'last resorts (decisions, 1 per 0.33 s here) are rare: 77 over 20 x 300 s was measured').toBeLessThanOrEqual(tier(75, 150))
   }, ciTime(600000))
 })

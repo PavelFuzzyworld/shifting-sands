@@ -1,24 +1,21 @@
-// Race courses (Q239; Pavel 2026-11-26): one fixed course of gates and flag buoys beside each village, standing in the world for good (permanent landmarks; the race itself lives in race.ts). A course is a closed loop: the START gate and the FINISH gate
-// stand side by side on the loop's leg nearest the village (the finish `startFinishGap` m BEFORE the start, so the first leg never crosses the finish line), a ship crosses the start gate, takes every mark in order round the loop and crosses the finish gate. A mark is two flag
-// buoys `markHalf` m either side of its centre with a standing arrow `arrowBefore` m before it; the start and finish are Kenney gates (posts solid, the opening clear). Placed LAST (after the villages, islands, rifts, routes, outcrops, forests, camps, pastures,
-// finds, Edith and the houseboat villages), clear of all of them, so no list moves; one random stream per village (`race:<vi>`), so one village failing never moves another's course. Like the marinas (marinas.ts) the pieces carry their exact height and their
-// own circles and are streamed through `layoutTile` (`coursePropsInTile`); the ground is NOT changed and the pieces ride the live sand (kind 'race' is not a rigid kind). Pure: no engine, no DOM.
+// Race courses (Q239; Pavel 2026-11-26): one fixed course beside each village: a path of marks through the open water (the race itself lives in race.ts). `marks[0]` is the start, `marks[1..k]` the marks, the last the finish. Nothing of a course stands in the world as a static prop
+// (gates redesign, Pavel 2026-11-26: no buoys, static standing gates, "let's not add the start gate to the world by default"): nothing stands until the Mayor's Race row arms a race; then that course's START gate and its approach arrow stand (src/sim/raceGateSet.ts, drawn by src/render/raceGates.ts), and while it runs only the NEXT gate. A gate has no solid
+// parts: ships sail through it. Placed LAST (after the villages, islands, rifts, routes, outcrops, forests, camps, pastures, finds, Edith and the houseboat villages), clear of all of them, so no list moves; one random stream per village (`race:<vi>`), so one village failing never moves another's course.
+// The ground is NOT changed; the scatter keeps solid props out of the corridors (props.ts, `courseSegments` / `inCourse`).
 //
 // Frame: a heading is `atan2(dx, dz)` like the rest of the sim, (sin h, cos h) the direction a ship passes a mark, (cos h, -sin h) the way along its line ("perp"). Placement happens LAST so `isOpen` (routes.ts) does not know the courses; the scatter keeps
 // solid props out of the corridors through props.ts. Module-cycle rule: routes.ts, finds.ts and world.ts must not import this module or marinas.ts (the placement reads the pastures, which read the props).
 import { edithSite } from './edith.ts'
 import { scatterFinds } from './finds.ts'
-import type { IslandProp } from './islands.ts'
-import { MODEL_FOOTPRINTS } from './modelFootprints.ts'
 import { getPastures } from './pastures.ts'
 import { berthStarts, floodGrid, FILL_CELL, getRoutes, inLane, isOpen, isOpenBoat, laneSegments, reachedAt } from './routes.ts'
 import { inCutOff } from './pirateLine.ts'
 import { marinaNear } from './marinas.ts'
 import { isOpenBoatSteer } from './openSteer.ts'
 import { RACE_MODELS } from './kenneyPacks.ts'
-import { hashString, stream } from './rng.ts'
+import { stream } from './rng.ts'
 import { strandedSites } from './stranded.ts'
-import { heightAtRest, plainDunes } from './terrain.ts'
+import { plainDunes } from './terrain.ts'
 import { TUNING } from './tuning.ts'
 import { placeVillages } from './villagePlacement.ts'
 import { villageNames } from './world.ts'
@@ -32,9 +29,9 @@ export interface RaceCourse { vi: number; marks: RaceMark[]; length: number; tur
 
 export { RACE_MODELS }
 
-/** Runs of placement must not look the placement up again (`coursePropsInTile` returns nothing and caches nothing while the courses are placed; the placement reads the pastures, which read the props' colliders). */
+/** Runs of placement must not look the placement up again (the placement reads the pastures, which read the props' colliders). */
 let placing = false
-/** Runs `fn` with the courses switched off (no course props, no cleared corridors): the pastures were placed before the courses existed and read the props course-free, whichever is asked first. */
+/** Runs `fn` with the courses switched off (no cleared corridors): the pastures were placed before the courses existed and read the props course-free, whichever is asked first. */
 export function withoutCourses<T>(fn: () => T): T {
   const was = placing
   placing = true
@@ -308,12 +305,12 @@ function setFor(seed: number): CourseSet {
   // The key is a JSON.stringify: checked once in a while (a tuning change), not on every call.
   if (!cache || cache.seed !== seed || (++checks & 1023) === 0) {
     const key = keyOf(seed)
-    if (!cache || cache.seed !== seed || cache.set.key !== key) { cache = undefined; tileCache.clear(); cache = { seed, set: { key, list: placeCourses(seed) } } }
+    if (!cache || cache.seed !== seed || cache.set.key !== key) { cache = undefined; cache = { seed, set: { key, list: placeCourses(seed) } } }
   }
   return cache!.set
 }
 /** Forget the placement (after changing TUNING values it depends on; the cache also checks its key now and then). */
-export const resetCourseCache = (): void => { cache = undefined; tileCache.clear() }
+export const resetCourseCache = (): void => { cache = undefined }
 
 /** The seed's courses, village order (built once). While they are being placed: none. */
 export const getCourses = (seed: number): readonly RaceCourse[] => (placing || plainDunes() ? [] : setFor(seed).list)
@@ -340,70 +337,13 @@ export function inCourse(segs: readonly number[], x: number, z: number, r: numbe
   return false
 }
 
-/** Is (x, z) within `margin` m of any course's marks or gates (the pieces that stand: scattered grass and patches keep off them)? */
+/** Is (x, z) within `margin` m of any course's marks or gates (the gates float over them while a race runs; scattered grass and patches keep off the spots, as they always have)? */
 export function courseNear(seed: number, x: number, z: number, margin = 0): boolean {
   if (placing || plainDunes()) return false
-  const R = TUNING.races, reach = Math.max(R.gateHalf, R.markHalf) + 3 * R.buoyScale + margin
+  const R = TUNING.races, reach = Math.max(R.gateHalf, R.markHalf) + R.nearPad + margin
   for (const c of setFor(seed).list) for (const m of c.marks) if (Math.hypot(m.x - x, m.z - z) <= reach) return true
   return false
 }
 
-/** The world point of a mark's point `e` m along its line (negative = the other side) and `f` m ahead of it. */
-const at = (m: RaceMark, e: number, f = 0): [number, number] => { const [px, pz] = markPerp(m.heading), [dx, dz] = markDir(m.heading); return [m.x + px * e + dx * f, m.z + pz * e + dz * f] }
-
-/** Piece yaw turning the model's +Z to the world direction (dx, dz). */
-const yawZ = (dx: number, dz: number): number => Math.atan2(dx, dz)
-const GATE = 'water/gate', FINISH = 'water/gate-finish', BUOY = 'water/buoy-flag', ARROW = 'water/arrow-standing'
-const sizeOf = (model: string): readonly [number, number, number] => MODEL_FOOTPRINTS[model]!.size as unknown as [number, number, number]
-
-/** The lowest ground at rest over the points (a piece never floats). */
-const lowest = (seed: number, pts: readonly (readonly [number, number])[]): number => Math.min(...pts.map(([x, z]) => heightAtRest(seed, x, z)))
-
-/** Every prop of one course: a gate at the start and the finish (a solid circle on each post, the opening clear), a flag buoy pair at each mark (a small circle each), a standing arrow `arrowBefore` m before every mark and the finish. Deterministic from the course and the seed. */
-export function courseProps(seed: number, course: RaceCourse): IslandProp[] {
-  const R = TUNING.races, out: IslandProp[] = []
-  const rng = stream(hashString(`race-props,${seed},${course.vi}`), 'props')
-  course.marks.forEach((m, i) => {
-    const [dx, dz] = markDir(m.heading)
-    if (m.kind === 'mark') {
-      const group = hashString(`race-mark,${seed},${course.vi},${i}`)
-      for (const s of [-1, 1]) {
-        const [x, z] = at(m, s * m.half)
-        const y = lowest(seed, [[x, z]]) - 0.35
-        out.push({ model: BUOY, kind: 'race', x, z, yaw: yawZ(dx, dz), scale: R.buoyScale, y, circles: [{ x, z, r: R.buoyR * R.buoyScale }], top: y + sizeOf(BUOY)[1] * R.buoyScale, group: group + s, occludes: false })
-      }
-    } else {
-      const model = m.kind === 'start' ? GATE : FINISH, k = R.gateScale, post = R.postOff * k, h = sizeOf(model)[1] * k
-      const l = at(m, -post), r = at(m, post), y = lowest(seed, [[m.x, m.z], l, r]) - 0.3
-      out.push({ model, kind: 'race', x: m.x, z: m.z, yaw: yawZ(dx, dz), scale: k, y, circles: [{ x: l[0], z: l[1], r: R.postR * k }, { x: r[0], z: r[1], r: R.postR * k }], top: y + h, group: hashString(`race-gate,${seed},${course.vi},${i}`), occludes: false })
-    }
-    if (i > 0) { // a standing arrow before every mark and the finish, beside the line (the buoys' side), pointing the way of the leg
-      const prev = course.marks[i - 1]!, lx = m.x - prev.x, lz = m.z - prev.z, ll = Math.hypot(lx, lz) || 1
-      const [px, pz] = markPerp(m.heading), side = rng() < 0.5 ? -1 : 1
-      const ax = m.x - (lx / ll) * R.arrowBefore + px * side * (m.half + 3), az = m.z - (lz / ll) * R.arrowBefore + pz * side * (m.half + 3)
-      out.push({ model: ARROW, kind: 'race', x: ax, z: az, yaw: yawZ(lx / ll, lz / ll), scale: R.arrowScale, y: lowest(seed, [[ax, az]]) - 0.05 })
-    }
-  })
-  return out
-}
-
-/** Course props by tile key, built once per seed and tuning. */
-const tileCache = new Map<string, Map<string, IslandProp[]>>()
-export function coursePropsInTile(seed: number, tx: number, tz: number): readonly IslandProp[] {
-  if (placing) return []
-  const set = setFor(seed)
-  let mp = tileCache.get(set.key)
-  if (!mp) {
-    tileCache.clear()
-    mp = new Map()
-    const T = TUNING.props.tile
-    for (const c of set.list) for (const p of courseProps(seed, c)) {
-      const k = `${Math.floor(p.x / T)},${Math.floor(p.z / T)}`
-      const l = mp.get(k)
-      if (l) l.push(p)
-      else mp.set(k, [p])
-    }
-    tileCache.set(set.key, mp)
-  }
-  return mp.get(`${tx},${tz}`) ?? []
-}
+/** The models of the race pieces (render/raceGates.ts): the plain gate for a mark, the checkered gate for the start and the finish, the standing arrow before a start gate. */
+export const GATE_MODEL = 'water/gate', FINISH_MODEL = 'water/gate-finish', ARROW_MODEL = 'water/arrow-standing'

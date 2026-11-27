@@ -6,4 +6,4 @@ export const FOREST_MODELS: readonly string[] = ['tree', 'tree-high', 'rocks-hig
 export const HOUSE_MODELS: readonly string[] = ['a', 'b', 'c', 'd'].map((v) => `water/boat-house-${v}`)
 export const MARINA_MODELS: readonly string[] = [...HOUSE_MODELS, 'water/buoy', 'structure-platform', 'structure-platform-dock', 'structure-platform-small', 'flag-high', 'crate', 'crate-bottles', 'chars/weapon-spear']
 // Q239: the pieces of a race course (raceCourses.ts): the Watercraft Pack's start gate, finish gate, flag buoy and standing arrow (folder water/, the same colormap as the houseboats').
-export const RACE_MODELS: readonly string[] = ['water/gate', 'water/gate-finish', 'water/buoy-flag', 'water/arrow-standing']
+export const RACE_MODELS: readonly string[] = ['water/gate', 'water/gate-finish', 'water/arrow-standing']

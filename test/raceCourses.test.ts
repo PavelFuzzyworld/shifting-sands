@@ -7,8 +7,8 @@ import { MODEL_FOOTPRINTS } from '../src/sim/modelFootprints.ts'
 import { isOpenBoatSteer } from '../src/sim/openSteer.ts'
 import { getPastures } from '../src/sim/pastures.ts'
 import { inCutOff } from '../src/sim/pirateLine.ts'
-import { courseDist, courseNear, courseOf, coursePoints, coursePropsInTile, courseProps, courseSegments, getCourses, inCourse, markDir, markPerp, placeCourses, RACE_MODELS, resetCourseCache, wingsClear, withoutCourses, type RaceCourse } from '../src/sim/raceCourses.ts'
-import { isClear, layoutTile, newPropStream, PACK_PROP_MODELS, PROP_MODELS, updatePropStream } from '../src/sim/props.ts'
+import { courseDist, courseNear, courseOf, coursePoints, courseSegments, getCourses, inCourse, markDir, markPerp, placeCourses, RACE_MODELS, GATE_MODEL, FINISH_MODEL, ARROW_MODEL, resetCourseCache, wingsClear, withoutCourses, type RaceCourse } from '../src/sim/raceCourses.ts'
+import { isClear, layoutTile, newPropStream, PACK_PROP_MODELS, PROP_KINDS, PROP_MODELS, updatePropStream } from '../src/sim/props.ts'
 import { berthStarts, FILL_CELL, floodGrid, getRoutes, inLane, isOpen, isOpenBoat, laneSegments, reachedAt } from '../src/sim/routes.ts'
 import { strandedSites } from '../src/sim/stranded.ts'
 import { TUNING } from '../src/sim/tuning.ts'
@@ -61,13 +61,12 @@ describe('race courses: placement', () => {
     expect(JSON.stringify(b)).toBe(snap)
     expect(JSON.stringify(placeCourses(3))).toBe(snap)
   })
-  it('gives none while the courses are placed (withoutCourses), in a plain-dunes scene, and no props or near-checks then', () => {
+  it('gives none while the courses are placed (withoutCourses), in a plain-dunes scene, and no near-checks then', () => {
     const c = getCourses(1)[0]!, m = c.marks[1]!
     withoutCourses(() => {
       expect(getCourses(1)).toEqual([])
       expect(courseNear(1, m.x, m.z, 50)).toBe(false)
       expect(courseSegments(1, m.x - 50, m.z - 50, m.x + 50, m.z + 50, 10)).toEqual([])
-      expect(coursePropsInTile(1, Math.floor(m.x / TUNING.props.tile), Math.floor(m.z / TUNING.props.tile))).toEqual([])
     })
     expect(courseNear(1, m.x, m.z, 0)).toBe(true)
   })
@@ -146,65 +145,36 @@ describe('race courses: placement', () => {
   }, ciTime(tier(240_000, 900_000)))
 })
 
-describe('race courses: props', () => {
+describe('race courses: no static pieces (the gates redesign, Pavel 2026-11-26)', () => {
   const seed = 1, T = TUNING.props.tile
   const tilesOf = (c: RaceCourse): { tx: number; tz: number }[] => {
     const set = new Map<string, { tx: number; tz: number }>()
-    for (const p of courseProps(seed, c)) { const tx = Math.floor(p.x / T), tz = Math.floor(p.z / T); set.set(`${tx},${tz}`, { tx, tz }) }
+    for (const m of c.marks) { const tx = Math.floor(m.x / T), tz = Math.floor(m.z / T); set.set(`${tx},${tz}`, { tx, tz }) }
     return [...set.values()]
   }
-  it('every course has a gate at the start and the finish, a flag buoy pair at each mark and a standing arrow before each mark and the finish; the models are catalogued, shipped and in the pack list, not in PROP_MODELS', () => {
-    for (const c of getCourses(seed)) {
-      const ps = courseProps(seed, c), k = c.marks.length - 2
-      expect(ps.filter((p) => p.model === 'water/gate'), 'start gate').toHaveLength(1)
-      expect(ps.filter((p) => p.model === 'water/gate-finish'), 'finish gate').toHaveLength(1)
-      expect(ps.filter((p) => p.model === 'water/buoy-flag'), 'buoys').toHaveLength(2 * k)
-      expect(ps.filter((p) => p.model === 'water/arrow-standing'), 'arrows').toHaveLength(k + 1)
-      expect(ps.every((p) => p.kind === 'race' && p.y !== undefined && Number.isFinite(p.y))).toBe(true)
-      // a gate faces along its leg: the opening is clear, one solid circle on each post, the opening between them at least 16 m
-      const s = ps.find((p) => p.model === 'water/gate')!, m = c.marks[0]!
-      expect([s.x, s.z]).toEqual([m.x, m.z]); expect(s.circles).toHaveLength(2); expect(s.occludes).toBe(false)
-      const [px, pz] = markPerp(m.heading), a = s.circles![0]!, b = s.circles![1]!
-      expect(Math.abs((a.x - m.x) * px + (a.z - m.z) * pz)).toBeCloseTo(K0.postOff * K0.gateScale, 6)
-      expect(Math.hypot(a.x - b.x, a.z - b.z) - a.r - b.r).toBeGreaterThanOrEqual(16)
-      expect(s.top! - s.y!).toBeCloseTo(MODEL_FOOTPRINTS['water/gate']!.size[1] * K0.gateScale, 6)
-      // a mark's two buoys stand at +-markHalf along its line, each with a small solid circle
-      const b1 = ps.filter((p) => p.model === 'water/buoy-flag').slice(0, 2)
-      for (const bb of b1) { expect(bb.circles).toHaveLength(1); expect(bb.circles![0]!.r).toBeCloseTo(K0.buoyR * K0.buoyScale, 6); expect(Math.hypot(bb.x - c.marks[1]!.x, bb.z - c.marks[1]!.z)).toBeCloseTo(K0.markHalf, 6) }
-      // a ship passes through every opening: no circle within the half opening of a mark's centre (less its own width)
-      for (const mk of c.marks) for (const p of ps) for (const ci of p.circles ?? []) expect(Math.hypot(ci.x - mk.x, ci.z - mk.z) - ci.r, `${p.model} in the opening of a ${mk.kind}`).toBeGreaterThanOrEqual(mk.half - 2)
-    }
+  it('only the two gate models (plain for a mark, checkered for the start and the finish) and the standing arrow remain, catalogued, shipped and in the pack list, not in PROP_MODELS; the buoy model is gone', () => {
+    expect([...RACE_MODELS].sort()).toEqual([ARROW_MODEL, FINISH_MODEL, GATE_MODEL].sort())
     for (const m of RACE_MODELS) { expect(MODEL_FOOTPRINTS[m], m).toBeDefined(); expect(PACK_PROP_MODELS, m).toContain(m); expect(PROP_MODELS, m).not.toContain(m); expect(existsSync(`public/assets/models/${m}.glb`), m).toBe(true) }
+    for (const m of ['water/buoy-flag']) { expect(MODEL_FOOTPRINTS[m], m).toBeUndefined(); expect(existsSync(`public/assets/models/${m}.glb`), m).toBe(false) }
+    expect((PROP_KINDS as readonly string[]).includes('race')).toBe(false)
   })
-  it('the props come out of layoutTile: the gates and buoys are in the tiles they stand in, the posts and buoys are solid (rock colliders that do not occlude), the pieces ride the sand (kind race)', () => {
-    const centres = placeVillages(seed)
-    for (const c of getCourses(seed)) {
-      let pieces = 0, solid = 0
-      for (const { tx, tz } of tilesOf(c)) {
-        const t = layoutTile(seed, tx, tz, centres)
-        const own = courseProps(seed, c), mine = t.props.filter((p) => p.kind === 'race' && own.some((r) => r.x === p.x && r.z === p.z))
-        pieces += mine.length
-        const cols = t.colliders.filter((q) => mine.some((p) => (own.find((r) => r.x === p.x && r.z === p.z)?.circles ?? []).some((ci) => ci.x === q.x && ci.z === q.z)))
-        solid += cols.length
-        for (const q of cols) { expect(q.kind).toBe('rock'); expect(q.occludes).toBeFalsy(); expect(Number.isFinite(q.top)).toBe(true) }
-      }
-      expect(pieces).toBe(courseProps(seed, c).length)
-      expect(solid).toBe(4 + 2 * (c.marks.length - 2)) // two gates x two posts + two buoys a mark
-    }
-  })
-  it('no solid scatter (rocks, palms) stands in a course\'s corridor, and nothing grows through a gate or a buoy: isClear is not touched, the scatter is cleared per tile', () => {
+  it('no tile has a race prop or a gate model, no solid circle stands at a gate or a mark, and no solid scatter (rocks, palms) stands in a course\'s corridor', () => {
     const centres = placeVillages(seed)
     for (const c of getCourses(seed)) for (const { tx, tz } of tilesOf(c)) for (const dx of [-1, 0, 1]) for (const dz of [-1, 0, 1]) {
       const t = layoutTile(seed, tx + dx, tz + dz, centres), segs = courseSegments(seed, (tx + dx) * T, (tz + dz) * T, (tx + dx + 1) * T, (tz + dz + 1) * T, 40)
       for (const p of t.props) {
-        if (p.kind === 'race' || p.kind === 'marina' || p.kind === 'forest' || p.kind === 'arena' || p.kind === 'lighthouse') continue
+        expect(RACE_MODELS, `${p.model} is a gate in a tile`).not.toContain(p.model)
+        if (p.kind === 'marina' || p.kind === 'forest' || p.kind === 'arena' || p.kind === 'lighthouse') continue
         if (p.kind === 'rocks' || p.kind === 'rocksSand' || p.kind === 'palm') expect(inCourse(segs, p.x, p.z, 0), `${p.model} at ${p.x.toFixed(0)},${p.z.toFixed(0)} in a corridor`).toBe(false)
       }
-      for (const q of t.colliders) if (q.kind === 'rock' || q.kind === 'palm') if (courseDist(c, q.x, q.z) < K0.corridor - 1e-9) expect(courseProps(seed, c).some((p) => p.circles?.some((ci) => ci.x === q.x && ci.z === q.z)), `a collider at ${q.x.toFixed(0)},${q.z.toFixed(0)} inside the corridor is the course's own`).toBe(true)
+      for (const q of t.colliders) if (q.kind === 'rock' || q.kind === 'palm') {
+        expect(courseDist(c, q.x, q.z), `a collider at ${q.x.toFixed(0)},${q.z.toFixed(0)} inside the corridor`).toBeGreaterThanOrEqual(K0.corridor - 1e-9)
+        for (const m of c.marks) expect(Math.hypot(q.x - m.x, q.z - m.z) - q.r, `a solid circle at a ${m.kind}`).toBeGreaterThan(m.half)
+      }
     }
     expect(isClear(1e6, 1e6, 1, centres)).toBe(false)
   })
-  it('a ship sails through the opening of a gate without touching anything, and a gate post stops it', () => {
+  it('a ship sails through a gate\'s whole width (centre to either post) without touching anything: the gates are not solid', () => {
     const c = getCourses(seed)[1]!, ps = newPropStream(seed, placeVillages(seed))
     const m = c.marks[0]!, [dx, dz] = markDir(m.heading), [px, pz] = markPerp(m.heading)
     updatePropStream(ps, m.x, m.z, Infinity)
@@ -214,12 +184,11 @@ describe('race courses: props', () => {
       for (let step = 0; step <= 120; step += 0.5) if (courseBlocked(ps, sx + dx * step, sz + dz * step, 3)) hit++
       return hit
     }
-    expect(run(0), 'the middle').toBe(0)
-    expect(run(K0.postOff * K0.gateScale), 'a post').toBeGreaterThan(0)
+    for (const lat of [-12, -10.8, 0, 10.8, 12]) expect(run(lat), `lateral ${lat}`).toBe(0)
   })
 })
 
-/** Does a ship circle (x, z, r) touch a solid prop of the stream's tiles? (The courses' posts and buoys are the colliders there.) */
+/** Does a ship circle (x, z, r) touch a solid prop of the stream's tiles? */
 function courseBlocked(ps: ReturnType<typeof newPropStream>, x: number, z: number, r: number): boolean {
   for (const t of ps.tiles.values()) for (const q of t.colliders) if (Math.hypot(q.x - x, q.z - z) < q.r + r) return true
   return false

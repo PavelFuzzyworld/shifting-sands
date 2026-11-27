@@ -5,7 +5,7 @@
 // Pure: no engine, no DOM.
 import { raceText } from '../content/races.ts'
 import type { Race } from './race.ts'
-import type { RaceCourse } from './raceCourses.ts'
+import { markDir, type RaceCourse, type RaceMark } from './raceCourses.ts'
 import { raceRule, type RaceVerdict, type CourseRecord } from './raceRule.ts'
 import { TUNING } from './tuning.ts'
 import { forward } from './axes.ts'
@@ -48,4 +48,11 @@ export function raceArrowDir(sx: number, sz: number, mx: number, mz: number, yaw
   if (len < 1) return undefined
   const [fx, fz] = forward(yaw), ahead = (vx * fx + vz * fz) / len, side = (vx * -fz + vz * fx) / len, n = Math.hypot(side, ahead) || 1
   return { x: side / n, y: -ahead / n }
+}
+
+/** Where the HUD arrow, its distance and the minimap flag lead (review of the gates redesign, 2026-11-26): the next gate itself, unless the ship is level with or PAST its line (on the far side, where
+ *  sailing straight at it would take it through backwards: 'Wrong way'): then a point `lead` m before the gate on its approach side, so the guide brings the ship round to pass it the right way. */
+export function raceGuidePoint(m: Pick<RaceMark, 'x' | 'z' | 'heading'>, sx: number, sz: number, lead = 40): { x: number; z: number } {
+  const [dx, dz] = markDir(m.heading), along = (sx - m.x) * dx + (sz - m.z) * dz
+  return along > -2 ? { x: m.x - dx * lead, z: m.z - dz * lead } : { x: m.x, z: m.z }
 }
