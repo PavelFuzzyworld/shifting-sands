@@ -82,7 +82,7 @@ export function introPose(s: ShowOff, tx: number, ty: number, tz: number): ShowP
 }
 
 /** A flight from a to b at u (0..1), eased, rising in an arc over the middle (TUNING.arrival.flyArc x the ground covered) so it passes over the dunes instead of skimming them. */
-function flight(a: ShowPose, b: ShowPose, u: number): ShowPose {
+export function flight(a: ShowPose, b: ShowPose, u: number): ShowPose {
   const k = smooth(u), p = blendShowPose(a, b, k)
   p.y += TUNING.arrival.flyArc * Math.hypot(b.x - a.x, b.z - a.z) * 4 * k * (1 - k)
   return p

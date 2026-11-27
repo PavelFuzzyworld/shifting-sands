@@ -9,9 +9,13 @@ export interface RacePiece { key: string; model: string; x: number; z: number; y
 export interface RaceGateRace { vi: number; phase: 'armed' | 'running' | 'over'; next: number }
 
 /** The pieces to stand now for the race in progress on `course` (none without a race, with an ended one, or on another course). */
-export function racePieces(course: RaceCourse | undefined, race: RaceGateRace | undefined): RacePiece[] {
+export function racePieces(course: RaceCourse | undefined, race: RaceGateRace | undefined, preview = false): RacePiece[] {
   const G = TUNING.races.gate
   if (!course || !race || race.vi !== course.vi || race.phase === 'over') return []
+  if (preview && race.phase === 'armed') { // (the course fly-over, src/sim/courseTour.ts: EVERY gate stands while it plays, the start's arrow too; after it, only the start again)
+    const last = course.marks.length - 1
+    return [...racePieces(course, race), ...course.marks.slice(1).map((m, k) => ({ key: `preview:${course.vi}:${k + 1}`, model: k + 1 === last ? FINISH_MODEL : GATE_MODEL, x: m.x, z: m.z, yaw: m.heading, scale: G.scale }))]
+  }
   if (race.phase === 'running') {
     const m = course.marks[race.next]
     return m ? [{ key: `next:${course.vi}:${race.next}`, model: race.next === course.marks.length - 1 ? FINISH_MODEL : GATE_MODEL, x: m.x, z: m.z, yaw: m.heading, scale: G.scale }] : []

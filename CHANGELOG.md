@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Races: the first time you race a course, a short fly-over shows the whole course (every gate standing, its name in big letters) before you sail to the start gate; Skip ends it (Q239, 2026-11-27)
 - Races, slice 2 (Pavel's list, 2026-11-26): while your race is armed or running the world map and the minimap draw its course as a gold dashed line (faint where you have sailed, the next gate ringed; a legend row "Your race course"); passing a mark shows your split against your best run ("Mark 2 of 5: 0:31.4 (-1.2)", green ahead, red behind; saved per course and ship, old saves still load); the gates have sounds (start, mark, finish with a rising run per medal, lost, wrong way: the menu clips at other pitches, they follow the sound settings); the gates and arrow glow softly at night; the Almanac gets a Races entry at your first finish. Two legend labels are a little shorter ("Trade route (villages found)", "Stranded traveller (pick up)") to make room.
 
 - Races, play-test fixes (Pavel, 2026-11-26): the race line says what to do and how far ("Sail through the start gate · 150 m"), a gold arrow with a black outline on a dark disc points to the next gate (it pointed backwards at first), the minimap shows the next gate as a gold flag, and the race line no longer shows over the pause menu, the map, the Logbook or a dock menu.

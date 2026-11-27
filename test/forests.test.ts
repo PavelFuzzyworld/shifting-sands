@@ -24,7 +24,7 @@ const SEEDS = [1, 2, 3, 4, 5, 6, 7, 8]
 const K = TUNING.forests
 afterEach(() => { K.count = 3; K.interiorKeep = 1; resetForestCache() })
 
-const WORST = { models: 24, tris: 113334, inst: 523, own: 473 } // measured (seeds 1-20, treeSpacing 8; models 25 -> 24 with the Q303 village classes, the rest unchanged)
+const WORST = { models: 24, tris: 111378, inst: 513, own: 473 } // measured (seeds 1-20, treeSpacing 8; models 25 -> 24 with the Q303 village classes; tris 113334 -> 111378 and inst 523 -> 513 when the race courses (Q239) cleared their corridors, measured in the CI image 2026-11-27; the soak runs only there, Linux x64)
 const tilesOf = (f: Forest): { tx: number; tz: number }[] => {
   const T = TUNING.props.tile, out: { tx: number; tz: number }[] = []
   for (let tx = Math.floor((f.x - f.rMax - 4) / T); tx <= Math.floor((f.x + f.rMax + 4) / T); tx++) for (let tz = Math.floor((f.z - f.rMax - 4) / T); tz <= Math.floor((f.z + f.rMax + 4) / T); tz++) out.push({ tx, tz })
@@ -348,6 +348,6 @@ describe('forests: budget and assets', () => {
     expect(worstModels).toBeLessThanOrEqual(29)
     expect(worstTris).toBeLessThanOrEqual(150_000)
     expect(worstInst).toBeLessThanOrEqual(600)
-    if (SOAK) { expect(worstModels).toBe(WORST.models); expect(worstTris).toBe(WORST.tris); expect(worstInst).toBe(WORST.inst); expect(worstOwn).toBe(WORST.own) } // (the exact maxima are a statistic of seeds 1-20)
+    if (SOAK) { const got = { models: worstModels, tris: worstTris, inst: worstInst, own: worstOwn }; expect(got, `measured ${JSON.stringify(got)}`).toEqual(WORST) } // (the exact maxima are a statistic of seeds 1-20)
   }, ciTime(180_000))
 })

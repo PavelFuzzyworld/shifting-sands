@@ -33,7 +33,7 @@ describe('racePieces', () => {
     const v = readFileSync('src/render/raceGates.ts', 'utf8'), m = readFileSync('src/main.ts', 'utf8')
     expect(v).toMatch(/rotation3D = vec3\(0, p\.yaw, 0\)/)
     expect(m).toMatch(/raceGates = buildRaceGates\(catalog\)/)
-    expect(m).toMatch(/raceGates\.update\(raceCourseNow\(\), race, groundHere\)/)
+    expect(m).toMatch(/raceGates\.update\(raceCourseNow\(\), race, groundHere, !!tour\?\.course && race\?\.vi === tour\.vi\)/) // (Q239: every gate while the course fly-over plays)
     expect((m.match(/updateRaceGatesNow\(\)/g) ?? []).length).toBeGreaterThanOrEqual(2)
   })
 })

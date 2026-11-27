@@ -14,8 +14,8 @@ export const GATE_GLOW = 0.6
 export const gateGlow = (l: number): number => GATE_GLOW * Math.max(0, Math.min(1, l))
 
 export interface RaceGates {
-  /** Stands the pieces of the race in progress on `course` (none: nothing stands); `groundAt` is the live sand height. */
-  update(course: RaceCourse | undefined, race: RaceGateRace | undefined, groundAt: (x: number, z: number) => number): void
+  /** Stands the pieces of the race in progress on `course` (none: nothing stands); `groundAt` is the live sand height; `preview` = the course fly-over plays (every gate stands). */
+  update(course: RaceCourse | undefined, race: RaceGateRace | undefined, groundAt: (x: number, z: number) => number, preview?: boolean): void
   /** How many pieces stand (tests and screenshots). */
   count(): number
   destroy(): void
@@ -26,8 +26,8 @@ export function buildRaceGates(catalog: Catalog): RaceGates {
   let level = 0
   const off = onNightLevel((l) => { level = l; for (const o of objs.values()) o.emissive = gateGlow(l) }) // (the same lantern level the fleet's windows glow at, src/render/traffic.ts)
   return {
-    update(course, race, groundAt) {
-      const list = racePieces(course, race), have = new Set(list.map((p) => p.key))
+    update(course, race, groundAt, preview = false) {
+      const list = racePieces(course, race, preview), have = new Set(list.map((p) => p.key))
       for (const [k, o] of objs) if (!have.has(k)) { o.destroy(); objs.delete(k) }
       for (const p of list) {
         let o = objs.get(p.key)

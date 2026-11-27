@@ -71,11 +71,11 @@ describe('Q681 soak: the dunes drift at the real rate', () => {
     } finally { setSandTime(was); setPads([]) }
   }, ciTime(tier(120_000, 600_000)))
 
-  it('ships parked over drifting sand rocks (put there while the sand covers them) are never shoved as the rocks come out, and never creep (SOAK: 3 days, up to 4 rocks a seed on seeds 1-3; quick: 4 min, seed 1)', () => {
+  it('ships parked over drifting sand rocks (put there while the sand covers them) are never shoved as the rocks come out, and never creep (SOAK: 3 days, up to 4 rocks a seed on the first 3 seeds that have such rocks; quick: 4 min, the first such seed)', () => {
     const was = sandTime()
     try {
-      let tested = 0, emerged = 0
-      for (const seed of tier([1], [1, 2, 3])) {
+      let tested = 0, emerged = 0, seeds = 0
+      for (let seed = 1; seed <= 8 && seeds < tier(1, 3); seed++) { // (the first 1 (SOAK: 3) seeds with drifting mound circles to park over: since the race courses (Q239) clear their corridors, seed 2 has none)
         const w = getWorld(seed)
         setPads(w.pads) // (first: the props' rest heights and the drift read the village pads)
         const { hash, mounds } = propWorld(seed)
@@ -89,7 +89,8 @@ describe('Q681 soak: the dunes drift at the real rate', () => {
             for (let t = 0; t < DAYS3; t += 5) if (touch.every((o) => hull.every(([x, z]) => Math.hypot(x - o.x, z - o.z) >= H.radius + o.r || heightAtTime(seed, x, z, t) > o.top! + M + 0.3))) { picks.push({ c, t0: t, h }); break found }
           }
         }
-        expect(picks.length, `seed ${seed}: drifting mound circles to park over`).toBeGreaterThan(0)
+        if (!picks.length) continue
+        seeds++
         for (const { c, t0, h } of picks) {
           const s = newShip(c.x, c.z, h), n = Math.round(tier(240, DAYS3) / FRAME)
           let step = 0
@@ -105,6 +106,7 @@ describe('Q681 soak: the dunes drift at the real rate', () => {
           tested++
         }
       }
+      expect(seeds, 'seeds with drifting mound circles to park over').toBe(tier(1, 3))
       expect(tested).toBeGreaterThan(0)
       if (tier(false, true)) expect(emerged, 'some rock came out of the sand under a parked hull').toBeGreaterThan(0) // (3 days pass a trough everywhere; 4 minutes may not)
     } finally { setSandTime(was); setPads([]) }

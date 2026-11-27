@@ -222,9 +222,16 @@ describe('docking with a skiff at the quay end', () => {
 describe('the old trips are untouched (Q534: the soak\'s pier-graze baselines)', () => {
   // Recorded by running src/sim/skiffs.ts AS IT WAS AT HEAD (before slice 4) for 600 s with the player 150 m off village `vi`'s harbour, no big ships, the world's own hash: [id, x, z, heading, trips] of every
   // skiff left. With the errand roll off (`TUNING.skiffs.marinaChance` 0) the present code must reproduce them exactly: the weighted draw, its random numbers, the steering of a skiff that passes a marina.
-  const PIN: Record<string, number[][]> = {"1/0":[[0,-26.19,-122.98,0.72,5],[1,-1.98,6.05,-2.164,10],[3,-23.73,-128.95,0.779,20],[5,-173.4,-195.58,1.584,25],[7,18.36,281.51,0.866,25],[8,347.63,352.97,-1.343,24],[12,475.85,253.64,0.104,12],[13,22.55,281.74,1.352,1]],"1/2":[[0,-28.49,-137.48,0.556,6],[1,41.16,220.03,-0.303,11],[3,-465.41,-105.56,2.229,32],[5,-552.45,79.13,-1.576,61],[7,-407.86,-165.58,-1.72,40],[8,-493.63,-168.45,-2.395,28],[13,-450.53,-86.86,0.473,37],[14,-42.56,136.17,-2.452,2]],"2/0":[[0,296.48,359.88,1.703,98],[1,180.82,414.23,-0.304,35],[2,320.16,-280.92,-0.657,22],[5,275.88,-245.61,1.611,11],[7,19.9,283.96,1.99,26],[8,123.04,137.66,-2.785,21],[10,14.39,285.78,1.354,9],[11,339.7,53.31,-2.48,4]],"4/1":[[1,222.26,-54.37,-2.47,17],[2,333.39,89.86,0.444,32],[6,224.58,-331.73,-2.996,9],[7,435.53,-204.84,0.148,19],[8,375.58,-597.25,2.837,11],[10,246.18,-193.54,-0.177,10],[11,29.66,63.25,1.516,9],[12,369.77,106.52,0.915,18]]}
+  // Q534 CI fix (2026-11-27): the pins are PER PLATFORM. V8's Math.sin / cos / atan2 / exp ... differ in the last bit between macOS arm64 and Linux x64 (a hash of 200 000 values each: 16 of 20
+  // functions differ, node 22 on both), and 600 s of steering amplifies one bit into another trip. Linux x64 (the CI image) was recorded from src/sim/skiffs.ts as of f15d049 (before slice 4) in node:22-bookworm,
+  // and the present code reproduced it there. Another platform has no pin: the test is skipped there (record one the same way to add it).
+  const PINS: Record<string, Record<string, number[][]>> = {
+    'darwin-arm64': {"1/0":[[0,-26.19,-122.98,0.72,5],[1,-1.98,6.05,-2.164,10],[3,-23.73,-128.95,0.779,20],[5,-173.4,-195.58,1.584,25],[7,18.36,281.51,0.866,25],[8,347.63,352.97,-1.343,24],[12,475.85,253.64,0.104,12],[13,22.55,281.74,1.352,1]],"1/2":[[0,-28.49,-137.48,0.556,6],[1,41.16,220.03,-0.303,11],[3,-465.41,-105.56,2.229,32],[5,-552.45,79.13,-1.576,61],[7,-407.86,-165.58,-1.72,40],[8,-493.63,-168.45,-2.395,28],[13,-450.53,-86.86,0.473,37],[14,-42.56,136.17,-2.452,2]],"2/0":[[0,296.48,359.88,1.703,98],[1,180.82,414.23,-0.304,35],[2,320.16,-280.92,-0.657,22],[5,275.88,-245.61,1.611,11],[7,19.9,283.96,1.99,26],[8,123.04,137.66,-2.785,21],[10,14.39,285.78,1.354,9],[11,339.7,53.31,-2.48,4]],"4/1":[[1,222.26,-54.37,-2.47,17],[2,333.39,89.86,0.444,32],[6,224.58,-331.73,-2.996,9],[7,435.53,-204.84,0.148,19],[8,375.58,-597.25,2.837,11],[10,246.18,-193.54,-0.177,10],[11,29.66,63.25,1.516,9],[12,369.77,106.52,0.915,18]]},
+    'linux-x64': {"1/0":[[0,-26.19,-122.98,0.72,5],[1,-1.98,6.05,-2.164,10],[3,-23.73,-128.95,0.779,20],[5,-173.4,-195.58,1.584,25],[7,18.36,281.51,0.866,25],[8,347.63,352.97,-1.343,24],[12,475.85,253.64,0.104,12],[13,22.55,281.74,1.352,1]],"1/2":[[0,-28.49,-137.48,0.556,6],[1,41.16,220.03,-0.303,11],[3,-465.41,-105.56,2.229,32],[5,-552.45,79.13,-1.576,61],[7,-407.86,-165.58,-1.72,40],[8,-493.63,-168.45,-2.395,28],[13,-450.53,-86.86,0.473,37],[14,-109.6,83.55,-1.789,3]],"2/0":[[0,296.48,359.88,1.703,98],[1,180.82,414.23,-0.304,35],[2,320.16,-280.92,-0.657,22],[5,275.88,-245.61,1.611,11],[7,19.9,283.96,1.99,26],[8,123.04,137.66,-2.785,21],[10,14.39,285.78,1.354,9],[11,339.7,53.31,-2.48,4]],"4/1":[[1,222.26,-54.37,-2.47,17],[2,333.39,89.86,0.444,32],[6,224.58,-331.73,-2.996,9],[7,435.53,-204.84,0.148,19],[8,375.58,-597.25,2.837,11],[10,246.18,-193.54,-0.177,10],[11,29.66,63.25,1.516,9]]},
+  }
+  const PIN = PINS[`${process.platform}-${process.arch}`]
   const round = (a: number[][]): number[][] => a.map(([id, x, z, h, t]) => [id!, Math.round(x! * 100) / 100, Math.round(z! * 100) / 100, Math.round(h! * 1000) / 1000, t!])
-  it('with the errand roll at 0 the skiffs of four villages on three seeds end exactly where the pre-errand code left them after 600 s', () => {
+  it.skipIf(!PIN)('with the errand roll at 0 the skiffs of four villages on three seeds end exactly where the pre-errand code left them after 600 s (pinned per platform)', () => {
     const was = TUNING.skiffs.marinaChance
     TUNING.skiffs.marinaChance = 0
     try {
@@ -235,7 +242,7 @@ describe('the old trips are untouched (Q534: the soak\'s pier-graze baselines)',
           const ctx: SkiffCtx = { seed, villages: w.villages.map((q) => q.village), islands: w.islands, bigShips: [], player: { x: vil.cx + vil.harbor[0] * 150, z: vil.cz + vil.harbor[1] * 150, vx: 0, vz: 0 }, hash: w.hash, tick: 0 }
           const st = fillSkiffs(seed, ctx)
           for (let i = 0; i < 600 * 60; i++) { ctx.tick = i; stepSkiffs(st, ctx, FRAME) }
-          expect(round(st.skiffs.map((q) => [q.id, q.x, q.z, q.heading, q.trips])), `seed ${seed} village ${vi}`).toEqual(PIN[`${seed}/${vi}`])
+          expect(round(st.skiffs.map((q) => [q.id, q.x, q.z, q.heading, q.trips])), `seed ${seed} village ${vi}`).toEqual(PIN![`${seed}/${vi}`])
         } finally { setPads([]) }
       }
     } finally { TUNING.skiffs.marinaChance = was }

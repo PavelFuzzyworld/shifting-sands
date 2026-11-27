@@ -48,6 +48,7 @@ import { drawStormWall, setStormWall } from './render/stormWall.ts'
 import { drawRiftFog } from './render/riftFog.ts'
 import { newArrivalTour, introPhase, introPose, introTitleAlpha, stepIntro, villageReach, type ArrivalTour, type ShowOff, type ShowPose } from './sim/arrivalTour.ts'
 import { newSightScene, type SightKind, type SightScene } from './sim/sightScene.ts'
+import { courseTourPose, newCourseTour, type CourseTour } from './sim/courseTour.ts'
 import { sightTitle, type SightTitle } from './content/sighting.ts'
 import { newVignette, sceneShot, secondShot, stepVignette, vignetteBack, vignetteLine, type Vignette, type VignetteKind } from './sim/vignette.ts'
 import { launchShow, newFireworks, stepFireworks } from './sim/fireworks.ts'
@@ -544,6 +545,8 @@ let purse: Purse = emptyPurse()
 let raceBook: RaceBook = emptyRaceBook()
 let race: Race | undefined
 let raceWant: number | undefined
+/** Q239: the course whose fly-over waits until AFTER this tick's scene step (`armWantedRace`; the start sits below `stepTour_` in the update, so the undocking's Skip of this tick never reaches it); dropped if anything else is up then, or the race is no longer armed (then it plays at the next arming). */
+let courseWant: number | undefined
 /** Q239: true only while the Race row (or the first-sail tips it opened) undocks: any other Sail on drops `raceWant`. */
 let raceKeep = false
 let raceSceneGold = false // (the finish scene: the clock is set to a Gold run on the first tick, when the vessel is known)
@@ -985,7 +988,7 @@ function setVillage(sc: Scene | undefined, buildSets = true): void {
   playerSkills = persistent && world && !UTOPIA ? loadSkills(world.seed) : BASE_SKILLS // (Q657)
   charStates = persistent && world && !UTOPIA ? loadCharacters(world.seed) : new Map() // (Q660)
   raceBook = persistent && world && !UTOPIA ? loadRaces(world.seed, world.villages.length) : emptyRaceBook() // (Q239: a scene or Utopia starts with no records; a race in progress is never saved)
-  race = undefined; raceWant = undefined; raceQuitT = 0; raceQuitLatch = true; raceSceneGold = false; raceSplit = undefined
+  race = undefined; raceWant = undefined; courseWant = undefined; raceQuitT = 0; raceQuitLatch = true; raceSceneGold = false; raceSplit = undefined
   if (world && sc?.terrain?.biome !== 'dunes') getCourses(world.seed) // (Q239: the race courses are placed now, behind the loading, not at the first tile: about a second)
   if (sc?.race && world) sceneRaceSetup(sc)
   if (trainsState) markMoving(trainsState.pass, scatter.waiting) // (Q621: who of the pool is on the move, from the pool itself)
@@ -1925,6 +1928,17 @@ function armWantedRace(): void {
   raceWant = undefined
   if (vi === undefined || !world || !courseOf(world.seed, vi)) return
   race = armRace(vi, playerVessel); raceQuitT = 0; raceQuitLatch = true
+  courseWant = vi // (the fly-over starts later in this tick, AFTER the scene step (review): the undocking's Skip of this tick must not skip it too, and the 'undocked' case restores the player's camera first, which the scene then keeps and gives back)
+}
+/** Q239: the course fly-over (src/sim/courseTour.ts), the first time village `vi`'s course is armed (saved in the story flags when it starts: a Skip or a reload during it does not bring it back); not in scenes, Utopia, or with the tours off. */
+function startCourseTour(vi: number, force = false): void {
+  const c = world ? courseOf(world.seed, vi) : undefined
+  if (!c || tour || sight || !force && (SCENE || UTOPIA || !TUNING.races.tour.on || !TUNING.arrival.tour || storyFlags.courses?.includes(vi))) return // (force: the test hook and screenshots)
+  if (!force) { storyFlags = { ...storyFlags, courses: [...(storyFlags.courses ?? []), vi] }; saveStoryNow() }
+  const from = playerView()
+  beginIntro()
+  const ct = newCourseTour(c, from)
+  tour = { vi, name: c.name, show: ct.show, course: ct }
 }
 /** Q239: accepts the Mayor's open rung for this village's course; its quest row points at the start gate. */
 function raceAskRow(): void {
@@ -2010,7 +2024,7 @@ const raceHudNow = (): string | undefined => { const c = raceCourseNow(), m = ra
 /** Q239: the pieces of the race in progress: armed = its start gate and arrow, running = only the next gate, none otherwise (src/render/raceGates.ts, src/sim/raceGateSet.ts). */
 function updateRaceGatesNow(): void {
   if (!raceGates) return
-  raceGates.update(raceCourseNow(), race, groundHere)
+  raceGates.update(raceCourseNow(), race, groundHere, !!tour?.course && race?.vi === tour.vi)
 }
 /** Q239 (gates review): where the HUD arrow, its distance and the minimap flag lead: the next gate, or its approach side while the ship is past its line (src/sim/raceFlow.ts raceGuidePoint). The gold column stays on the gate itself (`raceMarkNow`). */
 const raceGuideNow = (): { x: number; z: number } | undefined => { const c = raceCourseNow(), m = race && c && race.phase !== 'over' ? c.marks[race.phase === 'armed' ? 0 : race.next] : undefined; return m ? raceGuidePoint(m, sim.x, sim.z) : undefined }
@@ -2088,7 +2102,7 @@ const captionLogo = (vi: number): { tile: TileInfo; color: Color } | undefined =
 /** Q375: the first-arrival tour of a village (src/sim/arrivalTour.ts); Q620: like every introduction scene, from the player's view with the time frozen: the camera flies to the village, circles it
  *  with its name in big white letters, and flies back. `tourWant` = a village found while another scene, a menu or the map was up: its tour starts as soon as nothing else is. `tourCam` = the
  *  player's camera, given back after. `introBars` = the letterbox of the introduction scenes: in while one plays, out after it (the time already runs again then, Pavel's order). */
-let tour: ArrivalTour | undefined
+let tour: (ArrivalTour & { course?: CourseTour }) | undefined // (Q239: `course` = the course fly-over, which runs as a tour: every check for a scene holds for it too)
 let tourWant: number | undefined, tourCam: CamPose | undefined
 let introBars = 0
 /** The player's view now, as a ShowOff pose (the camera's eased pivot less the engine's pivot offset, and its pole). */
@@ -2127,10 +2141,10 @@ function restoreAfterScene(): void {
   }
 }
 /** Q620: one tick of an introduction scene's camera, the thing at (x, z): the pose now, put on the camera at once (the path is already smooth); Skip flies back from here. */
-function stepShowCam(sh: ShowOff, x: number, z: number, skip: boolean): boolean {
-  const now = introPose(sh, x, heightAt(SEED, x, z), z)
+function stepShowCam(sh: ShowOff, x: number, z: number, skip: boolean, poseOf: () => ShowPose = () => introPose(sh, x, heightAt(SEED, x, z), z)): boolean {
+  const now = poseOf()
   const done = stepIntro(sh, 1 / 60, skip, now).done
-  const p = done ? now : introPose(sh, x, heightAt(SEED, x, z), z)
+  const p = done ? now : poseOf()
   cam.target = vec3(p.x, p.y, p.z)
   cam.yaw = p.yaw; cam.pitch = p.pitch; cam.distance = Math.min(TUNING.camera.distanceMax, p.distance)
   cam.snap()
@@ -2255,6 +2269,7 @@ function updateSights(): void {
 /** One tick of the tour: the camera (Q620: flies to the village, circles it, flies back), the end. Skip flies back at once. */
 function stepTour_(skip: boolean): void {
   const t = tour
+  if (t?.course) { const ct = t.course; if (stepShowCam(t.show, 0, 0, skip, () => courseTourPose(ct, (x, z) => heightAt(SEED, x, z)))) endTour(); return } // (Q239: the course fly-over)
   const v = t && world?.villages[t.vi]
   if (!t || !v) return
   if (stepShowCam(t.show, v.village.cx, v.village.cz, skip)) endTour()
@@ -4975,7 +4990,8 @@ async function gameInit(): Promise<void> {
     setPaused: (on: boolean) => { if (pause.paused !== on) togglePause(pause) },
     menuState: () => ({ sel: menu.sel, tab: menu.tab, rows: [...pauseItems()] }),
     openBookTab: (i: number) => { if (!questsOpen) openQuests(); const q = questWorldNow(); if (q) openBookTab(q, i) },
-    tour: () => (tour ? { vi: tour.vi, name: tour.name, t: tour.show.t, length: tour.show.length, phase: introPhase(tour.show) } : undefined),
+    courseTour: (vi: number) => startCourseTour(vi, true), // (Q239: the course fly-over, whatever was shown)
+    tour: () => (tour ? { vi: tour.vi, name: tour.name, course: !!tour.course, t: tour.show.t, length: tour.show.length, phase: introPhase(tour.show) } : undefined),
     waypoint: () => ({ waypoint, cursor: { ...mapCursor }, hint: waypoint ? waypointHint(waypoint, sim.x, sim.z) : '', highlights: highlightList.length }),
     setWaypoint: (x: number, z: number, quest?: string) => setWaypointNow(quest ? { x, z, quest } : { x, z }),
     /** Q346, for tests and screenshots: the Quests menu (open, selection, rows), open it, and set the timber jobs (villages waiting, loads aboard). */
@@ -6092,6 +6108,7 @@ function gameUpdateBody(): void {
   if (tour) stepTour_(act.skipCinematic) // (Q375: the first-arrival tour)
   else if (sight) stepSight_(act.skipCinematic) // (Q536: the first-sighting scene)
   else if (tourWant !== undefined && !glass.on && !anyCine() && !anyMenu() && !pause.map && !questsOpen && !fight && !blackout && !outScene && !boarding && !landing && !talk) { startTour(tourWant); tourWant = undefined } // (review, Q620: a frozen 8 s flight must not start in a fight or a scene)
+  if (courseWant !== undefined) { const vi = courseWant; courseWant = undefined; if (!tour && !sight && race?.vi === vi && race.phase === 'armed' && !glass.on && !anyCine() && !anyMenu() && !pause.map && !questsOpen && !fight && !blackout && !outScene && !boarding && !landing && !talk) startCourseTour(vi) } // (Q239: the course fly-over, after this tick's scene step: keep this line BELOW `if (tour) stepTour_(`)
   if (!tour && !sight) updateSights()
   pollAlmanac()
   skillsTipPoll()
@@ -6583,7 +6600,7 @@ function gameRenderPostBody(): void {
     else if (tour || sight) captionKept = '' // (Q375: the tour has the big title, no caption; Q536: nor the sighting scene)
     else if (trainBars ? trainDock.phase !== 'idle' : dock.phase !== 'idle') captionKept = trainBars ? (trainText(trainDock.phase === 'undocking' ? 'captionUndock' : trainDock.phase === 'coupling' ? 'captionCouple' : trainDock.phase === 'uncoupling' ? 'captionUncouple' : trainDock.phase === 'catchup' ? 'captionCatch' : 'captionApproach', { train: tn })) : dockCaption(name) // (Q347: the second half of each scene is a person talking) // (once the flow is idle the bars fade out 0.6 s: they keep the last words)
     if (!(trainBars && trainDock.phase === 'locked')) drawCaption(captionKept, W, H, bars, captionLogo) // (Q639 review: the train menu is up: the closing bars' last words are gone)
-    const title = tour ? sightTitle('village', tour.name) : sight?.title, sc = (tour ?? sight)?.show
+    const title = tour ? sightTitle(tour.course ? 'course' : 'village', tour.name) : sight?.title, sc = (tour ?? sight)?.show
     if (title && sc) { // Q375: the village's name in big white letters between the bars; Q536: the same for the first pirate and each train: the small head over the big name
       const a = introTitleAlpha(sc), em = (t: string): number => measure(t, 100, titleFont()) / 100, size = Math.min(W * 0.8 / Math.max(2.2, em(title.name)), H * 0.14, 110), head = Math.min(size * 0.42, W * 0.9 / Math.max(4.4, em(title.head))), // (Q682: Special Elite, measured, not the old 0.55 em a letter of the device font)
          top = barHeight(H, bars) + H * 0.03

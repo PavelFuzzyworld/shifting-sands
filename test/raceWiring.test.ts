@@ -33,7 +33,7 @@ describe('main.ts wiring', () => {
     expect(src).toMatch(/raceBook = persistent && world && !UTOPIA \? loadRaces\(world\.seed, world\.villages\.length\) : emptyRaceBook\(\)/)
     expect(src).toMatch(/const saveRacesNow = \(\): void => \{ if \(persistent && world && !UTOPIA && !SCENE\) saveRaces\(world\.seed, raceBook\) \}/)
     expect(src).not.toMatch(/saveRaces\(world\.seed, \{[^}]*race\b/) // (only the book)
-    expect(src).toMatch(/race = undefined; raceWant = undefined; raceQuitT = 0/) // (a load starts with no race)
+    expect(src).toMatch(/race = undefined; raceWant = undefined; courseWant = undefined; raceQuitT = 0/) // (a load starts with no race, nor a waiting course fly-over)
   })
   it('reset everything (and New game, which calls it) clears the races: the 28th key', () => {
     expect(src).toMatch(/clearCharacters\(seed\), clearRaces\(seed\)\]\.every\(Boolean\) \/\/ all twenty-eight run/)

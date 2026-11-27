@@ -22,7 +22,7 @@ const SEEDS = [1, 2, 3, 4, 5, 6, 7, 8]
 const K = TUNING.outcrops
 afterEach(() => { K.count = 3; resetOutcropCache() })
 
-const WORST = { models: 26, tris: 32461, inst: 194, own: 130 } // measured; set below
+const WORST = { models: 26, tris: 29475, inst: 188, own: 130 } // measured; set below (tris 32461 -> 29475, inst 194 -> 188 when the race courses (Q239) cleared their corridors, measured in the CI image 2026-11-27; the soak runs only there, Linux x64)
 const reach = (o: Outcrop): number => Math.hypot(o.w, o.d) * o.cell / 2 + K.apron + K.blend
 
 describe('outcrops: placement', () => {
@@ -246,6 +246,6 @@ describe('outcrops: budget and assets', () => {
     expect(worstOwn).toBeLessThanOrEqual(200)
     expect(worstOwn).toBeLessThanOrEqual(WORST.own) // the outcrop's own instances in a tile
     expect(worstInst).toBeLessThanOrEqual(600)
-    if (SOAK) { expect(worstModels).toBe(WORST.models); expect(worstTris).toBe(WORST.tris); expect(worstInst).toBe(WORST.inst); expect(worstOwn).toBe(WORST.own) } // (the exact maxima are a statistic of seeds 1-20)
+    if (SOAK) { const got = { models: worstModels, tris: worstTris, inst: worstInst, own: worstOwn }; expect(got, `measured ${JSON.stringify(got)}`).toEqual(WORST) } // (the exact maxima are a statistic of seeds 1-20)
   }, ciTime(120_000))
 })

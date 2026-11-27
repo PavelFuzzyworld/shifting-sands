@@ -2451,6 +2451,30 @@ if (names.includes('races') || names.includes('races-overview') || names.include
   }
   console.log('races', errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
 }
+if (names.includes('race-tour')) { // Q239: the course fly-over (src/sim/courseTour.ts) of village 1's course, started by the test hook in the race-start scene: shots through the flight in, the glide and the flight back: screenshots/q239/<date>-tour-*.png
+  mkdirSync('screenshots/q239', { recursive: true })
+  const errors = []
+  for (const [label, viewport, query] of [['desktop', { width: 1280, height: 720 }, ''], ['touch-844x390', { width: 844, height: 390 }, '&touch']]) {
+    const page = await browser.newPage({ viewport, deviceScaleFactor: 1 })
+    page.on('pageerror', (e) => errors.push(e.message))
+    await page.addInitScript(() => { navigator.getGamepads = () => []; try { localStorage.clear() } catch { /* fresh */ } })
+    await page.goto(`${base}?scene=race-start${query}`)
+    await page.waitForFunction(() => window.__spike, null, { timeout: 60000 })
+    await page.evaluate(() => { window.__spike.advance(0.1); window.__spike.setControls(false) }); await page.waitForTimeout(2500)
+    await page.evaluate(() => window.__spike.courseTour(1))
+    const at = [0.25, 0.45, 0.6, 0.75, 0.9] // (shares of the scene: the flight in, the glide's start, middle and end, the flight back)
+    let k = 0
+    for (let i = 0; i < 400 && k < at.length; i++) {
+      const t = await page.evaluate(() => window.__spike.tour())
+      if (!t) break
+      if (t.t / t.length >= at[k]) { await page.screenshot({ path: shotPath(`screenshots/q239/tour-${label}-${k + 1}.png`) }); console.log('tour', label, k + 1, JSON.stringify({ t: Math.round(t.t * 10) / 10, phase: t.phase, course: t.course, gates: await page.evaluate(() => window.__spike.raceGates?.()) })); k++ }
+      await page.waitForTimeout(30)
+    }
+    console.log('tour', label, 'gates now', await page.evaluate(() => window.__spike.raceGates?.()))
+    await page.close()
+  }
+  console.log('race-tour', errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
+}
 if (names.includes('race-gates')) { // Q239 gates redesign (Pavel 2026-11-26): the start gate with its arrow from the approach side, from the side, the next (plain) gate of a run and the finish gate: screenshots/q239/<date>-gates-*.png
   mkdirSync('screenshots/q239', { recursive: true })
   const errors = []

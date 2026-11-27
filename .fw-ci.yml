@@ -17,7 +17,7 @@ soak:
   rules:
     - if: '$CI_PIPELINE_SOURCE == "schedule" || $CI_PIPELINE_SOURCE == "web" || $CI_COMMIT_TAG'
       when: always
-  timeout: 90m
+  timeout: 120m # (90 until 2026-11-27: the race courses (Q239) are placed for every world a test builds, and the soak of f32bb3f ran past 90 min)
   # Only on a runner tagged `heavy` (TrueNAS), never the polite 2-CPU laptop runner. fw tags apply to the whole pipeline (of the jobs that
   # run), so deploy-check runs there too when the soak runs; a push pipeline (deploy-check only) may run on any runner.
   tags: [heavy]
