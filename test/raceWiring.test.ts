@@ -14,6 +14,10 @@ import { bookTabs } from '../src/sim/book.ts'
 const src = readFileSync('src/main.ts', 'utf8')
 
 describe('main.ts wiring', () => {
+  it('the race line and arrow show only over the open world, never over the pause menu, the map, the Logbook, a conversation or a dock menu (Pavel\'s play-test 2026-11-26)', () => {
+    expect(src).toMatch(/if \(!pause\.paused && !pause\.map && !cine && !fight\?\.aim && !glass\.on && !questsUp && !docked && !talk && !anyMenu\(\)\) drawRaceTimer\(\)/)
+    expect(src).not.toMatch(/drawClock\(\); drawRaceTimer\(\)/)
+  })
   it('review fixes: the quit hold latches a Cross already down; an armed race ends silently when far or when an action hold is done; only the Race row (or its tips) keeps raceWant; the finish gate has its own loss line', () => {
     expect(src).toMatch(/anyMenu\(\)\) \{ raceQuitT = 0; raceQuitLatch = down; return \}/)
     expect(src).toMatch(/courseDist\(c0, sim\.x, sim\.z\) > TUNING\.races\.armedLeave/)

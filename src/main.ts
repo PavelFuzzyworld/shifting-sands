@@ -6236,12 +6236,16 @@ function drawRaceTimer(): void {
   if (!mk || !cam) return
   const dd = raceArrowDir(sim.x, sim.z, mk.x, mk.z, cam.yaw)
   if (!dd) return
-  const d = vec2(dd.x, dd.y), n = vec2(-d.y, d.x), k = (L.touch ? 0.7 : 1) * L.scale, ax = r.x + r.w / 2, ay = r.y + r.h / 2 + Math.min(r.h, size * 1.5) / 2 + 26 * k
+  const d = vec2(dd.x, dd.y), n = vec2(-d.y, d.x), k = (L.touch ? 0.7 : 1) * L.scale, ax = r.x + r.w / 2, ay = r.y + r.h / 2 + Math.min(r.h, size * 1.5) / 2 + 40 * k
   const P = (x: number, y: number) => vec2(x, -y) // (drawPoly's local y is flipped against the screen's)
-  const gold = new Color(1, 0.84, 0.3), tail = d.scale(-14 * k), head = d.scale(8 * k)
-  drawLine(vec2(ax + tail.x, ay + tail.y), vec2(ax + head.x, ay + head.y), 6 * k, gold, vec2(), 0, false, true)
-  const tip = d.scale(12 * k), b1 = d.scale(-6 * k).add(n.scale(10 * k)), b2 = d.scale(-6 * k).add(n.scale(-10 * k))
-  drawPoly([P(tip.x, tip.y), P(b1.x, b1.y), P(b2.x, b2.y)], gold, 0, BLACK, vec2(ax + head.x, ay + head.y), 0, false, true)
+  // (Pavel 2026-11-26: "the yellow arrow is hard to see, please give it borders": a dark disc behind it, a black outline round the shaft and the head, a little larger)
+  const gold = new Color(1, 0.84, 0.3), q = 1.35 * k, tail = d.scale(-14 * q), head = d.scale(8 * q)
+  drawCircle(vec2(ax, ay), 52 * q, new Color(0.04, 0.05, 0.09, 0.45), 0, BLACK, false, true)
+  const tail0 = d.scale(-16.5 * q), neck = d.scale(2.5 * q) // (the black shaft starts 2.5 q further back: a border at the tail too; the gold shaft stops at the head's base, so the head's outline does not cross it)
+  drawLine(vec2(ax + tail0.x, ay + tail0.y), vec2(ax + head.x, ay + head.y), 11 * q, BLACK, vec2(), 0, false, true)
+  const tip = d.scale(12 * q), b1 = d.scale(-6 * q).add(n.scale(10 * q)), b2 = d.scale(-6 * q).add(n.scale(-10 * q))
+  drawPoly([P(tip.x, tip.y), P(b1.x, b1.y), P(b2.x, b2.y)], gold, 3 * q, BLACK, vec2(ax + head.x, ay + head.y), 0, false, true)
+  drawLine(vec2(ax + tail.x, ay + tail.y), vec2(ax + neck.x, ay + neck.y), 6 * q, gold, vec2(), 0, false, true)
 }
 
 /** Speed (bottom right; Q328: knots only, one line). The gears are removed for now: R2 is the throttle. */
@@ -6473,7 +6477,8 @@ function gameRenderPostBody(): void {
     if (track) { const touch = touchWidgets(); drawNowPlaying(W, H, menuPanel(menuLay(touch), W, touch), touch ? (touchDom?.layout().scale ?? 1) : Math.max(0.5, Math.min(W / 1280, H / 720)), track) } }
   if (TUNING.ship.windEnabled && !pause.map && !cine) drawWindCompass(110, H - 120)
   const touchPaused = touchWidgets() && pause.paused // the touch pause menu fills the screen: no clock or speed over its rows
-  if (!pause.map && !touchPaused && !cine && !fight?.aim && !glass.on && !(docked && touchWidgets())) { drawSpeed(); drawClock(); drawRaceTimer() }
+  if (!pause.map && !touchPaused && !cine && !fight?.aim && !glass.on && !(docked && touchWidgets())) { drawSpeed(); drawClock() }
+  if (!pause.paused && !pause.map && !cine && !fight?.aim && !glass.on && !questsUp && !docked && !talk && !anyMenu()) drawRaceTimer() // (Pavel's play-test 2026-11-26: the race line and arrow showed over the pause menu: only over the open world, like the waypoint hint)
   if (!pause.map && !pause.paused && !cine && !docked && !fight?.aim && !glass.on && settings.minimap !== 'off') {
     drawMinimap({
       rect: hudNow().minimap, mode: settings.minimap, northUp: settings.minimapNorthUp,
