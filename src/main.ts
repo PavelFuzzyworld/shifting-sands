@@ -107,7 +107,9 @@ import { courseName, raceText } from './content/races.ts'
 import { raceLine, type RaceLineView } from './sim/raceLine.ts'
 import { bestSplits, formatDelta, keepSplits, splitDelta, withSplits } from './sim/raceSplits.ts'
 import { raceCue, RACE_CUE_GAP, type RaceCueId } from './audio/raceSounds.ts'
-import { loadRaces, saveRaces, clearRaces } from './mapStore.ts'
+import { loadRaces, saveRaces, clearRaces, loadPhotoRequests, savePhotoRequests, clearPhotoRequests } from './mapStore.ts'
+import { acceptPhotoRequest, creditPhoto, currentPhotoRung, emptyPhotoBook, HOMED, kindOfSubject, ladderOf, photoInfoFor, photoQuestRows, showPhotoRequest, type PhotoBook, type PhotoKind, type PhotoPlace, type PhotoReqInfo } from './sim/photoRequests.ts' // Q342: the Mayors' photo requests
+import { photoReqText } from './content/photoRequests.ts'
 import { exploredMarinas, getMarinas, marinaAtVi, marinaDockSource, marinaNear, marinaOfVi, marinaSourceAt, marinaVi, resetMarinaCache, toWorld as marinaPoint, type Marina } from './sim/marinas.ts'
 import { marinaNewsLines, marinaNewsTalk, marinaSale, marinaSaleInfo, sellAtMarina } from './sim/marinaVisit.ts'
 import { edgeRadius, forestTint, getForests } from './sim/forests.ts'
@@ -186,7 +188,7 @@ import { vesselText } from './content/vessel.ts'
 import { ghostView as ghostRead, stepGhost, type Ghost } from './sim/ghost.ts'
 import { agentPose, agentsLayoutKey, callOut, encodeAgents, newWorldAgents, nightOf, settleVillage, stepVillage, type WorldAgents } from './sim/agents.ts'
 import { groundAt, ofKind, standsOf, villagersOf, type Villager } from './sim/villagers.ts'
-import { newPets, petMarks, petPoses, petsValid, stepPets } from './sim/pets.ts'
+import { newPets, petMarks, petPoses, petsValid, petVillages, stepPets } from './sim/pets.ts'
 import { cropPlacements, stageOf } from './sim/gardens.ts'
 import { DOCK_MODELS, DOCK_SLOTS, nearestDock, nearestPier, type Placed, type Village } from './sim/village.ts'
 import type { SizeClass } from './sim/villageSpec.ts'
@@ -543,6 +545,8 @@ let scatter: ScatterState = emptyScatter()
 let purse: Purse = emptyPurse()
 /** Q239 (Pavel 2026-11-26): the race records and the race requests taken on (saved per world, src/sim/raceSave.ts; never in Utopia or a scene), the race in progress (NOT saved: a reload loses it), the village whose course the Mayor's row asked to arm at the next undocking, and the quit hold (s held, `raceQuitLatch` = Cross must be released first). */
 let raceBook: RaceBook = emptyRaceBook()
+/** Q342: the Mayors' photo requests taken on (src/sim/photoRequests.ts; saved per world seed, never in Utopia or a scene). */
+let photoBook: PhotoBook = emptyPhotoBook()
 let race: Race | undefined
 let raceWant: number | undefined
 /** Q239: the course whose fly-over waits until AFTER this tick's scene step (`armWantedRace`; the start sits below `stepTour_` in the update, so the undocking's Skip of this tick never reaches it); dropped if anything else is up then, or the race is no longer armed (then it plays at the next arming). */
@@ -988,9 +992,11 @@ function setVillage(sc: Scene | undefined, buildSets = true): void {
   playerSkills = persistent && world && !UTOPIA ? loadSkills(world.seed) : BASE_SKILLS // (Q657)
   charStates = persistent && world && !UTOPIA ? loadCharacters(world.seed) : new Map() // (Q660)
   raceBook = persistent && world && !UTOPIA ? loadRaces(world.seed, world.villages.length) : emptyRaceBook() // (Q239: a scene or Utopia starts with no records; a race in progress is never saved)
+  photoBook = persistent && world && !UTOPIA ? loadPhotoRequests(world.seed) : emptyPhotoBook() // (Q342: a scene or Utopia starts with none)
   race = undefined; raceWant = undefined; courseWant = undefined; raceQuitT = 0; raceQuitLatch = true; raceSceneGold = false; raceSplit = undefined
   if (world && sc?.terrain?.biome !== 'dunes') getCourses(world.seed) // (Q239: the race courses are placed now, behind the loading, not at the first tile: about a second)
   if (sc?.race && world) sceneRaceSetup(sc)
+  if (sc?.photoReq && world) scenePhotoSetup(sc)
   if (trainsState) markMoving(trainsState.pass, scatter.waiting) // (Q621: who of the pool is on the move, from the pool itself)
   owedList = persistent && world ? loadOwed(world.seed, strandedList.length) : []; arrivedHere.clear(); metList = persistent && world ? loadMet(world.seed, strandedList.length, world.villages.length) : []
   applyRescue(persistent && world ? loadRescue(world.seed, strandedList.length) : (sc && sceneRescue(sc)) || { aboard: [], home: [] })
@@ -1538,7 +1544,8 @@ function sellAtMarinaNow(): void {
 /** What the village menu says about the village the ship lies at (a houseboat village: its own flat menu). */
 function villageInfoNow(): VillageInfo | undefined {
   const i = villageInfoBase(), r = i && !i.marina && !i.shout ? raceInfoNow(dock.vi) : undefined // (Q239: the Mayor's race rows: a real dock only)
-  return i && r ? { ...i, race: r } : i
+  const p = i && !i.marina && !i.shout ? photoInfoNow(dock.vi) : undefined // (Q342: and the Mayor's photo request, with the camera)
+  return i && (r || p) ? { ...i, ...(r ? { race: r } : {}), ...(p ? { photo: p } : {}) } : i
 }
 function villageInfoBase(): VillageInfo | undefined {
   if (marinaOfVi(dock.vi) !== undefined) return marinaInfoNow()
@@ -1803,6 +1810,8 @@ function onDockEvent(e: DockEvent): void {
       else if (e.row === 'race') raceRow() // Q239: set sail at once, the race armed
       else if (e.row === 'raceAsk') raceAskRow()
       else if (e.row === 'raceReport') raceReportRow()
+      else if (e.row === 'photoAsk') photoAskRow()
+      else if (e.row === 'photoShow') photoShowRow()
       else if (e.row === 'haroldShow') haroldShow()
       else if (e.row === 'haroldEdith') haroldTellEdith()
       else if (e.row === 'haroldShowEdith') haroldShowEdith()
@@ -1955,6 +1964,88 @@ function raceReportRow(): void {
   raceBook = r.book; saveRacesNow()
   notify(earnCoins('race', r.pay, dock.vi).text, 3.5)
 }
+// ---- Q342: the Mayors' photo requests (src/sim/photoRequests.ts; Pavel 2026-11-27: a ladder like the race requests, any photo of the right subject counts)
+const savePhotoReqNow = (): void => { if (persistent && world && !UTOPIA && !SCENE) savePhotoRequests(world.seed, photoBook) }
+let photoKindsMemo: { world: NonNullable<typeof world>; kinds: ReadonlySet<PhotoKind> } | undefined
+/** The kinds of subject this world HAS, from the seed alone (never from live state: a ladder must not drift between loads): a lighthouse, a trade ship (a trade route), a train (two villages), a herd / big cats (the animals the seed places), house cats, pirates (the bands the seed spawns); the ghost ship and the sand fish are in every world. */
+function photoKindsNow(): ReadonlySet<PhotoKind> {
+  if (!world) return new Set()
+  if (photoKindsMemo?.world === world) return photoKindsMemo.kinds
+  const w = world, an = newAnimals(w.seed), kinds = new Set<PhotoKind>(['sandfish', 'ghost'])
+  if (getLighthouses(w.seed).length > 0) kinds.add('lh')
+  if (w.routes.some((r) => r.kind === 'trade')) kinds.add('ship')
+  if (w.villages.length > 1) kinds.add('train')
+  if (an.herds.length > 0) kinds.add('herd')
+  if (an.cats.length > 0) kinds.add('bigcat')
+  if (petVillages(w.seed, w.villages.length, haroldOf(w)?.vi).length > 0) kinds.add('pet')
+  if (spawnPirates(w.seed, w.routes).ships.length > 0) kinds.add('pirate')
+  photoKindsMemo = { world: w, kinds }
+  return kinds
+}
+const photoLadderNow = (vi: number): ReturnType<typeof ladderOf> => (world ? ladderOf(world.seed, vi, photoKindsNow()) : [])
+/** The Mayor's open photo request at village `vi`, or none: not without Harold's camera, not at a houseboat village. */
+function photoInfoNow(vi: number): PhotoReqInfo | undefined {
+  if (!world || !cameraNow() || marinaOfVi(vi) !== undefined) return undefined
+  return photoInfoFor(photoBook, mayorKey(vi), photoLadderNow(vi), photoDoableNow)
+}
+/** Q342 (Pavel 2026-11-27: "if a quest can't be completed yet, it should probably not appear"): can a photo of `kind` be taken in the world NOW? A trade ship is sailing, a train runs, a pirate ship is out, the ghost is haunting this world, the herds / big cats / house cats exist, a lighthouse stands; the sand fish follow any fast ship, so always. The ladder is seed-fixed; this only decides which rung the Mayor offers. */
+const photoDoableNow = (kind: PhotoKind): boolean => {
+  switch (kind) {
+    case 'lh': return lighthouseList.length > 0
+    case 'ship': return traffic.ships.some((t) => !/^(pirate|ghost)/.test(t.hull))
+    case 'train': return !!trainsState && trainsState.trains.length > 0
+    case 'pirate': return piratesOn && pirates.ships.some((q) => q.state !== 'beaten')
+    case 'ghost': return ghostOn
+    case 'herd': return (agents.animals?.herds.length ?? 0) > 0
+    case 'bigcat': return (agents.animals?.cats.length ?? 0) > 0
+    case 'pet': return (agents.pets?.groups.length ?? 0) > 0
+    case 'sandfish': return true
+  }
+}
+/** The village index a giver key stands for ('mayor:<vi>'), if it is one. */
+const giverVillage = (giver: string): number | undefined => { const m = /^mayor:(\d+)$/.exec(giver); return m ? Number(m[1]) : undefined }
+/** Q342: accepts the Mayor's open rung; its quest row points at where the subject is found. */
+function photoAskRow(): void {
+  if (!world) return
+  const g = mayorKey(dock.vi), b = acceptPhotoRequest(photoBook, g, photoLadderNow(dock.vi), photoDoableNow)
+  if (b === photoBook) return
+  photoBook = b; savePhotoReqNow()
+  const kind = currentPhotoRung(b, g, photoLadderNow(dock.vi), photoDoableNow)?.rung.kind
+  if (kind && HOMED.has(kind)) activateQuest(`pq:take:${g}:`, '', true) // (a roaming subject has no place to go to: no waypoint)
+}
+/** Q342: shows the taken photo: the Mayor pays (crew cuts apply: `earnCoins`), the next rung opens. */
+function photoShowRow(): void {
+  const r = showPhotoRequest(photoBook, mayorKey(dock.vi), photoLadderNow(dock.vi))
+  if (!r) return
+  photoBook = r.book; savePhotoReqNow()
+  notify(earnCoins('photo', r.pay, dock.vi).text, 3.5)
+}
+/** Q342: a photo-request scene (src/sim/testScenes.ts `photoReq`): Harold's camera is the player's (in memory), the Mayor's ladder is in the stated state. A night scene picks the first village whose ladder has a night lighthouse rung. */
+function scenePhotoSetup(sc: Scene): void {
+  const pr = sc.photoReq
+  if (!world || !pr) return
+  charStates = withHaroldStage(charStates, 3)
+  const real = world.villages.map((_, i) => i).filter((i) => marinaOfVi(i) === undefined)
+  const vi = pr.at === 'night' ? real.find((i) => photoLadderNow(i).some((r) => r.kind === 'lh' && r.night)) ?? pr.village : pr.village
+  if (pr.at === 'night' && !photoLadderNow(vi).some((r) => r.kind === 'lh' && r.night)) console.warn('photo-night: no village of this world has a night lighthouse rung; the scene shows rung 0') // (review: the screenshots would mislead)
+  const g = mayorKey(vi), l = photoLadderNow(vi), idx = pr.at === 'night' ? Math.max(0, l.findIndex((r) => r.kind === 'lh' && r.night)) : 0
+  const row = (i: number, state: PhotoBook['requests'][number]['state']): PhotoBook['requests'][number] => ({ giver: g, rung: i, kind: l[i]!.kind, night: l[i]!.night, state })
+  photoBook = pr.at === 'mayor' || !l.length ? emptyPhotoBook() : { requests: [...l.slice(0, idx).map((_, i) => row(i, 'paid')), row(idx, pr.at === 'show' ? 'taken' : 'accepted')] }
+}
+/** The point of `list` nearest (x, z), or undefined for an empty list. */
+const nearestOf = <T extends { x: number; z: number }>(list: readonly T[], x: number, z: number): T | undefined => list.reduce<T | undefined>((best, o) => (!best || Math.hypot(o.x - x, o.z - z) < Math.hypot(best.x - x, best.z - z) ? o : best), undefined)
+/** Where a photo request's subject is to be found, for its Quests row's waypoint, near village (x, z): the nearest explored lighthouse (else the nearest), the nearest big cats' and house cats' home, the nearest herd where it is now; the rest (ships, trains, pirates, the ghost, sand fish) roam: the village itself. */
+function photoHomeNow(kind: PhotoKind, x: number, z: number): { x: number; z: number } | undefined {
+  if (kind === 'lh') { const seen = lighthouseList.filter((l) => explored.bits[cellIndex(explored, l.x, l.z)] === 1); return nearestOf(seen.length ? seen : lighthouseList, x, z) }
+  if (kind === 'bigcat') { const c = nearestOf((agents.animals?.cats ?? []).map((k) => ({ x: k.hx, z: k.hz })), x, z); return c }
+  if (kind === 'pet') return nearestOf((agents.pets?.groups ?? []).map((g) => ({ x: g.hx, z: g.hz })), x, z)
+  if (kind === 'herd') return nearestOf(agents.animals?.herds ?? [], x, z)
+  return undefined
+}
+const photoQuestRowsNow = (): QuestRow[] => !world || !photoBook.requests.length ? [] : photoQuestRows(photoBook, (giver): PhotoPlace | undefined => {
+  const vi = giverVillage(giver), w = vi === undefined ? undefined : world!.villages[vi]
+  return w ? { name: w.name, x: w.village.cx, z: w.village.cz, ladder: photoLadderNow(vi!), home: (k) => photoHomeNow(k, w.village.cx, w.village.cz) } : undefined
+})
 /** Q239: the race ends: it is dropped; `why` says the notice (the abandoned / lost ones are one line each; an armed race that is cancelled says nothing). */
 function endRace(notice?: string): void {
   race = undefined; raceQuitT = 0; raceQuitLatch = true
@@ -2480,7 +2571,7 @@ function enterSceneDock(): void {
   if (!f) return
   dockAt(dock, f)
   dockCam = { yaw: f.moor.heading, pitch: 0.4, distance: dockPole() }
-  resetVisitList(); visitScreen = SCENE?.race?.at === 'mayor' || SCENE?.race?.at === 'report' ? 'mayor' : 'top'; pendingTalks = [] // (Q239: the race scenes open on the Mayor's screen)
+  resetVisitList(); visitScreen = SCENE?.race?.at === 'mayor' || SCENE?.race?.at === 'report' || SCENE?.photoReq?.at === 'mayor' || SCENE?.photoReq?.at === 'show' ? 'mayor' : 'top'; pendingTalks = [] // (Q239: the race scenes open on the Mayor's screen)
   if (SCENE?.almanac === 'all') { openQuests(); bookTab = bookTabsNow().indexOf('almanac'); const q = questWorldNow(); if (q) setBookFocus(firstRowOf(questMenuRows(q))) } // (Q544: the Almanac scene: the Logbook is open on the Almanac)
   if (SCENE?.talk === 'sailTips') talk = newTalk(sailTipsTalk(d!.village, sailTipsButtonsNow(), pointsLeft(playerSkills))) // (Q545: the first-sail tips scene)
   if (SCENE?.talk === 'intro') talk = newTalk(introTalk(d!.village, world!.villages[d!.village]!.name)) // (Q475: the new game's scene)
@@ -2544,7 +2635,7 @@ const saveCharsNow = (): void => { if (persistent && world && !UTOPIA) saveChara
 const cameraNow = (): boolean => hasCamera(charStates)
 const bookTabsNow = (): readonly BookTab[] => bookTabs(cameraNow(), anyRaced(raceBook)) // (Q688: no Photos tab before Harold's camera; `bookTab` indexes THIS list)
 const curBookTab = (): BookTab => { const t = bookTabsNow(); if (bookTab >= t.length) bookTab = 0; return t[bookTab]! } // (a camera lost while the Logbook is open, e.g. a load: never a hidden tab)
-/** Everything that can be photographed now, with a point to aim at: the explored lighthouses (the tower's middle), the found villages, the trains seen, the trade ships and herds in sight, Chubs and the house cats in sight. */
+/** Everything that can be photographed now, with a point to aim at: the explored lighthouses (the tower's middle), the found villages, the trains seen, the trade ships and herds in sight, Chubs and the house cats in sight, and (Q342) the ghost ship, the big cats and the sand fish. */
 function photoCandidates(): { key: SubjectKey; name: string; x: number; y: number; z: number }[] {
   const out: { key: SubjectKey; name: string; x: number; y: number; z: number }[] = []
   if (!world) return out
@@ -2558,6 +2649,11 @@ function photoCandidates(): { key: SubjectKey; name: string; x: number; y: numbe
     const v = world.villages[g.vi]?.village, isChubs = g.vi === hv
     if (v && canSeeAt(g.x, g.z)) out.push({ key: isChubs ? 'chubs' : `pet:${g.id}`, name: characterText(isChubs ? 'subjChubs' : 'subjHouseCat'), x: g.x, y: groundAt(v, g.x, g.z) + (isChubs ? 0.4 : 0.2), z: g.z })
   }
+  // Q342 (Pavel 2026-11-27: new subjects): the ghost ship while it shows (the haunting's own rule), each group of big cats in sight, and the school of sand fish (at its centre; it exists only near a fast ship)
+  if (ghostOn && ghostNow && ghostNow.alpha > TUNING.ghost.photoAlpha) out.push({ key: 'ghost', name: characterText('subjGhost'), x: ghostNow.x, y: ghostNow.y + 3, z: ghostNow.z })
+  for (const k of agents.animals?.cats ?? []) if (canSeeAt(k.x, k.z)) out.push({ key: `bigcat:${k.id}`, name: characterText(k.species === 'lion' ? 'subjLions' : 'subjTigers'), x: k.x, y: heightAt(SEED, k.x, k.z) + 1.5, z: k.z })
+  const fish = schoolState.school?.fish ?? []
+  if (fish.length) { const fx = fish.reduce((a, f) => a + f.x, 0) / fish.length, fz = fish.reduce((a, f) => a + f.z, 0) / fish.length; out.push({ key: 'sandfish', name: characterText('subjSandfish'), x: fx, y: heightAt(SEED, fx, fz) + 1, z: fz }) }
   const e = edithNow() // Q715: Edith, while half of her or more stands out of the sand ('a statue' until Harold has told her story)
   if (e) { const { shown, ground } = edithShowing(e); if (shown >= TUNING.edith.photoShow && canSeeAt(e.x, e.z)) out.push({ key: 'edith', name: characterText(haroldStage(charStates) >= 4 ? 'subjEdith' : 'subjStatue'), x: e.x, y: (ground + e.top) / 2, z: e.z }) }
   return out
@@ -2607,8 +2703,8 @@ function keepPhoto(seed: number, key: string, name: string, blob: Blob, short?: 
   void photoStore.put(seed, key, name, blob, short).then((ok) => { if (!ok && key === ROLL_NEW && photoStore.available && world?.seed === seed) notify(photoText('rollFull'), 3); refreshShelf() }) // (the store refused it after all: a full roll the cache did not know of)
 }
 /** What a subject photo of `key` is stored as: its name and the short label (the half-width rows on a phone). */
-function photoNameOf(key: SubjectKey): { name: string; short?: string } {
-  const c = photoCandidates().find((x) => x.key === key)
+function photoNameOf(key: SubjectKey, cand?: { key: string; name: string; x: number; z: number }): { name: string; short?: string } {
+  const c = cand ?? photoCandidates().find((x) => x.key === key) // (Q342: a pirate photo's key is the bare `pirate`: the glass hands over the ship it saw, `cand`, which names it)
   const nearest = c && !ownNamed(c) ? nearestVillageName(c.x, c.z) : '' // (Chubs is just 'Chubs', Edith 'Edith' once named; the stored name tells two photos of a kind apart: 'A trade ship near Saltwick')
   const short = c && nearest ? photoText('shortNear', { what: PHOTO_SHORT[key.split(':')[0]!] ?? capFirst(c.name), village: nearest }) : undefined
   return { name: c ? subjectTitle(c) : key, ...(short ? { short } : {}) }
@@ -2639,9 +2735,9 @@ async function readyRetake(r: Retake, blob: Blob): Promise<void> {
   Object.assign(r.list, newMenuList(RETAKE_SPEC)); Object.assign(r.pointer, newPointer()) // (latched: a Cross held from before does nothing until released)
 }
 /** The shutter has just been pressed on `key`: the picture of the 3D canvas (no panel, no labels, no flash: those are the 2D overlay) is taken at the end of this frame and kept, one per subject per world; a subject that already has one (Q674) asks first. */
-function onPhotoTaken(key: SubjectKey, choose: boolean): void {
+function onPhotoTaken(key: SubjectKey, choose: boolean, cand?: { key: string; name: string; x: number; z: number }): void {
   if (!world || UTOPIA || SCENE) return // (a test scene or Utopia keeps nothing)
-  const seed = world.seed, { name, short } = photoNameOf(key)
+  const seed = world.seed, { name, short } = photoNameOf(key, cand)
   const r: Retake | undefined = choose ? { seed, key, name, ...(short ? { short } : {}), ready: false, list: newMenuList(), pointer: newPointer() } : undefined
   retake = r
   requestPhotoCapture((blob) => { // (the 3D picture of this frame's end, no UI: src/photoCapture.ts; kept in IndexedDB, off the frame; no store: not kept)
@@ -2650,16 +2746,29 @@ function onPhotoTaken(key: SubjectKey, choose: boolean): void {
     keepPhoto(seed, key, name, blob, short)
   })
 }
-/** The shutter on the subject `key`: the picture is kept (one per subject; a second one asks which to keep: `choose`), a flash, no toast of its own; the exceptions are Harold's quests: a photo of Chubs (Q715: of Edith) while he waits for it moves the quest on ('Show Harold the photo'). */
-function takePhoto(key: SubjectKey, choose = false): void {
-  onPhotoTaken(key, choose)
+/** The shutter on the subject `key`: the picture is kept (one per subject; a second one asks which to keep: `choose`), a flash, no toast of its own; the exceptions are Harold's quests (a photo of Chubs, Q715: of Edith, while he waits for it moves the quest on: 'Show Harold the photo') and, Q342, a Mayor's accepted photo request of that kind (`creditPhotoRequests`: one notice naming the Mayor's village). */
+function takePhoto(key: SubjectKey, choose = false, cand?: { key: string; name: string; x: number; z: number }): void {
+  onPhotoTaken(key, choose, cand)
   photoFlash = 0
   const r = key === 'chubs' ? haroldStep(haroldStage(charStates), 'photo') : key === 'edith' ? haroldStep(haroldStage(charStates), 'photoEdith') : undefined
-  if (!r?.changed) return
-  charStates = withHaroldStage(charStates, r.stage); saveCharsNow()
-  notify(characterText(key === 'edith' ? 'toastEdith' : 'toastChubs'), 4)
+  if (r?.changed) {
+    charStates = withHaroldStage(charStates, r.stage); saveCharsNow()
+    notify(characterText(key === 'edith' ? 'toastEdith' : 'toastChubs'), 4)
+  }
+  creditPhotoRequests(key)
 }
-/** Q678: a FREE photo (the roll): nothing is centred, or what is centred is out of the photo range or a pirate ship. Stored as the next `roll:<n>` (never replaced, never dropped: Q676 a full roll refuses the shutter before this) named after what is centred, else 'A view near <the village nearest where the crosshair points>'. No job is credited. */
+/** Q342: a photo of `key` is a photo of its KIND for every Mayor's accepted request (credited at the shutter, even if the retake keeps the old picture); a night request needs a shot at night (the night factor of the day clock; the glass freezes the world and the clock). One notice naming the Mayors' villages: the request has moved on. */
+function creditPhotoRequests(key: SubjectKey): void {
+  const kind = kindOfSubject(key)
+  if (!kind || !world) return
+  const before = photoBook
+  photoBook = creditPhoto(photoBook, kind, daylightAt(ghostClock()).night >= TUNING.photoRequests.nightMin, (g) => { const vi = giverVillage(g); return vi === undefined ? [] : photoLadderNow(vi) })
+  if (photoBook === before) return
+  savePhotoReqNow()
+  const names = [...new Set(photoBook.requests.filter((r, i) => before.requests[i]!.state !== r.state).map((r) => giverVillage(r.giver)).flatMap((vi) => (vi !== undefined && world!.villages[vi] ? [world!.villages[vi]!.name] : [])))]
+  if (names.length) notify(photoReqText('toastTaken', { village: names.join(', ') }), 4)
+}
+/** Q678: a FREE photo (the roll): nothing is centred, or what is centred is out of the photo range (Q342: a pirate ship is a subject now). Stored as the next `roll:<n>` (never replaced, never dropped: Q676 a full roll refuses the shutter before this) named after what is centred, else 'A view near <the village nearest where the crosshair points>'. No job is credited. */
 function takeFreePhoto(c: GlassCand | undefined, eye: EyePose): void {
   photoFlash = 0
   if (!world || UTOPIA || SCENE) return // (a test scene or Utopia keeps nothing)
@@ -2669,7 +2778,7 @@ function takeFreePhoto(c: GlassCand | undefined, eye: EyePose): void {
   setShelf(seed, withPhoto(shelfCache(), ROLL_NEW, name, short)) // (counted at once: two quick shots cannot pass a full roll)
   requestPhotoCapture((blob) => { if (blob) keepPhoto(seed, ROLL_NEW, name, blob, short); else refreshShelf() }) // (the 3D picture only: the glass's mask is a 2D overlay)
 }
-/** Q678: Square / F / the touch PHOTO button in the spyglass. Without Harold's camera nothing happens. What is centred, within the photo range, is a SUBJECT photo (Harold's quest for Chubs is credited: takePhoto); anything else is a free photo. Q676: a free photo on a full roll is refused (no photo, no flash, a notice and the 'back' sound). Q674: a subject photo of a subject already on the shelf asks which one to keep. */
+/** Q678: Square / F / the touch PHOTO button in the spyglass. Without Harold's camera nothing happens. What is centred, within the photo range, is a SUBJECT photo (Harold's quest for Chubs and the Mayors' accepted photo requests are credited: takePhoto; a pirate ship is the subject `pirate`, Q342); anything else is a free photo. Q676: a free photo on a full roll is refused (no photo, no flash, a notice and the 'back' sound). Q674: a subject photo of a subject already on the shelf asks which one to keep. */
 function takeGlassPhoto(): void {
   const eye = lookPose?.eye
   if (!eye || !shutterReady(cameraNow(), glass.on, photoFlash >= 0, !!retake)) return
@@ -2679,7 +2788,7 @@ function takeGlassPhoto(): void {
   if (verdict === 'refuse') { notify(photoText('rollFull'), 3); uiPlay('back'); return }
   uiPlay('select')
   if (!SCENE && !UTOPIA && !photoStore.available) notify(photoText('notKept'), 3) // (nothing keeps the picture: say so, the flash goes on)
-  if (shot.kind === 'subject') takePhoto(shot.key as SubjectKey, verdict === 'choose')
+  if (shot.kind === 'subject') takePhoto(shot.key as SubjectKey, verdict === 'choose', p?.cand)
   else takeFreePhoto(p?.cand, eye)
 }
 /** The words of a list of perks, joined: 'Pilot +2 while working'. */
@@ -3343,7 +3452,7 @@ function questWorldNow(): QuestWorld | undefined {
     rescue: w.villages.map((_, vi) => { if (!strandedList.length) return undefined; const p = villageProgress(w.seed, vi, { home: homeList }); return p.lost ? { lost: p.lost, home: p.home, aboard: aboardFor(strandedList, rescued, vi).length } : undefined }),
     camps: campList.filter((st) => !rescuedSet.has(st.id) && explored.bits[cellIndex(explored, st.x, st.z)] === 1).map((st) => ({ x: st.x, z: st.z, home: st.home })),
     scattered: scatter.waiting.some((x) => !x.mv) ? { waiting: scatter.waiting.filter((x) => !x.mv).map((x) => ({ key: `t${x.id}`, name: travellerName(x.id), vi: x.vi })) } : undefined,
-    ...(photoRows0.length || raceBook.requests.length ? { extra: [...photoRows0, ...raceQuestRowsNow()] } : {}),
+    ...(photoRows0.length || raceBook.requests.length || photoBook.requests.length ? { extra: [...photoRows0, ...raceQuestRowsNow(), ...photoQuestRowsNow()] } : {}),
     ship: { x: sim.x, z: sim.z }, waypoint,
   }
 }
@@ -5316,6 +5425,7 @@ async function gameInit(): Promise<void> {
     raceArm: (vi: number) => { race = armRace(vi, playerVessel); raceQuitT = 0; raceQuitLatch = false }, // (Q239: arm a race at once, as the Mayor's row does at the undocking)
     raceSet: (p: Partial<Race>) => { if (race) Object.assign(race, p) },
     raceBookSet: (b: RaceBook) => { raceBook = b },
+    photoRequests: () => ({ book: photoBook, kinds: [...photoKindsNow()], ladders: world ? world.villages.map((_, vi) => (marinaOfVi(vi) === undefined ? photoLadderNow(vi) : [])) : [], camera: cameraNow(), night: daylightAt(ghostClock()).night }),
     marinas: () => ({ list: TERRAIN_DUNES() ? [] : getMarinas(SEED).map((m) => ({ index: m.index, name: m.name, size: m.size, x: m.x, z: m.z, yaw: m.yaw, cx: m.cx, cz: m.cz, reach: m.reach, uEnd: m.uEnd, harbor: m.harbor, quay: m.quay, walkEnd: m.walkEnd, houses: m.houses.map((h) => { const [x, z] = marinaPoint(m, h.u, h.v); return { model: h.model, u: h.u, v: h.v, side: h.side, length: h.length, x, z, y: heightAt(SEED, x, z) } }), lanterns: m.lanterns, groundY: heightAt(SEED, m.cx, m.cz) })), marks: marinaMarks() }),
     /** The outcrops (rock villages, Q286) of this scene's seed, for the screenshots: centre, size, top height, the foot of the staircase and the spots. */
     outcrops: () => getOutcrops(SEED).map((o) => ({ index: o.index, x: o.x, z: o.z, w: o.w, d: o.d, tiers: o.tiers, baseY: o.baseY, top: outcropGround(o, o.x, o.z), stairs: o.stairs, spots: o.spots })),
@@ -5417,7 +5527,7 @@ function resetEverything(): void {
   const seed = world?.seed
   shelfNow = undefined; closeRetake()
   if (persistent && seed !== undefined) void photoStore.clear(seed) // (Q660 S1c: the world's kept photos go with the rest; async, nothing waits for it)
-  const cleared = !persistent || seed === undefined ? true : [clearProgress(seed), clearFelled(seed), clearLogs(seed), clearRun(seed), clearTraffic(seed), clearRescue(seed), clearTrails(seed), clearAgents(seed), clearWeather(seed), clearTrains(seed), clearWaypoint(seed), clearDockProgress(seed), clearEvents(seed), clearPlayerLogo(seed), clearVessel(seed), clearPirates(seed), clearFight(seed), clearLossPending(seed), clearScatter(seed), clearPurse(seed), clearSkills(seed), clearStorms(seed), clearFinds(seed), clearStory(seed), clearAlmanac(seed), clearCargo(seed), clearCharacters(seed), clearRaces(seed)].every(Boolean) // all twenty-eight run, whatever one returns
+  const cleared = !persistent || seed === undefined ? true : [clearProgress(seed), clearFelled(seed), clearLogs(seed), clearRun(seed), clearTraffic(seed), clearRescue(seed), clearTrails(seed), clearAgents(seed), clearWeather(seed), clearTrains(seed), clearWaypoint(seed), clearDockProgress(seed), clearEvents(seed), clearPlayerLogo(seed), clearVessel(seed), clearPirates(seed), clearFight(seed), clearLossPending(seed), clearScatter(seed), clearPurse(seed), clearSkills(seed), clearStorms(seed), clearFinds(seed), clearStory(seed), clearAlmanac(seed), clearCargo(seed), clearCharacters(seed), clearRaces(seed), clearPhotoRequests(seed)].every(Boolean) // all twenty-nine run, whatever one returns
   persistent = false // setVillage's own save of the world being left must not write the old state back
   felledDirty = false
   progressDirty = false

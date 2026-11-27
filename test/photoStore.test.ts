@@ -158,7 +158,7 @@ describe('capture and wiring', () => {
   })
   const src = readFileSync('src/main.ts', 'utf8')
   it('main.ts: the shutter requests the capture in onPhotoTaken and keeps it in the store; New game clears the world\'s photos; the plugin is installed; the book frees the pictures on close', () => {
-    expect(src).toMatch(/function onPhotoTaken\(key: SubjectKey, choose: boolean\): void \{[^]*?requestPhotoCapture\(\(blob\) => \{[^]*?keepPhoto\(seed, key, name, blob, short\)/)
+    expect(src).toMatch(/function onPhotoTaken\(key: SubjectKey, choose: boolean, cand\?: \{[^}]*\}\): void \{[^]*?requestPhotoCapture\(\(blob\) => \{[^]*?keepPhoto\(seed, key, name, blob, short\)/)
     expect(src).toMatch(/function keepPhoto\([^)]*\): void \{[^]*?void photoStore\.put\(seed, key, name, blob, short\)/)
     expect(src).toMatch(/void photoStore\.clear\(seed\)/); expect(src).toMatch(/installPhotoCapture\(\)/)
     expect(src).toMatch(/const closeQuests = \(\): void => \{[^}]*releasePhotos\(\)/)

@@ -145,8 +145,8 @@ export function decodeCharacters(text: string | null | undefined): Map<Character
 }
 
 // ---- Photo subjects (Q660 S1b, Q677) and Harold (S2) ----
-/** What can be photographed: `lh:<i>` an explored lighthouse, `v:<vi>` a found village, `train:<i>`, `ship:<id>` a trade ship, `herd:<id>`, `pet:<group>` a group of house cats, `chubs` (Harold's cat) and `edith` (Q715, the statue while half of her shows). */
-export type SubjectKey = `${'lh' | 'v' | 'train' | 'ship' | 'herd' | 'pet'}:${string}` | 'chubs' | 'edith'
+/** What can be photographed: `lh:<i>` an explored lighthouse, `v:<vi>` a found village, `train:<i>`, `ship:<id>` a trade ship, `herd:<id>`, `pet:<group>` a group of house cats, `chubs` (Harold's cat) and `edith` (Q715, the statue while half of her shows); Q342: `bigcat:<group>` a group of lions or tigers, and the one-per-world `pirate` (any pirate ship), `ghost` (the ghost ship) and `sandfish` (the school of sand fish). */
+export type SubjectKey = `${'lh' | 'v' | 'train' | 'ship' | 'herd' | 'pet' | 'bigcat'}:${string}` | 'chubs' | 'edith' | 'pirate' | 'ghost' | 'sandfish'
 
 /** Harold's stage: 0 not asked, 1 asked (the camera is handed over, the quest is 'Photograph Chubs'), 2 Chubs photographed ('Show Harold the photo'), 3 delivered and paid;
  *  then Edith (Q715): 4 he has told her story (her place on the map, 'Photograph Edith'), 5 her head has been seen (the Logbook's clue), 6 she is photographed ('Show Harold the photo of Edith'), 7 shown and paid. Kept in his saved `done`. */

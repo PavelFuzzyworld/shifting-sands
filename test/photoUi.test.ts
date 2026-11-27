@@ -1,7 +1,7 @@
 // Q660 S1b / Q678: the pure parts of photography: what a shot is (decidePhoto), the flash, and the line of sight the spyglass and the photo subjects share; the wiring in main.ts (source pins).
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
-import { PHOTO_FLASH, decidePhoto, decideShutter, flashAlpha, photoNames, shutterReady } from '../src/sim/photoUi.ts'
+import { PHOTO_FLASH, decidePhoto, decideShutter, flashAlpha, photoNames, shutterReady, subjectKeyOf } from '../src/sim/photoUi.ts'
 import { decide, type Frame } from '../src/input/controlMode.ts'
 import { retakeFooter } from '../src/input/bindings.ts'
 import { getIslands } from '../src/sim/islands.ts'
@@ -12,13 +12,19 @@ import { TUNING } from '../src/sim/tuning.ts'
 
 describe('what a shot is (Q678: photos are taken in the spyglass)', () => {
   const R = TUNING.photo.range
-  it('the centred subject within the range is a SUBJECT photo; nothing, a far subject or a pirate is a FREE photo', () => {
+  it('the centred subject within the range is a SUBJECT photo; nothing or a far subject is a FREE photo', () => {
     expect(R).toBe(150)
     expect(decidePhoto({ key: 'lh:0', dist: 100 }, R)).toEqual({ kind: 'subject', key: 'lh:0' })
     expect(decidePhoto({ key: 'v:2', dist: R }, R)).toEqual({ kind: 'subject', key: 'v:2' })
     expect(decidePhoto({ key: 'lh:0', dist: R + 1 }, R)).toEqual({ kind: 'free' })
     expect(decidePhoto(undefined, R)).toEqual({ kind: 'free' })
-    expect(decidePhoto({ key: 'pirate:3', dist: 20 }, R)).toEqual({ kind: 'free' })
+  })
+  it('Q342: a pirate ship within the range is the ONE subject `pirate` (any id), beyond the range a free photo; the other new subjects are their own keys', () => {
+    expect(decidePhoto({ key: 'pirate:3', dist: 20 }, R)).toEqual({ kind: 'subject', key: 'pirate' })
+    expect(decidePhoto({ key: 'pirate:7', dist: R }, R)).toEqual({ kind: 'subject', key: 'pirate' })
+    expect(decidePhoto({ key: 'pirate:3', dist: R + 1 }, R)).toEqual({ kind: 'free' })
+    expect(subjectKeyOf('pirate:12')).toBe('pirate'); expect(subjectKeyOf('lh:2')).toBe('lh:2'); expect(subjectKeyOf('ghost')).toBe('ghost'); expect(subjectKeyOf('bigcat:1')).toBe('bigcat:1')
+    expect(decidePhoto({ key: 'ghost', dist: 50 }, R)).toEqual({ kind: 'subject', key: 'ghost' })
   })
   it('Chubs and the house cats are subjects like any other, within the range (Q660 S2: no range perk any more)', () => {
     expect(decidePhoto({ key: 'chubs', dist: 40 }, R)).toEqual({ kind: 'subject', key: 'chubs' })
@@ -85,7 +91,7 @@ describe('the wiring in main.ts (source pins)', () => {
   it('the shutter needs the camera Harold gave, decides subject or free from the centred thing within TUNING.photo.range, and a subject photo of Chubs moves his quest on through takePhoto', () => {
     expect(src).toMatch(/function takeGlassPhoto\(\): void \{[^]*?shutterReady\(cameraNow\(\), glass\.on/)
     expect(src).toMatch(/decidePhoto\(p \? \{ key: p\.cand\.key, dist: p\.dist \} : undefined, TUNING\.photo\.range\)/)
-    expect(src).toMatch(/if \(shot\.kind === 'subject'\) takePhoto\(shot\.key as SubjectKey, verdict === 'choose'\)\s*else takeFreePhoto\(p\?\.cand, eye\)/)
+    expect(src).toMatch(/if \(shot\.kind === 'subject'\) takePhoto\(shot\.key as SubjectKey, verdict === 'choose', p\?\.cand\)\s*else takeFreePhoto\(p\?\.cand, eye\)/)
     expect(src).toMatch(/photoText\('notKept'\)/) // (the outcome that must not be silent)
     expect(src).not.toMatch(/photographerNow|charPerksNow|photoRangeNow|ensurePhotoJob/) // (the Photographer is gone)
     expect(src).toMatch(/if \(act\.glass\.photo\) takeGlassPhoto\(\)/)
@@ -102,7 +108,7 @@ describe('the wiring in main.ts (source pins)', () => {
     expect(src).toMatch(/glassButtonName\(\), edithNow\(\)\) : \[\]/); expect(readFileSync('src/sim/quests.ts', 'utf8')).toMatch(/characterText\('questChubsNote', \{ button \}\)/) // (the quest's note points at the spyglass)
   })
   it('the shutter calls the capture hook before the flash, Harold pays on the return talk only (through earn, kind photo) and the characters are saved', () => {
-    expect(src).toMatch(/function takePhoto\(key: SubjectKey, choose = false\): void \{\s*onPhotoTaken\(key, choose\)\s*photoFlash = 0/)
+    expect(src).toMatch(/function takePhoto\(key: SubjectKey, choose = false, cand\?: \{[^}]*\}\): void \{\s*onPhotoTaken\(key, choose, cand\)\s*photoFlash = 0/)
     expect(src).toMatch(/function haroldShow\(\): void \{[^]*?earnCoins\('harold', TUNING\.characterRoles\.harold\.pay\)/); expect(src).not.toMatch(/function takePhoto[^]{0,500}earnCoins/); expect(src).toMatch(/saveCharacters\(world\.seed, charStates\)/)
     expect(src).toMatch(/extra: \[\.\.\.photoRows0/) // (Q239: the race requests join the characters' rows)
   })

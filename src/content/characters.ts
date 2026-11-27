@@ -9,7 +9,7 @@ export const CHARACTER_WORDS: Partial<Record<CharacterId, { name: string; title:
 }
 
 export type CharacterTextId = 'hireLabel' | 'crewNote' | 'crewNoteMax' | 'crewNoteTouch' | 'crewNoteMaxTouch' | 'fromSource' | 'fromSourceTouch' | 'perkSkill' | 'perkJobs' | 'perkNew' | 'descPerk'
-  | 'subjHouseCat' | 'subjChubs' | 'subjLighthouse' | 'subjTrain' | 'subjShip' | 'subjHerd'
+  | 'subjHouseCat' | 'subjChubs' | 'subjLighthouse' | 'subjTrain' | 'subjShip' | 'subjHerd' | 'subjGhost' | 'subjLions' | 'subjTigers' | 'subjSandfish'
   | 'haroldRow' | 'haroldRowDesc' | 'haroldShowRow' | 'haroldShowDesc'
   | 'haroldAsk1' | 'haroldAsk2' | 'haroldAsk3' | 'haroldAskReply' | 'haroldThanks1' | 'haroldThanks2' | 'haroldThanksReply'
   | 'questChubs' | 'questChubsNote' | 'questShow' | 'questShowNote' | 'toastChubs' | 'toastSet'
@@ -34,6 +34,10 @@ const CHARACTER_TEXT: Record<CharacterTextId, string> = {
   subjTrain: 'a train',
   subjShip: 'a trade ship',
   subjHerd: 'a herd',
+  subjGhost: 'the ghost ship', // Q342 (new subjects; placeholders)
+  subjLions: 'lions',
+  subjTigers: 'tigers',
+  subjSandfish: 'sand fish',
   // Harold's rows on the Store screen (held): at the start, and with the photo
   haroldRow: 'Harold',
   haroldRowDesc: 'Harold has a favour to ask',

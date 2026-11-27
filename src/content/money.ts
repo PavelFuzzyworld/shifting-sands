@@ -17,7 +17,7 @@ export const MONEY_TEXT: Record<MoneyTextId, string> = {
   loot: 'Loot from pirates',
   salvage: 'Salvage from a wreck',
   find: 'Found in the sand',
-  photo: 'A photo job', // (Q660 S1b: kept so an old ledger line still reads as it did)
+  photo: 'A photo job', // (Q660 S1b: kept for an old ledger line; live again in Q342: a Mayor's photo request, paid on showing the photo)
   harold: "Harold's favour", // (Q660 S2: the pay for the photo of Chubs)
   race: 'A race request', // (Q239: a Mayor's race request, paid on the report)
   robbed: 'Robbed by pirates',

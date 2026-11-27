@@ -33,6 +33,8 @@ import { decodePurse, emptyPurse, encodePurse, purseKey, type Purse } from './si
 import { decodeHires, encodeHires, hiresKey } from './sim/hiring.ts'
 import { charactersKey, decodeCharacters, encodeCharacters, type CharacterId, type CharState } from './sim/characters.ts'
 import { decodeRaces, encodeRaces, racesKey } from './sim/raceSave.ts'
+import { decodePhotoRequests, encodePhotoRequests, photoRequestsKey } from './sim/photoRequestSave.ts'
+import { emptyPhotoBook, type PhotoBook } from './sim/photoRequests.ts'
 import { emptyRaceBook, type RaceBook } from './sim/raceRequests.ts'
 import { decodeScatter, emptyScatter, encodeScatter, scatterKey, type ScatterState } from './sim/scatter.ts'
 import { UI_KEY, decodeUi, encodeUi, type UiState } from './sim/uiRestore.ts'
@@ -604,6 +606,17 @@ export function saveRaces(seed: number, b: RaceBook): boolean {
 /** Forgets the races of a world seed (reset everything, New game). */
 export function clearRaces(seed: number): boolean {
   try { localStorage.removeItem(racesKey(seed)); return true } catch { return false }
+}
+/** Q342: the Mayors' photo requests taken on (src/sim/photoRequestSave.ts) of a world seed: their own key (older builds never read it); empty when nothing is saved or storage is unavailable. */
+export function loadPhotoRequests(seed: number): PhotoBook {
+  try { return decodePhotoRequests(localStorage.getItem(photoRequestsKey(seed))) } catch { return emptyPhotoBook() }
+}
+export function savePhotoRequests(seed: number, b: PhotoBook): boolean {
+  try { localStorage.setItem(photoRequestsKey(seed), encodePhotoRequests(b)); return true } catch { return false }
+}
+/** Forgets the photo requests of a world seed (reset everything, New game). */
+export function clearPhotoRequests(seed: number): boolean {
+  try { localStorage.removeItem(photoRequestsKey(seed)); return true } catch { return false }
 }
 /** Q662: the trade goods (Supplies) aboard for a world seed: their own key (older builds never read it); empty when nothing is saved or storage is unavailable. */
 export function loadCargo(seed: number): Cargo {

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Photo requests (Q342, Pavel 2026-11-27): once Harold has lent you his camera, each village's Mayor asks for a ladder of four photographs, one after the other (a lighthouse, a house cat, a herd, a trade ship, a train, big cats, sand fish, a pirate ship, the ghost ship; one of them at night): accept (hold), take the photo through the spyglass, show it (hold) and get paid; pirate ships, the ghost ship, big cats and sand fish are new things to photograph
 - Races: the first time you race a course, a short fly-over shows the whole course (every gate standing, its name in big letters) before you sail to the start gate; Skip ends it (Q239, 2026-11-27)
 - Races, slice 2 (Pavel's list, 2026-11-26): while your race is armed or running the world map and the minimap draw its course as a gold dashed line (faint where you have sailed, the next gate ringed; a legend row "Your race course"); passing a mark shows your split against your best run ("Mark 2 of 5: 0:31.4 (-1.2)", green ahead, red behind; saved per course and ship, old saves still load); the gates have sounds (start, mark, finish with a rising run per medal, lost, wrong way: the menu clips at other pitches, they follow the sound settings); the gates and arrow glow softly at night; the Almanac gets a Races entry at your first finish. Two legend labels are a little shorter ("Trade route (villages found)", "Stranded traveller (pick up)") to make room.
 

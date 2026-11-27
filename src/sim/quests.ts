@@ -32,13 +32,13 @@ export interface QuestWorld {
   camps: readonly { x: number; z: number; home: number }[]
   /** Q395, travellers a lost fight scattered or who stepped off: those waiting at a village (`key` = 't12' for traveller 12) to be picked up by docking there. (Q608: the fixed crew, who could be missing in the desert too, were removed.) */
   scattered?: { waiting: readonly { key: string; name: string; vi: number }[] }
-  /** Q660: the characters' own quests (src/sim/characters.ts: Harold's 'Photograph Chubs' and 'Show Harold the photo', Q660 S2; Q239: the accepted race requests, src/sim/raceRequests.ts raceQuestRows), after the crew pick-ups and before the rescues. */
+  /** Q660: the characters' own quests (src/sim/characters.ts: Harold's 'Photograph Chubs' and 'Show Harold the photo', Q660 S2; Q239: the accepted race requests, src/sim/raceRequests.ts raceQuestRows; Q342: the Mayors' photo requests, src/sim/photoRequests.ts photoQuestRows), after the crew pick-ups and before the rescues. */
   extra?: readonly QuestRow[]
   ship: { x: number; z: number }
   waypoint: Waypoint | null
 }
 
-export type QuestKind = 'timberBring' | 'timberCut' | 'rescueBring' | 'rescueFind' | 'crewPick' | 'harold' | 'race'
+export type QuestKind = 'timberBring' | 'timberCut' | 'rescueBring' | 'rescueFind' | 'crewPick' | 'harold' | 'race' | 'photoReq'
 export interface QuestRow extends MenuRow {
   /** Where choosing the row puts the waypoint (undefined: disabled). */
   target?: Waypoint
@@ -104,7 +104,7 @@ export function questRows(q: QuestWorld, max = QUEST_ROWS_MAX): { rows: QuestRow
   const timber = all.filter((r) => r.kind === 'timberBring' || r.kind === 'timberCut')
   const rescue = all.filter((r) => r.kind === 'rescueBring' || r.kind === 'rescueFind')
     .sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'rescueBring' ? -1 : 1) || (a.target ? 0 : 1) - (b.target ? 0 : 1) || (a.target && b.target ? dist(a.target, q.ship) - dist(b.target, q.ship) : 0))
-  const crew = all.filter((r) => r.kind === 'crewPick'), harold = all.filter((r) => r.kind === 'harold' || r.kind === 'race') // (Q239: a Mayor's race request is a character-style job too: after the crew pick-ups)
+  const crew = all.filter((r) => r.kind === 'crewPick'), harold = all.filter((r) => r.kind === 'harold' || r.kind === 'race' || r.kind === 'photoReq') // (Q239: a Mayor's race request is a character-style job too: after the crew pick-ups; Q342: so is a Mayor's photo request)
   const listed = [...timber, ...crew, ...harold, ...rescue].slice(0, Math.max(1, max))
   for (const r of listed) if (r.target && q.waypoint && (q.waypoint.quest ? q.waypoint.quest === questKey(r) : dist(r.target, q.waypoint) <= WAYPOINT_REMOVE_R)) r.note = r.note ? `${r.note}, ${questText('waypointOn')}` : questText('waypointOn')
   const rows: QuestRow[] = listed.length ? [...listed] : [{ id: 'none', kind: 'none', label: questText('none'), note: questText('noneNote'), enabled: false }]
@@ -130,6 +130,7 @@ export const removedQuestKey = (key: string | undefined): boolean => !!key && (k
 export function questNextStep(q: QuestWorld, key: string): QuestRow | undefined {
   const [id = '', kind] = key.split('|')
   if (id.startsWith('race:win:') && kind === 'race') return allQuests(q).find((r) => r.id === `race:tell:${id.slice(9)}` && r.target) // (Q239: the medal is won: on to the village that pays)
+  if (id.startsWith('pq:take:') && kind === 'photoReq') return allQuests(q).find((r) => r.id === `pq:show:${id.slice(8)}` && r.target) // (Q342: the photo is taken: on to the village that pays)
   if (id === 'harold:chubs' && kind === 'harold') return allQuests(q).find((r) => r.id === 'harold:show' && r.target) // (Q660 S2: the photo is taken: on to his village)
   if (id === 'harold:edith' && kind === 'harold') return allQuests(q).find((r) => r.id === 'harold:showEdith' && r.target) // (Q715: Edith is photographed: on to his village)
   if (kind !== 'timberCut') return undefined

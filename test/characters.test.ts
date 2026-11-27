@@ -144,7 +144,7 @@ describe("Harold's rows, words and the flow in main.ts (Q660 S2)", () => {
     const src = readFileSync('src/main.ts', 'utf8'), tuning = TUNING.characterRoles.harold
     expect(tuning.pay).toBe(25); expect(tuning.edithPay).toBe(60)
     expect(src).toMatch(/function haroldAsk\(\): void \{[^]*?haroldStep\(haroldStage\(charStates\), 'ask'\)[^]*?charStates = withHaroldStage\(charStates, r\.stage\)[^]*?haroldAskTalk\([^]*?activateQuest\('harold:chubs\|'\)/)
-    expect(src).toMatch(/function takePhoto\(key: SubjectKey, choose = false\): void \{[^]*?haroldStep\(haroldStage\(charStates\), 'photo'\)[^]*?charStates = withHaroldStage\(charStates, r\.stage\)/)
+    expect(src).toMatch(/function takePhoto\(key: SubjectKey, choose = false, cand\?: \{[^}]*\}\): void \{[^]*?haroldStep\(haroldStage\(charStates\), 'photo'\)[^]*?charStates = withHaroldStage\(charStates, r\.stage\)/)
     expect(src).toMatch(/function haroldShow\(\): void \{[^]*?haroldStep\(haroldStage\(charStates\), 'show'\)[^]*?charStates = withHaroldStage\(charStates, r\.stage\)[^]*?earnCoins\('harold', TUNING\.characterRoles\.harold\.pay\)[^]*?haroldThanksTalk\(/)
     expect(src).toMatch(/function haroldTellEdith\(\): void \{[^]*?haroldStep\(haroldStage\(charStates\), 'askEdith'\)[^]*?withHaroldStage\(charStates, r\.stage\)[^]*?haroldEdithTalk\([^]*?activateQuest\('harold:edith\|'\)/)
     expect(src).toMatch(/function haroldShowEdith\(\): void \{[^]*?haroldStep\(haroldStage\(charStates\), 'showEdith'\)[^]*?withHaroldStage\(charStates, r\.stage\)[^]*?earnCoins\('harold', TUNING\.characterRoles\.harold\.edithPay\)[^]*?haroldEdithThanksTalk\(/)
@@ -155,7 +155,7 @@ describe("Harold's rows, words and the flow in main.ts (Q660 S2)", () => {
     expect(src).toMatch(/const e = haroldStage\(charStates\) === 4 \? edithNow\(\) : undefined\n  if \(!e \|\| Math\.hypot\(e\.x - sim\.x, e\.z - sim\.z\) > findSightRange\(localDust\(\)\)\) return/); expect(src).toMatch(/shown < TUNING\.edith\.peekShow \|\| !lineOfSight\(/) // (the peek: stage 4 only, in sight range, a clear line)
     expect(src).toMatch(/waypointReached\(waypoint, sim\.x, sim\.z\) && !waypoint\?\.quest\?\.startsWith\('harold:edith\|'\)/) // (her waypoint is not 'reached': the player waits there)
     expect(src).toMatch(/e\.row === 'haroldEdith'\) haroldTellEdith\(\)/); expect(src).toMatch(/e\.row === 'haroldShowEdith'\) haroldShowEdith\(\)/)
-    expect((src.match(/earnCoins\('harold'/g) ?? []).length).toBe(2); expect(src).not.toMatch(/earnCoins\('photo'/) // (the only payment; kind 'harold', not the old 'photo')
+    expect((src.match(/earnCoins\('harold'/g) ?? []).length).toBe(2); expect((src.match(/earnCoins\('photo'/g) ?? []).length).toBe(1) // (Harold's pay is kind 'harold'; the one 'photo' payment is the Mayor's photo request, Q342: photoShowRow)
     expect(src).toMatch(/haroldRows\(haroldStage\(charStates\), /)
     expect(src).toMatch(/e\.row === 'haroldAsk'\) haroldAsk\(\)/); expect(src).toMatch(/e\.row === 'haroldShow'\) haroldShow\(\)/)
     expect(src).toMatch(/const cameraNow = \(\): boolean => hasCamera\(charStates\)/)

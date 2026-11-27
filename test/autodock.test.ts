@@ -341,7 +341,7 @@ describe('offering a dock', () => {
 })
 
 describe('the dock scenes (Q302, Q338)', () => {
-  const docks = SCENES.filter((s) => s.dock && s.dock.village < 100 && !s.race) // (a place id from 100 up is a houseboat village: test/marinaVisit.test.ts; the race scenes: test/raceWiring.test.ts)
+  const docks = SCENES.filter((s) => s.dock && s.dock.village < 100 && !s.race && !s.photoReq) // (a place id from 100 up is a houseboat village: test/marinaVisit.test.ts; the race scenes: test/raceWiring.test.ts; the photo-request scenes: test/photoRequestWiring.test.ts)
   it('there are twelve: approach, approach-busy, menu, home, the welcome talk, the replies test talk (Q591 slice 8), the new game, the village dial, the harbour, the homecoming at the dock, the first-sail tips, the almanac', () => {
     expect(docks.map((s) => s.name)).toEqual(['dock-approach', 'dock-approach-busy', 'dock-menu', 'dock-home', 'talk-welcome', 'talk-choices', 'first-sail-tips', 'almanac', 'new-game', 'village-dial', 'village-harbour', 'homecoming-dock', 'housecats'])
   })
