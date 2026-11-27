@@ -70,7 +70,7 @@ export function glassLayout(W: number, H: number, k: number, touch: boolean, saf
   return { cx, cy, r, reticle: TUNING.spyglass.reticle * r, name: { x: cx, y: cy + 0.4 * r, w: 1.3 * r }, zoom: { x: cx + 0.7 * r, y: cy + 0.7 * r }, line }
 }
 
-/** Something the glass can name: a key (the photo list's subject key, or 'pirate:<id>'), its name, a point on it (x, y, z), its size `r` (m) and, for a pirate, its crew's skills. */
+/** Something the glass can name: a key (the photo list's subject key, or 'pirate:<size>:<id>'), its name, a point on it (x, y, z), its size `r` (m) and, for a pirate, its crew's skills. */
 export interface GlassCand { key: string; name: string; x: number; y: number; z: number; r: number; crew?: { pilot: number; fighter: number; engineer: number } }
 /** The picking circle's radius as an angle (rad): the reticle's pixels over half the picture's height, at the field of view `fovDeg`. */
 export const pickCone = (fovDeg: number, reticlePx: number, viewH: number): number => Math.atan(Math.tan(fovDeg * Math.PI / 360) * reticlePx / (viewH / 2))

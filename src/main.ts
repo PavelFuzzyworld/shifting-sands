@@ -2703,10 +2703,12 @@ function keepPhoto(seed: number, key: string, name: string, blob: Blob, short?: 
   void photoStore.put(seed, key, name, blob, short).then((ok) => { if (!ok && key === ROLL_NEW && photoStore.available && world?.seed === seed) notify(photoText('rollFull'), 3); refreshShelf() }) // (the store refused it after all: a full roll the cache did not know of)
 }
 /** What a subject photo of `key` is stored as: its name and the short label (the half-width rows on a phone). */
+/** Q342 (Pavel 2026-11-27): a pirate's generic photo entry is its size. */
+const PIRATE_SIZE: Record<string, 'small' | 'medium' | 'large'> = { pirateSmall: 'small', pirateMedium: 'medium', pirateLarge: 'large' }
 function photoNameOf(key: SubjectKey, cand?: { key: string; name: string; x: number; z: number }): { name: string; short?: string } {
-  const c = cand ?? photoCandidates().find((x) => x.key === key) // (Q342: a pirate photo's key is the bare `pirate`: the glass hands over the ship it saw, `cand`, which names it)
+  const c = cand ?? photoCandidates().find((x) => x.key === key) // (Q342: a pirate photo's key is its size, `pirate:small`: the glass hands over the ship it saw, `cand`, which names it)
   const nearest = c && !ownNamed(c) ? nearestVillageName(c.x, c.z) : '' // (Chubs is just 'Chubs', Edith 'Edith' once named; the stored name tells two photos of a kind apart: 'A trade ship near Saltwick')
-  const short = c && nearest ? photoText('shortNear', { what: PHOTO_SHORT[key.split(':')[0]!] ?? capFirst(c.name), village: nearest }) : undefined
+  const short = c && nearest ? photoText('shortNear', { what: PHOTO_SHORT[key] ?? PHOTO_SHORT[key.split(':')[0]!] ?? capFirst(c.name), village: nearest }) : undefined
   return { name: c ? subjectTitle(c) : key, ...(short ? { short } : {}) }
 }
 /** Q674 (Pavel 2026-11-25, "Two rows, press"): a second photo of a subject that already has one. The world is still frozen in the spyglass: the NEW shot and the OLD picture side by side and two rows, 'Keep the new one' (focused first) and 'Keep the old one'; a single press chooses. Circle / Esc / Backspace / Y / the touch Back = keep the old one. `ready` = both pictures are decoded and the rows work; the glass does not aim, zoom or shoot while this is up. */
@@ -2778,7 +2780,7 @@ function takeFreePhoto(c: GlassCand | undefined, eye: EyePose): void {
   setShelf(seed, withPhoto(shelfCache(), ROLL_NEW, name, short)) // (counted at once: two quick shots cannot pass a full roll)
   requestPhotoCapture((blob) => { if (blob) keepPhoto(seed, ROLL_NEW, name, blob, short); else refreshShelf() }) // (the 3D picture only: the glass's mask is a 2D overlay)
 }
-/** Q678: Square / F / the touch PHOTO button in the spyglass. Without Harold's camera nothing happens. What is centred, within the photo range, is a SUBJECT photo (Harold's quest for Chubs and the Mayors' accepted photo requests are credited: takePhoto; a pirate ship is the subject `pirate`, Q342); anything else is a free photo. Q676: a free photo on a full roll is refused (no photo, no flash, a notice and the 'back' sound). Q674: a subject photo of a subject already on the shelf asks which one to keep. */
+/** Q678: Square / F / the touch PHOTO button in the spyglass. Without Harold's camera nothing happens. What is centred, within the photo range, is a SUBJECT photo (Harold's quest for Chubs and the Mayors' accepted photo requests are credited: takePhoto; a pirate ship is the subject of its size, `pirate:<size>`, Q342); anything else is a free photo. Q676: a free photo on a full roll is refused (no photo, no flash, a notice and the 'back' sound). Q674: a subject photo of a subject already on the shelf asks which one to keep. */
 function takeGlassPhoto(): void {
   const eye = lookPose?.eye
   if (!eye || !shutterReady(cameraNow(), glass.on, photoFlash >= 0, !!retake)) return
@@ -2812,7 +2814,7 @@ const glassLayoutNow = (): ReturnType<typeof glassLayout> => glassLayout(mainCan
 /** The things the glass names: the photo list's subjects (what is known and in sight) and the pirate ships in sight, each with its size by the key's prefix. */
 function glassCandidates(): GlassCand[] {
   const R = TUNING.spyglass.radius, out: GlassCand[] = photoCandidates().map((c) => ({ ...c, r: R[c.key.split(':')[0]!] ?? 6 }))
-  if (piratesOn) for (const q of pirates.ships) if (q.state !== 'beaten' && canSeeAt(q.x, q.z)) out.push({ key: `pirate:${q.id}`, name: glassText('subjPirate'), x: q.x, y: heightAt(SEED, q.x, q.z) + 3, z: q.z, r: R.pirate ?? 6, crew: pirateSkills(SEED, q.id, q.hull) })
+  if (piratesOn) for (const q of pirates.ships) if (q.state !== 'beaten' && canSeeAt(q.x, q.z)) out.push({ key: `pirate:${PIRATE_SIZE[q.hull]}:${q.id}`, name: glassText(q.hull === 'pirateSmall' ? 'subjPirateSmall' : q.hull === 'pirateLarge' ? 'subjPirateLarge' : 'subjPirateMedium'), x: q.x, y: heightAt(SEED, q.x, q.z) + 3, z: q.z, r: R.pirate ?? 6, crew: pirateSkills(SEED, q.id, q.hull) })
   return out
 }
 /** Q678: the player's own boat is hidden while the spyglass is open (the eye is at the masthead, the boat would be all you see): the sand ship's model and its sails, logo and damage marks, the dinghy / sailboat hull and its sail logo, the cannons, the lantern posts and glows (the lights stay) and every crew member and character on the deck (updateCharacters drops the `player:` ones while it is open). `on` false brings everything back. */

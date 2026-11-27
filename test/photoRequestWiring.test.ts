@@ -64,4 +64,9 @@ describe('main.ts wiring (Q342)', () => {
     expect(src).toMatch(/SCENE\?\.photoReq\?\.at === 'mayor' \|\| SCENE\?\.photoReq\?\.at === 'show' \? 'mayor' : 'top'/)
     expect(src).toContain('photoRequests: () =>')
   })
+  it('Q342 (Pavel 2026-11-27): a pirate is photographed by its SIZE: one generic entry each for small, medium and large', () => {
+    const m = readFileSync('src/main.ts', 'utf8')
+    expect(m).toMatch(/const PIRATE_SIZE: Record<string, 'small' \| 'medium' \| 'large'> = \{ pirateSmall: 'small', pirateMedium: 'medium', pirateLarge: 'large' \}/)
+    expect(m).toContain('key: `pirate:${PIRATE_SIZE[q.hull]}:${q.id}`')
+  })
 })

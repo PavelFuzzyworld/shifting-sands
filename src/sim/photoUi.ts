@@ -1,5 +1,5 @@
 // Q678 (Pavel 2026-11-24): photos are taken ONLY through the spyglass (src/sim/spyglass.ts); the Q660 S1b photo panel (labels, rows, parchment) is gone. What is left here is PURE (no engine, no DOM): the shutter's flash and the
-// decision of what a shot is: the thing centred under the crosshair when it is a known subject within the photo range (a SUBJECT photo: Harold's quests for Chubs and Edith and the Mayors' photo requests, Q342, are credited; a subject already on the shelf asks which picture to keep, Q674 `decideShutter`), else a FREE photo of the roll (never replaced). Q342 (Pavel 2026-11-27: pirate ships are new subjects): a pirate ship within range is the subject `pirate`, ONE per world (`subjectKeyOf`).
+// decision of what a shot is: the thing centred under the crosshair when it is a known subject within the photo range (a SUBJECT photo: Harold's quests for Chubs and Edith and the Mayors' photo requests, Q342, are credited; a subject already on the shelf asks which picture to keep, Q674 `decideShutter`), else a FREE photo of the roll (never replaced). Q342 (Pavel 2026-11-27: pirate ships are new subjects): a pirate ship within range is a GENERIC subject by its size (Pavel 2026-11-27: "two types of pirate ships ... generic entries to photograph. there might also be named pirates, and these would have their own entries"; then THREE entries, small / medium / large, one each per world): the glass's key `pirate:<size>:<id>` becomes `pirate:<size>` (`subjectKeyOf`).
 import { PHOTO_SHORT, photoText } from '../content/photos.ts'
 import { rollFull } from './photoShelf.ts'
 import { characterText } from '../content/characters.ts'
@@ -10,9 +10,9 @@ export const flashAlpha = (t: number): number => Math.max(0, 1 - t / PHOTO_FLASH
 
 /** What a shot is: a photo of the subject `key`, or a FREE photo (the roll). */
 export type PhotoShot = { kind: 'subject'; key: string } | { kind: 'free' }
-/** Q342: the SUBJECT a glass candidate's key stands for: every pirate ship (`pirate:<id>`, the id changes as the lines are renewed) is the one subject `pirate`; any other key is its own subject. The glass keeps the candidate's own key (its sight and title caches are per ship). */
-export const subjectKeyOf = (candKey: string): string => (candKey.startsWith('pirate:') ? 'pirate' : candKey)
-/** The shot of what is centred (`pick`: its key and its distance in metres, or nothing): a subject within `range` is a SUBJECT photo (a pirate ship as the subject `pirate`, Q342; it was a free photo under Q678); nothing centred and a subject beyond the range are FREE photos. */
+/** Q342: the SUBJECT a glass candidate's key stands for: a pirate ship (`pirate:<size>:<id>`, the id changes as the lines are renewed) is the generic subject of its size, `pirate:small` / `pirate:medium` / `pirate:large` (Pavel 2026-11-27); any other key is its own subject. The glass keeps the candidate's own key (its sight and title caches are per ship). */
+export const subjectKeyOf = (candKey: string): string => (candKey.startsWith('pirate:') ? candKey.split(':').slice(0, 2).join(':') : candKey)
+/** The shot of what is centred (`pick`: its key and its distance in metres, or nothing): a subject within `range` is a SUBJECT photo (a pirate ship as the subject of its size, `pirate:<size>`, Q342; it was a free photo under Q678); nothing centred and a subject beyond the range are FREE photos. */
 export function decidePhoto(pick: { key: string; dist: number } | undefined, range: number): PhotoShot {
   if (!pick || pick.dist > range) return { kind: 'free' }
   return { kind: 'subject', key: subjectKeyOf(pick.key) }
@@ -34,5 +34,5 @@ export const ownNamed = (c: { key: string; name: string }): boolean => c.key.sta
 export function photoNames(c: { key: string; name: string } | undefined, village: string): { name: string; short?: string } {
   if (!c) return village ? { name: photoText('view', { village }), short: photoText('shortView', { village }) } : { name: photoText('viewNone') }
   const near = ownNamed(c) ? '' : village
-  return near ? { name: photoText('near', { what: capFirst(c.name), village: near }), short: photoText('shortNear', { what: PHOTO_SHORT[c.key.split(':')[0]!] ?? capFirst(c.name), village: near }) } : { name: capFirst(c.name) }
+  return near ? { name: photoText('near', { what: capFirst(c.name), village: near }), short: photoText('shortNear', { what: PHOTO_SHORT[subjectKeyOf(c.key)] ?? PHOTO_SHORT[c.key.split(':')[0]!] ?? capFirst(c.name), village: near }) } : { name: capFirst(c.name) }
 }

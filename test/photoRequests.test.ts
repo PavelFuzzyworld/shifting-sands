@@ -51,7 +51,7 @@ describe('kindOfSubject', () => {
   it('maps subject keys to kinds; Chubs is a house cat; villages, Edith and roll photos count for nothing', () => {
     expect(kindOfSubject('lh:3')).toBe('lh'); expect(kindOfSubject('ship:12')).toBe('ship'); expect(kindOfSubject('train:0')).toBe('train'); expect(kindOfSubject('herd:2')).toBe('herd')
     expect(kindOfSubject('pet:1')).toBe('pet'); expect(kindOfSubject('chubs')).toBe('pet'); expect(kindOfSubject('bigcat:0')).toBe('bigcat')
-    expect(kindOfSubject('pirate')).toBe('pirate'); expect(kindOfSubject('ghost')).toBe('ghost'); expect(kindOfSubject('sandfish')).toBe('sandfish')
+    expect(kindOfSubject('pirate:small')).toBe('pirate'); expect(kindOfSubject('pirate:large')).toBe('pirate'); expect(kindOfSubject('ghost')).toBe('ghost'); expect(kindOfSubject('sandfish')).toBe('sandfish')
     expect(kindOfSubject('v:1')).toBeUndefined(); expect(kindOfSubject('edith')).toBeUndefined(); expect(kindOfSubject('roll:4')).toBeUndefined()
   })
 })

@@ -20,10 +20,10 @@ describe('what a shot is (Q678: photos are taken in the spyglass)', () => {
     expect(decidePhoto(undefined, R)).toEqual({ kind: 'free' })
   })
   it('Q342: a pirate ship within the range is the ONE subject `pirate` (any id), beyond the range a free photo; the other new subjects are their own keys', () => {
-    expect(decidePhoto({ key: 'pirate:3', dist: 20 }, R)).toEqual({ kind: 'subject', key: 'pirate' })
-    expect(decidePhoto({ key: 'pirate:7', dist: R }, R)).toEqual({ kind: 'subject', key: 'pirate' })
-    expect(decidePhoto({ key: 'pirate:3', dist: R + 1 }, R)).toEqual({ kind: 'free' })
-    expect(subjectKeyOf('pirate:12')).toBe('pirate'); expect(subjectKeyOf('lh:2')).toBe('lh:2'); expect(subjectKeyOf('ghost')).toBe('ghost'); expect(subjectKeyOf('bigcat:1')).toBe('bigcat:1')
+    expect(decidePhoto({ key: 'pirate:small:3', dist: 20 }, R)).toEqual({ kind: 'subject', key: 'pirate:small' })
+    expect(decidePhoto({ key: 'pirate:medium:7', dist: R }, R)).toEqual({ kind: 'subject', key: 'pirate:medium' })
+    expect(decidePhoto({ key: 'pirate:large:3', dist: R + 1 }, R)).toEqual({ kind: 'free' })
+    expect(subjectKeyOf('pirate:large:12')).toBe('pirate:large'); expect(subjectKeyOf('pirate:small:4')).not.toBe(subjectKeyOf('pirate:medium:4')); expect(subjectKeyOf('lh:2')).toBe('lh:2'); expect(subjectKeyOf('ghost')).toBe('ghost'); expect(subjectKeyOf('bigcat:1')).toBe('bigcat:1')
     expect(decidePhoto({ key: 'ghost', dist: 50 }, R)).toEqual({ kind: 'subject', key: 'ghost' })
   })
   it('Chubs and the house cats are subjects like any other, within the range (Q660 S2: no range perk any more)', () => {
@@ -43,7 +43,7 @@ describe('Q678 the shutter and the free photo\'s names', () => {
   })
   it('names: a centred thing with its nearest village, a village by itself, a pirate\'s short label, a view near the village, a view in a world with none', () => {
     expect(photoNames({ key: 'ship:3', name: 'a trade ship' }, 'Saltwick')).toEqual({ name: 'A trade ship near Saltwick', short: 'Trade ship · Saltwick' })
-    expect(photoNames({ key: 'pirate:1', name: 'a pirate ship' }, 'Saltwick')).toEqual({ name: 'A pirate ship near Saltwick', short: 'Pirate ship · Saltwick' })
+    expect(photoNames({ key: 'pirate:small:1', name: 'a small pirate ship' }, 'Saltwick')).toEqual({ name: 'A small pirate ship near Saltwick', short: 'Small pirate · Saltwick' })
     expect(photoNames({ key: 'v:2', name: 'Saltwick' }, 'Sunken Keel')).toEqual({ name: 'Saltwick' })
     expect(photoNames({ key: 'lh:0', name: 'a lighthouse' }, '')).toEqual({ name: 'A lighthouse' })
     expect(photoNames({ key: 'edith', name: 'a statue' }, 'Saltwick')).toEqual({ name: 'A statue near Saltwick', short: 'Statue · Saltwick' }) // (Q715: before Harold names her)

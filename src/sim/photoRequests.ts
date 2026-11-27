@@ -15,7 +15,7 @@ export const KIND_ORDER: readonly PhotoKind[] = ['lh', 'pet', 'herd', 'ship', 't
 /** The kinds a NIGHT shot can be asked for (something that stands or sails out at night with its lights: the ghost is night-only anyway and the rest sit in the dark). */
 export const NIGHT_OK: ReadonlySet<PhotoKind> = new Set<PhotoKind>(['lh', 'ship', 'train', 'pirate'])
 
-/** The request kind a photo SUBJECT counts for (src/sim/characters.ts SubjectKey): the prefix before ':' or the literal key ('pirate', 'ghost', 'sandfish'); Chubs counts as a house cat (Q342 default). Villages, Edith and the roll's free photos count for no request. */
+/** The request kind a photo SUBJECT counts for (src/sim/characters.ts SubjectKey): the prefix before ':' (any pirate size counts for 'pirate') or the literal key ('ghost', 'sandfish'); Chubs counts as a house cat (Q342 default). Villages, Edith and the roll's free photos count for no request. */
 export function kindOfSubject(key: string): PhotoKind | undefined {
   if (key === 'chubs') return 'pet'
   const k = key.split(':')[0]
