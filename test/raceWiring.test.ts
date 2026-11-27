@@ -14,8 +14,12 @@ import { bookTabs } from '../src/sim/book.ts'
 const src = readFileSync('src/main.ts', 'utf8')
 
 describe('main.ts wiring', () => {
+  it('slice 2 review: the course line cache key has the seed; only the splits of a whole run are kept', () => {
+    expect(src).toContain('`${SEED}:${race.vi}:${race.phase}:${race.next}`')
+    expect(src).toMatch(/if \(run\.splits\.length === c\.marks\.length - 1 && keepSplits\(/)
+  })
   it('the race line and arrow show only over the open world, never over the pause menu, the map, the Logbook, a conversation or a dock menu (Pavel\'s play-test 2026-11-26)', () => {
-    expect(src).toMatch(/if \(!pause\.paused && !pause\.map && !cine && !fight\?\.aim && !glass\.on && !questsUp && !docked && !talk && !anyMenu\(\)\) drawRaceTimer\(\)/)
+    expect(src).toMatch(/if \(!pause\.paused && !pause\.map && !cine && !fight\?\.aim && !glass\.on && !questsUp && !docked && !talk && !anyMenu\(\)\) \{ drawRaceTimer\(\); drawRaceSplit\(\) \}/)
     expect(src).not.toMatch(/drawClock\(\); drawRaceTimer\(\)/)
   })
   it('review fixes: the quit hold latches a Cross already down; an armed race ends silently when far or when an action hold is done; only the Race row (or its tips) keeps raceWant; the finish gate has its own loss line', () => {

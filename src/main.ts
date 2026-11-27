@@ -103,6 +103,9 @@ import { raceRule, type Medal } from './sim/raceRule.ts'
 import { acceptRequest, anyRaced, bestsText, emptyRaceBook, mayorKey, raceInfoFor, raceQuestRows, reportRequest, withRecord, wonRequests, type RaceBook, type RaceRequest } from './sim/raceRequests.ts'
 import { raceArrowDir, raceGuidePoint, raceHudText, raceQuitStep, raceOffersOff, raceVoids, raceBroken, finishRun } from './sim/raceFlow.ts'
 import { courseName, raceText } from './content/races.ts'
+import { raceLine, type RaceLineView } from './sim/raceLine.ts'
+import { bestSplits, formatDelta, keepSplits, splitDelta, withSplits } from './sim/raceSplits.ts'
+import { raceCue, RACE_CUE_GAP, type RaceCueId } from './audio/raceSounds.ts'
 import { loadRaces, saveRaces, clearRaces } from './mapStore.ts'
 import { exploredMarinas, getMarinas, marinaAtVi, marinaDockSource, marinaNear, marinaOfVi, marinaSourceAt, marinaVi, resetMarinaCache, toWorld as marinaPoint, type Marina } from './sim/marinas.ts'
 import { marinaNewsLines, marinaNewsTalk, marinaSale, marinaSaleInfo, sellAtMarina } from './sim/marinaVisit.ts'
@@ -982,7 +985,7 @@ function setVillage(sc: Scene | undefined, buildSets = true): void {
   playerSkills = persistent && world && !UTOPIA ? loadSkills(world.seed) : BASE_SKILLS // (Q657)
   charStates = persistent && world && !UTOPIA ? loadCharacters(world.seed) : new Map() // (Q660)
   raceBook = persistent && world && !UTOPIA ? loadRaces(world.seed, world.villages.length) : emptyRaceBook() // (Q239: a scene or Utopia starts with no records; a race in progress is never saved)
-  race = undefined; raceWant = undefined; raceQuitT = 0; raceQuitLatch = true; raceSceneGold = false
+  race = undefined; raceWant = undefined; raceQuitT = 0; raceQuitLatch = true; raceSceneGold = false; raceSplit = undefined
   if (world && sc?.terrain?.biome !== 'dunes') getCourses(world.seed) // (Q239: the race courses are placed now, behind the loading, not at the first tile: about a second)
   if (sc?.race && world) sceneRaceSetup(sc)
   if (trainsState) markMoving(trainsState.pass, scatter.waiting) // (Q621: who of the pool is on the move, from the pool itself)
@@ -995,7 +998,7 @@ function setVillage(sc: Scene | undefined, buildSets = true): void {
   almanacView = undefined; almanacPending = []; almanacNotice = undefined; almanacPollT = 0 // Q544: the Almanac of this world: free sailing loads its own (an older world is filled in from its records, quietly), a scene starts empty (or full: the Almanac scenes)
   almanac = persistent && world ? loadAlmanac(world.seed) ?? emptyAlmanac() : emptyAlmanac()
   if (persistent && world) {
-    const had = almanac.unlocked.length, filled = backfill(almanac, { village: discovery.found.length > 0, pirate: !!storyFlags.pirate || eventLog.some((e) => e.kind === 'pirateSighted'), train: !!storyFlags.trains?.length, find: finds.seen.length + finds.taken.length > 0 })
+    const had = almanac.unlocked.length, filled = backfill(almanac, { village: discovery.found.length > 0, pirate: !!storyFlags.pirate || eventLog.some((e) => e.kind === 'pirateSighted'), train: !!storyFlags.trains?.length, find: finds.seen.length + finds.taken.length > 0, race: anyRaced(raceBook) })
     almanac = filled
     if (filled.unlocked.length !== had) saveAlmanacNow()
   }
@@ -1944,16 +1947,36 @@ function endRace(notice?: string): void {
   if (notice) notify(notice, 3.5)
 }
 let raceWrongAt = -1e9
-/** Q239: what the race's steps said (src/sim/race.ts): a finish is judged by the rule and recorded, a loss is one notice, a mark / the start say nothing (the HUD timer shows them). */
+/** Q239 slice 2: the split line under the race timer (a mark's time, its difference to your best run, 4 s; it outlives the run's HUD a little: `until` is performance.now() ms). */
+let raceSplit: { text: string; delta?: string; ahead?: boolean; until: number } | undefined
+const raceCueAt: Partial<Record<RaceCueId, number>> = {}
+/** Q239 slice 2: a race cue (src/audio/raceSounds.ts: the menu clips at other pitches) on the menu bus, so the Sound settings apply; the same cue at most every RACE_CUE_GAP s. */
+function raceSound(id: RaceCueId, medal = 0): void {
+  const now = performance.now() / 1000
+  if (now - (raceCueAt[id] ?? -1e9) < RACE_CUE_GAP) return
+  raceCueAt[id] = now
+  for (const n of raceCue(id, medal)) audio.ui(n.clip, n.rate, n.at)
+}
+/** Q239: what the race's steps said (src/sim/race.ts): a finish is judged by the rule and recorded, a loss is one notice, the start and the marks sound a note and a mark shows its split (the HUD timer shows the rest). */
 function onRaceEvents(ev: RaceEvent[], c: RaceCourse): void {
   for (const e of ev) {
-    if (e.k === 'lost') endRace(e.why === 'far' ? raceText('far') : (e.mark ?? 0) >= c.marks.length - 1 ? raceText('lostFinish') : raceText('lost', { n: e.mark ?? 0, k: c.marks.length - 2 }))
-    else if (e.k === 'wrongWay') { if (performance.now() - raceWrongAt > 4000) { raceWrongAt = performance.now(); notify(raceText('wrongWay'), 3) } } // (the gate looks the same from both sides: say so, but not on every wobble across the line)
+    if (e.k === 'lost') { raceSound('lost'); endRace(e.why === 'far' ? raceText('far') : (e.mark ?? 0) >= c.marks.length - 1 ? raceText('lostFinish') : raceText('lost', { n: e.mark ?? 0, k: c.marks.length - 2 })) }
+    else if (e.k === 'wrongWay') { if (performance.now() - raceWrongAt > 4000) { raceWrongAt = performance.now(); raceSound('wrongWay'); notify(raceText('wrongWay'), 3) } } // (the gate looks the same from both sides: say so, but not on every wobble across the line)
+    else if (e.k === 'started') raceSound('gate')
+    else if (e.k === 'mark' && e.i < c.marks.length - 1 && race) { // (the finish has its own cue and notice)
+      raceSound('gate')
+      const d = splitDelta(bestSplits(raceBook, c.vi, race.vessel), e.i, e.t)
+      raceSplit = { text: raceText('split', { n: e.i, k: c.marks.length - 2, time: e.t }), ...(d !== undefined ? { delta: formatDelta(d), ahead: d <= 0 } : {}), until: performance.now() + 4000 }
+    }
     else if (e.k === 'finished' && race) {
       const run = race, v = finishRun(run, c, e.t, raceBook.records[c.vi])
       endRace()
       if (run.voided) { notify(raceText('abandoned'), 3.5); continue } // (the debug boost / time freeze: nothing recorded)
-      raceBook = wonRequests(withRecord(raceBook, c.vi, v), c.vi, v.medal); saveRacesNow()
+      raceSound(v.medal === 0 ? 'finishNone' : 'finish', v.medal)
+      raceBook = wonRequests(withRecord(raceBook, c.vi, v), c.vi, v.medal)
+      if (run.splits.length === c.marks.length - 1 && keepSplits(raceBook, c.vi, run.vessel, v.newBest, run.voided)) raceBook = /* (review: only a whole run's splits, one per mark and the finish: a scene started mid-race has fewer) */ withSplits(raceBook, c.vi, run.vessel, run.splits) // (the best run's splits are what the next run is compared with)
+      saveRacesNow()
+      unlockAlmanac('races', true) // (the first finish: the Almanac's Races entry)
       addEvent({ kind: 'race', v: c.vi, n: v.medal, of: Math.round(e.t * 10) })
       notify(raceText(v.medal === 0 ? 'finishedNone' : v.newBest ? 'finishedBest' : 'finished', { time: e.t, medal: v.medal }), 4.5)
     }
@@ -1991,6 +2014,13 @@ function updateRaceGatesNow(): void {
 }
 /** Q239 (gates review): where the HUD arrow, its distance and the minimap flag lead: the next gate, or its approach side while the ship is past its line (src/sim/raceFlow.ts raceGuidePoint). The gold column stays on the gate itself (`raceMarkNow`). */
 const raceGuideNow = (): { x: number; z: number } | undefined => { const c = raceCourseNow(), m = race && c && race.phase !== 'over' ? c.marks[race.phase === 'armed' ? 0 : race.next] : undefined; return m ? raceGuidePoint(m, sim.x, sim.z) : undefined }
+/** Q239 slice 2: the course line of YOUR race for the maps (src/sim/raceLine.ts): only while it is armed or running, rebuilt only when the leg changes. */
+let raceLineKey = '', raceLineCache: RaceLineView | undefined
+function raceLineNow(): RaceLineView | undefined {
+  const c = raceCourseNow(), key = race && c && race.phase !== 'over' ? `${SEED}:${race.vi}:${race.phase}:${race.next}` : '' // (review: the seed too: a scene switch on another seed keeps village, phase and leg)
+  if (key !== raceLineKey) { raceLineKey = key; raceLineCache = key ? raceLine(c, race) : undefined }
+  return raceLineCache
+}
 const raceMarkNow = (): { x: number; z: number } | undefined => { const c = raceCourseNow(), m = race && c && race.phase !== 'over' ? c.marks[race.phase === 'armed' ? 0 : race.next] : undefined; return m ? { x: m.x, z: m.z } : undefined }
 /** Q239: the Mayor's race info for village `vi` (src/sim/raceRequests.ts), or none (no course, or a houseboat village). */
 function raceInfoNow(vi: number): VillageInfo['race'] {
@@ -6263,6 +6293,16 @@ function drawRaceTimer(): void {
   drawLine(vec2(ax + tail.x, ay + tail.y), vec2(ax + neck.x, ay + neck.y), 6 * q, gold, vec2(), 0, false, true)
 }
 
+/** Q239 slice 2: the split line (Mark 2 of 5: 0:31.4 and, coloured, -1.2 against your best run) under the timer and its arrow for 4 s after a mark; no toast, the same line also stays a moment after the finish. */
+function drawRaceSplit(): void {
+  if (!raceSplit || performance.now() > raceSplit.until) { raceSplit = undefined; return }
+  const L = hudNow(), r = L.race, k = (L.touch ? 0.7 : 1) * L.scale, size = fitSize(raceSplit.text.length + (raceSplit.delta?.length ?? 0) + 3, r.w, L.touch ? 18 * L.scale : 28 * L.scale, 11)
+  const w1 = textWidth(raceSplit.text.length, size), w2 = raceSplit.delta ? textWidth(raceSplit.delta.length + 2, size) : 0, total = w1 + w2, y = r.y + r.h / 2 + (race ? 140 : 40) * k, cx = r.x + r.w / 2
+  drawRect(vec2(cx, y), vec2(total + 28 * L.scale, size * 1.5), new Color(0.04, 0.05, 0.09, 0.45), 0, false, true)
+  drawTextScreen(raceSplit.text, vec2(cx - total / 2 + w1 / 2, y), size, new Color(1, 0.9, 0.45), 3, BLACK, 'center')
+  if (raceSplit.delta) drawTextScreen(`(${raceSplit.delta})`, vec2(cx - total / 2 + w1 + w2 / 2, y), size, raceSplit.ahead ? new Color(0.45, 1, 0.55) : new Color(1, 0.45, 0.4), 3, BLACK, 'center')
+}
+
 /** Speed (bottom right; Q328: knots only, one line). The gears are removed for now: R2 is the throttle. */
 function drawSpeed(): void { // Q364: a bar like the touch throttle lever (dark backing, a pale track, the yellow fill and thumb), 0 to the top gear's speed; no number
   const L = hudNow(), b = speedBar(L.speed, speedOf(sim), vesselCls().speed, L.scale)
@@ -6470,7 +6510,7 @@ function gameRenderPostBody(): void {
     drawWorldMap({
       w: W, h: H, layout: mapLayoutNow(), view: mapView, seed: SEED, dunesOnly: TERRAIN_DUNES(), explored: mapEx(),
       villages: world ? world.villages.map((v, i) => ({ name: v.name, cx: v.village.cx, cz: v.village.cz, size: v.village.size, known: mapKnown(i), rescue: villageRescue(i), logo: logoAtlas && villageLogoList[i] ? { tile: logoAtlas.tile(villageLogoList[i]!.icon), color: logoColor(villageLogoList[i]!.colour) } : undefined })) : [],
-      routes: routeLines().filter((r) => mapKnown(r.from) && mapKnown(r.to)),
+      routes: routeLines().filter((r) => mapKnown(r.from) && mapKnown(r.to)), raceCourse: raceLineNow(),
       ship: { x: sim.x, z: sim.z, heading: sim.heading }, padConnected: gamepadConnected(), family,
       cursor: mapCursor, readout: { coord: cursorDescription(), fromShip: '', village: '', waypoint: '', travel: mapTravelNow() }, waypoint, // (Pavel, 2026-11-18: no position: what the cursor points at)
       stranded: strandedMarks(), outcrops: outcropMarks(), marinas: marinaMarks(), lighthouses: lighthouseMarks(), rail: railMarks(), trains: trainDots(), forestPosts: forestMarks(), animals: animalDots(), traders: minimapTraders(), pirates: piratePoints(), storms: stormPoints(), finds: findsOn ? findMarks : undefined, statue: edithMark(), warnRoutes: warnLines(), ghost: ghostOn && ghostNow ? ghostNow : undefined, wind: TUNING.ship.windEnabled ? windNow() : undefined, closeRect: touchWidgets() && touchDom ? touchDom.layout().mapClose : undefined,
@@ -6493,12 +6533,12 @@ function gameRenderPostBody(): void {
   if (TUNING.ship.windEnabled && !pause.map && !cine) drawWindCompass(110, H - 120)
   const touchPaused = touchWidgets() && pause.paused // the touch pause menu fills the screen: no clock or speed over its rows
   if (!pause.map && !touchPaused && !cine && !fight?.aim && !glass.on && !(docked && touchWidgets())) { drawSpeed(); drawClock() }
-  if (!pause.paused && !pause.map && !cine && !fight?.aim && !glass.on && !questsUp && !docked && !talk && !anyMenu()) drawRaceTimer() // (Pavel's play-test 2026-11-26: the race line and arrow showed over the pause menu: only over the open world, like the waypoint hint)
+  if (!pause.paused && !pause.map && !cine && !fight?.aim && !glass.on && !questsUp && !docked && !talk && !anyMenu()) { drawRaceTimer(); drawRaceSplit() } // (Pavel's play-test 2026-11-26: the race line and arrow showed over the pause menu: only over the open world, like the waypoint hint)
   if (!pause.map && !pause.paused && !cine && !docked && !fight?.aim && !glass.on && settings.minimap !== 'off') {
     drawMinimap({
       rect: hudNow().minimap, mode: settings.minimap, northUp: settings.minimapNorthUp,
       seed: SEED, dunesOnly: TERRAIN_DUNES(), explored: mapEx(), fogVersion, found: mapReveal ? -1 - discovery.found.length : discovery.found.length, ship: sim, now: performance.now() / 1000,
-      data: minimapData, waypoint, raceMark: raceGuideNow(), traders: minimapTraders(), pirates: piratePoints(), storms: stormPoints(), finds: findsOn ? findMarks : undefined, statue: edithMark(), ghost: ghostOn && ghostNow ? ghostNow : undefined, stranded: strandedMarks(), homeBound: homeBoundMarks(), outcrops: outcropMarks(), marinas: marinaMarks(), lighthouses: lighthouseMarks(), rail: railMarks(), trains: trainDots(), forestPosts: forestMarks(), animals: animalDots(), wind: TUNING.ship.windEnabled ? windNow() : undefined,
+      data: minimapData, waypoint, raceMark: raceGuideNow(), raceCourse: raceLineNow(), traders: minimapTraders(), pirates: piratePoints(), storms: stormPoints(), finds: findsOn ? findMarks : undefined, statue: edithMark(), ghost: ghostOn && ghostNow ? ghostNow : undefined, stranded: strandedMarks(), homeBound: homeBoundMarks(), outcrops: outcropMarks(), marinas: marinaMarks(), lighthouses: lighthouseMarks(), rail: railMarks(), trains: trainDots(), forestPosts: forestMarks(), animals: animalDots(), wind: TUNING.ship.windEnabled ? windNow() : undefined,
     })
   }
   if (!pause.map && !pause.paused && !cine && !docked && !fight?.aim && !glass.on && settings.minimap === 'off') drawPosition(hudNow().minimap, sim.x, sim.z, false, hudNow().safe) // Q275: the position stays when the minimap is off (Q434: bottom-left corner)

@@ -327,6 +327,8 @@ Menu sounds, from `kenney_ui-pack/Sounds/` into `public/assets/sounds/` (played 
 - click-b.ogg as ui-back.ogg (and ui-back.m4a, the same clip converted to AAC with macOS afconvert, for iOS Safari versions that cannot decode Ogg Vorbis)
 - switch-a.ogg as ui-toggle.ogg (and ui-toggle.m4a, the same clip converted to AAC with macOS afconvert, for iOS Safari versions that cannot decode Ogg Vorbis)
 
+The race's sounds (Q239 slice 2, `src/audio/raceSounds.ts`) add NO files: they play these four clips at other pitches (`playbackRate`) and in short runs.
+
 ## Kenney New Platformer Pack 1.1 (CC0 1.0)
 Created/distributed by Kenney (www.kenney.nl). License: `public/assets/licenses/kenney-new-platformer-pack.txt`.
 Source: `kenney_new-platformer-pack-1.1/Sprites/Tiles/Default/`. Files used (1):

@@ -62,7 +62,7 @@ describe('the list', () => {
     const all = some([...ALMANAC_ORDER]), { rows } = almanacRows(all)
     expect(rows.map((r) => r.kind)).toEqual([...Array<string>(ALMANAC_ORDER.length).fill('entry')])
     expect(rows.filter((r) => r.entry).map((r) => r.entry)).toEqual(ALMANAC_ORDER); expect(new Set(rows.map((r) => r.id)).size).toBe(rows.length)
-    expect(ALMANAC_ORDER).toHaveLength(15)
+    expect(ALMANAC_ORDER).toHaveLength(16)
     expect(almanacRows(emptyAlmanac()).rows.map((r) => [r.id, r.enabled])).toEqual([['empty', false]])
   })
   it('the status line counts the entries found', () => {

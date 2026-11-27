@@ -11,6 +11,7 @@ import { ghostMarkStrength, insideDisc, needsSnapshot, positionLine, rangeOf, ri
 import { TUNING } from '../sim/tuning.ts'
 import { miniIconGrow, type SizeClass } from '../sim/villageSpec.ts'
 import type { MapRoute } from './map.ts'
+import type { RaceLineView } from '../sim/raceLine.ts'
 import { angleTo, drawIcon, type IconId } from './icons.ts'
 
 export interface MiniPoint { x: number; z: number; heading: number }
@@ -65,6 +66,8 @@ export interface MinimapArgs {
   waypoint?: { x: number; z: number } | null
   /** Q239 (Pavel's play-test 2026-11-26): the race's next gate or mark: a gold flag, or a gold pointer on the rim beyond the range, like the waypoint's. */
   raceMark?: { x: number; z: number }
+  /** Q239 slice 2: the course line of YOUR race while it is armed or running (gold dashes through the gates, the next gate ringed), clipped to the disc; src/sim/raceLine.ts. */
+  raceCourse?: RaceLineView
   /** The explored forest posts (Q289 slice C): a small green flag, only inside the disc. */
   forestPosts?: readonly { x: number; z: number }[]
   /** The herds (light brown dots) and big cat groups (orange-red dots) whose fog cell has been explored (Q261), only inside the disc; they move; the world map draws the same marks (2026-11-15). */
@@ -107,7 +110,7 @@ function fogCanvas(ex: Explored, version: number): HTMLCanvasElement {
 // The mark colours as CSS strings, built once (the same MARK_RGB the world map draws with; Q299).
 const CSS = {
   wall: rgbHex(MARK_RGB.villageWall), railDot: rgbHex(MARK_RGB.railDot, 0.7), passenger: rgbHex(MARK_RGB.trainPassenger), cargo: rgbHex(MARK_RGB.trainCargo),
-  trader: rgbHex(MARK_RGB.trader), pirate: rgbHex(MARK_RGB.pirate), storm: rgbHex(MARK_RGB.storm), find: rgbHex(MARK_RGB.find), statue: rgbHex(MARK_RGB.statue), stormFill: rgbHex(MARK_RGB.storm, 0.18), ship: rgbHex(MARK_RGB.ship), wind: rgbHex(MARK_RGB.wind), waypoint: rgbHex(MARK_RGB.waypoint), raceMark: rgbHex(MARK_RGB.raceMark), stranded: rgbHex(MARK_RGB.stranded),
+  trader: rgbHex(MARK_RGB.trader), pirate: rgbHex(MARK_RGB.pirate), storm: rgbHex(MARK_RGB.storm), find: rgbHex(MARK_RGB.find), statue: rgbHex(MARK_RGB.statue), stormFill: rgbHex(MARK_RGB.storm, 0.18), ship: rgbHex(MARK_RGB.ship), wind: rgbHex(MARK_RGB.wind), waypoint: rgbHex(MARK_RGB.waypoint), raceMark: rgbHex(MARK_RGB.raceMark), raceCourse: rgbHex(MARK_RGB.raceCourse), raceFaint: rgbHex(MARK_RGB.raceCourse, 0.5), stranded: rgbHex(MARK_RGB.stranded),
   outBase: rgbHex(MARK_RGB.outcropBase), lamp: rgbHex(MARK_RGB.lighthouseLamp), marinaHull: rgbHex(MARK_RGB.marinaHull), marinaRoof: rgbHex(MARK_RGB.marinaRoof),
   flag: rgbHex(MARK_RGB.forestFlag), herd: rgbHex(MARK_RGB.herd), cat: rgbHex(MARK_RGB.cat), housecat: rgbHex(MARK_RGB.housecat),
 }
@@ -247,6 +250,25 @@ export function drawMinimap(a: MinimapArgs): void {
   for (const p of a.animals ?? []) {
     const [mx, my] = worldToMini(p.x, p.z, a.ship.x, a.ship.z, theta, r, range)
     if (insideDisc(mx, my, r)) animalDot(ctx, cx + mx, cy + my, p.kind)
+  }
+  if (a.raceCourse) { // Q239 slice 2: your race's course line (clipped to the disc), the next gate ringed
+    ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.clip(); ctx.lineCap = 'round'
+    const P = (x: number, z: number): [number, number] => { const [mx, my] = worldToMini(x, z, a.ship.x, a.ship.z, theta, r, range); return [cx + mx, cy + my] }
+    for (const [d, faint] of [[a.raceCourse.done, true], [a.raceCourse.ahead, false]] as const) {
+      for (const [w, col] of [[4, faint ? 'rgba(26,18,10,0.35)' : 'rgba(26,18,10,0.8)'], [2, faint ? CSS.raceFaint : CSS.raceCourse]] as const) {
+        ctx.beginPath(); ctx.lineWidth = w; ctx.strokeStyle = col
+        for (const [ax, az, bx, bz] of d) { const [x0, y0] = P(ax, az), [x1, y1] = P(bx, bz); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1) }
+        ctx.stroke()
+      }
+    }
+    for (const g of a.raceCourse.gates) {
+      const [x, y] = P(g.x, g.z), rr = g.next ? 6 : 3.2
+      if (!insideDisc(x - cx, y - cy, r)) continue
+      ctx.beginPath(); ctx.arc(x, y, rr + 1.5, 0, Math.PI * 2); ctx.fillStyle = '#1a120a'; ctx.fill()
+      ctx.beginPath(); ctx.arc(x, y, rr, 0, Math.PI * 2); ctx.fillStyle = g.done ? CSS.raceFaint : CSS.raceCourse; ctx.fill()
+      if (g.next) { ctx.beginPath(); ctx.arc(x, y, 2.4, 0, Math.PI * 2); ctx.fillStyle = '#1a120a'; ctx.fill() }
+    }
+    ctx.restore()
   }
   if (a.waypoint) waypointMark(ctx, cx, cy, r, worldToMini(a.waypoint.x, a.waypoint.z, a.ship.x, a.ship.z, theta, r, range))
   if (a.raceMark) waypointMark(ctx, cx, cy, r, worldToMini(a.raceMark.x, a.raceMark.z, a.ship.x, a.ship.z, theta, r, range), CSS.raceMark)

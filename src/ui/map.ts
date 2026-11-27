@@ -9,7 +9,7 @@ import type { MapLayout, Rect } from '../sim/mapLayout.ts'
 import { ghostMarkStrength } from '../sim/minimapView.ts'
 import { LEGEND_HEADING } from '../content/legend.ts'
 import { MARK_RGB, rgbHex, wrapLabel, type LegendPage, type LegendPanel } from '../sim/mapLegend.ts'
-import { drawAboardMark, drawAnimalMark, drawCursorMark, drawFindMark, drawStatueMark, drawForestPostMark, drawGhostMark, drawGroundSwatch, drawLighthouseMark, drawMarinaMark, drawMarkSymbol, drawNorthArrow, drawOutcropMark, drawPirateMark, drawWarnBand, drawWarnMark, drawRailDot, drawRouteSample, drawShipArrow, drawStrandedMark, drawTraderMark, drawTrainMark, drawVillageIcon, drawWaypointMark, drawWindMark } from './mapSymbols.ts'
+import { drawAboardMark, drawAnimalMark, drawCursorMark, drawFindMark, drawStatueMark, drawForestPostMark, drawGhostMark, drawGroundSwatch, drawLighthouseMark, drawMarinaMark, drawMarkSymbol, drawNorthArrow, drawOutcropMark, drawPirateMark, drawWarnBand, drawWarnMark, drawRaceDash, drawRaceGate, drawRailDot, drawRouteSample, drawShipArrow, drawStrandedMark, drawTraderMark, drawTrainMark, drawVillageIcon, drawWaypointMark, drawWindMark } from './mapSymbols.ts'
 import { tradeArrow } from './minimap.ts'
 import { exploredCount, type Explored } from '../sim/explored.ts'
 import { TUNING } from '../sim/tuning.ts'
@@ -21,6 +21,7 @@ import { dpadGlyphId, padGlyphId } from './glyphs.ts'
 import { PAPER, PARCH_INK, drawParchment as drawParchmentRect, drawTitleText, drawUiText, measure, measureTitle } from './kit.ts'
 import type { CursorReadout, MapCursor } from '../sim/mapCursor.ts'
 import type { Waypoint } from '../sim/waypoint.ts'
+import type { RaceLineView } from '../sim/raceLine.ts'
 
 const CSS_STORM = rgbHex(MARK_RGB.storm), CSS_STORM_FILL = rgbHex(MARK_RGB.storm, 0.18)
 /** `rescue` (Q280): how many of the people the village lost are home (`home` of `lost`; the label then reads `Name 1/2`) and whether one of its travellers is aboard the player's ship (`aboard`: a small person mark by the house). */
@@ -89,6 +90,8 @@ export interface MapArgs {
   readout?: CursorReadout
   /** The waypoint (a cyan marker with a pole). */
   waypoint?: Waypoint | null
+  /** Q239 slice 2: the course line of YOUR race while it is armed or running (a gold dashed line through the gates, the next gate ringed; src/sim/raceLine.ts). */
+  raceCourse?: RaceLineView
   padConnected: boolean
   /** The pad family whose buttons the footer shows (null = keyboard). */
   family: PadFamily | null
@@ -243,6 +246,12 @@ export function drawWorldMap(a: MapArgs): void {
   if (bar < mw - 130) {
     drawLine(vec2(mw - 30 - bar, mh - 38), vec2(mw - 30, mh - 38), 6, INK, vec2(), 0, false, true)
     mapText('200 m', mw - 30 - bar / 2, mh - 18, 18, INK, 'center', 4, PAPER)
+  }
+  if (a.raceCourse) { // Q239 slice 2: your race's course: faint legs sailed, bold legs ahead, a mark at every gate, the next one ringed
+    const P = (x: number, z: number): [number, number] => worldToMap(view, mw, mh, x, z), vis = (x: number, y: number): boolean => x > -30 && y > -30 && x < mw + 30 && y < mh + 30
+    for (const [d, faint] of [[a.raceCourse.done, true], [a.raceCourse.ahead, false]] as const)
+      for (const [ax, az, bx, bz] of d) { const [x0, y0] = P(ax, az), [x1, y1] = P(bx, bz); if (vis(x0, y0) || vis(x1, y1)) drawRaceDash(x0, y0, x1, y1, faint) }
+    for (const g of a.raceCourse.gates) { const [x, y] = P(g.x, g.z); if (vis(x, y)) drawRaceGate(x, y, g.kind, g.next, g.done) }
   }
   // The waypoint: the Kenney flag icon in cyan (drawn over the other marks), then the cursor on top of everything.
   if (a.waypoint) {

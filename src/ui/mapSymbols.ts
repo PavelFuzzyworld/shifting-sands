@@ -16,7 +16,7 @@ const C = {
   wall: col(MARK_RGB.villageWall), stranded: col(MARK_RGB.stranded),
   outBase: col(MARK_RGB.outcropBase), lamp: col(MARK_RGB.lighthouseLamp), find: col(MARK_RGB.find), statue: col(MARK_RGB.statue),
   flag: col(MARK_RGB.forestFlag), passenger: col(MARK_RGB.trainPassenger), cargo: col(MARK_RGB.trainCargo), railDot: col(MARK_RGB.railDot, 0.7),
-  ship: col(MARK_RGB.ship), waypoint: col(MARK_RGB.waypoint), route: new Color(1, 1, 1, 0.7), warn: new Color(MARK_RGB.pirate[0], MARK_RGB.pirate[1], MARK_RGB.pirate[2], 0.34), warnMark: col(MARK_RGB.pirate), edge: new Color(1, 1, 1, 0.55), clear: new Color(0, 0, 0, 0),
+  ship: col(MARK_RGB.ship), waypoint: col(MARK_RGB.waypoint), race: col(MARK_RGB.raceCourse), raceFaint: col(MARK_RGB.raceCourse, 0.5), raceEdge: new Color(0.16, 0.1, 0.04, 0.85), raceEdgeFaint: new Color(0.16, 0.1, 0.04, 0.35), raceFill: new Color(0.16, 0.1, 0.04, 1), route: new Color(1, 1, 1, 0.7), warn: new Color(MARK_RGB.pirate[0], MARK_RGB.pirate[1], MARK_RGB.pirate[2], 0.34), warnMark: col(MARK_RGB.pirate), edge: new Color(1, 1, 1, 0.55), clear: new Color(0, 0, 0, 0),
 }
 const R = (x: number, y: number, w: number, h: number, c: Color, k: number, cx: number, cy: number, ang = 0): void => { drawRect(vec2(cx + x * k, cy + y * k), vec2(w * k, h * k), c, ang, false, true) }
 const E = (x: number, y: number, d: number, c: Color, k: number, cx: number, cy: number): void => { drawEllipse(vec2(cx + x * k, cy + y * k), vec2(d * k, d * k), c, 0, 0, undefined, false, true) }
@@ -65,6 +65,18 @@ export function drawCursorMark(cx: number, cy: number, k = 1): void {
 }
 /** A piece of a trade route: a dash from (x0, y0) to (x1, y1) (screen px). */
 export function drawRouteSample(x0: number, y0: number, x1: number, y1: number, k = 1): void { drawLine(vec2(x0, y0), vec2(x1, y1), 2 * k, C.route, vec2(), 0, false, true) }
+/** Q239 slice 2: a piece of your race's course line (screen px): gold with a dark edge so it reads on the parchment; `faint` = a leg already sailed. */
+export function drawRaceDash(x0: number, y0: number, x1: number, y1: number, faint = false, k = 1): void {
+  drawLine(vec2(x0, y0), vec2(x1, y1), 5.5 * k, faint ? C.raceEdgeFaint : C.raceEdge, vec2(), 0, false, true)
+  drawLine(vec2(x0, y0), vec2(x1, y1), 3 * k, faint ? C.raceFaint : C.race, vec2(), 0, false, true)
+}
+/** Q239 slice 2: a gate of your course: a small gold dot (the finish a chequered-looking square, a passed one faint), the NEXT one a big ring. */
+export function drawRaceGate(x: number, y: number, kind: 'start' | 'mark' | 'finish', next: boolean, done = false, k = 1): void {
+  const c = done ? C.raceFaint : C.race
+  if (next) { E(0, 0, 26, BLACK, k, x, y); E(0, 0, 21, c, k, x, y); E(0, 0, 11, BLACK, k, x, y); E(0, 0, 7, C.raceFill, k, x, y); return }
+  if (kind === 'finish') { R(0, 0, 14, 14, BLACK, k, x, y, Math.PI / 4); R(0, 0, 10, 10, c, k, x, y, Math.PI / 4); return }
+  E(0, 0, 14, BLACK, k, x, y); E(0, 0, 10, c, k, x, y)
+}
 /** North: the Kenney compass-arrow icon with its N (Q433). `withN` is kept for the callers: the N is part of the icon either way. */
 export function drawNorthArrow(x: number, y: number, k = 1, _withN = true): void {
   drawIcon('north', x, y - 8 * k, 44 * k, WHITE, { outline: '#000' })
@@ -144,6 +156,7 @@ export function drawMarkSymbol(kind: MarkKind, x: number, y: number, k: number, 
     case 'north': drawNorthArrow(x, y + 8 * k * 0.65, k * 0.65, false); break // (centred in its row: the arrow is drawn 8 k above its point)
     case 'scale': drawLine(vec2(x - 14 * k, y), vec2(x + 14 * k, y), 5 * k, MAP_INK, vec2(), 0, false, true); break
     case 'marina': drawMarinaMark(x, y, k); break
+    case 'raceCourse': drawRaceDash(x - 14 * k, y, x - 3 * k, y, false, k); drawRaceDash(x + 3 * k, y, x + 14 * k, y, false, k); drawRaceGate(x, y, 'mark', false, false, k * 0.8); break
     default: { const never: never = kind; void never }
   }
 }

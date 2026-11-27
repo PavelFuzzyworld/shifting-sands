@@ -17,8 +17,8 @@ export interface AudioOut {
   crunch(gain: number): void
   /** Menu clip gain 0..1 (src/audio/uiSounds.ts uiGain): its own bus, so it stays up while the game is paused (the world's master is 0 then). */
   setUi(g: number): void
-  /** Plays a menu clip (a file name from UI_CLIP) once it has decoded; silent before the first gesture, while locked, or when the gain is 0. */
-  ui(clip: string): void
+  /** Plays a menu clip (a file name from UI_CLIP) once it has decoded; silent before the first gesture, while locked, or when the gain is 0. `rate` (default 1) is the pitch, `delay` (s) a start after now: the race's cues (src/audio/raceSounds.ts) play the same clips higher, lower and in short runs. */
+  ui(clip: string, rate?: number, delay?: number): void
   /** Music bus gain 0..1 (src/audio/mix.ts musicGain): its own bus, straight to the speakers (not through the compressor, which would pump the piano), up while paused / on the map. */
   setMusic(g: number): void
   /** The file stem of the music being heard now (e.g. 'reverie'), or null (Music off, not started, locked, or the tab hidden). */
@@ -223,14 +223,15 @@ export function createAudio(base = './', playlist: readonly string[] = ['reverie
       wantUi = g
       if (ctx && uiBus) uiBus.gain.setTargetAtTime(g, ctx.currentTime, 0.02)
     },
-    ui(clip) {
+    ui(clip, rate = 1, delay = 0) {
       const buf = clips.get(clip)
       if (!ctx || !uiBus || !buf || ctx.state !== 'running' || wantUi <= 0) return
       const src = ctx.createBufferSource()
       src.buffer = buf
+      if (rate !== 1) src.playbackRate.value = Math.max(0.25, Math.min(4, rate))
       src.connect(uiBus)
       src.onended = () => src.disconnect()
-      src.start()
+      src.start(delay > 0 ? ctx.currentTime + delay : 0)
     },
     update(m) {
       if (!ctx || !v || ctx.state !== 'running') return

@@ -39,7 +39,7 @@ const VIEWS = { 'village-home': [Math.PI, 0.5, 70], 'night-village': [Math.PI, 0
 const SECONDS = { 'village-home': 0, rim: 14, rocks: 4, 'green-props': 4, 'palm-grove': 12, 'island-green': 3, 'island-rock': 3, 'island-wooded': 3, 'island-spires': 3, 'island-mesa': 9, 'trade-ship': 12, 'village-docks': 40, 'trade-ship-blocked': 17, herd: 4, hunt: 24, 'cat-fight': 7, sandfish: 8, 'train-runner': 12, 'train-obstacle': 6, 'train-bump': 9, 'train-night': 12 }
 // Scenes shot without the controls panel.
 const CLEAN = new Set(['fleet-harbor', 'liner-anchorage', 'skiffs', 'ghost-ship', 'night-fleet', 'crew-harbor'])
-const list = names.length ? names.filter((n) => n !== 'harold' && n !== 'minimap' && n !== 'battle-crew' && n !== 'title' && n !== 'title-ride' && n !== 'title-resume' && n !== 'fast-travel' && n !== 'legend' && n !== 'arrival' && n !== 'pirates' && n !== 'pirates-cine' && n !== 'intro' && n !== 'sailboat' && n !== 'mesa' && n !== 'crews' && n !== 'sink' && n !== 'rescue' && n !== 'trails' && n !== 'rift' && n !== 'outcrop' && n !== 'marina' && n !== 'marina-dock' && n !== 'marina-folk' && n !== 'marina-skiff' && n !== 'races' && n !== 'races-overview' && n !== 'races-finish' && n !== 'outcrop-life' && n !== 'forest' && n !== 'forest-life' && n !== 'lighthouse' && n !== 'lighthouse-far' && n !== 'lighthouse-far-dust' && n !== 'homecoming' && n !== 'homecoming-whole' && n !== 'dock' && n !== 'talk' && n !== 'talk-choices' && n !== 'train-ride' && n !== 'train-look' && n !== 'dial' && n !== 'timber' && n !== 'train-dock' && n !== 'train-catch' && n !== 'dock-cannot' && n !== 'menu-ui' && n !== 'top-row' && n !== 'menu-pause' && n !== 'now-playing' && n !== 'pause-tabs' && n !== 'menu-scroll' && n !== 'menu-controls' && n !== 'pause-device' && n !== 'book' && n !== 'book-scroll' && n !== 'book-crew' && n !== 'book-skills' && n !== 'book-mates' && n !== 'inn-hire' && n !== 'store' && n !== 'spyglass-photo' && n !== 'spyglass-night' && n !== 'spyglass' && n !== 'hud' && n !== 'beds' && n !== 'garden' && n !== 'animals' && n !== 'trains' && n !== 'runner-behind' && !n.startsWith('waypoint')) : all
+const list = names.length ? names.filter((n) => n !== 'harold' && n !== 'minimap' && n !== 'battle-crew' && n !== 'title' && n !== 'title-ride' && n !== 'title-resume' && n !== 'fast-travel' && n !== 'legend' && n !== 'arrival' && n !== 'pirates' && n !== 'pirates-cine' && n !== 'intro' && n !== 'sailboat' && n !== 'mesa' && n !== 'crews' && n !== 'sink' && n !== 'rescue' && n !== 'trails' && n !== 'rift' && n !== 'outcrop' && n !== 'marina' && n !== 'marina-dock' && n !== 'marina-folk' && n !== 'marina-skiff' && n !== 'races' && n !== 'races-overview' && n !== 'race-slice2' && n !== 'races-finish' && n !== 'outcrop-life' && n !== 'forest' && n !== 'forest-life' && n !== 'lighthouse' && n !== 'lighthouse-far' && n !== 'lighthouse-far-dust' && n !== 'homecoming' && n !== 'homecoming-whole' && n !== 'dock' && n !== 'talk' && n !== 'talk-choices' && n !== 'train-ride' && n !== 'train-look' && n !== 'dial' && n !== 'timber' && n !== 'train-dock' && n !== 'train-catch' && n !== 'dock-cannot' && n !== 'menu-ui' && n !== 'top-row' && n !== 'menu-pause' && n !== 'now-playing' && n !== 'pause-tabs' && n !== 'menu-scroll' && n !== 'menu-controls' && n !== 'pause-device' && n !== 'book' && n !== 'book-scroll' && n !== 'book-crew' && n !== 'book-skills' && n !== 'book-mates' && n !== 'inn-hire' && n !== 'store' && n !== 'spyglass-photo' && n !== 'spyglass-night' && n !== 'spyglass' && n !== 'hud' && n !== 'beds' && n !== 'garden' && n !== 'animals' && n !== 'trains' && n !== 'runner-behind' && !n.startsWith('waypoint')) : all
 if (names.includes('minimap')) { // the minimap (Q212): free sailing at the home village, desktop and touch (800x330), mid range heading up + far range north up. Writes screenshots/minimap-*.png only.
   for (const [label, viewport, query] of [['desktop', { width: 1280, height: 720 }, ''], ['touch', { width: 800, height: 330 }, '&touch']]) {
     for (const [mode, northUp] of [['mid', false], ['far', true]]) {
@@ -2477,6 +2477,47 @@ if (names.includes('race-gates')) { // Q239 gates redesign (Pavel 2026-11-26): t
   page = await open('?scene=race-run'); await shot(page, 'run-next'); await page.close()
   page = await open('?scene=race-finish'); await shot(page, 'finish'); await page.close()
   console.log('race-gates', errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
+}
+if (names.includes('race-slice2')) { // Q239 slice 2 (2026-11-26): the course line on the world map and the minimap (your race armed / running), a split line against your best run (behind and ahead), a gate at night: screenshots/q239/<date>-slice2-*.png
+  mkdirSync('screenshots/q239', { recursive: true })
+  const errors = [], out = (n) => shotPath(`screenshots/q239/slice2-${n}.png`)
+  const open = async (url, viewport = { width: 1280, height: 720 }) => {
+    const page = await browser.newPage({ viewport, deviceScaleFactor: 1 })
+    page.on('pageerror', (e) => errors.push(e.message))
+    await page.addInitScript(() => { navigator.getGamepads = () => []; try { localStorage.clear() } catch { /* fresh */ } })
+    await page.goto(`${base}${url}`)
+    await page.waitForFunction(() => window.__spike, null, { timeout: 60000 })
+    await page.evaluate(() => { window.__spike.advance(0.1); window.__spike.setControls(false) }); await page.waitForTimeout(2500)
+    return page
+  }
+  let page = await open('?scene=race-start') // armed: the whole line, the start gate ringed
+  await page.screenshot({ path: out('minimap-armed'), clip: { x: 0, y: 0, width: 250, height: 250 } })
+  await page.evaluate(() => window.__spike.showMap()); await page.waitForTimeout(1200)
+  await page.screenshot({ path: out('map-armed') })
+  await page.close()
+  page = await open('?scene=race-run') // running: leg 0 sailed (faint), the next gate ringed
+  await page.evaluate(() => { const s = window.__spike; s.raceSet({ next: 3, t: 60 }); const c = s.race().courses.find((q) => q.vi === 1), a = c.marks[2], b = c.marks[3]; s.teleport(a.x + (b.x - a.x) * 0.4, a.z + (b.z - a.z) * 0.4, Math.atan2(a.x - b.x, a.z - b.z)) })
+  await page.waitForTimeout(1200)
+  await page.screenshot({ path: out('minimap-running'), clip: { x: 0, y: 0, width: 250, height: 250 } })
+  await page.evaluate(() => window.__spike.showMap()); await page.waitForTimeout(1200)
+  await page.screenshot({ path: out('map-running') })
+  await page.close()
+  for (const [tag, best] of [['behind', [5, 20, 40, 60, 80, 99]], ['ahead', [30, 50, 70, 90, 110, 130]]]) { // a split against the best run: red when behind, green when ahead
+    page = await open('?scene=race-run')
+    await page.evaluate((b) => window.__spike.raceBookSet({ records: {}, requests: [], splits: { 1: { ship: b } } }), best)
+    await page.evaluate(() => { const s = window.__spike, m = s.race().courses.find((q) => q.vi === 1).marks[1], dx = Math.sin(m.heading), dz = Math.cos(m.heading); s.teleport(m.x - dx * 4, m.z - dz * 4, Math.atan2(-dx, -dz)); s.setSpeed(8); s.setCam(0, 0.35, 22) }) // (4 m before mark 1, on its line, 8 m/s: the scene's ship coasts to a stop in about 9 m)
+    for (let i = 0; i < 80 && (await page.evaluate(() => window.__spike.race().next)) === 1; i++) await page.waitForTimeout(100) // (real time: the ship sails the 25 m and the race follows it; `advance` does not step the race)
+    await page.waitForTimeout(300)
+    console.log('slice2 split', tag, JSON.stringify(await page.evaluate(() => { const r = window.__spike.race(); return { next: r.next, t: r.t, hud: r.hud } })))
+    await page.screenshot({ path: out(`split-${tag}`) })
+    await page.close()
+  }
+  page = await open('?scene=race-start') // a gate at night, close: it glows, the arrow stays dim
+  await page.evaluate(() => { const s = window.__spike, m = s.race().courses.find((q) => q.vi === 1).marks[0], dx = Math.sin(m.heading), dz = Math.cos(m.heading); s.setTime(395); s.teleport(m.x - dx * 25, m.z - dz * 25, Math.atan2(-dx, -dz)); s.setCam(0.5, 0.3, 28) })
+  await page.waitForTimeout(2500)
+  await page.screenshot({ path: out('gate-night') })
+  await page.close()
+  console.log('race-slice2', errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
 }
 if (names.includes('marina-skiff')) { // Q238 slice 4: a village skiff lies at the end of the big houseboat village's quay (scene `marina-skiff`, hook `__spike.marinaSkiff()`), the player's ship drawn up at the berth beside it: screenshots/q238/<date>-marina-skiff-*.png
   mkdirSync('screenshots/q238', { recursive: true })

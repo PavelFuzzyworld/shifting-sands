@@ -12,7 +12,8 @@ import type { RaceCourse } from './raceCourses.ts'
 /** 'open' is never stored (a rung nobody took); 'accepted' = taken on, the medal not won yet; 'won' = the medal won after accepting, not reported; 'paid' = reported and paid. */
 export type RequestState = 'open' | 'accepted' | 'won' | 'paid'
 export interface RaceRequest { giver: string; vi: number; medal: Medal; state: Exclude<RequestState, 'open'> }
-export interface RaceBook { records: Record<number, CourseRecord>; requests: RaceRequest[] }
+/** `splits` (Q239 slice 2, optional: older saves have none): per course and vessel the times (s) each mark was taken at in the best run, `[i - 1]` for mark i, the finish last (src/sim/raceSplits.ts). */
+export interface RaceBook { records: Record<number, CourseRecord>; requests: RaceRequest[]; splits?: Record<number, Partial<Record<Vessel, number[]>>> }
 export const emptyRaceBook = (): RaceBook => ({ records: {}, requests: [] })
 export const mayorKey = (vi: number): string => `mayor:${vi}`
 

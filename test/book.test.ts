@@ -244,7 +244,7 @@ describe('Q633 / Q634: the Log and the Almanac list are one scrolled list (no Cl
       const v2 = menuView(s, m); expect(v2.focus).toBeGreaterThanOrEqual(0); expect(v2.first).toBeGreaterThan(0); expect(scrollMarks(s, m)!.up).toBe(true)
     }
   })
-  it('the Almanac with every entry (15 entries) is one list too; back from an entry focuses that entry\'s row on screen', () => {
+  it('the Almanac with every entry (16 entries) is one list too; back from an entry focuses that entry\'s row on screen', () => {
     const rows = almanacRows({ unlocked: [...ALMANAC_ORDER], unread: [] }).rows, m = specOf(rows, 7), s = newMenu(m)
     expect(menuProblems(m)).toEqual([]); expect(menuView(s, m).rows).toHaveLength(7)
     for (const id of ALMANAC_ORDER) { openMenu(s, m, `entry:${id}`); const v = menuView(s, m); expect(v.focus, id).toBeGreaterThanOrEqual(0); expect(v.rows[v.focus]!.id).toBe(`entry:${id}`) }

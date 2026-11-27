@@ -13,7 +13,7 @@ export type RaceTextId =
   | 'askRow' | 'askDesc' | 'askNote' | 'askAccepted' | 'askAcceptedDesc'
   | 'reportRow' | 'reportDesc' | 'reportNote'
   | 'questWin' | 'questWinNote' | 'questTell' | 'questTellNote'
-  | 'hudStart' | 'hudMark' | 'hudFinish' | 'quitHint' | 'quitLabel' | 'lostFinish' | 'wrongWay'
+  | 'split' | 'hudStart' | 'hudMark' | 'hudFinish' | 'quitHint' | 'quitLabel' | 'lostFinish' | 'wrongWay'
   | 'lost' | 'far' | 'abandoned' | 'finished' | 'finishedBest' | 'finishedNone'
   | 'logLine' | 'tab' | 'tabStatus' | 'tabEmpty' | 'tabRowNote' | 'tabRowNoBest'
 
@@ -35,6 +35,7 @@ export const RACE_TEXT: Record<RaceTextId, string> = {
   questWinNote: 'For the Mayor of {village}: pass the start gate to begin',
   questTell: 'Tell the Mayor about your {medal}',
   questTellNote: 'The Mayor of {village} pays when you say so',
+  split: 'Mark {n} of {k}: {time}', // (slice 2: the split line under the timer; the difference to your best run follows it, coloured: src/sim/raceSplits.ts)
   hudStart: 'Sail through the start gate · {dist}',
   hudMark: '{time} · Mark {n} of {k} · {dist}',
   hudFinish: '{time} · Finish gate · {dist}',

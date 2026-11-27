@@ -1,7 +1,7 @@
 // PLACEHOLDER TEXT (Q304): the Almanac (Q544), the Logbook's tab of things the player has come across: one entry per kind of thing, unlocked the first time it is seen (src/sim/almanac.ts).
 // Pavel rewrites ALL of this before launch; keep the ids, change the words. A title is short (it is a row of the list; a 667 px wide phone shows two columns of rows); a text is a few short
 // paragraphs ('\n' starts a new one): what it is, what it does, what to do about it. No numbers that can be tuned, no dev words. `{n}`, `{of}`, `{title}` and `{button}` are filled by `almanacText`.
-export type AlmanacId = 'villages' | 'marinas' | 'pirates' | 'pirateLine' | 'trains' | 'traders' | 'liners' | 'skiffs' | 'ghost' | 'cats' | 'housecats' | 'herds' | 'sandfish' | 'storms' | 'finds'
+export type AlmanacId = 'villages' | 'marinas' | 'pirates' | 'pirateLine' | 'trains' | 'traders' | 'liners' | 'skiffs' | 'ghost' | 'cats' | 'housecats' | 'herds' | 'sandfish' | 'storms' | 'finds' | 'races'
 
 export const ALMANAC_TEXT: Record<AlmanacId, { title: string; text: string }> = {
   villages: { title: 'Villages', text: 'Every village keeps its own docks and its own people. Sail near one and it is found, and it shows on your map for good.\nSome of their people were lost in the desert. Bring them home and the village is whole again. A village with a dock can trade.' },
@@ -18,6 +18,7 @@ export const ALMANAC_TEXT: Record<AlmanacId, { title: string; text: string }> = 
   herds: { title: 'Herds', text: 'Cows and deer graze in small herds on the green patches of the desert, and drift from one patch to the next.\nThey keep away from ships and run when a big cat comes near. A herd is a good sign that a village is not far.' },
   sandfish: { title: 'Sand fish', text: 'Sail fast over the dunes, far from any village, and a school of sand fish leaps up ahead of the bow. Each one has its own size and its own mind.\nThey scatter when a ship comes close, and they leave faint furrows in the sand.' },
   storms: { title: 'Dust storms', text: 'Dust storms roll across the desert, a wall of sand you can see from far off. A message warns you when one is on its way.\nInside, you can barely see, and pirates cannot see you either. When a storm blows itself out it leaves things uncovered in the sand.' },
+  races: { title: 'Races', text: 'Most villages have a race course nearby. Ask the Mayor to race and a start gate appears in the sand.\nSail through it and the clock starts. Take each gate in order, the right way through, and finish at the checkered gate. Miss one and the race is lost. Hold the interact button to quit.\nBronze, silver and gold wait for the fast. Your best times are kept in the Logbook.' },
   finds: { title: 'Finds in the sand', text: 'Chests, crates and old wrecks lie half buried in the open sand. Sail close and they show on your map.\nSlow down beside one and hold the button to dig it out. Whatever is inside is yours, and coins go in your purse.' },
 }
 

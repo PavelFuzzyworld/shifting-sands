@@ -7,7 +7,7 @@ import { wrapText, type MenuRow, type Rect } from './uiKit.ts'
 
 export type { AlmanacId }
 /** The entries in the order the list shows them. */
-export const ALMANAC_ORDER: readonly AlmanacId[] = ['villages', 'marinas', 'pirates', 'pirateLine', 'trains', 'traders', 'liners', 'skiffs', 'ghost', 'cats', 'housecats', 'herds', 'sandfish', 'storms', 'finds']
+export const ALMANAC_ORDER: readonly AlmanacId[] = ['villages', 'marinas', 'pirates', 'pirateLine', 'trains', 'traders', 'liners', 'skiffs', 'ghost', 'cats', 'housecats', 'herds', 'sandfish', 'storms', 'finds', 'races']
 const KNOWN = new Set<string>(ALMANAC_ORDER)
 
 export interface AlmanacState { unlocked: AlmanacId[]; unread: AlmanacId[] }
@@ -22,9 +22,9 @@ export function unlock(s: AlmanacState, id: AlmanacId): AlmanacState | undefined
 export const markRead = (s: AlmanacState, id: AlmanacId): AlmanacState => (s.unread.includes(id) ? { ...s, unread: s.unread.filter((x) => x !== id) } : s)
 
 /** An older save, or a world already played before the Almanac: unlock what the world's own records say was seen, QUIETLY (no notice, not new). */
-export function backfill(s: AlmanacState, seen: { village: boolean; pirate: boolean; train: boolean; find: boolean }): AlmanacState {
+export function backfill(s: AlmanacState, seen: { village: boolean; pirate: boolean; train: boolean; find: boolean; /** Q239 slice 2: a race was finished (the Races entry). */ race?: boolean }): AlmanacState {
   let out = s
-  for (const [id, yes] of [['villages', seen.village], ['pirates', seen.pirate], ['trains', seen.train], ['finds', seen.find]] as const) if (yes && !out.unlocked.includes(id)) out = { ...out, unlocked: [...out.unlocked, id] }
+  for (const [id, yes] of [['villages', seen.village], ['pirates', seen.pirate], ['trains', seen.train], ['finds', seen.find], ['races', seen.race ?? false]] as const) if (yes && !out.unlocked.includes(id)) out = { ...out, unlocked: [...out.unlocked, id] }
   return out
 }
 

@@ -6,6 +6,12 @@ import { ARROW_MODEL, markPerp, type RaceCourse } from '../sim/raceCourses.ts'
 import { racePieces, type RaceGateRace } from '../sim/raceGateSet.ts'
 import { TUNING } from '../sim/tuning.ts'
 import type { Catalog } from './modelCatalog.ts'
+import { onNightLevel } from './traffic.ts'
+
+/** Q239 slice 2: how much a gate lights itself at full night (the lantern level 0..1 scales it): the whole gate glows softly, like the houseboat windows and the trains' lamps, without a light of its own (the light slots are full). */
+export const GATE_GLOW = 0.6
+/** The self-light of a gate at lantern level `l`. */
+export const gateGlow = (l: number): number => GATE_GLOW * Math.max(0, Math.min(1, l))
 
 export interface RaceGates {
   /** Stands the pieces of the race in progress on `course` (none: nothing stands); `groundAt` is the live sand height. */
@@ -17,6 +23,8 @@ export interface RaceGates {
 
 export function buildRaceGates(catalog: Catalog): RaceGates {
   const G = TUNING.races.gate, objs = new Map<string, EngineObject3DType>()
+  let level = 0
+  const off = onNightLevel((l) => { level = l; for (const o of objs.values()) o.emissive = gateGlow(l) }) // (the same lantern level the fleet's windows glow at, src/render/traffic.ts)
   return {
     update(course, race, groundAt) {
       const list = racePieces(course, race), have = new Set(list.map((p) => p.key))
@@ -25,7 +33,7 @@ export function buildRaceGates(catalog: Catalog): RaceGates {
         let o = objs.get(p.key)
         if (!o) {
           const e = catalog.get(p.model)
-          o = new EngineObject3D(vec3(p.x, 0, p.z), e.mesh, e.texture); o.castShadow = true; o.receiveShadow = true
+          o = new EngineObject3D(vec3(p.x, 0, p.z), e.mesh, e.texture); o.castShadow = true; o.receiveShadow = true; o.emissive = gateGlow(level)
           objs.set(p.key, o)
         }
         const isArrow = p.model === ARROW_MODEL, [px, pz] = markPerp(p.yaw), w = isArrow ? 0 : 2.7 * p.scale
@@ -36,6 +44,6 @@ export function buildRaceGates(catalog: Catalog): RaceGates {
       }
     },
     count: () => objs.size,
-    destroy() { for (const o of objs.values()) o.destroy(); objs.clear() },
+    destroy() { off(); for (const o of objs.values()) o.destroy(); objs.clear() },
   }
 }
