@@ -44,6 +44,8 @@ export const ABOUT_TEXT = {
     // (Q682: the fonts, indexes 7 and 8: the OFL and the Apache licence each ask for the copyright notice to be kept; the About tab's own section, 'Credits: fonts')
     'Text: Fraunces, Copyright 2020 The Fraunces Project Authors (github.com/undercasetype/Fraunces), SIL Open Font License 1.1.',
     'Titles: Special Elite, Copyright (c) 2010 by Brian J. Bonislawsky DBA Astigmatic (AOETI), Apache License 2.0 (via Fontsource / Google Fonts).',
+    // (Q349 S2: index 9, in the first Credits section beside the engine)
+    'Live music: spessasynth by spessasus (github.com/spessasus/spessasynth_lib), Apache License 2.0.',
   ],
   source: 'Source code',
   /** Q574: the row that opens this version's page of the developer diary (what changed, with screenshots). */
@@ -56,7 +58,7 @@ export const ABOUT_TEXT = {
 /** The About tab's text (Q646: one scrolled text; it used to be six pages turned by a Page row): its sections in order, each a heading and a few paragraphs (wrapped to the panel; `{version}` / `{build}` / `{date}` are filled by fillAbout). Any length: the text scrolls. */
 export const ABOUT_SECTIONS: readonly { title: string; lines: readonly string[] }[] = [
   { title: ABOUT_TEXT.heading, lines: [ABOUT_TEXT.blurb, ABOUT_TEXT.version, SOURCE_URL] },
-  { title: ABOUT_TEXT.creditsHeading, lines: [ABOUT_TEXT.credits[0], ABOUT_TEXT.credits[4]] },
+  { title: ABOUT_TEXT.creditsHeading, lines: [ABOUT_TEXT.credits[0], ABOUT_TEXT.credits[4], ABOUT_TEXT.credits[9]] },
   { title: `${ABOUT_TEXT.creditsHeading}: music`, lines: [ABOUT_TEXT.credits[1], ABOUT_TEXT.credits[5], ABOUT_TEXT.credits[6]] },
   { title: `${ABOUT_TEXT.creditsHeading}: art and sound`, lines: [ABOUT_TEXT.credits[2], ABOUT_TEXT.credits[3]] },
   { title: `${ABOUT_TEXT.creditsHeading}: fonts`, lines: [ABOUT_TEXT.credits[7], ABOUT_TEXT.credits[8]] },

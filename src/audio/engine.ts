@@ -1,8 +1,10 @@
 // Audio v1 (Q195): the WebAudio side. The world is procedural: a shared noise buffer feeds wind, sand hiss and scrape voices; thumps and
-// crunches are one-shot nodes; only the menu clicks (Q296) are files (Kenney UI Pack .ogg, src/audio/uiSounds.ts), and the music (Q333, an <audio> element on its own bus). The sim-to-gain mapping is src/audio/mix.ts (pure, tested); this file only plays it. The context is created on the
+// crunches are one-shot nodes; only the menu clicks (Q296) are files (Kenney UI Pack .ogg, src/audio/uiSounds.ts), and the music (Q333, an <audio> element on its own bus; Q349 S2: or, live, a soundfont synth playing the pieces' MIDI, src/audio/liveMusic.ts, into the same bus). The sim-to-gain mapping is src/audio/mix.ts (pure, tested); this file only plays it. The context is created on the
 // first user gesture (`unlock`), never at module load (iOS and Chrome keep it suspended until then; a gamepad press does not count as a gesture).
 import { TUNING } from '../sim/tuning.ts'
-import { decodeMusicResume, encodeMusicResume, nextEnabledTrack, type AudioMix, type ThumpEvent } from './mix.ts'
+import type { MusicEngineMode } from '../sim/musicEngine.ts'
+import { createLiveMusic } from './liveMusic.ts'
+import { chooseMusicEngine, decodeMusicResume, encodeMusicResume, nextEnabledTrack, type AudioMix, type ThumpEvent } from './mix.ts'
 import { UI_CLIP, UI_SOUNDS } from './uiSounds.ts'
 
 export type AudioState = 'locked' | 'running' | 'off'
@@ -25,6 +27,8 @@ export interface AudioOut {
   musicPlaying(): string | null
   /** Pavel, 2026-11-16 ("change music" on C / Triangle): skips to the next piece of the playlist now. Returns its file stem, or null when there is no music element yet (sound never started). */
   nextMusic(): string | null
+  /** Q349 S2 (src/settings.ts musicEngine): the music engine setting. The engine is chosen when the music starts and again when this changes (the piece goes on at the same position); `auto` is live on a desktop, recorded on a phone or tablet (src/audio/mix.ts chooseMusicEngine). Cheap to call every frame. */
+  setMusicEngine(m: MusicEngineMode): void
   /** The pieces switched off (src/settings.ts musicOff): if the piece playing is one of them the next enabled piece starts; with every piece off no music plays (Music keeps its setting). Cheap to call every frame. */
   setMusicOff(off: readonly string[]): void
   suspend(): void
@@ -47,7 +51,28 @@ const writeResume = (text: string): void => { try { sessionStorage.setItem(MUSIC
 /** The file stem of a music URL ('…/assets/music/reverie.ogg' -> 'reverie'), or null. */
 const stemOf = (src: string): string | null => /([\w-]+)\.(ogg|m4a)$/.exec(src)?.[1] ?? null
 
-export function createAudio(base = './', playlist: readonly string[] = ['reverie']): AudioOut {
+/** What plays one piece at a time (Q349 S2): the recorded files (`fileBackend`) or the live synth (src/audio/liveMusic.ts). Both play into the music bus and answer the same few questions, so the playlist, Music off, next and the reload-resume (below) do not care which one it is. */
+interface MusicBackend {
+  readonly kind: 'live' | 'recorded'
+  /** The piece loaded now (its file stem), or null. */
+  stem(): string | null
+  /** Seconds into the piece. */
+  time(): number
+  /** Not playing (and not wanted: a live start that is still loading counts as playing). */
+  paused(): boolean
+  /** Really sounding now (what `musicPlaying()` and the Now playing text ask): the recordings from a play(), the live synth only once it has started (not while it is still loading). */
+  heard(): boolean
+  /** A play() is in flight, or the piece has ended and the 'ended' handler has not moved on yet: playMusic leaves it alone. */
+  busy(): boolean
+  /** Loads piece `stem` with the playhead at `t` s, stopped: play() starts it. */
+  load(stem: string, t?: number): void
+  play(): void
+  pause(): void
+  /** Releases it for good. */
+  dispose(): void
+}
+
+export function createAudio(base = './', playlist: readonly string[] = ['reverie'], mobile = false): AudioOut {
   let ctx: AudioContext | undefined
   let master: GainNode | undefined
   let noise: AudioBuffer | undefined
@@ -56,7 +81,7 @@ export function createAudio(base = './', playlist: readonly string[] = ['reverie
   let wantMaster = 0, wantUi = 0
   let uiBus: GainNode | undefined
   let musicBus: GainNode | undefined, wantMusic = 0
-  let music: HTMLAudioElement | undefined
+  let music: MusicBackend | undefined
   const clips = new Map<string, AudioBuffer>() // decoded once, after the first gesture (the context exists then)
 
   const loopNoise = (c: AudioContext, rate: number): AudioBufferSourceNode => {
@@ -116,40 +141,91 @@ export function createAudio(base = './', playlist: readonly string[] = ['reverie
     }
   }
 
-  /** The soundtrack (Q333, public/assets/music/): streamed by an <audio> element (decoded into buffers, the 4 and 8 minute pieces would take ~85 and ~165 MB) fed into
-   *  the music bus, one piece after another (`playlist`, the order of TRACKS in src/content/about.ts). Ogg Opus where the browser can play it, else (or when the .ogg fails) the AAC .m4a (older iOS Safari). First played inside the unlocking gesture (iOS
+  /** The soundtrack (Q333, public/assets/music/), one piece after another (`playlist`, the order of TRACKS in src/content/about.ts) into the music bus. Two backends (Q349 S2, Pavel 2026-11-27): the recorded files
+   *  (`fileBackend`: an <audio> element, streamed: decoded into buffers the 4 and 8 minute pieces would take ~85 and ~165 MB; Ogg Opus where the browser can play it, else the AAC .m4a, older iOS Safari) and the
+   *  live synth (src/audio/liveMusic.ts, from the .mid files). Which one: `chooseMusicEngine` (the Music engine setting, the device, AudioWorklet support), when the music starts and when the setting changes, the piece going on at the
+   *  same position; never by itself mid-piece, except that ANY live failure (the start, a MIDI error, a failed .mid fetch, a piece that never starts: liveMusic.ts `onFail`) hands over to the recorded files at the same piece and position, and stays there for the rest of the session. First played inside the unlocking gesture (iOS
    *  refuses play() outside one); after that it is paused while Music is off (no Now Playing entry, no hold on a phone's audio session) and played again without a gesture. */
-  let musicPending = false // a play() is in flight (setMusic runs every frame)
   let musicOff: readonly string[] = [], musicOffKey = ''
-  const allOff = (): boolean => playlist.every((t) => musicOff.includes(t))
+  let engineSetting: MusicEngineMode = 'auto', liveFailed = false
+    const allOff = (): boolean => playlist.every((t) => musicOff.includes(t))
   const playMusic = (): void => {
-    if (!music || allOff() || !music.paused || music.ended || musicPending || document.hidden) return // (ended: the 'ended' handler loads the next piece; a play() now would restart the old one)
-    musicPending = true
-    void music.play().catch(() => {}).finally(() => { musicPending = false })
+    if (!music || allOff() || !music.paused() || music.busy() || document.hidden) return // (busy: a play() is in flight; or the piece ended and the 'ended' handler loads the next one: a play() now would restart the old one)
+    music.play()
   }
-  let musicExt: 'ogg' | 'm4a' = 'ogg'
+  /** Q507: a reload goes on with the same piece from where it was (kept per tab in sessionStorage, like the open pause menu, Q313). */
+  const keep = (): void => { const stem = music?.stem(); if (stem) writeResume(encodeMusicResume(stem, music!.time() || 0)) }
+  /** The end of a piece (the playlist, Q350 first step): the next enabled one starts on the same backend, round and round. */
+  const pieceEnded = (): void => { const t = nextEnabledTrack(playlist, music?.stem() ?? null, musicOff); if (t && music) { music.load(t); keep() } if (wantMusic > 0) playMusic() } // (keep: a reload right after the end goes on with the NEXT piece)
+
+  const fileBackend = (c: AudioContext): MusicBackend => {
+    const el = new Audio()
+    let ext: 'ogg' | 'm4a' = el.canPlayType('audio/ogg; codecs=opus') ? 'ogg' : 'm4a'
+    let pending = false, savedAt = -1, dead = false, source: MediaElementAudioSourceNode | undefined
+    const url = (stem: string): string => `${base}assets/music/${stem}.${ext}`
+    el.preload = 'auto'
+    el.addEventListener('timeupdate', () => { const t = Math.floor(el.currentTime / 2); if (t !== savedAt) { savedAt = t; keep() } }) // (every 2 s of play)
+    el.addEventListener('emptied', () => { savedAt = -1 }) // (a new piece: its first save comes at once)
+    el.addEventListener('ended', () => { if (!dead) pieceEnded() })
+    // an .ogg that fails (older iOS Safari) switches the whole playlist to the .m4a files
+    el.addEventListener('error', () => { if (!dead && ext === 'ogg') { ext = 'm4a'; const stem = stemOf(el.src); if (stem) el.src = url(stem); if (wantMusic > 0) playMusic() } })
+    source = c.createMediaElementSource(el)
+    source.connect(musicBus!)
+    return {
+      kind: 'recorded',
+      stem: () => stemOf(el.src),
+      time: () => el.currentTime,
+      paused: () => el.paused,
+      heard: () => !el.paused,
+      busy: () => pending || el.ended,
+      load(stem, t = 0) {
+        el.src = url(stem)
+        if (t > 0) el.addEventListener('loadedmetadata', () => { if (stemOf(el.src) === stem && t < (el.duration || Infinity) - 1) el.currentTime = t }, { once: true })
+      },
+      play() { pending = true; void el.play().catch(() => {}).finally(() => { pending = false }) },
+      pause() { el.pause() },
+      dispose() { dead = true; el.pause(); el.removeAttribute('src'); el.load(); source?.disconnect() },
+    }
+  }
+  /** The live backend made by `makeBackend` (at most one; destroyed, not kept, when the recordings take over: spessasynth has no cheap pause, a paused synth still renders every audio block, and a kept one would cost CPU for the whole session; switching back loads the 3 MB soundfont again from the browser's cache). */
+  let liveBackend: MusicBackend | undefined
+  const liveHooks = (): { onEnded(): void; onTick(): void; onFail(): void } => {
+    const mine = (): boolean => !!liveBackend && music === liveBackend // (a late message of a backend that has been handed over must not touch the playlist)
+    return {
+      onEnded: () => { if (mine()) pieceEnded() },
+      onTick: () => { if (mine()) keep() },
+      onFail: () => { liveFailed = true; if (music?.kind === 'live') switchTo('recorded'); else { liveBackend?.dispose(); liveBackend = undefined } },
+    }
+  }
+  const pickEngine = (): 'live' | 'recorded' => (liveFailed ? 'recorded' : chooseMusicEngine(engineSetting, { mobile, worklet: typeof AudioWorkletNode !== 'undefined' && window.isSecureContext }))
+  const makeBackend = (c: AudioContext, kind: 'live' | 'recorded'): MusicBackend => {
+    if (kind === 'recorded') return fileBackend(c)
+    return (liveBackend = createLiveMusic(c, musicBus!, base, liveHooks()))
+  }
+  /** Hands the piece over to the other backend at the same position (the setting changed, or the live synth failed). The new backend is made BEFORE the old one is touched: if it cannot be made the old one plays on
+   *  (a failed live synth is gone either way: then there is no music until the next gesture, when `unlock()` starts it again). Positions are recording seconds in both (src/audio/liveMusic.ts `time`). */
+  const switchTo = (kind: 'live' | 'recorded'): void => {
+    if (!ctx || !music || music.kind === kind) return
+    const old = music
+    let next: MusicBackend
+    try { next = makeBackend(ctx, kind) } catch {
+      if (old.kind === 'live' && liveFailed) { old.dispose(); liveBackend = undefined; music = undefined }
+      return
+    }
+    const stem = old.stem() ?? nextEnabledTrack(playlist, null, musicOff) ?? playlist[0] ?? 'reverie', t = old.time() || 0
+    old.pause(); old.dispose()
+    if (old === liveBackend) liveBackend = undefined
+    music = next
+    music.load(stem, t)
+    if (wantMusic > 0) playMusic() // (iOS refuses a play() outside a gesture, which a hand-over from a failed live start is: the piece waits paused and the next gesture's `unlock()` plays it)
+  }
   const startMusic = (c: AudioContext): void => {
     try {
-      const el = new Audio()
-      musicExt = el.canPlayType('audio/ogg; codecs=opus') ? 'ogg' : 'm4a'
-      const load = (stem: string): void => { el.src = `${base}assets/music/${stem}.${musicExt}` }
-      // Q507: a reload goes on with the same piece from where it was (kept per tab in sessionStorage, like the open pause menu, Q313)
       const resume = decodeMusicResume(readResume(), playlist, musicOff)
       const first = resume?.stem ?? nextEnabledTrack(playlist, null, musicOff) ?? playlist[0] ?? 'reverie'
-      load(first)
-      el.preload = 'auto'
-      if (resume && resume.t > 0) el.addEventListener('loadedmetadata', () => { if (stemOf(el.src) === resume.stem && resume.t < (el.duration || Infinity) - 1) el.currentTime = resume.t }, { once: true })
-      let savedAt = -1
-      const keep = (): void => { const stem = stemOf(el.src); if (stem) writeResume(encodeMusicResume(stem, el.currentTime || 0)) }
-      el.addEventListener('timeupdate', () => { const t = Math.floor(el.currentTime / 2); if (t !== savedAt) { savedAt = t; keep() } }) // (every 2 s of play)
-      el.addEventListener('emptied', () => { savedAt = -1 }) // (a new piece: its first save comes at once)
       window.addEventListener('pagehide', keep)
-      // the playlist (Q350 first step): at the end of a piece the next one starts on the same element (no new gesture needed), round and round
-      el.addEventListener('ended', () => { const t = nextEnabledTrack(playlist, stemOf(el.src), musicOff); if (t) { load(t); keep() } if (wantMusic > 0) playMusic() }) // (keep: a reload right after the end goes on with the NEXT piece)
-      // an .ogg that fails (older iOS Safari) switches the whole playlist to the .m4a files
-      el.addEventListener('error', () => { if (musicExt === 'ogg') { musicExt = 'm4a'; load(stemOf(el.src) ?? first); if (wantMusic > 0) playMusic() } })
-      c.createMediaElementSource(el).connect(musicBus!)
-      music = el
+      music = makeBackend(c, pickEngine())
+      music.load(first, resume?.t ?? 0)
       if (wantMusic > 0) playMusic()
     } catch { music = undefined }
   }
@@ -180,6 +256,7 @@ export function createAudio(base = './', playlist: readonly string[] = ['reverie
           s.connect(ctx.destination); s.start()
         }
         if (ctx.state !== 'running') void ctx.resume().catch(() => {})
+        if (!music) startMusic(ctx) // (a failed hand-over left no backend: the gesture starts one again, at the saved piece and position)
         if (wantMusic > 0) playMusic() // (a refused first play is retried on the next gesture)
       } catch { unavailable = true }
     },
@@ -192,15 +269,20 @@ export function createAudio(base = './', playlist: readonly string[] = ['reverie
       wantMusic = g
       if (ctx && musicBus) musicBus.gain.setTargetAtTime(g, ctx.currentTime, 0.15)
       if (g > 0) playMusic()
-      else if (music && !music.paused) music.pause() // (Music off: stop the element where it is, it goes on from there)
+      else if (music && !music.paused()) music.pause() // (Music off: stop where it is, it goes on from there)
     },
     nextMusic() {
       if (!music) return null
-      const stem = nextEnabledTrack(playlist, stemOf(music.src), musicOff)
+      const stem = nextEnabledTrack(playlist, music.stem(), musicOff)
       if (!stem) return null
-      music.src = `${base}assets/music/${stem}.${musicExt}`
+      music.load(stem)
       if (wantMusic > 0) playMusic()
       return stem
+    },
+    setMusicEngine(m) {
+      if (m === engineSetting) return
+      engineSetting = m
+      if (ctx && music) switchTo(pickEngine())
     },
     setMusicOff(off) {
       if (off === musicOff) return // (the settings replace the array on every change: same array, nothing to do, no string built)
@@ -208,16 +290,16 @@ export function createAudio(base = './', playlist: readonly string[] = ['reverie
       if (key === musicOffKey) return
       musicOffKey = key; musicOff = off
       if (!music) return
-      if (allOff()) { if (!music.paused) music.pause(); return }
-      const cur = stemOf(music.src)
+      if (allOff()) { if (!music.paused()) music.pause(); return }
+      const cur = music.stem()
       if (cur === null || !musicOff.includes(cur)) { if (wantMusic > 0) playMusic(); return } // (coming back from all off: the paused piece goes on)
       const next = nextEnabledTrack(playlist, cur, musicOff)!
-      music.src = `${base}assets/music/${next}.${musicExt}`
+      music.load(next)
       if (wantMusic > 0) playMusic()
     },
     musicPlaying() {
-      if (!music || allOff() || music.paused || wantMusic <= 0 || ctx?.state !== 'running') return null
-      return stemOf(music.src)
+      if (!music || allOff() || !music.heard() || wantMusic <= 0 || ctx?.state !== 'running') return null
+      return music.stem()
     },
     setUi(g) {
       wantUi = g

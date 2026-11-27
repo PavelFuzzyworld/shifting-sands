@@ -4622,7 +4622,9 @@ let feelT = 0 // always runs (even frozen): the rumble cooldowns and the player'
 const hitState = { lastT: -1 }
 const crunchState = { lastT: -1 }
 /** Audio v1 (Q195, src/audio/): procedural WebAudio, created on the first user gesture (unlockAudio). thumpState / soundCrunchState are the sound's own cooldowns (the rumble's are separate). */
-const audio = createAudio(import.meta.env.BASE_URL, Object.keys(TRACKS)) // the playlist, in TRACKS order (Q350 first step)
+/** Q349 S2 (Pavel, 2026-11-27: Music engine Auto = live on a desktop, recorded on phones and tablets): "phone or tablet" is the same test as the touch widgets' device (a coarse primary pointer, or ?touch). A browser driven by a tool (navigator.webdriver: the screenshot, Almanac and test runs) counts as one too, so Auto never starts the synth there; the setting 'Live' still does. */
+const MOBILE_MUSIC = FORCE_TOUCH || (navigator.maxTouchPoints > 0 && matchMedia('(pointer: coarse)').matches) || !!navigator.webdriver
+const audio = createAudio(import.meta.env.BASE_URL, Object.keys(TRACKS), MOBILE_MUSIC) // the playlist, in TRACKS order (Q350 first step)
 const uiSoundSt = newUiSoundState()
 const uiPlay = (k: UiSound | null): void => { if (k) { const c = uiSoundFor(k, performance.now() / 1000, uiSoundSt); if (c) audio.ui(c) } } // menu clips (src/audio/uiSounds.ts): throttled, silent when Sound is off
 const thumpState = { lastT: -1 }, soundCrunchState = { lastT: -1 }
@@ -5921,6 +5923,7 @@ function gameUpdateBody(): void {
   }
   audio.setUi(uiGain(settings, document.hidden))
   audio.setMusicOff(settings.musicOff)
+  audio.setMusicEngine(settings.musicEngine) // (Q349 S2: switches at the same piece and position when the Music engine row changes)
   audio.setMusic(musicGain(settings, document.hidden)) // (Q333: also while paused and on the map)
   audio.setMaster(audioMasterNow = masterGain(settings, pause.paused || questsOpen || titleUp, pause.map, document.hidden)) // (also while paused: the master ramps to 0)
   if (!soundToasted && feelT > 1 && (settings.soundOn || settings.musicOn) && audio.state() === 'locked' && devices.last === 'pad') { soundToasted = true; notify('Sound: click, tap or press a key to start', 4) } // a pad press is no user gesture: say how to start it, once

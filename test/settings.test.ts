@@ -8,10 +8,10 @@ import { menuValue } from '../src/ui/pauseMenu.ts'
 describe('settings', () => {
   it('defaults: rumble at 100 %, invert look on, controls panel shown', () => {
     expect(decodeSettings(null)).toEqual(DEFAULT_SETTINGS)
-    expect(DEFAULT_SETTINGS).toEqual({ rumbleStrength: 100, invertY: true, touchHelp: false, shipLanterns: 'auto', tiltSteering: false, minimap: 'mid', minimapNorthUp: false, ambientOcclusion: 'off', quality: 'auto', allSound: true, soundOn: true, soundVolume: 30, musicOn: true, musicVolume: 70, musicOff: [], mapLegend: 'auto', cannonAmmo: 'round' })
+    expect(DEFAULT_SETTINGS).toEqual({ rumbleStrength: 100, invertY: true, touchHelp: false, shipLanterns: 'auto', tiltSteering: false, minimap: 'mid', minimapNorthUp: false, ambientOcclusion: 'off', quality: 'auto', allSound: true, soundOn: true, soundVolume: 30, musicOn: true, musicVolume: 70, musicEngine: 'auto', musicOff: [], mapLegend: 'auto', cannonAmmo: 'round' })
   })
   it('round-trips', () => {
-    const s = { rumbleStrength: 40, invertY: false, touchHelp: true, shipLanterns: 'on' as const, tiltSteering: true, minimap: 'far' as const, minimapNorthUp: true, ambientOcclusion: 'off' as const, quality: 'medium' as const, allSound: false, soundOn: false, soundVolume: 30, musicOn: false, musicVolume: 80, musicOff: ['reverie'], mapLegend: 'on' as const, cannonAmmo: 'chain' as const }
+    const s = { rumbleStrength: 40, invertY: false, touchHelp: true, shipLanterns: 'on' as const, tiltSteering: true, minimap: 'far' as const, minimapNorthUp: true, ambientOcclusion: 'off' as const, quality: 'medium' as const, allSound: false, soundOn: false, soundVolume: 30, musicOn: false, musicVolume: 80, musicEngine: 'recorded' as const, musicOff: ['reverie'], mapLegend: 'on' as const, cannonAmmo: 'chain' as const }
     expect(decodeSettings(encodeSettings(s))).toEqual(s)
   })
   it('the cannons\' ammunition (Pavel 2026-11-20): chain survives a round trip; old data and junk give round', () => {
@@ -93,7 +93,7 @@ describe('settings', () => {
     expect(loadSettings()).toEqual(DEFAULT_SETTINGS)
     const store = new Map<string, string>()
     vi.stubGlobal('localStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, v) }, removeItem: (k: string) => { store.delete(k) } })
-    const s = { rumbleStrength: 30, invertY: false, touchHelp: true, shipLanterns: 'on' as const, tiltSteering: true, minimap: 'far' as const, minimapNorthUp: true, ambientOcclusion: 'off' as const, quality: 'medium' as const, allSound: false, soundOn: false, soundVolume: 30, musicOn: false, musicVolume: 80, musicOff: ['reverie'], mapLegend: 'on' as const, cannonAmmo: 'chain' as const }
+    const s = { rumbleStrength: 30, invertY: false, touchHelp: true, shipLanterns: 'on' as const, tiltSteering: true, minimap: 'far' as const, minimapNorthUp: true, ambientOcclusion: 'off' as const, quality: 'medium' as const, allSound: false, soundOn: false, soundVolume: 30, musicOn: false, musicVolume: 80, musicEngine: 'recorded' as const, musicOff: ['reverie'], mapLegend: 'on' as const, cannonAmmo: 'chain' as const }
     expect(saveSettings(s)).toBe(true)
     expect(loadSettings()).toEqual(s)
     store.set(progressKey(7), 'x')
@@ -297,11 +297,21 @@ describe('sound settings (Q195)', () => {
     expect(menuValue('sound', { ...DEFAULT_SETTINGS, soundOn: false }, undefined, false, false, 0, false, 'locked')).toBe('Off')
   })
   it('Music (Q333): old saved data has music on at 70 % (Q689; was 50); junk falls back; the row is right after Sound and works like it', () => {
+    // Q349 S2: the music engine setting: old saves and junk give 'auto', the three words are kept, the row steps through them
+    expect(decodeSettings('{}').musicEngine).toBe('auto')
+    expect(decodeSettings('{"musicEngine":"turbo"}').musicEngine).toBe('auto')
+    expect(decodeSettings('{"musicEngine":3}').musicEngine).toBe('auto')
+    for (const m of ['auto', 'live', 'recorded']) expect(decodeSettings(`{"musicEngine":"${m}"}`).musicEngine).toBe(m)
+    expect(decodeSettings(encodeSettings({ ...DEFAULT_SETTINGS, musicEngine: 'live' })).musicEngine).toBe('live')
+    expect(menuItems(false, false, 1)[4]).toBe('musicEngine')
+    const eng = (s: typeof DEFAULT_SETTINGS, adjust: -1 | 1) => press({ sel: MENU_ITEMS.indexOf('musicEngine'), tab: 0, panel: 'auto', device: 'connected', aboutTop: 0 }, { adjust }, s).settings.musicEngine
+    expect(eng(DEFAULT_SETTINGS, 1)).toBe('live'); expect(eng({ ...DEFAULT_SETTINGS, musicEngine: 'live' }, 1)).toBe('recorded'); expect(eng({ ...DEFAULT_SETTINGS, musicEngine: 'recorded' }, 1)).toBe('auto'); expect(eng(DEFAULT_SETTINGS, -1)).toBe('recorded')
+    expect(menuValue('musicEngine', DEFAULT_SETTINGS, undefined, false)).toBe('Auto'); expect(menuValue('musicEngine', { ...DEFAULT_SETTINGS, musicEngine: 'recorded' }, undefined, false)).toBe('Recorded')
     expect(decodeSettings('{"soundOn":false}')).toMatchObject({ musicOn: true, musicVolume: 70 })
     expect(decodeSettings('{"musicOn":"no","musicVolume":"loud"}')).toMatchObject({ musicOn: true, musicVolume: 70 })
     expect(decodeSettings('{"musicOn":false,"musicVolume":73}')).toMatchObject({ musicOn: false, musicVolume: 70 })
     expect(decodeSettings(encodeSettings({ ...DEFAULT_SETTINGS, musicOn: false, musicVolume: 20 }))).toMatchObject({ musicOn: false, musicVolume: 20 })
-    for (const touch of [false, true]) expect(menuItems(touch, false, 1)).toEqual(['allSound', 'sound', 'musicOn', 'music']) // (the Sound tab: All sound, Sound, Music on, Music; Q561)
+    for (const touch of [false, true]) expect(menuItems(touch, false, 1)).toEqual(['allSound', 'sound', 'musicOn', 'music', 'musicEngine']) // (the Sound tab: All sound, Sound, Music on, Music, Music engine; Q561, Q349)
     const m: MenuState = { sel: MENU_ITEMS.indexOf('music'), tab: 0, panel: 'auto', device: 'connected', aboutTop: 0 }
     expect(press(m, { adjust: 1 }).settings.musicVolume).toBe(80)
     expect(press(m, { adjust: -1 }).settings).toMatchObject({ musicVolume: 60, soundVolume: 30 })

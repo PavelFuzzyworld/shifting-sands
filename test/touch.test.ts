@@ -425,12 +425,12 @@ describe('pause menu taps', () => {
     const l = menuLayout(1280, 720), p = menuPanel(l, 1280, false)
     expect(menuRow(l, 1280, 5).cy + l.rowH / 2).toBeLessThanOrEqual(p.y + p.h)
     expect(p.y + p.h).toBeLessThanOrEqual(720) // (inside the screen)
-    expect(menuItems(false)).toHaveLength(22) // the flat list: every row of every tab (Q574: + What's new; Q379: + Exit to main menu; Q419: + World map; Q490: + Reload page, dev only; Q561: + All sound, Music on)
-    expect(menuItems(false, true)).toHaveLength(23) // with the report row
+    expect(menuItems(false)).toHaveLength(23) // the flat list: every row of every tab (Q574: + What's new; Q379: + Exit to main menu; Q419: + World map; Q490: + Reload page, dev only; Q561: + All sound, Music on; Q349: + Music engine)
+    expect(menuItems(false, true)).toHaveLength(24) // with the report row
     expect(menuItems(false)).toEqual(MENU_ITEMS) // the desktop menu has no tilt or fullscreen row
-    expect([0, 1, 2, 3, 4].map((t) => menuItems(false, false, t).length)).toEqual([6, 4, 4, 5, 3])
+    expect([0, 1, 2, 3, 4].map((t) => menuItems(false, false, t).length)).toEqual([6, 5, 4, 5, 3])
     expect(menuItems(false, false, 0, false, false)).not.toContain('reload'); expect(menuItems(true, false, 0)).not.toContain('reload') // (Q490: published builds and touch have no Reload page row)
-    expect([0, 1, 2, 3, 4].map((t) => menuItems(true, false, t).length)).toEqual([4, 4, 3, 6, 3])
+    expect([0, 1, 2, 3, 4].map((t) => menuItems(true, false, t).length)).toEqual([4, 5, 3, 6, 3])
     expect(maxTabRows(false)).toBe(6); expect(maxTabRows(true)).toBe(6) // (desktop: the Game tab with World map + Send report; touch has no World map row)
   })
   it('a tap selects and activates; value rows use the half; the backdrop resumes; reset needs two taps', () => {

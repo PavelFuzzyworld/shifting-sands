@@ -3,6 +3,7 @@
 import { STRENGTH_STEP, clampStrength, clampVolume, clampMusicVolume, DEFAULT_SETTINGS, type Settings } from '../settings.ts'
 import { LANTERN_MODES, stepLanternMode } from './shipLanterns.ts'
 import { AO_MODES, stepAoMode } from './ambientOcclusion.ts'
+import { MUSIC_ENGINE_MODES, stepMusicEngine } from './musicEngine.ts'
 import { MINIMAP_MODES, stepMinimapMode } from './minimapView.ts'
 import { QUALITY_MODES, stepQualityMode } from './quality.ts'
 import { stepFromFrac } from './uiKit.ts'
@@ -14,7 +15,7 @@ export type TrackItem = `track:${string}`
 export const trackItem = (stem: string): TrackItem => `track:${stem}`
 export const isTrackItem = (i: MenuItem): i is TrackItem => i.startsWith('track:')
 export const trackStem = (i: TrackItem): string => i.slice(6)
-export type MenuItem = 'resume' | 'worldMap' | 'travel' | 'exit' | 'allSound' | 'musicOn' | 'sound' | 'music' | 'musicAll' | TrackItem | 'strength' | 'invert' | 'lanterns' | 'minimap' | 'minimapNorth' | 'ao' | 'quality' | 'controlsView' | 'controllerView' | 'tilt' | 'fullscreen' | 'scene' | 'perfReport' | 'aboutText' | 'source' | 'diary' | 'channel' | 'reload'
+export type MenuItem = 'resume' | 'worldMap' | 'travel' | 'exit' | 'allSound' | 'musicOn' | 'sound' | 'music' | 'musicEngine' | 'musicAll' | TrackItem | 'strength' | 'invert' | 'lanterns' | 'minimap' | 'minimapNorth' | 'ao' | 'quality' | 'controlsView' | 'controllerView' | 'tilt' | 'fullscreen' | 'scene' | 'perfReport' | 'aboutText' | 'source' | 'diary' | 'channel' | 'reload'
 
 /** Q362 (Pavel, 2026-11-16: "the pause menu is also very crowded, can we move the settings into different 'frames', and switch through the different frames using L1/R1"): the pause menu is five tabs (Game, Sound, Controls, Display, About). L1 / R1 (Q / E, Tab / Shift+Tab, a click or tap on the tab strip) switch. Tab names: src/content/menu.ts. */
 export type MenuTab = 'game' | 'sound' | 'controls' | 'display' | 'about'
@@ -29,7 +30,7 @@ export const ABOUT_SCROLL_STEP = 2
 /** The rows of each tab (desktop). The touch menu adds Tilt steering (Controls) and Fullscreen (Display): they mean nothing with a pad or keys. */
 const TAB_ROWS: Record<MenuTab, readonly MenuItem[]> = {
   game: ['resume', 'worldMap', 'travel', 'exit', 'scene', 'reload', 'channel'], // travel (Q655): Travel to < village > (a value row; only while there is a place to go: `menuItems(..., travel)`; touch has it right after Resume); reload: dev only (Q490, Pavel 2026-11-20: "put the explicit 'reload page to pick up new changes' in the main menu"; the published build and touch drop it); worldMap: opens the map (Q419, 2026-11-18: every pad and device can reach it); channel: the Version row (stable / upcoming copy of the game; Q371); exit: Exit to main menu (Q379)
-  sound: ['allSound', 'sound', 'musicOn', 'music'], // (Q561, Pavel 2026-11-21: check boxes for all sound and for the music)
+  sound: ['allSound', 'sound', 'musicOn', 'music', 'musicEngine'], // (Q349 S2: Music engine under the Music level)  (Q561, Pavel 2026-11-21: check boxes for all sound and for the music)
   controls: ['strength', 'invert', 'controlsView', 'controllerView'],
   display: ['lanterns', 'minimap', 'minimapNorth', 'ao', 'quality'],
   about: ['diary', 'source', 'aboutText'], // (Q574: What's new = this version's developer-diary page; Q646: the text is the last row)
@@ -270,6 +271,7 @@ export function stepMenu(m: MenuState, i: MenuInput, s: Settings, items: readonl
     case 'minimap': r.settings.minimap = stepMinimapMode(s.minimap, act); break
     case 'minimapNorth': r.settings.minimapNorthUp = !s.minimapNorthUp; break
     case 'ao': r.settings.ambientOcclusion = stepAoMode(s.ambientOcclusion, act); break
+    case 'musicEngine': r.settings.musicEngine = stepMusicEngine(s.musicEngine, act); break // (Q349 S2)
     case 'quality': r.settings.quality = stepQualityMode(s.quality, act); break
     case 'controllerView': m.device = stepDeviceMode(m.device, act); break
     case 'controlsView': m.panel = stepPanelMode(m.panel, act); break // (not a setting: Auto again on the next pause)
@@ -291,6 +293,7 @@ export function stepCount(item: MenuItem): number {
     case 'lanterns': return LANTERN_MODES.length
     case 'minimap': return MINIMAP_MODES.length
     case 'ao': return AO_MODES.length
+    case 'musicEngine': return MUSIC_ENGINE_MODES.length
     case 'quality': return QUALITY_MODES.length
     case 'controlsView': return PANEL_MODES.length
     case 'controllerView': return DEVICE_MODES.length
@@ -303,6 +306,7 @@ export function stepIndex(item: MenuItem, s: Settings, m: MenuState): number {
     case 'lanterns': return LANTERN_MODES.indexOf(s.shipLanterns)
     case 'minimap': return MINIMAP_MODES.indexOf(s.minimap)
     case 'ao': return AO_MODES.indexOf(s.ambientOcclusion)
+    case 'musicEngine': return MUSIC_ENGINE_MODES.indexOf(s.musicEngine)
     case 'quality': return QUALITY_MODES.indexOf(s.quality)
     case 'controlsView': return PANEL_MODES.indexOf(m.panel)
     case 'controllerView': return DEVICE_MODES.indexOf(m.device)
@@ -324,6 +328,7 @@ function setByFrac(item: MenuItem, f: number, st: Settings, m: MenuState): void 
     case 'lanterns': st.shipLanterns = LANTERN_MODES[step]!; break
     case 'minimap': st.minimap = MINIMAP_MODES[step]!; break
     case 'ao': st.ambientOcclusion = AO_MODES[step]!; break
+    case 'musicEngine': st.musicEngine = MUSIC_ENGINE_MODES[step]!; break
     case 'quality': st.quality = QUALITY_MODES[step]!; break
     case 'controlsView': m.panel = PANEL_MODES[step]!; break
     case 'controllerView': m.device = DEVICE_MODES[step]!; break
@@ -331,7 +336,7 @@ function setByFrac(item: MenuItem, f: number, st: Settings, m: MenuState): void 
 }
 
 /** Rows whose value has a left and a right half on a touch screen (the others are switches or actions: one tap). */
-export const VALUE_ROWS: ReadonlySet<MenuItem> = new Set<MenuItem>(['sound', 'music', 'strength', 'controlsView', 'controllerView', 'lanterns', 'minimap', 'ao', 'quality', 'scene'])
+export const VALUE_ROWS: ReadonlySet<MenuItem> = new Set<MenuItem>(['sound', 'music', 'strength', 'controlsView', 'controllerView', 'lanterns', 'minimap', 'ao', 'quality', 'scene', 'musicEngine'])
 
 export interface MenuLayout {
   /** Scale of the 1280 x 720 design (touch: from the screen's CSS scale). */

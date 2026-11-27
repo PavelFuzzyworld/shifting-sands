@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { audioMix, crunchFor, quietShip, quietWorld, stepQuiet, masterGain, musicGain, nextTrack, thumpFor, type AudioIn } from '../src/audio/mix.ts'
+import { audioMix, crunchFor, quietShip, quietWorld, stepQuiet, masterGain, musicGain, chooseMusicEngine, nextTrack, thumpFor, type AudioIn } from '../src/audio/mix.ts'
 import { existsSync } from 'node:fs'
 import { TRACKS } from '../src/content/about.ts'
 import { buildHash, resolveShip } from '../src/sim/collision.ts'
@@ -120,6 +120,10 @@ describe('music playlist (Q350 first step)', () => {
     expect(stems.length).toBeGreaterThanOrEqual(2)
     for (const s of stems) for (const ext of ['ogg', 'm4a']) expect(existsSync(`public/assets/music/${s}.${ext}`), `${s}.${ext}`).toBe(true)
     for (const s of stems) expect(existsSync(`public/assets/licenses/music-${s}.txt`), `licence note for ${s}`).toBe(true)
+    // Q349 S2: the live engine plays the same pieces from their MIDI files with one soundfont, and its library's licence text ships
+    for (const s of stems) expect(existsSync(`public/assets/music/${s}.mid`), `${s}.mid`).toBe(true)
+    expect(existsSync('public/assets/music/piano.sf3')).toBe(true)
+    expect(existsSync('public/assets/licenses/spessasynth.txt')).toBe(true)
   })
 })
 
@@ -146,5 +150,22 @@ describe('the ship\'s sounds fade while the world is frozen (Pavel, 2026-11-20)'
     const h = quietWorld(m, 0.5)
     expect([h.wind.gain, h.train.gain]).toEqual([0.15, 0.02]); expect(h.hiss).toEqual(m.hiss); expect(h.wind.freq).toBe(400)
     expect(quietWorld(m, 1)).toBe(m)
+  })
+})
+
+describe('chooseMusicEngine (Q349 S2)', () => {
+  const desktop = { mobile: false, worklet: true }, phone = { mobile: true, worklet: true }
+  it('auto: live on a desktop, recorded on a phone or tablet', () => {
+    expect(chooseMusicEngine('auto', desktop)).toBe('live')
+    expect(chooseMusicEngine('auto', phone)).toBe('recorded')
+  })
+  it('live and recorded are as chosen, on any device', () => {
+    expect(chooseMusicEngine('live', phone)).toBe('live')
+    expect(chooseMusicEngine('live', desktop)).toBe('live')
+    expect(chooseMusicEngine('recorded', desktop)).toBe('recorded')
+    expect(chooseMusicEngine('recorded', phone)).toBe('recorded')
+  })
+  it('no AudioWorklet (an insecure page, an old browser): recorded whatever the setting', () => {
+    for (const m of ['auto', 'live', 'recorded'] as const) for (const mobile of [false, true]) expect(chooseMusicEngine(m, { mobile, worklet: false })).toBe('recorded')
   })
 })

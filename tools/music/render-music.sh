@@ -5,6 +5,7 @@
 # Needs: python3 with music21 + mido (a venv: python3 -m venv v && v/bin/pip install music21 mido; set PY=v/bin/python),
 #        fluidsynth and ffmpeg with libopus (brew install fluid-synth ffmpeg).
 # Soundfont used for the piano pieces (reverie, beethoven-sonata17-adagio): FreePats Upright Piano KW SF2 (CC0), https://freepats.zenvoid.org/Piano/UprightPianoKW/UprightPianoKW-SF2-20220221.7z
+# Also copies the MIDI it used to public/assets/music/<name>.mid: the live piano (Q349, src/audio/liveMusic.ts) plays that file; the recorded .ogg / .m4a stay as the fallback.
 # Steps: score -> MIDI (tomidi.py; a .mid is used as it is) -> WAV (fluidsynth, 44.1 kHz) -> leading and trailing silence trimmed (so the loop runs straight on),
 # one fixed gain to a -2 dB peak (dynamics as written) -> Opus 96k .ogg and AAC 128k .m4a (iOS Safari before 17 cannot play Ogg; the game tries .ogg first).
 set -e
@@ -21,6 +22,7 @@ ffmpeg -y -loglevel error -i "$TMP/x.wav" -af "$TRIM" "$TMP/s.wav"
 PEAK=$(ffmpeg -i "$TMP/s.wav" -af volumedetect -f null - 2>&1 | sed -n 's/.*max_volume: \(-*[0-9.]*\) dB.*/\1/p')
 ffmpeg -y -loglevel error -i "$TMP/s.wav" -af "volume=$(echo "-2 - ($PEAK)" | bc)dB" -ar 48000 "$TMP/t.wav"
 mkdir -p "$OUT"
+cp "$TMP/x.mid" "$OUT/$3.mid"
 ffmpeg -y -loglevel error -i "$TMP/t.wav" -c:a libopus -b:a 96k "$OUT/$3.ogg"
 ffmpeg -y -loglevel error -i "$TMP/t.wav" -c:a aac -b:a 128k -movflags +faststart "$OUT/$3.m4a"
 rm -rf "$TMP"

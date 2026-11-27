@@ -48,8 +48,9 @@ describe('slider rows in the menu (Q527)', () => {
     const its = MENU_ITEMS, mk = (item: (typeof its)[number], f: number, m = newState()) => ({ r: stepMenu(m, { move: 0, adjust: 0, select: false, back: false, pick: its.indexOf(item), pickSide: 0, pickFrac: f }, DEFAULT_SETTINGS, its), m })
     expect(mk('minimap', 0).r.settings.minimap).toBe('off'); expect(mk('minimap', 1).r.settings.minimap).toBe('far'); expect(mk('minimap', 0.34).r.settings.minimap).toBe('near')
     expect(mk('lanterns', 1).r.settings.shipLanterns).toBe('off'); expect(mk('quality', 1).r.settings.quality).toBe('low'); expect(mk('ao', 0.5).r.settings.ambientOcclusion).toBe('on')
+    expect(mk('musicEngine', 0).r.settings.musicEngine).toBe('auto'); expect(mk('musicEngine', 0.5).r.settings.musicEngine).toBe('live'); expect(mk('musicEngine', 1).r.settings.musicEngine).toBe('recorded')
     expect(mk('controlsView', 1).m.panel).toBe('debug'); expect(mk('controllerView', 1).m.device).toBe('keyboard')
-    for (const [item, n] of [['lanterns', 3], ['minimap', 4], ['ao', 3], ['quality', 4], ['controlsView', 3], ['controllerView', 5]] as const) {
+    for (const [item, n] of [['lanterns', 3], ['minimap', 4], ['ao', 3], ['quality', 4], ['musicEngine', 3], ['controlsView', 3], ['controllerView', 5]] as const) {
       expect(stepCount(item)).toBe(n)
       for (let i = 0; i < n; i++) { const { r, m } = mk(item, fracOfStep(i, n)); expect(stepIndex(item, r.settings, m), `${item} ${i}`).toBe(i) }
     }

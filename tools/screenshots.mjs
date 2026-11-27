@@ -1147,7 +1147,7 @@ if (names.includes('menu-scroll')) { // Q596: the desktop Sound tab's piece list
     await page.waitForTimeout(400)
     await page.evaluate(() => window.__spike.setTab(1))
     for (const [name, sel] of [['top', 0], ['bottom', 99], ['middle', 9]]) { // (bottom before middle: going back up from the end shows the minimal scroll)
-      await page.evaluate((i) => window.__spike.setMenu(i), sel === 99 ? 15 : sel) // (15 = the last piece: 5 rows + 11 pieces)
+      await page.evaluate((i) => window.__spike.setMenu(i), sel === 99 ? 16 : sel) // (16 = the last piece: 6 rows + 11 pieces; Q349 S2 added the Music engine row)
       await page.waitForTimeout(350)
       await page.screenshot({ path: shotPath(`screenshots/menu-scroll-${label}-${name}.png`) })
     }

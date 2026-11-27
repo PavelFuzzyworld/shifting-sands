@@ -1,5 +1,6 @@
 // Audio v1 (Q195): the pure mapping from the sim to the voices' gains and pitches. No WebAudio here (src/audio/engine.ts plays it), so it is tested
 // (test/audioMix.test.ts). Gains are 0..1 before the master; frequencies in Hz. Tunables: TUNING.audio.
+import type { MusicEngineMode } from '../sim/musicEngine.ts'
 import { TUNING } from '../sim/tuning.ts'
 
 export interface AudioIn {
@@ -107,4 +108,12 @@ export function decodeMusicResume(text: string | null | undefined, order: readon
 export function musicGain(s: { musicOn: boolean; musicVolume: number; allSound?: boolean }, hidden: boolean): number {
   if (s.allSound === false || !s.musicOn || hidden) return 0
   return TUNING.audio.music * clamp01(s.musicVolume / 100) ** 2
+}
+
+/** Q349 S2 (Pavel, 2026-11-27: "default Auto: desktop = live, phones / tablets = recorded"): which music engine plays. Recorded whenever the browser has no AudioWorklet (an insecure page, an old browser: the synth cannot run);
+ *  else the setting: 'live' and 'recorded' as chosen, 'auto' = live on a desktop, recorded on a phone or tablet (`mobile`: the touch widgets' device test, src/main.ts). */
+export function chooseMusicEngine(setting: MusicEngineMode, device: { mobile: boolean; worklet: boolean }): 'live' | 'recorded' {
+  if (!device.worklet) return 'recorded'
+  if (setting === 'auto') return device.mobile ? 'recorded' : 'live'
+  return setting
 }
