@@ -1,8 +1,10 @@
 // What a race changes in free sailing (Q239): offers off while running, the quit hold, the HUD line, void and break rules, the finish.
 import { describe, expect, it } from 'vitest'
+import { forward, right } from '../src/sim/axes.ts'
+import { worldToMini } from '../src/sim/minimapView.ts'
 import { armRace, stepRace } from '../src/sim/race.ts'
 import { courseOf } from '../src/sim/raceCourses.ts'
-import { finishRun, raceBroken, raceHudText, raceOffersOff, raceQuitStep, raceVoids } from '../src/sim/raceFlow.ts'
+import { finishRun, raceArrowDir, raceBroken, raceHudText, raceOffersOff, raceQuitStep, raceVoids } from '../src/sim/raceFlow.ts'
 import { parRule, raceRule } from '../src/sim/raceRule.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 import { sailCourse } from './raceBot.ts'
@@ -68,4 +70,25 @@ describe('a finished run', () => {
     for (const k of m.keys()) { const now = { x: m[k]!.x + Math.sin(m[k]!.heading) * 5, z: m[k]!.z + Math.cos(m[k]!.heading) * 5 }; ev.push(...stepRace(r, c, prev, now, 1).map((e) => e.k)); prev = now }
     expect(ev).toContain('finished'); expect(r.phase).toBe('over')
   })
+})
+
+describe('the HUD arrow (Pavel\'s play-test 2026-11-26: it pointed backwards)', () => {
+  // The camera sits behind the ship: its yaw is the ship's heading (autoSwing), and `forward(heading)` is where the bow points.
+  it('a mark straight ahead of the bow points up; straight behind points down', () => {
+    const h = 0.7, [fx, fz] = forward(h)
+    expect(raceArrowDir(0, 0, fx * 100, fz * 100, h)!.y).toBeCloseTo(-1)
+    expect(raceArrowDir(0, 0, -fx * 100, -fz * 100, h)!.y).toBeCloseTo(1)
+  })
+  it('Pavel\'s screenshot: ship (73.9, 374.1) heading -3.216, gate (29, 434) 75 m off: ahead (up), and the minimap shows it ahead too', () => {
+    const d = raceArrowDir(73.9, 374.1, 29, 434, -3.2157)!, [mx, my] = worldToMini(29, 434, 73.9, 374.1, -3.2157, 70, 300)
+    expect(d.y).toBeLessThan(-0.5)
+    expect(Math.sign(d.x)).toBe(Math.sign(mx)) // (the heading-up minimap and the arrow agree on both axes)
+    expect(Math.sign(d.y)).toBe(Math.sign(my))
+  })
+  it('a mark off the right side points right, off the left side points left', () => {
+    const h = -1.1, [rx, rz] = right(h)
+    expect(raceArrowDir(0, 0, rx * 50, rz * 50, h)!.x).toBeCloseTo(1)
+    expect(raceArrowDir(0, 0, -rx * 50, -rz * 50, h)!.x).toBeCloseTo(-1)
+  })
+  it('the mark under the ship: no arrow', () => { expect(raceArrowDir(5, 5, 5.2, 5.1, 0)).toBeUndefined() })
 })

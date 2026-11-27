@@ -101,7 +101,7 @@ import { armRace, stepRace, type Race, type RaceEvent } from './sim/race.ts'
 import { courseDist, courseOf, getCourses, type RaceCourse } from './sim/raceCourses.ts'
 import { raceRule, type Medal } from './sim/raceRule.ts'
 import { acceptRequest, anyRaced, bestsText, emptyRaceBook, mayorKey, raceInfoFor, raceQuestRows, reportRequest, withRecord, wonRequests, type RaceBook, type RaceRequest } from './sim/raceRequests.ts'
-import { raceHudText, raceQuitStep, raceOffersOff, raceVoids, raceBroken, finishRun } from './sim/raceFlow.ts'
+import { raceArrowDir, raceHudText, raceQuitStep, raceOffersOff, raceVoids, raceBroken, finishRun } from './sim/raceFlow.ts'
 import { courseName, raceText } from './content/races.ts'
 import { loadRaces, saveRaces, clearRaces } from './mapStore.ts'
 import { exploredMarinas, getMarinas, marinaAtVi, marinaDockSource, marinaNear, marinaOfVi, marinaSourceAt, marinaVi, resetMarinaCache, toWorld as marinaPoint, type Marina } from './sim/marinas.ts'
@@ -6234,10 +6234,9 @@ function drawRaceTimer(): void {
   drawTextScreen(text, vec2(r.x + r.w / 2, r.y + r.h / 2), size, new Color(1, 0.9, 0.45), 3, BLACK, 'center', undefined, undefined, r.w)
   const mk = raceMarkNow() // (Pavel's play-test 2026-11-26: which way is the gate? A gold arrow under the line points at the next gate / mark as seen from the camera: up = straight ahead on screen)
   if (!mk || !cam) return
-  const vx = mk.x - sim.x, vz = mk.z - sim.z, len0 = Math.hypot(vx, vz)
-  if (len0 < 1) return
-  const [fx, fz] = forward(cam.yaw + Math.PI) /* (the orbit's yaw points from the ship to the EYE: the view looks the other way) */, ahead = (vx * fx + vz * fz) / len0, side = (vx * -fz + vz * fx) / len0
-  const d = vec2(side, -ahead).normalize(), n = vec2(-d.y, d.x), k = (L.touch ? 0.7 : 1) * L.scale, ax = r.x + r.w / 2, ay = r.y + r.h / 2 + Math.min(r.h, size * 1.5) / 2 + 26 * k
+  const dd = raceArrowDir(sim.x, sim.z, mk.x, mk.z, cam.yaw)
+  if (!dd) return
+  const d = vec2(dd.x, dd.y), n = vec2(-d.y, d.x), k = (L.touch ? 0.7 : 1) * L.scale, ax = r.x + r.w / 2, ay = r.y + r.h / 2 + Math.min(r.h, size * 1.5) / 2 + 26 * k
   const P = (x: number, y: number) => vec2(x, -y) // (drawPoly's local y is flipped against the screen's)
   const gold = new Color(1, 0.84, 0.3), tail = d.scale(-14 * k), head = d.scale(8 * k)
   drawLine(vec2(ax + tail.x, ay + tail.y), vec2(ax + head.x, ay + head.y), 6 * k, gold, vec2(), 0, false, true)

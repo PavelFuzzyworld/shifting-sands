@@ -8,6 +8,7 @@ import type { Race } from './race.ts'
 import type { RaceCourse } from './raceCourses.ts'
 import { raceRule, type RaceVerdict, type CourseRecord } from './raceRule.ts'
 import { TUNING } from './tuning.ts'
+import { forward } from './axes.ts'
 
 /** Every sailing interact offer is off, and Cross means "quit": a race is running. */
 export const raceOffersOff = (race: Race | undefined): boolean => race?.phase === 'running'
@@ -38,4 +39,13 @@ export function raceBroken(race: Race | undefined, busy: boolean): 'silent' | 'a
 /** A finished run: the rule's verdict on the time and the record to keep (`rec` = the course's record before). A voided run earns nothing and leaves the record as it was. */
 export function finishRun(race: Race, course: RaceCourse, time: number, rec?: CourseRecord): RaceVerdict {
   return raceRule().judge({ course, vessel: race.vessel, time, voided: race.voided }, rec)
+}
+
+/** The HUD arrow's direction on screen (x right, y DOWN, unit length) from the ship at (sx, sz) to the next gate / mark at (mx, mz), for the orbit camera's `yaw` (Pavel's play-test 2026-11-26).
+ *  The eye sits at +(sin yaw, cos yaw) from the ship and `forward` (src/sim/axes.ts) is (-sin, -cos), so the view looks along forward(yaw); its right side is (-fz, fx) (as the debug wind arrow's). Undefined when the mark is under the ship. */
+export function raceArrowDir(sx: number, sz: number, mx: number, mz: number, yaw: number): { x: number; y: number } | undefined {
+  const vx = mx - sx, vz = mz - sz, len = Math.hypot(vx, vz)
+  if (len < 1) return undefined
+  const [fx, fz] = forward(yaw), ahead = (vx * fx + vz * fz) / len, side = (vx * -fz + vz * fx) / len, n = Math.hypot(side, ahead) || 1
+  return { x: side / n, y: -ahead / n }
 }
