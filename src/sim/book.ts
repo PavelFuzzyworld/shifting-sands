@@ -5,6 +5,7 @@
 import { BOOK_TAB_NAMES, CAPTAIN_ROLE, DINGHY_ROLE, MATE_ROLE, bookText, type BookTab } from '../content/book.ts'
 import { COLOUR_NAMES, ICON_NAMES } from '../content/logo.ts'
 import { moneyText } from '../content/money.ts'
+import { raceText } from '../content/races.ts'
 import type { MenuRow, Rect } from './uiKit.ts'
 import { battleText } from '../content/battle.ts'
 import { isShipTier, vesselClass, type Vessel } from './vessel.ts'
@@ -19,9 +20,9 @@ import { SKILL_IDS, type SkillSource, type SkillId, cutOf, haggledCut, pointsLef
 import { SKILL_DESC, SKILL_DESC_TOUCH, SKILL_NAMES, TRAIT_NAMES, skillsText } from '../content/skills.ts'
 
 export type { BookTab }
-export const BOOK_TABS: readonly BookTab[] = ['quests', 'news', 'almanac', 'photos', 'inventory', 'personnel', 'purse', 'ship', 'villages'] // (Q660 S1c: Photos after the Almanac; Q655: Villages = fast travel, last so the other tabs keep their places)
+export const BOOK_TABS: readonly BookTab[] = ['quests', 'news', 'almanac', 'photos', 'inventory', 'personnel', 'purse', 'ship', 'races', 'villages'] // (Q239: Races before Villages, hidden until a first finish; Q660 S1c: Photos after the Almanac; Q655: Villages = fast travel, last so the other tabs keep their places)
 /** Q688 (Pavel 2026-11-24: "the Photos tab shouldn't appear in the Logbook until the camera is picked up"): the tabs the strip shows. `bookTab` in src/main.ts is an index into THIS list, so L1 / R1, the touch / mouse hit and the jumps all use the same one. */
-export const bookTabs = (camera: boolean): readonly BookTab[] => (camera ? BOOK_TABS : BOOK_TABS.filter((t) => t !== 'photos'))
+export const bookTabs = (camera: boolean, raced = false): readonly BookTab[] => BOOK_TABS.filter((t) => (t !== 'photos' || camera) && (t !== 'races' || raced)) // (Q239: the Races tab stays hidden until the first finished race)
 export const bookTabName = (tab: BookTab): string => BOOK_TAB_NAMES[tab]
 /** The tab `dir` steps from tab index `i`, wrapping (L1 / R1, Tab / Shift+Tab, Left / Right). */
 export const stepBookTab = (i: number, dir: number, n: number = BOOK_TABS.length): number => stepTab(i, dir, n) // (Q591 slice 7: the shared tab step)
@@ -64,7 +65,7 @@ export interface BookInfo {
   apart?: readonly { name: string; village?: string; /** Q550: riding a trade ship bound for this village (their own way home). */ riding?: string }[]
   /** Q405: the coins in the purse and the ledger of what came in, the newest last (src/sim/purse.ts; `village` = the village's name, if the entry has one). */
   coins?: number
-  ledger?: readonly { kind: 'bounty' | 'timber' | 'loot' | 'salvage' | 'find' | 'photo' | 'harold' | 'robbed' | 'repair' | 'goods' | 'trade'; gross: number; kept: number; village?: string }[]
+  ledger?: readonly { kind: 'bounty' | 'timber' | 'loot' | 'salvage' | 'find' | 'photo' | 'harold' | 'race' | 'robbed' | 'repair' | 'goods' | 'trade'; gross: number; kept: number; village?: string }[]
   /** The sand ship's hull points now and when whole (Q376 slice 2: hit in fights, repaired at a dock for coins). */
   hull?: { now: number; max: number }
 }
@@ -222,4 +223,13 @@ export const villageOfRow = (id: string): number | undefined => (BOOK_VILLAGE_RO
 export function villagesRows(rows: readonly TravelRow[], name: (vi: number) => string): MenuRow[] {
   const list = rows.map((r) => (r.why ? info(`place:${r.vi}`, name(r.vi), TRAVEL_TEXT[r.why], true) : info(`village:${r.vi}`, name(r.vi), TRAVEL_TEXT.hold, true)))
   return list.length ? list : [info('empty', TRAVEL_TEXT.empty)]
+}
+
+/** Q239: a row of the Races tab (`course:<village>`): choosing it puts the waypoint on that course's start gate. */
+export const BOOK_RACE_ROW = /^course:\d+$/
+export const raceCourseOfRow = (id: string): number | undefined => (BOOK_RACE_ROW.test(id) ? Number(id.slice(7)) : undefined)
+/** The Races tab's rows: one per raced course, its name with the best medal as the label, the best time per vessel as the note ('no medal yet' when every finish was slower than Bronze); a press row. */
+export function racesRows(rows: readonly { vi: number; course: string; medal: number; bests: string }[]): MenuRow[] {
+  const list = rows.map((r) => info(`course:${r.vi}`, r.course, r.medal > 0 ? raceText('tabRowNote', { medal: r.medal, bests: r.bests }) : `${raceText('tabRowNoBest')} · ${r.bests}`, true))
+  return list.length ? list : [info('empty', raceText('tabEmpty'))]
 }

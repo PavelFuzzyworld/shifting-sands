@@ -151,7 +151,7 @@ Source: `kenney_nature-kit/Models/GLTF format/`, each copied as `nature-<name>.g
 
 ## Kenney Watercraft Pack 2.1 (CC0 1.0)
 Created/distributed by Kenney (www.kenney.nl). License: `public/assets/licenses/kenney-watercraft-pack.txt`.
-Source: `kenney_watercraft-pack/Models/GLB format/`, each copied as `water/<name>.glb` beside its own `water/Textures/colormap.png` (a different colormap from the pirate kit's). Files used (23), in `public/assets/models/water/`:
+Source: `kenney_watercraft-pack/Models/GLB format/`, each copied as `water/<name>.glb` beside its own `water/Textures/colormap.png` (a different colormap from the pirate kit's). Files used (27), in `public/assets/models/water/`:
 
 - water/ship-cargo-a.glb
 - water/ship-cargo-b.glb
@@ -176,6 +176,10 @@ Source: `kenney_watercraft-pack/Models/GLB format/`, each copied as `water/<name
 - water/cargo-container-b.glb
 - water/cargo-container-c.glb
 - water/buoy.glb
+- water/gate.glb
+- water/gate-finish.glb
+- water/buoy-flag.glb
+- water/arrow-standing.glb
 
 ## Kenney Mini Shop 2.1 (CC0 1.0)
 Created/distributed by Kenney (www.kenney.nl). License: `public/assets/licenses/kenney-mini-shop.txt`.

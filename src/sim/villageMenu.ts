@@ -17,9 +17,10 @@ import { moneyText } from '../content/money.ts'
 import { TUNING } from './tuning.ts'
 import type { BuyQuote } from './goods.ts'
 import { marinaStatusLines, type MarinaInfo } from './marinaVisit.ts'
+import type { RaceInfo } from './raceRequests.ts'
 
 /** What a village list row does (the game's `onDockEvent` 'row' event carries it). */
-export type VillageRowId = 'mayor' | 'harbour' | 'inn' | 'back' | 'undock' | 'task' | 'handOver' | 'news' | 'logo' | 'logoIcon' | 'logoColour' | 'pickUp' | 'repair' | 'sleep' | 'ships' | 'hireCrew' | 'store' | 'buyGoods' | 'sellGoods' | 'sellBack' | 'haroldAsk' | 'haroldShow' | 'haroldEdith' | 'haroldShowEdith' | HireRowId | ShipRowId
+export type VillageRowId = 'mayor' | 'harbour' | 'inn' | 'back' | 'undock' | 'task' | 'handOver' | 'news' | 'logo' | 'logoIcon' | 'logoColour' | 'pickUp' | 'repair' | 'sleep' | 'ships' | 'hireCrew' | 'store' | 'buyGoods' | 'sellGoods' | 'sellBack' | 'haroldAsk' | 'haroldShow' | 'haroldEdith' | 'haroldShowEdith' | 'race' | 'raceAsk' | 'raceReport' | HireRowId | ShipRowId
 /** Q657 S3: the Inn's hire screen's candidate rows (`hire:0` .. in the order shown). */
 export type HireRowId = `hire:${number}`
 export const hireRowIndex = (id: string): number => { const m = /^hire:(\d+)$/.exec(id); return m ? Number(m[1]) : -1 }
@@ -30,6 +31,8 @@ export const tierOfRow = (id: string): TierVessel | undefined => { const m = /^s
 export type VillageRow = MenuRow<VillageRowId>
 export interface VillageInfo {
   name: string
+  /** Q239: the race course of this village (a real dock's Mayor screen only: never the shout form or a houseboat village): its name, the medal targets for the ship sailed now, your medal and best time, and the Mayor's open request rung. Absent: this village has no course. */
+  race?: RaceInfo
   /** Q238 slice 2: this is a HOUSEBOAT VILLAGE's menu (src/sim/marinaVisit.ts): its one flat screen and status lines; `supplies` = the units aboard. The village fields are unused then. */
   marina?: MarinaInfo & { supplies: number }
   /** The dock (0-based) and how many docks the village has built. */

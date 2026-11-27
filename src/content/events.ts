@@ -7,7 +7,7 @@ import { withCoin } from './money.ts'
 export type EventPageTextId = 'title' | 'status' | 'statusEmpty' | 'empty'
 
 /** A fight's entry (one battle group) is worded by src/content/battle.ts (SHOT_TEXT): it has no line here. */
-export type FightEventKind = 'fight'
+export type FightEventKind = 'fight' | 'race' // (Q239: a race's entry is worded by src/content/races.ts)
 export const EVENT_TEXT: Record<Exclude<EventKind, FightEventKind>, string> = {
   found: 'Found {village}',
   boarded: 'Aboard: a traveller of {village}',

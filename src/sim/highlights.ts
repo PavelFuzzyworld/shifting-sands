@@ -6,7 +6,7 @@ import type { ColliderHash } from './collision.ts'
 import { sightHidden } from './lighthouses.ts'
 
 /** What is highlighted. Only 'waypoint' has a user so far; the others have a look ready (Q297). */
-export type HighlightKind = 'waypoint' | 'village' | 'rock' | 'ship'
+export type HighlightKind = 'waypoint' | 'village' | 'rock' | 'ship' | 'raceMark'
 export interface Highlight {
   id: string
   x: number
@@ -31,12 +31,14 @@ export const HIGHLIGHT_STYLE: Record<HighlightKind, HighlightStyle> = {
   village: { colour: [1, 0.7, 0.3], height: 120, width: 6, strength: 0.8 },
   rock: { colour: [1, 0.55, 0.4], height: 120, width: 6, strength: 0.8 },
   ship: { colour: [0.5, 0.75, 1], height: 90, width: 4, strength: 0.8 },
+  raceMark: { colour: [1, 0.82, 0.2], height: 70, width: 5, strength: 0.9 }, // Q239: the next mark of a race in progress (gold; the player's own waypoint is left alone)
 }
 
 /** What is highlighted now: the waypoint (when set). Later: found villages, rock formations, ships. */
-export function buildHighlights(src: { waypoint?: Waypoint | null }): Highlight[] {
+export function buildHighlights(src: { waypoint?: Waypoint | null; /** Q239: the next mark (or gate) of the race in progress. */ raceMark?: { x: number; z: number } | null }): Highlight[] {
   const out: Highlight[] = []
   if (src.waypoint) out.push({ id: 'waypoint', x: src.waypoint.x, z: src.waypoint.z, kind: 'waypoint', colour: HIGHLIGHT_STYLE.waypoint.colour })
+  if (src.raceMark) out.push({ id: 'raceMark', x: src.raceMark.x, z: src.raceMark.z, kind: 'raceMark', colour: HIGHLIGHT_STYLE.raceMark.colour })
   return out
 }
 

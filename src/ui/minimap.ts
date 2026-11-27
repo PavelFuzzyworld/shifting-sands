@@ -63,6 +63,8 @@ export interface MinimapArgs {
   trains?: readonly { x: number; z: number; dx: number; dz: number; kind: 'passenger' | 'cargo' }[]
   /** The waypoint (2026-11-14): a cyan flag (Kenney icon, Q433) inside the disc; beyond the range a small cyan pointer on the rim pointing at it. */
   waypoint?: { x: number; z: number } | null
+  /** Q239 (Pavel's play-test 2026-11-26): the race's next gate or mark: a gold flag, or a gold pointer on the rim beyond the range, like the waypoint's. */
+  raceMark?: { x: number; z: number }
   /** The explored forest posts (Q289 slice C): a small green flag, only inside the disc. */
   forestPosts?: readonly { x: number; z: number }[]
   /** The herds (light brown dots) and big cat groups (orange-red dots) whose fog cell has been explored (Q261), only inside the disc; they move; the world map draws the same marks (2026-11-15). */
@@ -105,7 +107,7 @@ function fogCanvas(ex: Explored, version: number): HTMLCanvasElement {
 // The mark colours as CSS strings, built once (the same MARK_RGB the world map draws with; Q299).
 const CSS = {
   wall: rgbHex(MARK_RGB.villageWall), railDot: rgbHex(MARK_RGB.railDot, 0.7), passenger: rgbHex(MARK_RGB.trainPassenger), cargo: rgbHex(MARK_RGB.trainCargo),
-  trader: rgbHex(MARK_RGB.trader), pirate: rgbHex(MARK_RGB.pirate), storm: rgbHex(MARK_RGB.storm), find: rgbHex(MARK_RGB.find), statue: rgbHex(MARK_RGB.statue), stormFill: rgbHex(MARK_RGB.storm, 0.18), ship: rgbHex(MARK_RGB.ship), wind: rgbHex(MARK_RGB.wind), waypoint: rgbHex(MARK_RGB.waypoint), stranded: rgbHex(MARK_RGB.stranded),
+  trader: rgbHex(MARK_RGB.trader), pirate: rgbHex(MARK_RGB.pirate), storm: rgbHex(MARK_RGB.storm), find: rgbHex(MARK_RGB.find), statue: rgbHex(MARK_RGB.statue), stormFill: rgbHex(MARK_RGB.storm, 0.18), ship: rgbHex(MARK_RGB.ship), wind: rgbHex(MARK_RGB.wind), waypoint: rgbHex(MARK_RGB.waypoint), raceMark: rgbHex(MARK_RGB.raceMark), stranded: rgbHex(MARK_RGB.stranded),
   outBase: rgbHex(MARK_RGB.outcropBase), lamp: rgbHex(MARK_RGB.lighthouseLamp), marinaHull: rgbHex(MARK_RGB.marinaHull), marinaRoof: rgbHex(MARK_RGB.marinaRoof),
   flag: rgbHex(MARK_RGB.forestFlag), herd: rgbHex(MARK_RGB.herd), cat: rgbHex(MARK_RGB.cat), housecat: rgbHex(MARK_RGB.housecat),
 }
@@ -247,6 +249,7 @@ export function drawMinimap(a: MinimapArgs): void {
     if (insideDisc(mx, my, r)) animalDot(ctx, cx + mx, cy + my, p.kind)
   }
   if (a.waypoint) waypointMark(ctx, cx, cy, r, worldToMini(a.waypoint.x, a.waypoint.z, a.ship.x, a.ship.z, theta, r, range))
+  if (a.raceMark) waypointMark(ctx, cx, cy, r, worldToMini(a.raceMark.x, a.raceMark.z, a.ship.x, a.ship.z, theta, r, range), CSS.raceMark)
   const gk = a.ghost ? ghostMarkStrength(a.ghost.alpha) : 0 // the mark fades with the ghost (and is gone while it is invisible)
   if (a.ghost && gk > 0) ghostMark(ctx, cx, cy, r, worldToMini(a.ghost.x, a.ghost.z, a.ship.x, a.ship.z, theta, r, range), a.now, gk)
   arrow(ctx, cx, cy, Math.sin(theta - a.ship.heading), -Math.cos(theta - a.ship.heading), 8, CSS.ship, 'arrow')
@@ -278,11 +281,11 @@ export function drawPosition({ cx, cy, r }: MinimapRect, x: number, z: number, w
 }
 
 /** The waypoint's mark: a cyan flag (Kenney icon, Q433) inside the disc, its pole's foot at the spot; beyond it a small cyan pointer on the rim in the waypoint's direction. */
-export function waypointMark(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, [mx, my]: readonly [number, number]): void {
+export function waypointMark(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, [mx, my]: readonly [number, number], color: string = CSS.waypoint): void {
   const d = Math.hypot(mx, my)
-  if (d <= r - 8) { drawIcon('flag', cx + mx + 4, cy + my - 7, 15, CSS.waypoint, { outline: '#06201a', ctx }); return }
+  if (d <= r - 8) { drawIcon('flag', cx + mx + 4, cy + my - 7, 15, color, { outline: '#06201a', ctx }); return }
   const ux = mx / d, uy = my / d
-  drawIcon('pointer', cx + ux * (r - 9), cy + uy * (r - 9), 13, CSS.waypoint, { angle: angleTo(ux, uy), outline: '#06201a', ctx })
+  drawIcon('pointer', cx + ux * (r - 9), cy + uy * (r - 9), 13, color, { angle: angleTo(ux, uy), outline: '#06201a', ctx })
 }
 
 /** The ghost ship's mark: a pulsing white glow with a pale core; beyond the disc the same mark sits on the rim in the ghost's direction (dimmer and smaller), so you can steer toward it. */

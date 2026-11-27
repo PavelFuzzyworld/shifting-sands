@@ -604,6 +604,60 @@ export const TUNING = {
       { duneMax: 0.04, relief: 1.2, homeClear: 40, campClear: 20, findClear: 15, edithClear: 60, pastureClear: 0, riftClear: 10, packClear: 20, villageClear: 15, islandClear: 6, laneClear: 20, spacing: 150, tries: 40000 },
     ] as Partial<Record<'duneMax' | 'relief' | 'homeClear' | 'riftClear' | 'packClear' | 'laneClear' | 'campClear' | 'findClear' | 'edithClear' | 'pastureClear' | 'villageClear' | 'islandClear' | 'spacing' | 'tries', number>>[],
   },
+  races: {
+    /** Q239, the race courses (src/sim/raceCourses.ts, race.ts, raceRule.ts; Pavel 2026-11-26): a fixed course of gates and flag buoys beside each village, standing in the world for good. `rule` = which rule in raceRule.ts RULES decides the medals ('par'). A course is a path through the open water: a start gate `startDist` (min, max) m from the village's centre (a relaxed pass may reach `startMax`), `marks` marks (min, max) and a finish gate, its sailed length (start gate to finish gate, m) aimed at a throw within `length` and kept within `lengthMin`..`lengthMax` (about a minute in the sailboat, a minute and a half in the large ship). The world's open water is mostly narrow channels between islands, rifts and badlands, so the path is WALKED: each leg is the aimed length per leg x `legSpread` (min, max) m and at least `legMin`, the turn at each mark is `turnMin`..`turnMax` rad either way (drawn as turnMin + (turnMax - turnMin) x u^`turnSkew`: skewed to the gentle turns, which are what narrow channels allow), tried `stepTries` times per step, and a leg may not come within `selfClear` m of a mark that is not at its own end (so no mark's line crosses another leg). `corridor` = the half width kept clear of scattered rocks and palms (props.ts); `clear` = the slack (m) the placement keeps beyond what ships steer through (`isOpenBoatSteer`: an island's, rift's, village's... margin is already 12 m) and beyond a trade lane's edge's `laneClear`, camps, finds, pastures, Edith, houseboat villages and other courses further by their own keep-outs. */
+    rule: 'par' as 'par',
+    marks: [4, 6] as readonly [number, number],
+    length: [760, 940] as readonly [number, number],
+    lengthMin: 700,
+    lengthMax: 1000,
+    startDist: [110, 320] as readonly [number, number],
+    legSpread: [0.75, 1.25] as readonly [number, number],
+    legMin: 70,
+    stepTries: 14,
+    selfClear: 80,
+    turnMax: 1.9,
+    turnMin: 0.1,
+    turnSkew: 1.6,
+    corridor: 14,
+    clear: 8,
+    /** What a mark is made of: the gates' scale (the start and finish gate: Kenney gate, 6.2 m wide at 1, an opening of about 2 x 9.2 m at 4), the flag buoys' scale, the standing arrow's scale and how far before its mark it stands (m), a mark's half opening (m: the two buoys stand at +-markHalf), and a gate's half opening. The gate's two posts stand at +-`postOff` x the scale (m at scale 1), each a solid circle of `postR` x the scale; a buoy's solid circle is `buoyR` x the scale. */
+    gateScale: 4,
+    buoyScale: 3,
+    arrowScale: 3,
+    arrowBefore: 25,
+    markHalf: 10,
+    gateHalf: 9,
+    postOff: 2.7,
+    postR: 0.5,
+    buoyR: 0.45,
+    /** A mark is MISSED (the race is lost at once) when the ship crosses its line, extended `wing` m outside the opening each side, outside the opening, heading the right way, or crosses the opening of a later mark or the finish; more than `leaveDist` m from the course is lost too. Holding Cross for `quitHold` s quits. `requestPay`: the coins the Mayor's Bronze, Silver and Gold requests pay (phase B). */
+    wing: 60,
+    leaveDist: 300,
+    /** An ARMED race (start gate not yet crossed) ends without a word once the ship is this far (m) from the course: the start gate is at most ~600 m from its village. */
+    armedLeave: 900,
+    quitHold: 1.2,
+    requestPay: [10, 20, 35] as readonly number[],
+    /** The medals (rule 'par'): a medal's time = the course's ideal time for the BASE vessel at Pilot 1 (sailed length / its top speed + the corners' total turn x its `turnSec`, s per rad: calibrated by test/racePar.test.ts, which sails real stepShip with a bot at full throttle that steers at the next mark: it lands at 0.90-0.98 of Gold on every vessel. The ships barely slow in a turn (the throttle keeps the speed) and the bot's line cuts the corners, so the turn costs are small) times `medalK` (Bronze, Silver, Gold). */
+    medalK: [1.55, 1.3, 1.1] as readonly [number, number, number],
+    turnSec: { dinghy: 0.05, sailboat: 0.15, shipSmall: 0.2, ship: 0.1, shipLarge: 0.05 } as Record<'dinghy' | 'sailboat' | 'shipSmall' | 'ship' | 'shipLarge', number>,
+    /** Throws of a course per village (the strict pass) and the relaxed passes after it, each laying its values over the ones above (the keep-outs are in metres). The camps, finds, pastures and Edith keep-outs are measured from the course's corridor edge. */
+    tries: 600,
+    laneClear: 4,
+    /** Every gate and mark keeps its posts and buoys out of the trade lanes: its centre is more than laneHalf + `lanePost` m from a lane's middle in every pass (the posts stand 12.8 m out, the buoys 11.4 m). */
+    lanePost: 14,
+    campClear: 0,
+    findClear: 20,
+    pastureClear: 20,
+    edithClear: 120,
+    courseClear: 60,
+    relax: [
+      { tries: 1500, clear: 6, laneClear: 2, findClear: 10, pastureClear: 5 },
+      { tries: 3000, badlands: 1, clear: 4, laneClear: 0, legMin: 60, turnMax: 2.1, startMax: 500, findClear: 5, pastureClear: 0, edithClear: 80, courseClear: 40 },
+      // 3: the last resort: the legs may cross a trade lane (laneClear < 0; the gates and marks stay out of the lanes), more throws and tries
+      { tries: 6000, badlands: 1, clear: 3, laneClear: -1, legMin: 60, turnMax: 2.1, startMax: 600, stepTries: 24, findClear: 5, pastureClear: 0, edithClear: 80, courseClear: 40 },
+    ] as Partial<Record<'tries' | 'badlands' | 'stepTries' | 'clear' | 'laneClear' | 'findClear' | 'pastureClear' | 'campClear' | 'legMin' | 'turnMax' | 'startMax' | 'edithClear' | 'courseClear', number>>[],
+  },
   lighthouses: {
     /** Lighthouses (Q268, src/sim/lighthouses.ts, src/render/lighthouses.ts): a pirate-kit tower on the broad flat top of a big rock: the top tier of a mesa island or an outcrop's plateau (a spire's top only as a last resort). How many in the world; the least distance between two (m); the beam's turns a second (it turns with the day clock, a machine: Q268); beam length and width (m); the ONE real light's distance along the beam (m) and radius (m); night factor above which the lamp is lit; the far beacon's glow size (m at the sky radius, scaled by how squarely the beam points at the camera); the far beacon's range (Pavel 2026-11-15: not visible across the whole world or through rock): full out to fadeStart m, fading to nothing at visibleRange m (both shortened in dust by the dust factor 1 - dust.beaconDim x dust, which also dims it), its size shrinking to farScale of the near size at visibleRange; whether it is hidden is a line of sight from the camera to the lamp (ground, mesa bodies mesaBulk m high, loaded rock colliders), marched every losStep m and redone every losEvery s, the visibility easing over `fade` s (no popping); the tower's piece scale and how deep (fraction of the tower's height) it sinks into a spire top; the real light's height above the (averaged) ground under it (m) and the time constant (s) it eases to a new height with (so it does not bob as the beam sweeps over dunes); the gap (m) between a mesa top's river and the tower, the margin (m) from the tower's footprint to the rim (a mesa top must give half-width + margin of room). A spire carries a tower only if its top radius reaches the tower's half width plus rimMargin. Not in the T panel (the placement is cached per seed). */
     count: 2,

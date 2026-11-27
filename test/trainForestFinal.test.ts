@@ -13,7 +13,7 @@ describe('trains: forests (Pavel 2026-11-15, second report)', () => {
     const K = TUNING.trains
     let scenes = 0, worst = Infinity, closest = Infinity
     resetTrainCounters()
-    for (const seed of tier([1, 3, 7], [1, 2, 3, 4, 6, 7, 8])) { // (SOAK: seven seeds; else the three where the forests bit)
+    for (const seed of tier([1, 3, 4, 7], [1, 2, 3, 4, 6, 7, 8])) { // (SOAK: seven seeds; else the three where the forests bit, and seed 4: Q239's race courses stand on some of the starts, so the three alone ran only 3 scenes)
       const ctx = makeTrainCtx(getWorld(seed))
       for (const f of getForests(seed)) for (const D of tier([50], [150, 90, 50])) for (const k of [0, 3, 6]) {
         const a = k * Math.PI / 4 + D * 0.01, r = edgeRadius(f, a) + D

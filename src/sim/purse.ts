@@ -7,7 +7,7 @@ import { handOverMul } from './skills.ts'
 /** A hired hand (Q657 S3, src/sim/hiring.ts): the villager they are (their home village `vi` and their number `idx` in its people: src/sim/villagers.ts; their skills are `hireSkills` of that key: `personSkills`, or the world's cast, Q664), the Mate spot they work (0-based) and the cut (% of every income, may end in .5) they were hired for, and what they have earned so far. In memory the purse holds them; they are SAVED under their own key (hiresKey) and the purse's own key writes `hires: []`, so 0.7.0 still reads it. */
 export interface Hire { vi: number; idx: number; spot: number; cut: number; earned: number }
 
-export type IncomeKind = 'bounty' | 'timber' | 'loot' | 'salvage' | 'find' | 'photo' | 'harold' // (review: not 'trade': a sale goes through `sellTrade`, so `earn` can never cut the capital or add the Trader twice)
+export type IncomeKind = 'bounty' | 'timber' | 'loot' | 'salvage' | 'find' | 'photo' | 'harold' | 'race' // (review: not 'trade': a sale goes through `sellTrade`, so `earn` can never cut the capital or add the Trader twice)
 /** One line of the ledger: what happened (`robbed` = coins lost to pirates, `repair` = coins paid for a hull repair, `goods` = coins paid for trade goods, Q662; a `trade` line is a sale: gross = capital + profit, kept = capital + what the crew left), the gross amount, what the player kept (negative for a robbery or a payment), and the village it concerns (-1 none). */
 export interface LedgerEntry { kind: IncomeKind | 'robbed' | 'repair' | 'goods' | 'trade'; gross: number; kept: number; v: number }
 export interface Payout { hire: number; amount: number }
@@ -65,7 +65,7 @@ export function repairQuote(now: number, max: number, coins: number, perPoint: n
 export const yieldShareOf = (fighter = 1): number => TUNING.money.yieldShare * handOverMul(fighter)
 export const yieldCoins = (coins: number, fighter = 1): number => Math.floor(Math.max(0, coins) * yieldShareOf(fighter) + 1e-9)
 
-const KINDS: readonly LedgerEntry['kind'][] = ['bounty', 'timber', 'loot', 'salvage', 'robbed', 'find', 'repair', 'goods', 'trade', 'photo', 'harold']
+const KINDS: readonly LedgerEntry['kind'][] = ['bounty', 'timber', 'loot', 'salvage', 'robbed', 'find', 'repair', 'goods', 'trade', 'photo', 'harold', 'race']
 export const encodePurse = (p: Purse): string => JSON.stringify({ v: 1, coins: p.coins, hires: [], ledger: p.ledger.map((e) => [KINDS.indexOf(e.kind), e.gross, e.kept, e.v]) })
 
 /** A saved purse; an empty one for anything missing, malformed or of another version. Bad ledger lines are dropped one by one; numbers are clamped to sane integers. The hires are NOT in it (their own key, src/sim/hiring.ts). */

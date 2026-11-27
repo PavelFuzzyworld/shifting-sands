@@ -42,6 +42,8 @@ export interface HudLayout {
   prompt: HudRect
   /** Bottom band, lower slot: the toast (fades). */
   toast: HudRect
+  /** Q239: the race timer ('0:24.6 · Mark 3 of 6', 'Start' while armed), centred: desktop the top centre, touch the top band's gap between the corner buttons. */
+  race: HudRect
   /** Touch only: the top band between the corner buttons where the toast goes while a menu fills the screen (Q331). */
   topBand: HudRect
   /** Q525, touch only: the top band's free stretch while the minimap shows (between the minimap and the first button right of it), where a fight's toasts go (the 'map' spot lay over the top-right buttons). Desktop: the 'map' spot is clear, so this equals `topBand`. */
@@ -85,7 +87,7 @@ export function hudLayout(w: number, h: number, o: HudOptions = {}): HudLayout {
   const toast: HudRect = { x: centre.x, y: h - 44 * k, w: centre.w, h: 38 * k }
   const prompt: HudRect = { x: centre.x, y: toast.y - 2 * k - 72 * k, w: centre.w, h: 72 * k }
   return {
-    touch: false, scale: k, safe, centre, minimap, clock, clockExtra, status, speed, waypoint, scene, prompt, toast,
+    touch: false, scale: k, safe, centre, minimap, clock, clockExtra, status, speed, waypoint, scene, prompt, toast, race: { x: centre.x, y: m + 38 * k, w: centre.w, h: 40 * k }, // (below the debug scene line's two rows)
     topBand: { x: centre.x, y: m, w: centre.w, h: 36 * k }, fightBand: { x: centre.x, y: m, w: centre.w, h: 36 * k }, cineBand: { x: centre.x, y: 0, w: centre.w, h: 36 * k },
     size: { clockTime: Math.min(36 * k, fitSize(CLOCK_CHARS, 150 * k, 36 * k, 1)), clockPhase: 18 * k, speed: 30 * k, waypoint: 24 * k, scene: 17 * k, toast: 32 * k, prompt: 30 * k, extra: 16 * k },
   }
@@ -112,7 +114,7 @@ function touchHud(t: HudTouchInput): HudLayout {
   const band = TOUCH_TOP_BAND * k, g = bandGap(Object.entries(t.buttons).map(([, b]) => b), s.x, s.x + s.w, band), pad = 8 * k
   const fg = bandGap(Object.entries(t.buttons).map(([, b]) => b), mm.x + mm.w + pad, s.x + s.w, band) // (Q525: right of the minimap, left of the first button there)
   return {
-    touch: true, scale: k, safe: s, centre, minimap: { cx: mm.x + r, cy: mm.y + r, r }, clock, clockExtra, status, speed, waypoint, scene, prompt, toast,
+    touch: true, scale: k, safe: s, centre, minimap: { cx: mm.x + r, cy: mm.y + r, r }, clock, clockExtra, status, speed, waypoint, scene, prompt, toast, race: { x: g.x0 + pad, y: band / 2 - 14 * k, w: Math.max(40, g.x1 - g.x0 - 2 * pad), h: 28 * k },
     topBand: { x: g.x0 + pad, y: band / 2 - 14 * k, w: Math.max(40, g.x1 - g.x0 - 2 * pad), h: 28 * k }, fightBand: { x: fg.x0, y: band / 2 - 22 * k, w: Math.max(40, fg.x1 - fg.x0 - pad), h: 44 * k }, cineBand: { x: cg.x0 + pad, y: 0, w: Math.max(40, cg.x1 - cg.x0 - 2 * pad), h: 28 * k },
     size: { clockTime: Math.min(26 * k, fitSize(CLOCK_CHARS, clock.w, 26 * k, 1)), clockPhase: 15 * k, speed: 28 * k, waypoint: 16 * k, scene: 13 * k, toast: 20 * k, prompt: 18 * k, extra: 12 * k },
   }

@@ -30,7 +30,7 @@ export const MARK_RGB = {
   ship: [1, 0.9, 0.25], villageWall: [1, 1, 1], villageRoof: [0.9, 0.25, 0.2], stranded: [1, 0.48, 0.1],
   outcropBase: [0.85, 0.54, 0.42], outcropTop: [0.94, 0.7, 0.58], lighthouseTower: [0.95, 0.92, 0.84], lighthouseLamp: [1, 0.83, 0.29],
   forestPole: [0.74, 0.55, 0.3], forestFlag: [0.5, 0.82, 0.44], trainPassenger: [0.85, 0.78, 0.6], trainCargo: [0.4, 0.28, 0.18], railDot: [0.25, 0.16, 0.09],
-  marinaHull: [0.36, 0.66, 0.74], marinaRoof: [0.96, 0.78, 0.52], waypoint: [0.25, 1, 0.8], trader: [1, 0.7, 0.28], herd: [0.79, 0.64, 0.42], cat: [0.89, 0.33, 0.17], housecat: [1, 0.84, 0.5], wind: [0.35, 0.65, 1], pirate: [0.92, 0.2, 0.17], storm: [0.78, 0.6, 0.38], find: [1, 0.82, 0.3], statue: [0.78, 0.8, 0.86],
+  marinaHull: [0.36, 0.66, 0.74], marinaRoof: [0.96, 0.78, 0.52], waypoint: [0.25, 1, 0.8], raceMark: [1, 0.84, 0.3], trader: [1, 0.7, 0.28], herd: [0.79, 0.64, 0.42], cat: [0.89, 0.33, 0.17], housecat: [1, 0.84, 0.5], wind: [0.35, 0.65, 1], pirate: [0.92, 0.2, 0.17], storm: [0.78, 0.6, 0.38], find: [1, 0.82, 0.3], statue: [0.78, 0.8, 0.86],
 } as const satisfies Record<string, Rgb>
 
 /** A CSS colour string for canvas 2D (build it once at module level, not per frame). */
@@ -226,5 +226,5 @@ export const MAP_ARG_KINDS: Record<string, MarkKind[] | 'none'> = {
 export const MINIMAP_ARG_KINDS: Record<string, MarkKind[] | 'none'> = {
   rect: 'none', mode: 'none', northUp: ['north'], seed: 'none', dunesOnly: 'none', explored: 'none', fogVersion: 'none', found: 'none',
   ship: ['ship'], now: 'none', data: ['village', 'route'], traders: ['trader'], pirates: ['pirate'], storms: ['storm'], finds: ['find'], statue: ['statue'], wind: ['wind'], ghost: ['ghost'], stranded: ['stranded'], homeBound: ['aboard'],
-  outcrops: ['outcrop'], marinas: ['marina'], lighthouses: ['lighthouse'], rail: ['railPlan'], trains: ['trainPassenger', 'trainCargo'], waypoint: ['waypoint'], forestPosts: ['forestPost'], animals: ['herd', 'cat', 'housecat'],
+  outcrops: ['outcrop'], marinas: ['marina'], lighthouses: ['lighthouse'], rail: ['railPlan'], trains: ['trainPassenger', 'trainCargo'], waypoint: ['waypoint'], raceMark: ['waypoint'] /* (Q239: the race's next gate: the waypoint's flag in gold, only during a race; not a legend row of its own) */, forestPosts: ['forestPost'], animals: ['herd', 'cat', 'housecat'],
 }

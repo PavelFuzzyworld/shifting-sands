@@ -145,8 +145,11 @@ describe('trains: nothing pops or jumps in view', () => {
   }, ciTime(240000))
   it('a head 27 m from a big rock, aimed at it, with the player beside it, escapes in place (no jump, no re-spawn) by turning harder', () => {
     const ctx = ctxOf(1), world = getWorld(1), centres = world.villages.map((v) => v.village), K = TUNING.trains
-    let rock: { x: number; z: number; r: number } | undefined
-    for (let tx = -4; tx <= 3; tx++) for (let tz = -4; tz <= 3; tz++) for (const c of layoutTile(1, tx, tz, centres).colliders) if (c.kind === 'rock' && (!rock || c.r > rock.r) && world.villages.every((v) => Math.hypot(v.village.cx - c.x, v.village.cz - c.z) > 250) && isOpen(1, c.x, c.z)) rock = { x: c.x, z: c.z, r: c.r }
+    // Q239 (re-baselined: the race courses clear the scatter along their corridors, so the biggest rock of the world moved to one with no clear start; take the biggest one that has a clear start to try)
+    const rocks: { x: number; z: number; r: number }[] = []
+    for (let tx = -4; tx <= 3; tx++) for (let tz = -4; tz <= 3; tz++) for (const c of layoutTile(1, tx, tz, centres).colliders) if (c.kind === 'rock' && world.villages.every((v) => Math.hypot(v.village.cx - c.x, v.village.cz - c.z) > 250) && isOpen(1, c.x, c.z)) rocks.push({ x: c.x, z: c.z, r: c.r })
+    const clearStart = (q: { x: number; z: number; r: number }): boolean => { for (let k = 0; k < 12; k++) { const a = k * Math.PI / 6, dist = q.r + 27, sx = q.x + Math.cos(a) * dist, sz = q.z + Math.sin(a) * dist; if (!blockedAt(ctx, sx, sz, checkRadius()) && tailClear(ctx, sx, sz, Math.atan2(Math.cos(a), Math.sin(a)))) return true } return false }
+    const rock = rocks.sort((a, b) => b.r - a.r).find(clearStart)
     let tested = 0
     for (let k = 0; k < 12; k++) {
       const st = newTrains(ctx), t = st.trains[0]!, a = k * Math.PI / 6, dist = rock!.r + 27

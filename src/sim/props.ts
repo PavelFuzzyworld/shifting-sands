@@ -12,10 +12,11 @@ import { BIOMES, biomeWeightsAt } from './biomes.ts'
 import { addColliders, buildHash, removeColliders, type Collider, type ColliderHash } from './collision.ts'
 import { CAMP_MODELS, getIslands, spacing as modelSpacing, islandKeepOut, islandPropsInTile, KIT_DECOR_MODELS, KIT_ROCK_MODELS, KIT_TREE_MODELS, MESA_MODELS, rockFootRadius, SPIRE_CACTUS_MODELS, WOODED_DECOR_MODELS, type Island, type IslandProp } from './islands.ts'
 import { riftNear } from './rifts.ts'
-import { ARENA_MODELS, FOREST_MODELS, MARINA_MODELS } from './kenneyPacks.ts'
+import { ARENA_MODELS, FOREST_MODELS, MARINA_MODELS, RACE_MODELS } from './kenneyPacks.ts'
 import { forestNear, forestPropsInTile } from './forests.ts'
 import { outcropNear, outcropPropsInTile } from './outcrops.ts'
 import { marinaNear, marinaPropsInTile } from './marinas.ts'
+import { courseNear, coursePropsInTile, courseSegments, inCourse } from './raceCourses.ts'
 import { LIGHTHOUSE_FIRE, LIGHTHOUSE_PIECES, lighthousePropsInTile, mesaTowers, outcropTowers, underMesaTower, underTower } from './lighthouses.ts'
 import { MODEL_CIRCLES, MODEL_FOOTPRINTS } from './modelFootprints.ts'
 import { PATCH_HEIGHT, moundBigRadius, moundOf } from './mounds.ts'
@@ -29,7 +30,7 @@ import { TUNING } from './tuning.ts'
 import type { Placed } from './village.ts'
 
 /** Order matters: it is the order of every `TUNING.props.density*` array and the order kinds claim space in (big things first, grass fills in last). The last four (Q241, Nature Kit: bare boulders and spires, decoration, the camp's solid tent and logs, the mesa's cliff cubes, waterfall panels and river tiles) are island-only: no density, never scattered (not in `ORDER`); a kit TREE is a `palm` (breakable, regrows) with a scale, see `solidPart`. */
-export const PROP_KINDS = ['rocksSand', 'rocks', 'palm', 'grass', 'patchSand', 'patchGrass', 'kitRock', 'kitDecor', 'kitSolid', 'kitCliff', 'arena', 'forest', 'lighthouse', 'marina'] as const
+export const PROP_KINDS = ['rocksSand', 'rocks', 'palm', 'grass', 'patchSand', 'patchGrass', 'kitRock', 'kitDecor', 'kitSolid', 'kitCliff', 'arena', 'forest', 'lighthouse', 'marina', 'race'] as const
 export type PropKind = (typeof PROP_KINDS)[number]
 
 const MODELS: Readonly<Record<PropKind, readonly string[]>> = {
@@ -50,6 +51,8 @@ const MODELS: Readonly<Record<PropKind, readonly string[]>> = {
   lighthouse: [...LIGHTHOUSE_PIECES, LIGHTHOUSE_FIRE],
   // Q238: a houseboat village's pieces (marinas.ts): exact y, their own circles, never scattered
   marina: MARINA_MODELS,
+  // Q239: a race course's gates, flag buoys and arrows (raceCourses.ts): exact y, their own circles, never scattered
+  race: RACE_MODELS,
   kitCliff: [MESA_MODELS.block, MESA_MODELS.face, MESA_MODELS.faceStone, MESA_MODELS.wall, MESA_MODELS.wallStone, MESA_MODELS.fall, MESA_MODELS.fallTop, MESA_MODELS.cave, MESA_MODELS.caveStone, MESA_MODELS.steps, MESA_MODELS.river, MESA_MODELS.pool, MESA_MODELS.rock, MESA_MODELS.stoneA],
 }
 /** Placement order: large first. */
@@ -60,10 +63,10 @@ const ORDER: readonly PropKind[] = ['rocks', 'rocksSand', 'palm', 'patchSand', '
 export const STUMP_MODEL = 'nature-stump_round'
 /** The stranded travellers' camp props (Q274 slice 3, stranded.ts campOf): the view must load them. */
 const CAMP_PROP_MODELS = ['nature-campfire_stones', 'flag-pennant', 'boat-row-small'] as const
-export const PROP_MODELS: readonly string[] = [...new Set([...PROP_KINDS.filter((k) => k !== 'arena' && k !== 'forest' && k !== 'marina').flatMap((k) => MODELS[k]), ...KIT_TREE_MODELS, STUMP_MODEL, ...CAMP_PROP_MODELS])]
+export const PROP_MODELS: readonly string[] = [...new Set([...PROP_KINDS.filter((k) => k !== 'arena' && k !== 'forest' && k !== 'marina' && k !== 'race').flatMap((k) => MODELS[k]), ...KIT_TREE_MODELS, STUMP_MODEL, ...CAMP_PROP_MODELS])]
 
 /** The Mini Arena (Q286) and Mini Forest (Q289) models in their own folders: the view loads them too (kept apart from PROP_MODELS, which are the models of the top-level folder, so tests of the shipped files by folder hold). */
-export const PACK_PROP_MODELS: readonly string[] = [...ARENA_MODELS, ...FOREST_MODELS, ...MARINA_MODELS] // (Q238: and a houseboat village's pieces: the Watercraft Pack's houseboats and buoy, the platforms, flag, crates and the spear torch)
+export const PACK_PROP_MODELS: readonly string[] = [...ARENA_MODELS, ...FOREST_MODELS, ...MARINA_MODELS, ...RACE_MODELS] // (Q239: and a race course's gates, flag buoys and arrows; Q238: and a houseboat village's pieces: the Watercraft Pack's houseboats and buoy, the platforms, flag, crates and the spear torch)
 
 export interface PropPlacement extends Placed {
   kind: PropKind
@@ -174,6 +177,8 @@ export function layoutTile(seed: number, tx: number, tz: number, centres: readon
   const islands = plainDunes() ? [] : getIslands(seed) // a scene's plain-dunes override has no islands (heightAt skips them too)
   // Trade-ship lanes (Q213): no rocks or palms scattered within laneHalf + their own radius of a route (islands are kept clear of by the route itself; the village berths lie on flat, prop-free pads).
   const lanes = plainDunes() ? [] : laneSegments(getRoutes(seed), x0, z0, x0 + T, z0 + T, TUNING.traffic.laneHalf + 100)
+  // Q239: a race course's corridor stays open too (no solid scatter within `corridor` + the prop's radius of its legs; grass and patches keep off its gates and buoys only); none while the courses are placed (raceCourses.ts withoutCourses)
+  const courseSegs = plainDunes() ? [] : courseSegments(seed, x0, z0, x0 + T, z0 + T, TUNING.races.corridor + 100)
   /** Puts a prop on the ground and, if it is solid, its collider (shared by the scatter and the islands' own props). */
   /** `ip` (an island's own prop) may carry a `y` (the model's bottom, exact: the mesa's cubes and what stands on its tiers; no collider of its own then) and ready-made `circles` with their `top` and `group`. */
   const commit = (model: string, kind: PropKind, x: number, z: number, yaw: number, scale?: number, ip?: IslandProp): void => {
@@ -254,6 +259,8 @@ export function layoutTile(seed: number, tx: number, tz: number, centres: readon
       if (pick * dmax >= dens) continue
       if (!isClear(x, z, r, centres, islands, plainDunes() ? undefined : seed)) continue
       if (lanes.length && kind !== 'grass' && !kind.startsWith('patch') && inLane(lanes, x, z, r)) continue // a lane stays open for the ships (grass and patches are not solid: they stay)
+      if (courseSegs.length && kind !== 'grass' && !kind.startsWith('patch') && inCourse(courseSegs, x, z, r)) continue // (a course's corridor stays open for the racers)
+      if (courseSegs.length && courseNear(seed, x, z, r)) continue // (nothing grows through a gate or a buoy)
       if (camps.length && kind !== 'grass' && !kind.startsWith('patch') && camps.some((c) => Math.hypot(c.x - x, c.z - z) < TUNING.stranded.clearing + r)) continue // a stranded traveller's camp (grass and patches are not solid: they stay)
       if (inEdithBowl(edith, x, z, r)) continue
       if (taken.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + r)) continue
@@ -263,8 +270,8 @@ export function layoutTile(seed: number, tx: number, tz: number, centres: readon
   }
   // The islands' own props whose tile this is (clamped inside it, clear of each other; the scatter keeps out of the islands).
   if (!plainDunes()) { const mesaTs = mesaTowers(seed); for (const p of islandPropsInTile(seed, tx, tz)) if (!underMesaTower(mesaTs, p)) commit(p.model, p.kind, p.x, p.z, p.yaw, p.scale, p) }
-  // The rock villages' (Q286), the forests' (Q289), the lighthouses' (Q268) and the houseboat villages' (Q238) own props: exact y, their own circles, like the mesa's.
-  if (!plainDunes()) { const towers = outcropTowers(seed); for (const p of [...outcropPropsInTile(seed, tx, tz).filter((q) => !underTower(towers, q)), ...forestPropsInTile(seed, tx, tz), ...lighthousePropsInTile(seed, tx, tz), ...marinaPropsInTile(seed, tx, tz)]) commit(p.model, p.kind, p.x, p.z, p.yaw, p.scale, p) }
+  // The rock villages' (Q286), the forests' (Q289), the lighthouses' (Q268), the houseboat villages' (Q238) and the race courses' (Q239) own props: exact y, their own circles, like the mesa's.
+  if (!plainDunes()) { const towers = outcropTowers(seed); for (const p of [...outcropPropsInTile(seed, tx, tz).filter((q) => !underTower(towers, q)), ...forestPropsInTile(seed, tx, tz), ...lighthousePropsInTile(seed, tx, tz), ...marinaPropsInTile(seed, tx, tz), ...coursePropsInTile(seed, tx, tz)]) commit(p.model, p.kind, p.x, p.z, p.yaw, p.scale, p) }
   // The stranded travellers' camp props whose tile this is: decoration, not solid (no collider), lying on the ground like the village dressing.
   for (const c of camps) for (const p of c.camp) if (Math.floor(p.x / T) === tx && Math.floor(p.z / T) === tz) commit(p.model, 'kitDecor', p.x, p.z, p.yaw, p.scale)
   return { key: tileKey(tx, tz), tx, tz, props, mounds, colliders, solidProps, stumps, lazyStumps, revealed: [] }

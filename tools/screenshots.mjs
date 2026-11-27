@@ -39,7 +39,7 @@ const VIEWS = { 'village-home': [Math.PI, 0.5, 70], 'night-village': [Math.PI, 0
 const SECONDS = { 'village-home': 0, rim: 14, rocks: 4, 'green-props': 4, 'palm-grove': 12, 'island-green': 3, 'island-rock': 3, 'island-wooded': 3, 'island-spires': 3, 'island-mesa': 9, 'trade-ship': 12, 'village-docks': 40, 'trade-ship-blocked': 17, herd: 4, hunt: 24, 'cat-fight': 7, sandfish: 8, 'train-runner': 12, 'train-obstacle': 6, 'train-bump': 9, 'train-night': 12 }
 // Scenes shot without the controls panel.
 const CLEAN = new Set(['fleet-harbor', 'liner-anchorage', 'skiffs', 'ghost-ship', 'night-fleet', 'crew-harbor'])
-const list = names.length ? names.filter((n) => n !== 'harold' && n !== 'minimap' && n !== 'battle-crew' && n !== 'title' && n !== 'title-ride' && n !== 'title-resume' && n !== 'fast-travel' && n !== 'legend' && n !== 'arrival' && n !== 'pirates' && n !== 'pirates-cine' && n !== 'intro' && n !== 'sailboat' && n !== 'mesa' && n !== 'crews' && n !== 'sink' && n !== 'rescue' && n !== 'trails' && n !== 'rift' && n !== 'outcrop' && n !== 'marina' && n !== 'marina-dock' && n !== 'marina-folk' && n !== 'marina-skiff' && n !== 'outcrop-life' && n !== 'forest' && n !== 'forest-life' && n !== 'lighthouse' && n !== 'lighthouse-far' && n !== 'lighthouse-far-dust' && n !== 'homecoming' && n !== 'homecoming-whole' && n !== 'dock' && n !== 'talk' && n !== 'talk-choices' && n !== 'train-ride' && n !== 'train-look' && n !== 'dial' && n !== 'timber' && n !== 'train-dock' && n !== 'train-catch' && n !== 'dock-cannot' && n !== 'menu-ui' && n !== 'top-row' && n !== 'menu-pause' && n !== 'now-playing' && n !== 'pause-tabs' && n !== 'menu-scroll' && n !== 'menu-controls' && n !== 'pause-device' && n !== 'book' && n !== 'book-scroll' && n !== 'book-crew' && n !== 'book-skills' && n !== 'book-mates' && n !== 'inn-hire' && n !== 'store' && n !== 'spyglass-photo' && n !== 'spyglass-night' && n !== 'spyglass' && n !== 'hud' && n !== 'beds' && n !== 'garden' && n !== 'animals' && n !== 'trains' && n !== 'runner-behind' && !n.startsWith('waypoint')) : all
+const list = names.length ? names.filter((n) => n !== 'harold' && n !== 'minimap' && n !== 'battle-crew' && n !== 'title' && n !== 'title-ride' && n !== 'title-resume' && n !== 'fast-travel' && n !== 'legend' && n !== 'arrival' && n !== 'pirates' && n !== 'pirates-cine' && n !== 'intro' && n !== 'sailboat' && n !== 'mesa' && n !== 'crews' && n !== 'sink' && n !== 'rescue' && n !== 'trails' && n !== 'rift' && n !== 'outcrop' && n !== 'marina' && n !== 'marina-dock' && n !== 'marina-folk' && n !== 'marina-skiff' && n !== 'races' && n !== 'races-overview' && n !== 'races-finish' && n !== 'outcrop-life' && n !== 'forest' && n !== 'forest-life' && n !== 'lighthouse' && n !== 'lighthouse-far' && n !== 'lighthouse-far-dust' && n !== 'homecoming' && n !== 'homecoming-whole' && n !== 'dock' && n !== 'talk' && n !== 'talk-choices' && n !== 'train-ride' && n !== 'train-look' && n !== 'dial' && n !== 'timber' && n !== 'train-dock' && n !== 'train-catch' && n !== 'dock-cannot' && n !== 'menu-ui' && n !== 'top-row' && n !== 'menu-pause' && n !== 'now-playing' && n !== 'pause-tabs' && n !== 'menu-scroll' && n !== 'menu-controls' && n !== 'pause-device' && n !== 'book' && n !== 'book-scroll' && n !== 'book-crew' && n !== 'book-skills' && n !== 'book-mates' && n !== 'inn-hire' && n !== 'store' && n !== 'spyglass-photo' && n !== 'spyglass-night' && n !== 'spyglass' && n !== 'hud' && n !== 'beds' && n !== 'garden' && n !== 'animals' && n !== 'trains' && n !== 'runner-behind' && !n.startsWith('waypoint')) : all
 if (names.includes('minimap')) { // the minimap (Q212): free sailing at the home village, desktop and touch (800x330), mid range heading up + far range north up. Writes screenshots/minimap-*.png only.
   for (const [label, viewport, query] of [['desktop', { width: 1280, height: 720 }, ''], ['touch', { width: 800, height: 330 }, '&touch']]) {
     for (const [mode, northUp] of [['mid', false], ['far', true]]) {
@@ -2392,6 +2392,64 @@ if (names.includes('marina-folk')) { // Q238 slice 3: the people of the houseboa
     await page.close()
   }
   console.log('marina-folk', errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
+}
+if (names.includes('races') || names.includes('races-overview') || names.includes('races-finish')) { // Q239 (`races-overview` = only the last part: the course from the water at noon, at night and at two sand times): the race scenes of village 1 of world 1 (race-mayor, race-start, race-run, race-missed, race-finish, race-report) on desktop 1280x720 and touch 800x330 / 844x390, and the course overview at noon, at night and at two sand times: screenshots/q239/<date>-race-*.png
+  mkdirSync('screenshots/q239', { recursive: true })
+  const errors = []
+  const open = async (url, viewport) => {
+    const page = await browser.newPage({ viewport, deviceScaleFactor: 1 })
+    page.on('pageerror', (e) => errors.push(e.message))
+    await page.addInitScript(() => { navigator.getGamepads = () => []; try { localStorage.clear() } catch { /* fresh */ } })
+    await page.goto(`${base}${url}`)
+    await page.waitForFunction(() => window.__spike, null, { timeout: 60000 })
+    return page
+  }
+  const state = (page) => page.evaluate(() => { const r = window.__spike.race(); return { phase: r.phase, next: r.next, t: r.t && Math.round(r.t * 10) / 10, hud: r.hud, offer: r.offer, quitT: r.quitT, mark: r.mark, requests: r.book.requests.map((q) => `${q.medal}:${q.state}`), races: Object.keys(r.book.records).length } })
+  if (names.includes('races') || names.includes('races-finish')) for (const [label, viewport, query] of [['desktop', { width: 1280, height: 720 }, ''], ['touch-800x330', { width: 800, height: 330 }, '&touch'], ['touch-844x390', { width: 844, height: 390 }, '&touch&insets=0,47,21,47']]) {
+    const shot = async (page, name, wait = 700) => { await page.waitForTimeout(wait); await page.screenshot({ path: shotPath(`screenshots/q239/race-${label}-${name}.png`) }); console.log('races', label, name, JSON.stringify(await state(page))) }
+    for (const name of names.includes('races') ? ['race-mayor', 'race-report'] : []) {
+      const page = await open(`?scene=${name}${query}`, viewport)
+      await page.evaluate(() => window.__spike.advance(1)); await page.waitForTimeout(2500)
+      await shot(page, name.slice(5))
+      if (name === 'race-mayor') { // (the held accept: its ring, then the accepted state with the Quests row)
+        await page.evaluate(() => window.__spike.dockRow('raceAsk')); await shot(page, 'mayor-accepted')
+        await page.evaluate(() => { window.__spike.openQuests(); const s = window.__spike; s.setBookTab(s.quests().tabs.indexOf('quests')) }); await shot(page, 'quests', 900)
+      }
+      await page.close()
+    }
+    for (const name of names.includes('races') ? ['race-start', 'race-run', 'race-missed', 'race-finish'] : ['race-finish']) {
+      const page = await open(`?scene=${name}${name === 'race-finish' ? '&auto' : ''}${query}`, viewport)
+      await page.evaluate(() => window.__spike.advance(0.1)); await page.waitForTimeout(2500)
+      if (name === 'race-start' || name === 'race-run') {
+        await shot(page, name.slice(5), 400)
+        if (name === 'race-run' && label === 'desktop') { await page.keyboard.down('Enter'); await page.waitForTimeout(500); await shot(page, 'run-quit-hold', 100); await page.keyboard.up('Enter') }
+        if (name === 'race-run') { await page.keyboard.down('Enter'); for (let i = 0; i < 6; i++) { await page.evaluate(() => window.__spike.advance(0.3)); await page.waitForTimeout(60) } await page.keyboard.up('Enter'); await shot(page, 'run-quit-done', 600) }
+      } else {
+        for (let i = 0; i < 120; i++) { await page.waitForTimeout(150); const st = await state(page); if (st.phase === undefined) break } // (the ship sails in real time: 40 m at 8 m/s is 5 s)
+        await shot(page, name.slice(5), 500)
+        if (name === 'race-finish') { await page.evaluate(() => { window.__spike.openQuests(); const s = window.__spike; s.setBookTab(s.quests().tabs.indexOf('races')) }); await shot(page, 'finish-races-tab', 900) }
+      }
+      await page.close()
+    }
+  }
+  // the course of village 1 from above (every mark's gate / buoys), at noon, at night and at two sand times (the gates ride the live sand)
+  for (const [tag, query, night] of [['noon', '', false], ['night', '', true], ['sand240', '&sand=240', false], ['sand420', '&sand=420', false]]) {
+    const page = await open(`?scene=race-start${query}`, { width: 1280, height: 720 })
+    const info = await page.evaluate(() => window.__spike.race())
+    const c = info.courses.find((q) => q.vi === 1)
+    const mk = c.marks[Math.floor(c.marks.length / 2)] // the middle mark, on the water path: the camera looks down on the course from there
+    await page.evaluate(([x, z, n]) => { const s = window.__spike; s.setControls(false); s.teleport(x, z, 0); s.setCam(0, 1.3, 400); if (n) s.setTime(0) }, [mk.x, mk.z, night])
+    await page.evaluate(() => window.__spike.advance(0.5)); await page.waitForTimeout(3500)
+    await page.screenshot({ path: shotPath(`screenshots/q239/race-overview-${tag}.png`) })
+    // and the start gate close up
+    const m0 = c.marks[0], dx = Math.sin(m0.heading), dz = Math.cos(m0.heading)
+    await page.evaluate(([x, z, h, n]) => { const s = window.__spike; s.teleport(x, z, h); s.setCam(0.5, 0.18, 24); if (n) s.setTime(0) }, [m0.x - dx * 40, m0.z - dz * 40, Math.atan2(-dx, -dz), night])
+    await page.evaluate(() => window.__spike.advance(0.5)); await page.waitForTimeout(3000)
+    await page.screenshot({ path: shotPath(`screenshots/q239/race-gate-${tag}.png`) })
+    console.log('races overview', tag, JSON.stringify({ length: c.length, marks: c.marks.length }))
+    await page.close()
+  }
+  console.log('races', errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
 }
 if (names.includes('marina-skiff')) { // Q238 slice 4: a village skiff lies at the end of the big houseboat village's quay (scene `marina-skiff`, hook `__spike.marinaSkiff()`), the player's ship drawn up at the berth beside it: screenshots/q238/<date>-marina-skiff-*.png
   mkdirSync('screenshots/q238', { recursive: true })

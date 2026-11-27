@@ -104,7 +104,7 @@ describe('the wiring in main.ts (source pins)', () => {
   it('the shutter calls the capture hook before the flash, Harold pays on the return talk only (through earn, kind photo) and the characters are saved', () => {
     expect(src).toMatch(/function takePhoto\(key: SubjectKey, choose = false\): void \{\s*onPhotoTaken\(key, choose\)\s*photoFlash = 0/)
     expect(src).toMatch(/function haroldShow\(\): void \{[^]*?earnCoins\('harold', TUNING\.characterRoles\.harold\.pay\)/); expect(src).not.toMatch(/function takePhoto[^]{0,500}earnCoins/); expect(src).toMatch(/saveCharacters\(world\.seed, charStates\)/)
-    expect(src).toMatch(/extra: photoRows0/)
+    expect(src).toMatch(/extra: \[\.\.\.photoRows0/) // (Q239: the race requests join the characters' rows)
   })
   it('the glass hides the own boat and brings it back on close, exitToTitle (through closeGlass) and loadScene', () => {
     expect(src).toMatch(/function hideOwnBoat\(on: boolean\): void \{\s*if \(isShipTier\(playerVessel\)\) showDeep\(ship, !on\)\s*setShipLanternsHidden\(on\)[^\n]*\n\s*setShipFlamesOut\(on \|\| glass\.on \|\| !!glassFly\)/) // (the post goes with the hull; the flame stays out while a glass or its flight is on: off first, on last)

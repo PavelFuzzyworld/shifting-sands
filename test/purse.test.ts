@@ -102,7 +102,7 @@ describe('the save', () => {
     for (const bad of [null, undefined, '', 'x', '{', '[]', '{"v":2,"coins":5}', 'null']) expect(decodePurse(bad as string | null), String(bad)).toEqual(emptyPurse())
     expect(decodePurse('{"v":1,"coins":-3}').coins).toBe(0)
     expect(decodePurse('{"v":1,"coins":2.5}').coins).toBe(0)
-    const p = decodePurse('{"v":1,"coins":7,"hires":[[1,0,0,10,0],"x"],"ledger":[[0,40,30,1],[11,1,1,1],[0,"a",1,1],[4,5,-5,-1]]}')
+    const p = decodePurse('{"v":1,"coins":7,"hires":[[1,0,0,10,0],"x"],"ledger":[[0,40,30,1],[12,1,1,1],[0,"a",1,1],[4,5,-5,-1]]}')
     expect(p.coins).toBe(7)
     expect(p.hires).toEqual([]) // (any hires an old purse key held are ignored: none was ever saved by a released build)
     expect(p.ledger).toEqual([{ kind: 'bounty', gross: 40, kept: 30, v: 1 }, { kind: 'robbed', gross: 5, kept: -5, v: -1 }])
@@ -119,7 +119,7 @@ describe('trade goods (Q662)', () => {
     const text = encodePurse(sold.purse)
     expect(JSON.parse(text).ledger).toEqual([[7, 30, -30, 2], [8, 38, 38, 3]])
     expect(decodePurse(text).ledger).toEqual(sold.purse.ledger)
-    expect(decodePurse('{"v":1,"coins":1,"ledger":[[11,1,1,1],[8,1,1,1]]}').ledger).toEqual([{ kind: 'trade', gross: 1, kept: 1, v: 1 }])
+    expect(decodePurse('{"v":1,"coins":1,"ledger":[[12,1,1,1],[8,1,1,1]]}').ledger).toEqual([{ kind: 'trade', gross: 1, kept: 1, v: 1 }])
   })
 })
 
@@ -144,7 +144,7 @@ describe('selling timber (Q410: only to build a dock right away)', () => {
 describe('the book: Inventory coins and the Purse tab', () => {
   const info = (o: Partial<BookInfo> = {}): BookInfo => ({ vessel: 'sailboat', timber: 0, holdCap: 8, travellers: [], logo: { icon: 'crown_a', colour: 'crimson' }, topSpeed: 15, coins: 70, ...o })
   it('Purse sits between Personnel and Ship and is an info tab', () => {
-    expect(BOOK_TABS).toEqual(['quests', 'news', 'almanac', 'photos', 'inventory', 'personnel', 'purse', 'ship', 'villages'])
+    expect(BOOK_TABS).toEqual(['quests', 'news', 'almanac', 'photos', 'inventory', 'personnel', 'purse', 'ship', 'races', 'villages'])
     expect(isInfoTab('purse')).toBe(true)
   })
   it('Inventory has no Coins row (Q635: the count is on the Purse tab)', () => {
@@ -171,8 +171,8 @@ describe('the book: Inventory coins and the Purse tab', () => {
 describe('the wiring in main.ts', () => {
   const src = readFileSync('src/main.ts', 'utf8')
   it('Q718: the Purse tab scrolls (in the book\'s scrolling tabs and slots), is drawn as a scrolled list and its rows are memoised on the ledger', () => {
-    expect(src).toMatch(/scrolls = tab === 'news' \|\| tab === 'personnel' \|\| tab === 'villages' \|\| tab === 'purse' \|\|/)
-    expect(src).toMatch(/curBookTab\(\) === 'villages' \|\| curBookTab\(\) === 'purse' \? Math\.min\(rows, bookListSlots\(\)\)/)
+    expect(src).toMatch(/scrolls = tab === 'news' \|\| tab === 'personnel' \|\| tab === 'villages' \|\| tab === 'races' \|\| tab === 'purse' \|\|/)
+    expect(src).toMatch(/curBookTab\(\) === 'villages' \|\| curBookTab\(\) === 'races' \|\| curBookTab\(\) === 'purse' \? Math\.min\(rows, bookListSlots\(\)\)/)
     expect(src).toMatch(/if \(tab === 'purse'\) \{ const v = menuView\(bookList, bookSpecNow\(q\)\); drawHubMenu\(\{[^\n]*scroll: v\.marks/)
     expect(src).toMatch(/purseMemo\.ledger !== purse\.ledger/)
   })

@@ -33,9 +33,10 @@ import { isOpen } from './routes.ts'
 import { marinaSourceAt, marinaSpot } from './marinas.ts'
 import { TUNING } from './tuning.ts'
 import { newDuel, type Fight } from './fight.ts'
+import { courseOf, markDir, markPerp } from './raceCourses.ts'
 
 /** `home-dock`: at the home village's dock (on the lane beside the quay), facing along the wall. `biome`: inside the scene's `biome`, facing the world centre. `rim`: near the edge, heading at it. `lane`: parked on a trade route's leg (the scene's `traffic.player`), facing along it. `ghost`: the scene's `ghost.ahead` m ahead of the ghost along its drift, facing it. `stranded`: 35 m from the world's first stranded camp, facing it (Q274 slice 3). `outcrop`: 55 m off the first rock village (Q286), at the foot of its staircase, facing it. `homecoming`: 20 m off village 1's dock, facing it, stopped (Q280). `island`: 70 m off the first island of the scene's `island` kind, facing it (a rock island: through the middle of its first gap). `dock` (Q302): the scene's `dock` village and slot: 'approach' = `DOCK_APPROACH` m out along the dock's lane facing it, stopped; 'docked' = on the moor pose with the village menu up. */
-export type SceneStart = 'origin' | 'uphill' | 'home-dock' | 'biome' | 'rim' | 'island' | 'lane' | 'ghost' | 'stranded' | 'rift' | 'outcrop' | 'marina' | 'forest' | 'forest-near' | 'lighthouse' | 'lighthouse-far' | 'homecoming' | 'animals' | 'trains' | 'dock' | 'pirates' | 'line'
+export type SceneStart = 'origin' | 'uphill' | 'home-dock' | 'biome' | 'rim' | 'island' | 'lane' | 'ghost' | 'stranded' | 'rift' | 'outcrop' | 'marina' | 'forest' | 'forest-near' | 'lighthouse' | 'lighthouse-far' | 'homecoming' | 'animals' | 'trains' | 'dock' | 'pirates' | 'line' | 'race'
 
 export interface Scene {
   name: string
@@ -72,6 +73,8 @@ export interface Scene {
   dock?: { village: number; slot: number; at: 'approach' | 'docked' }
   /** Q470: a `dock` scene that starts docked opens this conversation (the first-visit welcome) over the village menu. */
   talk?: 'welcome' | 'intro' | 'sailTips' | 'choices'
+  /** Q239: a race scene on village `village`'s course (a `race` start, or a docked `dock` start for the Mayor's screen): 'mayor' = docked, the Mayor screen up with the race rows; 'start' = 45 m before the start gate, the race armed; 'run' = on the first leg, running (14 s); 'missed' = 8 m before mark 1 but beside it, in its wing (the race is lost within a second); 'finish' = 40 m before the finish gate with every mark taken (the clock set to a Gold run); 'report' = docked, the Mayor's Gold request won (the report row). Held in memory, nothing is saved. */
+  race?: { at: 'mayor' | 'start' | 'run' | 'missed' | 'finish' | 'report'; village: number }
   /** Q544 / Q547: an Almanac scene: 'all' = every entry found (storms and big cats still new) with the Logbook open on the Almanac; 'notice' = sailing, the big cats' entry just found and its notice up. */
   almanac?: 'all' | 'notice'
   /** Q472: a `dock` scene that starts docked runs the one-off events after the welcome (travellers aboard are brought home, then the mayor's reward conversation). */
@@ -220,6 +223,18 @@ export const SCENES: readonly Scene[] = [
     seed: 1, world: true, props: true, wind: BEAM, start: 'marina', gear: 0, speed: 0, traffic: { spawn: { route: 0, leg: 'back', fromEnd: 90 }, skiffs: true }, script: () => none, seconds: 20 },
   { name: 'marina-night', description: "Midnight, 55 m from the big houseboat village of world 1 (Q238 slice 3), gear 0, facing the middle of its walkway: the houseboats' windows glow, the four spear torches on the quay and the walkway's end burn (the village flames and glows, no light of their own) and everybody is asleep inside their houseboat (not drawn). By day (scene `marina`) the people are about the planks.",
     seed: 1, world: true, props: true, wind: BEAM, start: 'marina', gear: 0, speed: 0, time: { at: 'midnight', plus: 0 }, script: () => none, seconds: 20 },
+  { name: 'race-mayor', description: "Noon, docked at village 1 of world 1 (Q239; the Mayor's race rows): the Mayor screen shows 'Race the <village> course' (held: sets sail at once and arms the race; its note the three target times for the sand ship), the Mayor's Bronze request ('Request: Bronze on the course', held: accept; pays 10) and the news.",
+    seed: 1, world: true, props: true, wind: BEAM, start: 'dock', dock: { village: 1, slot: 0, at: 'docked' }, race: { at: 'mayor', village: 1 }, gear: 0, speed: 0, script: () => none, seconds: 20 },
+  { name: 'race-start', description: "Noon, 45 m before the start gate of village 1's race course (Q239), the race ARMED, gear 2 at 8 m/s on the gate's line: the HUD timer reads 'Start', the gate and the first mark are lit gold; pass the start gate to run the clock (hold Cross to quit).",
+    seed: 1, world: true, props: true, wind: BEAM, start: 'race', race: { at: 'start', village: 1 }, gear: 2, speed: 8, script: () => none, seconds: 20 },
+  { name: 'race-run', description: "Noon, on the first leg of village 1's race course (Q239), the race RUNNING (14 s): the HUD timer reads '0:14.x · Mark 1 of K', the next mark is lit gold, every sailing offer is off and the touch button / hint says QUIT: hold to quit the race.",
+    seed: 1, world: true, props: true, wind: BEAM, start: 'race', race: { at: 'run', village: 1 }, gear: 2, speed: 8, script: () => none, seconds: 20 },
+  { name: 'race-missed', description: "Noon, 8 m before mark 1 of village 1's course but beside it, in the mark's wing (Q239): the race is lost within a second ('Missed mark 1 of K: race lost'), the timer disappears, nothing is recorded.",
+    seed: 1, world: true, props: true, wind: BEAM, start: 'race', race: { at: 'missed', village: 1 }, gear: 2, speed: 8, script: () => none, seconds: 20 },
+  { name: 'race-finish', description: "Noon, 40 m before the finish gate of village 1's course with every mark taken (Q239), the clock set so the run ends inside the sand ship's Gold time (add &auto: the script holds full throttle and the ship sails through the gate): one notice with the time and the medal, the record kept (in memory: nothing is saved in a scene), the Races tab appears in the Logbook.",
+    seed: 1, world: true, props: true, wind: BEAM, start: 'race', race: { at: 'finish', village: 1 }, gear: 2, speed: 8, script: () => ({ ...none, throttle: 1 }), seconds: 20 }, // (with &auto the script holds full throttle: the ship sails through the gate)
+  { name: 'race-report', description: "Noon, docked at village 1 of world 1 (Q239): the Mayor's Gold request is won (the Bronze and Silver rungs paid), the Mayor screen shows 'I won Gold on the course' (held: report, pays 35).",
+    seed: 1, world: true, props: true, wind: BEAM, start: 'dock', dock: { village: 1, slot: 0, at: 'docked' }, race: { at: 'report', village: 1 }, gear: 0, speed: 0, script: () => none, seconds: 20 },
   { name: 'forest', description: 'Noon, 55 m from a forest (Q289): an irregular wooded region about 70-250 m across of Kenney Mini Forest trees (7-14 m tall), boulders and undergrowth on a dark forest floor, with 2 to 4 posts (a lookout, a treehouse, a stone ledge) 8-20 m in from the edge, each with a person on the deck. You face the forest at the side of its first post, gear 2. Q473: every tree of the edge ring and the interior can be felled: below 3 m/s the ring is solid (like a rock), at 3 m/s or more with &auto the ship tears trees down (each gives a load of timber if the hold has room). The minimap and the map show a dark green patch.',
     seed: 1, world: true, props: true, wind: BEAM, start: 'forest', gear: 2, speed: 8, script: () => none, seconds: 20 },
   { name: 'forest-life', description: 'Noon, 32 m from a forest (Q289 slice C): the same forest, parked at the edge in front of its first post, gear 0. The people on the posts idle and look about (simulated agents, not a function of the clock); within 60 m they turn to face the ship, and turn back to their own watch when it leaves (steer the camera round with the mouse or the right stick).',
@@ -650,6 +665,7 @@ export function sceneStart(scene: Scene): ShipState {
     : scene.start === 'rift' ? (() => { const p = riftSpot(getWorld(scene.seed)); return newShip(p.x, p.z, p.heading) })()
     : scene.start === 'outcrop' ? (() => { const p = outcropSpot(getWorld(scene.seed)); return newShip(p.x, p.z, p.heading) })()
     : scene.start === 'marina' ? (() => { const p = marinaSpot(getWorld(scene.seed)); return newShip(p.x, p.z, p.heading) })()
+    : scene.start === 'race' ? (() => { const p = raceSpot(scene); return newShip(p.x, p.z, p.heading) })()
     : scene.start === 'lighthouse' || scene.start === 'lighthouse-far' ? (() => { const p = lighthouseSpot(getWorld(scene.seed), scene.start === 'lighthouse' ? 140 : 900); return newShip(p.x, p.z, p.heading) })()
     : scene.start === 'forest' || scene.start === 'forest-near' ? (() => { const p = forestSpot(getWorld(scene.seed), scene.start === 'forest' ? 55 : 32); return newShip(p.x, p.z, p.heading) })()
     : newShip(0, 0, scene.heading ?? 0)
@@ -660,10 +676,25 @@ export function sceneStart(scene: Scene): ShipState {
   return s
 }
 
+/** Q239: where a `race` scene starts the ship and what race it holds: the pose (heading as the ship's: forward is (-sin h, -cos h)) and the race state to arm ('armed' / 'running', the next mark, the clock). Falls back to the origin when the village has no course. */
+export function raceSpot(scene: Scene): { x: number; z: number; heading: number; race?: { phase: 'armed' | 'running'; next: number; t: number } } {
+  const c = scene.race ? courseOf(scene.seed, scene.race.village) : undefined
+  if (!c || !scene.race) return { x: 0, z: 0, heading: 0 }
+  const head = (dx: number, dz: number): number => Math.atan2(-dx, -dz), at = scene.race.at, last = c.marks.length - 1
+  if (at === 'run') {
+    const a = c.marks[0]!, b = c.marks[1]!, x = a.x + (b.x - a.x) * 0.55, z = a.z + (b.z - a.z) * 0.55, l = Math.hypot(b.x - x, b.z - z) || 1
+    return { x, z, heading: head((b.x - x) / l, (b.z - z) / l), race: { phase: 'running', next: 1, t: 14.2 } }
+  }
+  const k = at === 'finish' ? last : at === 'missed' ? 1 : 0, m = c.marks[k]!, [dx, dz] = markDir(m.heading), [px, pz] = markPerp(m.heading)
+  if (at === 'missed') { const o = m.half + 30; return { x: m.x - dx * 8 + px * o, z: m.z - dz * 8 + pz * o, heading: head(dx, dz), race: { phase: 'running', next: 1, t: 20 } } }
+  if (at === 'finish') return { x: m.x - dx * 40, z: m.z - dz * 40, heading: head(dx, dz), race: { phase: 'running', next: last, t: 0 } }
+  return { x: m.x - dx * 45, z: m.z - dz * 45, heading: head(dx, dz), race: { phase: 'armed', next: 0, t: 0 } }
+}
+
 /** The heading the ship starts with (terrain override must be applied for `uphill`). */
 export const sceneStartHeading = (scene: Scene): number =>
   scene.start === 'uphill' ? findSlope(scene.seed).heading : scene.start === 'home-dock' ? homeVillage(scene.seed).dock.heading
-    : scene.start === 'biome' ? biomeSpot(getWorld(scene.seed), scene.biome!).heading : scene.start === 'rim' ? rimSpot(getWorld(scene.seed)).heading : scene.start === 'island' ? islandSpot(getWorld(scene.seed), scene.island!).heading : scene.start === 'lane' ? laneSpot(scene).heading : scene.start === 'ghost' ? ghostSpot(scene).heading : scene.start === 'stranded' ? strandedSpot(scene).heading : scene.start === 'homecoming' ? homecomingSpot(scene).heading : scene.start === 'dock' ? dockSpot(scene).heading : scene.start === 'animals' ? animalsSpot(scene).heading : scene.start === 'trains' ? trainsSpot(scene).heading : scene.start === 'rift' ? riftSpot(getWorld(scene.seed)).heading : scene.start === 'outcrop' ? outcropSpot(getWorld(scene.seed)).heading : scene.start === 'marina' ? marinaSpot(getWorld(scene.seed)).heading : scene.start === 'lighthouse' || scene.start === 'lighthouse-far' ? lighthouseSpot(getWorld(scene.seed), scene.start === 'lighthouse' ? 140 : 900).heading : scene.start === 'forest' || scene.start === 'forest-near' ? forestSpot(getWorld(scene.seed), scene.start === 'forest' ? 55 : 32).heading : scene.heading ?? 0
+    : scene.start === 'biome' ? biomeSpot(getWorld(scene.seed), scene.biome!).heading : scene.start === 'rim' ? rimSpot(getWorld(scene.seed)).heading : scene.start === 'island' ? islandSpot(getWorld(scene.seed), scene.island!).heading : scene.start === 'lane' ? laneSpot(scene).heading : scene.start === 'ghost' ? ghostSpot(scene).heading : scene.start === 'stranded' ? strandedSpot(scene).heading : scene.start === 'homecoming' ? homecomingSpot(scene).heading : scene.start === 'dock' ? dockSpot(scene).heading : scene.start === 'animals' ? animalsSpot(scene).heading : scene.start === 'trains' ? trainsSpot(scene).heading : scene.start === 'rift' ? riftSpot(getWorld(scene.seed)).heading : scene.start === 'outcrop' ? outcropSpot(getWorld(scene.seed)).heading : scene.start === 'marina' ? marinaSpot(getWorld(scene.seed)).heading : scene.start === 'race' ? raceSpot(scene).heading : scene.start === 'lighthouse' || scene.start === 'lighthouse-far' ? lighthouseSpot(getWorld(scene.seed), scene.start === 'lighthouse' ? 140 : 900).heading : scene.start === 'forest' || scene.start === 'forest-near' ? forestSpot(getWorld(scene.seed), scene.start === 'forest' ? 55 : 32).heading : scene.heading ?? 0
 
 /** The wind a scene blows, fixed for the whole scene (evaluated against the start heading). */
 export const sceneWind = (scene: Scene): Wind => (typeof scene.wind === 'function' ? scene.wind(sceneStartHeading(scene)) : scene.wind)

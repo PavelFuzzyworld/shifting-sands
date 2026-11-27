@@ -32,6 +32,8 @@ import { cargoKey, decodeCargo, emptyCargo, encodeCargo, type Cargo } from './si
 import { decodePurse, emptyPurse, encodePurse, purseKey, type Purse } from './sim/purse.ts'
 import { decodeHires, encodeHires, hiresKey } from './sim/hiring.ts'
 import { charactersKey, decodeCharacters, encodeCharacters, type CharacterId, type CharState } from './sim/characters.ts'
+import { decodeRaces, encodeRaces, racesKey } from './sim/raceSave.ts'
+import { emptyRaceBook, type RaceBook } from './sim/raceRequests.ts'
 import { decodeScatter, emptyScatter, encodeScatter, scatterKey, type ScatterState } from './sim/scatter.ts'
 import { UI_KEY, decodeUi, encodeUi, type UiState } from './sim/uiRestore.ts'
 import { PERF_STORAGE_KEY, decodePerfSave, encodePerfSave, type PerfSave } from './sim/perfSave.ts'
@@ -591,6 +593,17 @@ export function saveCharacters(seed: number, c: ReadonlyMap<CharacterId, CharSta
 /** Forgets the characters' progress of a world seed (New game). */
 export function clearCharacters(seed: number): boolean {
   try { localStorage.removeItem(charactersKey(seed)); return true } catch { return false }
+}
+/** Q239: the race records and the race requests taken on (src/sim/raceSave.ts) of a world seed: their own key (older builds never read it); empty when nothing is saved or storage is unavailable. A race in progress is never saved. */
+export function loadRaces(seed: number, villages: number): RaceBook {
+  try { return decodeRaces(localStorage.getItem(racesKey(seed)), villages) } catch { return emptyRaceBook() }
+}
+export function saveRaces(seed: number, b: RaceBook): boolean {
+  try { localStorage.setItem(racesKey(seed), encodeRaces(b)); return true } catch { return false }
+}
+/** Forgets the races of a world seed (reset everything, New game). */
+export function clearRaces(seed: number): boolean {
+  try { localStorage.removeItem(racesKey(seed)); return true } catch { return false }
 }
 /** Q662: the trade goods (Supplies) aboard for a world seed: their own key (older builds never read it); empty when nothing is saved or storage is unavailable. */
 export function loadCargo(seed: number): Cargo {

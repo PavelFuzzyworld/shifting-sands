@@ -2,7 +2,7 @@
 // `{n}`, `{kept}`, `{gross}`, `{cut}` (= gross - kept, Q684) and `{village}` are filled by `moneyText`; `{coin}` is the coin ICON (Q412, Pavel 2026-11-18: an icon, not the word "coins"), drawn as a picture by src/ui/kit.ts. Keep the lines short: a 667 px wide phone shows two columns of rows.
 export type MoneyTextId =
   | 'coins' | 'earned' | 'earnedShared' | 'purseStatus' | 'purseEmpty' | 'coinsNote'
-  | 'bounty' | 'timber' | 'loot' | 'salvage' | 'find' | 'photo' | 'harold' | 'robbed' | 'repair' | 'goods' | 'trade'
+  | 'bounty' | 'timber' | 'loot' | 'salvage' | 'find' | 'photo' | 'harold' | 'race' | 'robbed' | 'repair' | 'goods' | 'trade'
   | 'ledgerNote' | 'ledgerShared'
 
 export const MONEY_TEXT: Record<MoneyTextId, string> = {
@@ -19,6 +19,7 @@ export const MONEY_TEXT: Record<MoneyTextId, string> = {
   find: 'Found in the sand',
   photo: 'A photo job', // (Q660 S1b: kept so an old ledger line still reads as it did)
   harold: "Harold's favour", // (Q660 S2: the pay for the photo of Chubs)
+  race: 'A race request', // (Q239: a Mayor's race request, paid on the report)
   robbed: 'Robbed by pirates',
   repair: 'Hull repairs',
   goods: 'Supplies bought: {village}', // (Q662: the trade goods)

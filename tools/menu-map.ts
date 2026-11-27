@@ -51,11 +51,14 @@ const base: VillageInfo = {
   hire: { offers: [{ name: 'Ann', traits: ['Steady'], skills, cut: 10 }, { name: 'Bo', traits: ['Lucky', 'Loud'], skills, cut: 12 }], free: 1, editing: false },
   trade: { open: true, missing: 0, buy: { n: 4, cost: 40 }, buyMax: 4, coins: 80, sale: { n: 2, gross: 30, profit: 10, pct: 50 }, back: { n: 1, capital: 10 }, aboard: 3, used: 3, cap: 8, editing: false },
   harold: { stage: 0 },
+  race: { course: 'Saltwick course', vessel: 'shipSmall', targets: [{ medal: 3, time: 62 }, { medal: 2, time: 73 }, { medal: 1, time: 87 }], medal: 2, best: 70, request: { medal: 3, pay: 35, state: 'open' } }, // (Q239: the Mayor's race rows)
 }
 const STATES: { tag?: string; info: VillageInfo }[] = [
   { info: base },
   { tag: 'lumber asked + aboard', info: { ...base, timber: { aboard: 4, asked: true } } },
   { tag: 'lumber asked, none aboard', info: { ...base, timber: { aboard: 0, asked: true } } },
+  { tag: 'race request accepted', info: { ...base, race: { ...base.race!, request: { medal: 3, pay: 35, state: 'accepted' } } } },
+  { tag: 'race medal won', info: { ...base, race: { ...base.race!, request: { medal: 3, pay: 35, state: 'won' } } } },
   { tag: "Harold: photo taken", info: { ...base, harold: { stage: 2 } } },
   { tag: "Harold: Chubs paid (Edith's story)", info: { ...base, harold: { stage: 3 } } },
   { tag: 'Harold: Edith photographed', info: { ...base, harold: { stage: 6 } } },
@@ -137,7 +140,7 @@ const PAUSE_LABEL: Record<string, string> = { ...Object.fromEntries([...LABEL_SR
 const pauseCards: Card[] = MENU_TABS.map((tab, t) => { const spec = pauseSpec(menuItems(false, true, t, false, true, true, true)); return { id: `pause:${tab}`, title: `Pause: ${words(tab)}`, sub: 'desktop, local run', rows: spec.rows.map((r) => rowOf(spec, r, PAUSE_LABEL[r.id] ?? words(r.id))) } })
 const book: Card = {
   id: 'book', title: 'Logbook tabs', sub: 'rows depend on the game; held rows listed', rows: [
-    ...BOOK_TABS.map((t): Row => ({ id: t, label: bookTabName(t), way: 'tab', enabled: true, ...(t === 'photos' ? { only: "after Harold's camera" } : {}) })),
+    ...BOOK_TABS.map((t): Row => ({ id: t, label: bookTabName(t), way: 'tab', enabled: true, ...(t === 'photos' ? { only: "after Harold's camera" } : t === 'races' ? { only: 'after a first finished race' } : {}) })),
     { id: 'timber', label: 'Inventory: Lumber (toss)', way: 'hold', enabled: true },
     { id: 'goods', label: 'Inventory: a supplies lot (toss)', way: 'hold', enabled: true },
     { id: 'letgo', label: 'Crew: let a hand go', way: 'hold', enabled: true },
@@ -145,6 +148,7 @@ const book: Card = {
     { id: 'respec', label: 'Crew > Skills: respec', way: 'hold', enabled: true },
     { id: 'village', label: 'Villages: travel to a village (Square: waypoint)', way: 'hold', enabled: true },
     { id: 'place', label: 'Villages: waypoint on a village you cannot travel to', way: 'press', enabled: true },
+    { id: 'course', label: 'Races: waypoint on a course\'s start gate', way: 'press', enabled: true },
   ],
 }
 const system: Group = { title: 'System menus', intro: 'Out-of-game and system menus: single press, except the rows marked.', cards: [title, ...pauseCards, book] }

@@ -14,13 +14,13 @@ const info = (o: Partial<BookInfo> = {}): BookInfo => ({ vessel: 'ship', timber:
 
 describe('tab model', () => {
   it('nine tabs in order: Quests, Log, Almanac, Photos, Inventory, Personnel, Purse, Ship, Villages (Q660 S1c); Inventory to Ship are information tabs (Q405: Purse, Q544: Almanac, Q655: Villages = fast travel)', () => {
-    expect(BOOK_TABS).toEqual(['quests', 'news', 'almanac', 'photos', 'inventory', 'personnel', 'purse', 'ship', 'villages'])
-    expect(BOOK_TABS.map(isInfoTab)).toEqual([false, false, false, false, true, true, true, true, false])
+    expect(BOOK_TABS).toEqual(['quests', 'news', 'almanac', 'photos', 'inventory', 'personnel', 'purse', 'ship', 'races', 'villages'])
+    expect(BOOK_TABS.map(isInfoTab)).toEqual([false, false, false, false, true, true, true, true, false, false])
   })
   it('switching wraps both ways', () => {
     expect(stepBookTab(0, 1)).toBe(1)
-    expect(stepBookTab(8, 1)).toBe(0)
-    expect(stepBookTab(0, -1)).toBe(8)
+    expect(stepBookTab(9, 1)).toBe(0) // (ten tabs with the Races tab, Q239)
+    expect(stepBookTab(0, -1)).toBe(9)
     expect(stepBookTab(2, -1)).toBe(1)
   })
   it('the selection after a switch is the first enabled row (row 0 on an information tab with nothing to choose; Q636: the first Mate spot when someone aboard could take it)', () => {
@@ -101,7 +101,7 @@ describe('information tabs', () => {
 })
 
 describe('layout at the four sizes', () => {
-  it('the strip has nine equal tabs inside the panel, none overlapping a row, each tappable', () => {
+  it('the strip has every tab (ten, Q239) equal inside the panel, none overlapping a row, each tappable', () => {
     const sizes: [number, number, boolean, number][] = [[1280, 720, false, 0], [800, 330, true, 0], [667, 375, true, 47], [844, 390, true, 47]]
     for (const [w, h, touch, ins] of sizes) {
       const t = touch ? touchLayout(w, h, { top: 0, right: ins, bottom: ins ? 21 : 0, left: ins }, 1) : undefined, safe = t ? menuSafe(t) : undefined
@@ -113,7 +113,7 @@ describe('layout at the four sizes', () => {
         expect(strip.y).toBeGreaterThanOrEqual(lay.y)
         expect(strip.y + strip.h, `${w}x${h}`).toBeLessThanOrEqual(lay.status.y + 0.5) // (above the status line / block)
         const rects = bookTabRects(strip)
-        expect(rects.length).toBe(9)
+        expect(rects.length).toBe(BOOK_TABS.length) // (ten with the Races tab: the strip must still fit them, Q239)
         rects.forEach((r, i) => { expect(bookTabAt(strip, r.x + r.w / 2, r.y + r.h / 2), `${w}x${h} tab ${i}`).toBe(i); expect(r.h).toBeGreaterThanOrEqual(30) })
         expect(bookTabAt(strip, strip.x - 3, strip.y + 5)).toBe(-1)
         for (const r of menuRowRects(lay, rows)) expect(r.y, `${w}x${h}`).toBeGreaterThanOrEqual(strip.y + strip.h)
@@ -286,8 +286,9 @@ describe('Supplies in the book (Q662)', () => {
 describe('Q688: the Photos tab appears with the camera', () => {
   it('bookTabs(false) leaves Photos out; bookTabs(true) is the full list', () => {
     expect(bookTabs(false)).not.toContain('photos')
-    expect(bookTabs(false).length).toBe(BOOK_TABS.length - 1)
-    expect(bookTabs(true)).toEqual(BOOK_TABS)
+    expect(bookTabs(false).length).toBe(BOOK_TABS.length - 2) // (the Races tab is hidden until a finish too)
+    expect(bookTabs(true, true)).toEqual(BOOK_TABS)
+    expect(bookTabs(true)).toEqual(BOOK_TABS.filter((t) => t !== 'races')) // (Q239)
   })
   it('stepping over the visible list skips Photos', () => {
     const t = bookTabs(false), almanac = t.indexOf('almanac')
@@ -302,7 +303,7 @@ describe('Q688: the Photos tab appears with the camera', () => {
   })
   it('main.ts builds the strip, the stepping and the hit-test from the camera state', () => {
     const src = readFileSync('src/main.ts', 'utf8')
-    expect(src).toMatch(/const bookTabsNow = \(\)[^\n]*bookTabs\(cameraNow\(\)\)/)
+    expect(src).toMatch(/const bookTabsNow = \(\)[^\n]*bookTabs\(cameraNow\(\)[,)]/)
     expect(src).toContain('names: bookTabsNow().map(bookTabName)')
     expect(src.split('\n').filter((l) => !l.startsWith('import') && /\bBOOK_TABS\b/.test(l))).toEqual([])
   })

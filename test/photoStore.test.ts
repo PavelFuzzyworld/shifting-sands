@@ -133,11 +133,11 @@ describe('capture with a lost context', () => {
 })
 
 describe('the Photos tab (Logbook)', () => {
-  it('is the tab after the Almanac; nine tabs still fit the strip', () => {
-    expect(BOOK_TABS).toEqual(['quests', 'news', 'almanac', 'photos', 'inventory', 'personnel', 'purse', 'ship', 'villages']); expect(bookTabName('photos')).toBe('Photos')
-    expect(stepBookTab(2, 1)).toBe(3); expect(stepBookTab(8, 1)).toBe(0)
+  it('is the tab after the Almanac; the tabs (ten with Races, Q239) still fit the strip', () => {
+    expect(BOOK_TABS).toEqual(['quests', 'news', 'almanac', 'photos', 'inventory', 'personnel', 'purse', 'ship', 'races', 'villages']); expect(bookTabName('photos')).toBe('Photos')
+    expect(stepBookTab(2, 1)).toBe(3); expect(stepBookTab(9, 1)).toBe(0)
     const strip = { x: 0, y: 0, w: 640, h: 40 }, r = bookTabRects(strip)
-    expect(r.length).toBe(9); expect(bookTabAt(strip, r[3]!.x + 2, 5)).toBe(3)
+    expect(r.length).toBe(10); expect(bookTabAt(strip, r[3]!.x + 2, 5)).toBe(3)
   })
   it('rows: a row per photo newest first (id photo:<key>, the subject as its label), (no Close row, Q696); empty: a greyed line; loading says so', () => {
     const rows = shelfRows([{ key: 'lh:0', name: 'A lighthouse', order: 0 }, { key: 'v:1', name: "Gale's End", order: 1 }])

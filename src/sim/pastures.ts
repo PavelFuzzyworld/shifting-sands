@@ -3,7 +3,8 @@
 // so no other layout moves: clear of villages, islands, outcrops, forests, rifts and the rim (`isOpen`), of the stranded camps, of the props' solid colliders and of steep ground. Cached per seed. Pure: no engine, no DOM.
 import { biomeWeightsAt } from './biomes.ts'
 import { isOpen } from './routes.ts'
-import { withoutMarinas } from './marinas.ts' // (Q238: the pastures were placed before the marinas and read the props marina-free, whichever is asked first)
+import { withoutMarinas } from './marinas.ts'
+import { withoutCourses } from './raceCourses.ts' // (Q239: and the race courses, placed after the marinas) // (Q238: the pastures were placed before the marinas and read the props marina-free, whichever is asked first)
 import { layoutTile } from './props.ts'
 import { placeVillages } from './villagePlacement.ts'
 import { strandedSites } from './stranded.ts'
@@ -53,7 +54,7 @@ export function getPastures(seed: number): readonly Pasture[] {
     const solids = (x: number, z: number): readonly { x: number; z: number; r: number }[] => {
       const tx = Math.floor(x / T), tz = Math.floor(z / T), k = `${tx},${tz}`
       let t = tiles.get(k)
-      if (!t) { t = withoutMarinas(() => layoutTile(seed, tx, tz, centres)).colliders.map((c) => ({ x: c.x, z: c.z, r: c.r })); tiles.set(k, t) }
+      if (!t) { t = withoutMarinas(() => withoutCourses(() => layoutTile(seed, tx, tz, centres))).colliders.map((c) => ({ x: c.x, z: c.z, r: c.r })); tiles.set(k, t) }
       return t
     }
     for (let tries = 0; tries < 6000 && list.length < A.pastures; tries++) {

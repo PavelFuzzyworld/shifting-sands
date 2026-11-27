@@ -23,6 +23,7 @@ import { MENU_ROWS_MAX, type MenuSpec } from './menuList.ts'
 import { repairOffer } from './encounter.ts'
 import { shipRowId, type VillageInfo, type VillageRowId } from './villageMenu.ts'
 import { marinaChoices } from './marinaVisit.ts'
+import { raceChoices } from './raceVisit.ts'
 import { tierOf } from './vessel.ts'
 import type { SwitchBlock } from './shipSwitch.ts'
 import { TIER_NAMES } from '../content/vessel.ts'
@@ -50,7 +51,7 @@ export const screenChoices = (screen: Screen, i: VillageInfo): VisitRow[] => (sc
 export const VISIT_CHOOSE = { choose: 'press', circle: 'none' } as const satisfies Pick<MenuSpec, 'choose' | 'circle'>
 /** Q679: the village rows that COMMIT to something (accept a quest, give something away, take people on, spend or earn coins, change the ship or the crew): chosen by HOLDING Cross. Everything else
  *  (going to a screen, Back, Set sail, the news, showing Harold the photo) is a single press; the sail logo's value rows were always instant. */
-export const VISIT_HOLD: ReadonlySet<string> = new Set(['task', 'handOver', 'haroldAsk', 'haroldEdith', 'pickUp', 'repair', 'buyGoods', 'sellGoods', 'sellBack', 'sleep']) // (Q695, Pavel 2026-11-24: Sleep until morning is held too)
+export const VISIT_HOLD: ReadonlySet<string> = new Set(['race', 'raceAsk', 'raceReport', 'task', 'handOver', 'haroldAsk', 'haroldEdith', 'pickUp', 'repair', 'buyGoods', 'sellGoods', 'sellBack', 'sleep']) // (Q695, Pavel 2026-11-24: Sleep until morning is held too)
 /** Q679: whether a village row is held (VISIT_HOLD, a ship tier, a person to hire). */
 export const visitHeld = (id: string): boolean => VISIT_HOLD.has(id) || /^shipT\d$/.test(id) || /^hire:\d+$/.test(id)
 /** Q591: one screen of the village list as a menu (src/sim/menuList.ts): its rows, the Back row marked. `limit` = the rows on screen at once (default MENU_ROWS_MAX = 6, Pavel's answer 1; more scroll; no screen has more yet). */
@@ -117,7 +118,7 @@ export function categoryChoices(screen: Screen, i: VillageInfo): VisitRow[] {
     const canBuild = !!i.shout || !!i.moreDocks, lumber = (i.timber?.aboard ?? 0) > 0
     const ask = asked && canBuild && lumber ? choice('handOver', villageText('handOver'), villageText('descHandOver')) // (Q546: the player hands the lumber over; nothing completes by itself)
       : i.shout ? (asked ? choice('task', shoutText('ask'), villageText('descShoutAsk'), false, villageText('waiting')) : choice('task', shoutText('ask'), villageText('descShoutAsk'))) : !i.moreDocks ? undefined : asked ? choice('task', villageText('askWaiting'), villageText('descAskWaiting'), false, villageText('waiting')) : choice('task', villageText('ask'), villageText('descAsk'))
-    return [...(ask ? [ask] : []), choice('news', villageText('news', { village: i.name }), villageText('descNews', { village: i.name }))]
+    return [...(ask ? [ask] : []), ...(!i.shout ? raceChoices(i.race).map((r) => choice(r.id, r.label, r.desc, r.enabled, r.note)) : []), choice('news', villageText('news', { village: i.name }), villageText('descNews', { village: i.name }))]
   }
   if (i.shout) return [] // (no dock: only the Mayor and Sail on)
   if (screen === 'ships') return i.ships ? shipChoices(i.ships) : []

@@ -35,7 +35,7 @@ import { holdOff, holdShare, newHoldList } from './sim/holdList.ts'
 import { focusRow, listIndex, menuView, newMenu as newMenuList, openMenu, revealRows, scrollMarks, shownRows, stepMenu as stepMenuList, windowOf, type MenuResult, type MenuSpec, type MenuState as MenuListState } from './sim/menuList.ts' // (aliased: the pause menu's newMenu / stepMenu / MenuState until Q591 S8)
 import { newPointer, pointerStep, type PointerState } from './sim/menuPointer.ts'
 import { armTimberReward, categoryEmpty, newTimberReward, parentScreen, screenChoices, SCREEN_ROLE, VISIT_CHOOSE, visitSpec, takeTimberReward, type Screen, type TimberReward } from './sim/visit.ts'
-import { BOOK_GOODS_ROW, BOOK_LETGO_ROW, villageOfRow, isBookHoldRow, BOOK_RESPEC_ROW, BOOK_SKILL_ROW, bookTabs, type BookTab, BOOK_TRAVEL_ROW, villagesRows, mateSpots, pruneMates, setMate, bookInfoRows, bookInfoStatus, bookTabAt, bookTabName, firstRowOf, stepBookTab, type BookInfo } from './sim/book.ts'
+import { raceCourseOfRow, racesRows, BOOK_GOODS_ROW, BOOK_LETGO_ROW, villageOfRow, isBookHoldRow, BOOK_RESPEC_ROW, BOOK_SKILL_ROW, bookTabs, type BookTab, BOOK_TRAVEL_ROW, villagesRows, mateSpots, pruneMates, setMate, bookInfoRows, bookInfoStatus, bookTabAt, bookTabName, firstRowOf, stepBookTab, type BookInfo } from './sim/book.ts'
 import { allQuests, haroldRows, questCap, questKey, questNextStep, questRows, questStatus, questStepOpen, removedQuestKey, type QuestRow, type QuestWorld } from './sim/quests.ts'
 import { questText } from './content/quests.ts'
 import { eventLine, eventRows, eventStatus, logEvent, openAfterAdd, OUTCOME_IDS, type LogEvent } from './sim/eventLog.ts'
@@ -54,7 +54,7 @@ import { launchShow, newFireworks, stepFireworks } from './sim/fireworks.ts'
 import { drawFireworks } from './render/fireworks.ts'
 import { sceneText } from './content/scenes.ts'
 import { gustAt, windField } from './sim/wind.ts'
-import { MENU_SCENES, SCENES, sceneFight, scenePirates, sceneByName, sceneLineup, sceneRescue, sceneStart, sceneTime, sceneTraffic, sceneWind, sceneWorld, type Scene , sceneTrains } from './sim/testScenes.ts'
+import { MENU_SCENES, SCENES, sceneFight, scenePirates, sceneByName, sceneLineup, sceneRescue, raceSpot, sceneStart, sceneTime, sceneTraffic, sceneWind, sceneWorld, type Scene , sceneTrains } from './sim/testScenes.ts'
 import { clockColor, daylightAt, lanternLevel, shadowBiasFor, formatClock, wrapDay, type Daylight } from './sim/daylight.ts'
 import { timeWords } from './sim/clock.ts'
 import { TIME_WORDS } from './content/clock.ts'
@@ -97,6 +97,13 @@ import { biomeWeightsAt, dominantBiome } from './sim/biomes.ts'
 import { rimRise } from './sim/rim.ts'
 import { getRifts, riftNear, riftTint } from './sim/rifts.ts'
 import { getOutcrops, outcropGround, outcropWeight } from './sim/outcrops.ts'
+import { armRace, stepRace, type Race, type RaceEvent } from './sim/race.ts'
+import { courseDist, courseOf, getCourses, type RaceCourse } from './sim/raceCourses.ts'
+import { raceRule, type Medal } from './sim/raceRule.ts'
+import { acceptRequest, anyRaced, bestsText, emptyRaceBook, mayorKey, raceInfoFor, raceQuestRows, reportRequest, withRecord, wonRequests, type RaceBook, type RaceRequest } from './sim/raceRequests.ts'
+import { raceHudText, raceQuitStep, raceOffersOff, raceVoids, raceBroken, finishRun } from './sim/raceFlow.ts'
+import { courseName, raceText } from './content/races.ts'
+import { loadRaces, saveRaces, clearRaces } from './mapStore.ts'
 import { exploredMarinas, getMarinas, marinaAtVi, marinaDockSource, marinaNear, marinaOfVi, marinaSourceAt, marinaVi, resetMarinaCache, toWorld as marinaPoint, type Marina } from './sim/marinas.ts'
 import { marinaNewsLines, marinaNewsTalk, marinaSale, marinaSaleInfo, sellAtMarina } from './sim/marinaVisit.ts'
 import { edgeRadius, forestTint, getForests } from './sim/forests.ts'
@@ -529,6 +536,14 @@ let blackout: { t: number; done: boolean; sleep?: boolean; /** Q395: a loss: the
 let scatter: ScatterState = emptyScatter()
 /** Q405 (src/sim/purse.ts): the player's coins, hired hands and ledger; saved with the world in free sailing (never in a scene or Utopia). */
 let purse: Purse = emptyPurse()
+/** Q239 (Pavel 2026-11-26): the race records and the race requests taken on (saved per world, src/sim/raceSave.ts; never in Utopia or a scene), the race in progress (NOT saved: a reload loses it), the village whose course the Mayor's row asked to arm at the next undocking, and the quit hold (s held, `raceQuitLatch` = Cross must be released first). */
+let raceBook: RaceBook = emptyRaceBook()
+let race: Race | undefined
+let raceWant: number | undefined
+/** Q239: true only while the Race row (or the first-sail tips it opened) undocks: any other Sail on drops `raceWant`. */
+let raceKeep = false
+let raceSceneGold = false // (the finish scene: the clock is set to a Gold run on the first tick, when the vessel is known)
+let raceQuitT = 0, raceQuitLatch = true
 /** Q662: the Supplies aboard (src/sim/goods.ts), saved per world seed under its own key; a sunk or yielded ship loses them like lumber. */
 let cargo: Cargo = emptyCargo()
 /** Q669: the quantity the Store's Buy row will buy (not saved): the most there is, until Left / Right lower it; reset to the new most whenever that changes (coins, room) and after a buy. `max` = the most it was set for. */
@@ -963,6 +978,10 @@ function setVillage(sc: Scene | undefined, buildSets = true): void {
   refreshAgentPeople() // (Q657 S3: the hired hands are not in their village)
   playerSkills = persistent && world && !UTOPIA ? loadSkills(world.seed) : BASE_SKILLS // (Q657)
   charStates = persistent && world && !UTOPIA ? loadCharacters(world.seed) : new Map() // (Q660)
+  raceBook = persistent && world && !UTOPIA ? loadRaces(world.seed, world.villages.length) : emptyRaceBook() // (Q239: a scene or Utopia starts with no records; a race in progress is never saved)
+  race = undefined; raceWant = undefined; raceQuitT = 0; raceQuitLatch = true; raceSceneGold = false
+  if (world && sc?.terrain?.biome !== 'dunes') getCourses(world.seed) // (Q239: the race courses are placed now, behind the loading, not at the first tile: about a second)
+  if (sc?.race && world) sceneRaceSetup(sc)
   if (trainsState) markMoving(trainsState.pass, scatter.waiting) // (Q621: who of the pool is on the move, from the pool itself)
   owedList = persistent && world ? loadOwed(world.seed, strandedList.length) : []; arrivedHere.clear(); metList = persistent && world ? loadMet(world.seed, strandedList.length, world.villages.length) : []
   applyRescue(persistent && world ? loadRescue(world.seed, strandedList.length) : (sc && sceneRescue(sc)) || { aboard: [], home: [] })
@@ -1129,7 +1148,7 @@ function updatePirates(dt: number): void {
     if (skiffsOn) for (const k of skiffs.skiffs) pirateOthers.push(k)
     for (const r of runnersNear) pirateOthers.push(r)
     if (!SCENE && !UTOPIA) syncLargeBand(pirates, world.seed, world.routes, wantsLargeBand(playerVessel), sim) // (Q505: the large band is out only while the player sails a T4)
-    stepPirates(pirates, { seed: SEED, routes: world.routes, player: { x: sim.x, z: sim.z, vx: sim.vx, vz: sim.vz }, hunt: otherPiratesMayHunt(canFight(), piratesCalm(), !!fight), huntLine: otherPiratesMayHunt(canMeet(), piratesCalm(), !!fight), hash: staticColliders, ships: pirateOthers, trains: trainDiscsNow, fight: pirateFightCtx() }, dt)
+    stepPirates(pirates, { seed: SEED, routes: world.routes, player: { x: sim.x, z: sim.z, vx: sim.vx, vz: sim.vz }, hunt: otherPiratesMayHunt(canFight(), piratesCalm() || race?.phase === 'running', !!fight), huntLine: otherPiratesMayHunt(canMeet(), piratesCalm() || race?.phase === 'running', !!fight), hash: staticColliders, ships: pirateOthers, trains: trainDiscsNow, fight: pirateFightCtx() }, dt)
   }
   const res = updateSight(pirates, sim, (x, z) => heightAt(SEED, x, z), localDust(), dt)
   for (const q of res.fresh) {
@@ -1509,6 +1528,10 @@ function sellAtMarinaNow(): void {
 }
 /** What the village menu says about the village the ship lies at (a houseboat village: its own flat menu). */
 function villageInfoNow(): VillageInfo | undefined {
+  const i = villageInfoBase(), r = i && !i.marina && !i.shout ? raceInfoNow(dock.vi) : undefined // (Q239: the Mayor's race rows: a real dock only)
+  return i && r ? { ...i, race: r } : i
+}
+function villageInfoBase(): VillageInfo | undefined {
   if (marinaOfVi(dock.vi) !== undefined) return marinaInfoNow()
   const w = world?.villages[dock.vi]
   if (!world || !w) return undefined
@@ -1733,7 +1756,7 @@ function stepTalkNow(inp: { confirm: boolean; skip: boolean; pick?: number }): v
   const sailNow = r.done?.act === 'sailTips' // (Q545: the tips' reply sets sail)
   if (sailNow) { storyFlags = { ...storyFlags, sailTips: true, skillsTip: true }; saveStoryNow() } // (Q657: the tips' skills line tells where the skills are)
   if (r.done) { if (r.done.act === 'introDone') finishIntro(); react(portrait, 'yes', performance.now() / 1000); uiPlay('select'); talk = pendingTalks.length ? newTalk(pendingTalks.shift()!) : undefined } // (a reward waiting goes up at once: no frame without a conversation between two)
-  if (sailNow && !talk) onDockEvent({ type: 'row', row: 'undock' })
+  if (sailNow && !talk) { raceKeep = true; try { onDockEvent({ type: 'row', row: 'undock' }) } finally { raceKeep = false } } // (Q239: the tips a Race row opened still arm that race)
 }
 let talkBlip = 0
 /** A conversation that goes away without its reply (no speaker to show, the dock flow left 'docked'): the intro must not stay pending for the whole session (nothing would ever be saved), so it counts as done. */
@@ -1755,18 +1778,22 @@ function onDockEvent(e: DockEvent): void {
       camCut = true // (Q436: the scene opens on its first shot)
       if (e.jumped) { jumpWatch.respawn('player'); applyDockPose({ ...e.jumped, vx: 0, vz: 0 }) } // (the scene shows only its last TUNING.cine.last: the ship jumps there under a camera cut, a declared relocation)
       break // (the sticky touch throttle goes to 0: the ship must not drive off at the hand-over)
-    case 'docked': rumblePulse(0.2, 0.3, 90); Object.assign(portrait, newPortrait(performance.now() / 1000)); { const quiet = noWelcome; openVisit(e.vi, !quiet); if (quiet) noWelcome = false } break
+    case 'docked': raceWant = undefined; rumblePulse(0.2, 0.3, 90); Object.assign(portrait, newPortrait(performance.now() / 1000)); { const quiet = noWelcome; openVisit(e.vi, !quiet); if (quiet) noWelcome = false } break
     case 'refused': react(portrait, reactionFor(e.row, 'refused'), performance.now() / 1000); break // a row that cannot be chosen: she shakes her head
     case 'makeWay': jumpWatch.respawn('player'); break // (Q443: the line is a time-lapse: the boat moves aside several metres a frame, a declared relocation)
     case 'skipped': case 'yieldTimeout': case 'timeUp': jumpWatch.respawn('player'); camCut = true; if (queueCam) { dockCam = queueCam; queueCam = undefined; dockLife = 0 } break // a declared relocation (timeUp: TUNING.cine.max)
     case 'undockStart': undockLock = dock.vi; camCut = true; if (e.jumped) { jumpWatch.respawn('player'); applyDockPose({ ...e.jumped, vx: 0, vz: 0 }) } break // (only the last TUNING.cine.last seconds of the leaving are shown)
     case 'queueForce': if (world?.villages[dock.vi]) clearBerths(traffic, world.routes, dock.vi, blockingBerths(world.villages[dock.vi]!.village, dock.slot), { x: sim.x, z: sim.z }); break // (Pavel, 2026-11-17: the line took too long: the ships at the dock are moved off, the ship docks)
     case 'row':
+      if (e.row === 'undock' && !raceKeep) raceWant = undefined // (Q239 review: a plain Sail on never arms a race a Race row once asked for, e.g. when the first-sail tips kept the ship docked)
       react(portrait, reactionFor(e.row, 'row'), performance.now() / 1000)
       if (e.row === 'mayor' || e.row === 'harbour' || e.row === 'inn' || e.row === 'ships' || e.row === 'logo') visitScreen = e.row // Q471: a category of the village list; Q584: the Harbour master's Ships screen (100% off, Q505); Q591: the sail logo screen (Q366)
       else if (e.row === 'hireCrew') visitScreen = 'hire' // Q657 S3: the Inn's hire screen
       else if (e.row === 'store') { visitScreen = 'store'; buyQty = { n: 0, max: -1 } } // Q662: the Store (Q720: a top-level row)
       else if (e.row === 'haroldAsk') haroldAsk()
+      else if (e.row === 'race') raceRow() // Q239: set sail at once, the race armed
+      else if (e.row === 'raceAsk') raceAskRow()
+      else if (e.row === 'raceReport') raceReportRow()
       else if (e.row === 'haroldShow') haroldShow()
       else if (e.row === 'haroldEdith') haroldTellEdith()
       else if (e.row === 'haroldShowEdith') haroldShowEdith()
@@ -1788,7 +1815,7 @@ function onDockEvent(e: DockEvent): void {
       else if (e.row === 'repair') repairHull() // Q376 slice 2: at any dock, for coins (Pavel 2026-11-20)
       else { const to = tierOfRow(e.row); if (to) switchShip(to) }
       break
-    case 'undocked': sim.vx = e.vx; sim.vz = e.vz; if (camCut || dockShot('undocking', dockLife) === 0) { camCut = false; ownCut = true } if (dockCam) { cam.distance = dockCam.distance; cam.pitch = dockCam.pitch } dockCam = undefined; fovNow = undefined; break
+    case 'undocked': armWantedRace(); sim.vx = e.vx; sim.vz = e.vz; if (camCut || dockShot('undocking', dockLife) === 0) { camCut = false; ownCut = true } if (dockCam) { cam.distance = dockCam.distance; cam.pitch = dockCam.pitch } dockCam = undefined; fovNow = undefined; break
     default: break
   }
 }
@@ -1860,6 +1887,103 @@ function haroldShowEdith(): void {
   charStates = withHaroldStage(charStates, r.stage); saveCharsNow()
   const e = earnCoins('harold', TUNING.characterRoles.harold.edithPay)
   queueTalk(dock.vi, haroldEdithThanksTalk(dock.vi, e.kept))
+}
+/** Q239: the accepted race requests as Quests rows (the start gate while open, the village once the medal is won). */
+const raceQuestRowsNow = (): QuestRow[] => (world ? raceQuestRows(raceBook, world.villages.flatMap((w, vi) => { const c = courseOf(world!.seed, vi); return c ? [{ vi, name: w.name, gate: c.marks[0]!, village: { x: w.village.cx, z: w.village.cz } }] : [] })) : [])
+/** Q239: a race scene's state (src/sim/testScenes.ts raceSpot): the race armed / running as the scene says (the finish scene's clock set to a Gold run), or the Mayor's Gold request won (the report scene); held in memory, nothing is saved. */
+function sceneRaceSetup(sc: Scene): void {
+  const vi = sc.race!.village, c = world ? courseOf(world.seed, vi) : undefined, sp = raceSpot(sc)
+  if (!c) return
+  if (sc.race!.at === 'report') {
+    const req = (medal: Medal, state: RaceRequest['state']): RaceRequest => ({ giver: mayorKey(vi), vi, medal, state })
+    raceBook = { records: { [vi]: { medal: 3, runs: 3, best: { ship: 61.2 } } }, requests: [req(1, 'paid'), req(2, 'paid'), req(3, 'won')] }
+    return
+  }
+  if (!sp.race) return
+  race = { ...armRace(vi, 'ship'), phase: sp.race.phase, next: sp.race.next, t: sp.race.t } // (the vessel is the player's from the first tick: `playerVessel` is not set yet while a scene loads)
+  raceSceneGold = sc.race!.at === 'finish'
+}
+/** Q239: the course the race in progress is on. */
+const raceCourseNow = (): RaceCourse | undefined => (race && world ? courseOf(world.seed, race.vi) : undefined)
+const saveRacesNow = (): void => { if (persistent && world && !UTOPIA && !SCENE) saveRaces(world.seed, raceBook) }
+/** Q239: the Mayor's 'Race the <course>' row: the ship sets sail at once (the undocking), and the race is armed when it is out (`raceWant`, taken at the 'undocked' event). */
+function raceRow(): void {
+  if (!world || SCENE && !SCENE.race || !courseOf(world.seed, dock.vi) || marinaOfVi(dock.vi) !== undefined || dock.slot < 0) return
+  raceWant = dock.vi
+  raceKeep = true
+  try { onDockEvent({ type: 'row', row: 'undock' }) } finally { raceKeep = false }
+}
+/** The undocking is over: a race the Mayor's row asked for is armed (the flying start: the clock runs from the start gate). */
+function armWantedRace(): void {
+  const vi = raceWant
+  raceWant = undefined
+  if (vi === undefined || !world || !courseOf(world.seed, vi)) return
+  race = armRace(vi, playerVessel); raceQuitT = 0; raceQuitLatch = true
+}
+/** Q239: accepts the Mayor's open rung for this village's course; its quest row points at the start gate. */
+function raceAskRow(): void {
+  if (!world) return
+  const b = acceptRequest(raceBook, mayorKey(dock.vi), dock.vi)
+  if (b === raceBook) return
+  raceBook = b; saveRacesNow()
+  activateQuest(`race:win:${mayorKey(dock.vi)}:`, '', true)
+}
+/** Q239: reports the won rung: the Mayor pays (crew cuts apply: `earnCoins`), the next rung opens. */
+function raceReportRow(): void {
+  const r = reportRequest(raceBook, mayorKey(dock.vi), dock.vi)
+  if (!r) return
+  raceBook = r.book; saveRacesNow()
+  notify(earnCoins('race', r.pay, dock.vi).text, 3.5)
+}
+/** Q239: the race ends: it is dropped; `why` says the notice (the abandoned / lost ones are one line each; an armed race that is cancelled says nothing). */
+function endRace(notice?: string): void {
+  race = undefined; raceQuitT = 0; raceQuitLatch = true
+  if (notice) notify(notice, 3.5)
+}
+/** Q239: what the race's steps said (src/sim/race.ts): a finish is judged by the rule and recorded, a loss is one notice, a mark / the start say nothing (the HUD timer shows them). */
+function onRaceEvents(ev: RaceEvent[], c: RaceCourse): void {
+  for (const e of ev) {
+    if (e.k === 'lost') endRace(e.why === 'far' ? raceText('far') : (e.mark ?? 0) >= c.marks.length - 1 ? raceText('lostFinish') : raceText('lost', { n: e.mark ?? 0, k: c.marks.length - 2 }))
+    else if (e.k === 'finished' && race) {
+      const run = race, v = finishRun(run, c, e.t, raceBook.records[c.vi])
+      endRace()
+      if (run.voided) { notify(raceText('abandoned'), 3.5); continue } // (the debug boost / time freeze: nothing recorded)
+      raceBook = wonRequests(withRecord(raceBook, c.vi, v), c.vi, v.medal); saveRacesNow()
+      addEvent({ kind: 'race', v: c.vi, n: v.medal, of: Math.round(e.t * 10) })
+      notify(raceText(v.medal === 0 ? 'finishedNone' : v.newBest ? 'finishedBest' : 'finished', { time: e.t, medal: v.medal }), 4.5)
+    }
+  }
+}
+/** Q239: one world tick of the race (after the ship's step): the boost or a frozen time voids it, the segment from `prev` to the ship now is followed, and a ship taken off by a dock, a train lock, a fight, a scene, a blackout or a fast travel breaks it (armed: silently; running: 'Race abandoned'). */
+function stepRaceNow(prev: { x: number; z: number }, boost: number, dt: number): void {
+  if (!race) return
+  const busy = (dock.phase !== 'idle' && dock.phase !== 'prompt' && dock.phase !== 'holding') || trainDock.phase !== 'idle' && trainDock.phase !== 'prompt' && trainDock.phase !== 'holding' || !!fight || !!blackout || !!outScene || !!vig || !!dockBuild
+  const c0 = raceCourseNow()
+  const strayed = race.phase === 'armed' && !!c0 && courseDist(c0, sim.x, sim.z) > TUNING.races.armedLeave // (review: an armed race far from its course ends silently: it must not hang on, keeping its HUD line and gold column, for the whole session)
+  const broken = raceBroken(race, busy || (race.phase === 'armed' && (actDone || strayed))) // (an armed race: taking a traveller aboard, bringing one home, salvaging, digging cancel it silently too)
+  if (broken) { endRace(broken === 'abandoned' ? raceText('abandoned') : undefined); return }
+  const c = raceCourseNow()
+  if (!c) { race = undefined; return }
+  if (raceSceneGold) { raceSceneGold = false; race.t = (raceRule().targets(c, playerVessel).find((x) => x.medal === 3)?.time ?? 60) * 0.93 - 4 } // (a Gold run: 40 m at 8 m/s is 5 s)
+  race.vessel = playerVessel // (it cannot change mid-race: a ship is switched only at a dock, which ends the race; a scene sets its vessel after the race is staged)
+  raceVoids(race, boost, freeze.frozen)
+  onRaceEvents(stepRace(race, c, prev, { x: sim.x, z: sim.z }, dt), c)
+}
+/** Q239: Cross held while a race is running (or armed, with no other offer showing) quits it: the ring fills over TUNING.races.quitHold s; 'Race abandoned', nothing recorded. */
+function stepRaceQuit(down: boolean, offerShowing: boolean): void {
+  if (!race || (race.phase === 'armed' && offerShowing) || pause.paused || pause.map || questsOpen || glass.on || !!fight || anyMenu()) { raceQuitT = 0; raceQuitLatch = down; return } // (review: a Cross still down when the quit hold becomes live (a menu's Resume, an offer just taken) must be released first)
+  if (!down) raceQuitLatch = false
+  const r = raceQuitStep(raceQuitT, down, raceQuitLatch, 1 / 60)
+  raceQuitT = r.t
+  if (r.done) { raceQuitLatch = true; endRace(raceText('abandoned')); uiPlay('back') }
+}
+/** Q239: the HUD timer line and the next mark (the gold column). */
+const raceHudNow = (): string | undefined => { const c = raceCourseNow(), m = raceMarkNow(); return race && c && m && race.phase !== 'over' ? raceHudText(race, c, Math.hypot(m.x - sim.x, m.z - sim.z)) : undefined }
+const raceMarkNow = (): { x: number; z: number } | undefined => { const c = raceCourseNow(), m = race && c && race.phase !== 'over' ? c.marks[race.phase === 'armed' ? 0 : race.next] : undefined; return m ? { x: m.x, z: m.z } : undefined }
+/** Q239: the Mayor's race info for village `vi` (src/sim/raceRequests.ts), or none (no course, or a houseboat village). */
+function raceInfoNow(vi: number): VillageInfo['race'] {
+  const c = world && marinaOfVi(vi) === undefined ? courseOf(world.seed, vi) : undefined, w = world?.villages[vi]
+  return c && w ? raceInfoFor(raceBook, c, w.name, playerVessel) : undefined
 }
 /** Q343: the timber job's rows: take it on, hand it over (Q546: the Mayor's 'handOver' choice; builds the village's first dock and rebuilds the world round the ship). */
 function timberRow(row: 'task' | 'deliver'): void {
@@ -2299,7 +2423,7 @@ function enterSceneDock(): void {
   if (!f) return
   dockAt(dock, f)
   dockCam = { yaw: f.moor.heading, pitch: 0.4, distance: dockPole() }
-  resetVisitList(); visitScreen = 'top'; pendingTalks = []
+  resetVisitList(); visitScreen = SCENE?.race?.at === 'mayor' || SCENE?.race?.at === 'report' ? 'mayor' : 'top'; pendingTalks = [] // (Q239: the race scenes open on the Mayor's screen)
   if (SCENE?.almanac === 'all') { openQuests(); bookTab = bookTabsNow().indexOf('almanac'); const q = questWorldNow(); if (q) setBookFocus(firstRowOf(questMenuRows(q))) } // (Q544: the Almanac scene: the Logbook is open on the Almanac)
   if (SCENE?.talk === 'sailTips') talk = newTalk(sailTipsTalk(d!.village, sailTipsButtonsNow(), pointsLeft(playerSkills))) // (Q545: the first-sail tips scene)
   if (SCENE?.talk === 'intro') talk = newTalk(introTalk(d!.village, world!.villages[d!.village]!.name)) // (Q475: the new game's scene)
@@ -2361,7 +2485,7 @@ function cutCamera(p: CamPose): void { cam.yaw = p.yaw; cam.pitch = p.pitch; cam
 const saveCharsNow = (): void => { if (persistent && world && !UTOPIA) saveCharacters(world.seed, charStates) }
 /** Q660 S2 (Pavel 2026-11-24): the player owns a camera once Harold has handed it over (his first quest); no photo, no photo row and no photo button before that. */
 const cameraNow = (): boolean => hasCamera(charStates)
-const bookTabsNow = (): readonly BookTab[] => bookTabs(cameraNow()) // (Q688: no Photos tab before Harold's camera; `bookTab` indexes THIS list)
+const bookTabsNow = (): readonly BookTab[] => bookTabs(cameraNow(), anyRaced(raceBook)) // (Q688: no Photos tab before Harold's camera; `bookTab` indexes THIS list)
 const curBookTab = (): BookTab => { const t = bookTabsNow(); if (bookTab >= t.length) bookTab = 0; return t[bookTab]! } // (a camera lost while the Logbook is open, e.g. a load: never a hidden tab)
 /** Everything that can be photographed now, with a point to aim at: the explored lighthouses (the tower's middle), the found villages, the trains seen, the trade ships and herds in sight, Chubs and the house cats in sight. */
 function photoCandidates(): { key: SubjectKey; name: string; x: number; y: number; z: number }[] {
@@ -3162,7 +3286,7 @@ function questWorldNow(): QuestWorld | undefined {
     rescue: w.villages.map((_, vi) => { if (!strandedList.length) return undefined; const p = villageProgress(w.seed, vi, { home: homeList }); return p.lost ? { lost: p.lost, home: p.home, aboard: aboardFor(strandedList, rescued, vi).length } : undefined }),
     camps: campList.filter((st) => !rescuedSet.has(st.id) && explored.bits[cellIndex(explored, st.x, st.z)] === 1).map((st) => ({ x: st.x, z: st.z, home: st.home })),
     scattered: scatter.waiting.some((x) => !x.mv) ? { waiting: scatter.waiting.filter((x) => !x.mv).map((x) => ({ key: `t${x.id}`, name: travellerName(x.id), vi: x.vi })) } : undefined,
-    ...(photoRows0.length ? { extra: photoRows0 } : {}),
+    ...(photoRows0.length || raceBook.requests.length ? { extra: [...photoRows0, ...raceQuestRowsNow()] } : {}),
     ship: { x: sim.x, z: sim.z }, waypoint,
   }
 }
@@ -3191,7 +3315,7 @@ let skillsOpen = false
 /** Q591 slice 7: the open tab as a menu (src/sim/menuList.ts): rows chosen as Cross goes down (a click, a finger down), the Inventory's lumber row HELD (Pavel's answer 2: tossing is a costly in-world choice; `BOOK_HOLD_ROWS`). Circle closes the book (an open Almanac entry: back to the list).
  *  The Quests, Inventory and Ship tabs fit their rows to the screen (`questCap`, "and n more"), so their limit is the rows' count; the Log, the Almanac LIST (Q633 / Q634), the Crew (Q636), Villages (Q655) and Purse (Q718) tabs scroll: `bookListSlots` rows on screen (Q627). No row closes the book (Q696): R1 / Q / Esc / Circle do, and the touch Book button. */
 function bookSpecNow(q = questWorldNow()): MenuSpec {
-  const rows = q ? questMenuRows(q) : [], tab = curBookTab(), inv = tab === 'inventory', scrolls = tab === 'news' || tab === 'personnel' || tab === 'villages' || tab === 'purse' || (tab === 'almanac' && !almanacView) || (tab === 'photos' && !photosView) // (Q655: the Villages tab scrolls too: every village found; Q636: the Crew tab scrolls too: a large ship's spots and everyone aboard)
+  const rows = q ? questMenuRows(q) : [], tab = curBookTab(), inv = tab === 'inventory', scrolls = tab === 'news' || tab === 'personnel' || tab === 'villages' || tab === 'races' || tab === 'purse' || (tab === 'almanac' && !almanacView) || (tab === 'photos' && !photosView) // (Q655: the Villages tab scrolls too: every village found; Q636: the Crew tab scrolls too: a large ship's spots and everyone aboard)
   return { id: `book:${tab}${almanacView || photosView ? ':entry' : ''}${tab === 'personnel' && crewPick !== undefined ? ':pick' : ''}${tab === 'personnel' && skillsOpen ? ':skills' : ''}`, rows: rows.map((r) => ((inv && isBookHoldRow(r.id)) || (tab === 'villages' && BOOK_TRAVEL_ROW.test(r.id)) || (tab === 'personnel' && skillsOpen && (BOOK_SKILL_ROW.test(r.id) || r.id === BOOK_RESPEC_ROW)) || (tab === 'photos' && !!photosView && r.id === PHOTO_DELETE_ROW) || (tab === 'personnel' && BOOK_LETGO_ROW.test(r.id)) ? { ...r, choose: 'hold' as const } : r)) /* (Q655: a village to travel to is held like the lumber row; Q657: so is a skill to add a point to) */, choose: 'press', circle: 'back', limit: scrolls ? bookListSlots() : Math.max(1, rows.length) }
 }
 /** Q657: the footer's label for the choosing button on the Crew tab's held rows (a skill to add a point to, a hired hand to let go), else undefined. */
@@ -3224,7 +3348,7 @@ function almanacViewRows(v: { id: AlmanacId; page: number }): { id: string; labe
   return [...(pg.pages.length > 1 ? [{ id: 'more', label: almanacText('more', { n: pg.page + 1, of: pg.pages.length }), enabled: true }] : []), { id: 'back', label: almanacText('back'), enabled: true }]
 }
 /** The row slots the open tab's panel is laid out in (the Almanac keeps one size for its list and its entries). */
-const bookSlots = (rows: number): number => (curBookTab() === 'almanac' || curBookTab() === 'photos' ? bookListSlots() : curBookTab() === 'news' || curBookTab() === 'personnel' || curBookTab() === 'villages' || curBookTab() === 'purse' ? Math.min(rows, bookListSlots()) : rows)
+const bookSlots = (rows: number): number => (curBookTab() === 'almanac' || curBookTab() === 'photos' ? bookListSlots() : curBookTab() === 'news' || curBookTab() === 'personnel' || curBookTab() === 'villages' || curBookTab() === 'races' || curBookTab() === 'purse' ? Math.min(rows, bookListSlots()) : rows)
 /** An Almanac entry opened: no longer new; the first button is selected. */
 function openAlmanacEntry(id: AlmanacId): void {
   almanacView = { id, page: 0 }
@@ -3329,6 +3453,7 @@ function questMenuRows(q: QuestWorld): { id: string; label: string; enabled: boo
   if (tab === 'news') return logRowsNow().rows
   if (tab === 'almanac') return almanacView ? almanacViewRows(almanacView) : almanacRowsNow().rows
   if (tab === 'photos') return photosView ? photosViewRows() : shelfRows(photosShelf?.recs ?? [], !!photosShelf?.loaded, touchWidgets())
+  if (tab === 'races') return racesRows(raceTabRows()) // (Q239)
   if (tab === 'villages') return villagesRows(travelRows(travelWorldNow()), (vi) => world?.villages[vi]?.name ?? '') // (Q655)
   if (tab === 'purse') { if (!purseMemo || purseMemo.ledger !== purse.ledger || purseMemo.world !== world) purseMemo = { ledger: purse.ledger, world, rows: bookInfoRows('purse', bookInfoNow()) }; return purseMemo.rows } // (Q718: up to 300 lines, built once per change: the ledger is replaced, never changed in place)
   const { t, l } = bookScreen()
@@ -3392,6 +3517,23 @@ function markVillage(q: QuestWorld, vi: number): void {
   uiPlay('select')
   closeQuests()
 }
+/** Q239: the Logbook's vessel names for a record's best times. */
+const RACE_VESSEL_TEXT = { dinghy: 'vesselDinghy', sailboat: 'vesselSailboat', shipSmall: 'vesselShipSmall', ship: 'vesselShip', shipLarge: 'vesselShipLarge' } as const
+/** Q239: the Races tab's rows: one per course finished at least once, with the best medal and the best time per vessel. */
+function raceTabRows(): { vi: number; course: string; medal: number; bests: string }[] {
+  if (!world) return []
+  return Object.keys(raceBook.records).map(Number).sort((a, b) => a - b).flatMap((vi) => { const rec = raceBook.records[vi]!, w = world!.villages[vi]; return rec.runs > 0 && w ? [{ vi, course: courseName(w.name), medal: rec.medal, bests: bestsText(rec, (v) => bookText(RACE_VESSEL_TEXT[v])) }] : [] })
+}
+/** Q239: the waypoint on course `vi`'s start gate (again: removes it); the book closes, as for a village row. */
+function markRaceGate(vi: number): void {
+  const c = world ? courseOf(world.seed, vi) : undefined, m = c?.marks[0]
+  if (!m) return
+  const r = setWaypoint(waypoint, m.x, m.z), off = r.event === 'removed'
+  setWaypointNow(r.wp)
+  notify(off ? questText('toastRemoved') : questText('toastSet', { village: courseName(world!.villages[vi]?.name ?? '') }), 3)
+  uiPlay('select')
+  closeQuests()
+}
 /** Row `i` of the open book's tab chosen (Cross / Enter / a click / a tap). */
 function chooseBookRow(q: QuestWorld, rows: readonly { id: string }[], i: number): void {
   const tab = curBookTab()!
@@ -3404,6 +3546,7 @@ function chooseBookRow(q: QuestWorld, rows: readonly { id: string }[], i: number
   else if (tab === 'personnel') chooseCrew(rows[i]!.id)
   else if (tab === 'villages' && BOOK_TRAVEL_ROW.test(rows[i]!.id)) uiPlay(fastTravel(Number(rows[i]!.id.slice(8))) ? 'select' : 'back') // Q655: held to the end, the boat is docked at that village (the book closes)
   else if (tab === 'villages' && villageOfRow(rows[i]!.id) !== undefined) markVillage(q, villageOfRow(rows[i]!.id)!) // Q716: a village you cannot travel to (here, no dock yet, ...): choosing it puts the waypoint on it
+  else if (tab === 'races' && raceCourseOfRow(rows[i]!.id) !== undefined) markRaceGate(raceCourseOfRow(rows[i]!.id)!) // Q239: the waypoint on that course's start gate
   // (the other rows are display-only: never enabled, so never chosen, or (Q718: the Purse's lines) enabled only so the list scrolls, and choosing does nothing; the book closes by its own controls, Q696)
 }
 /** Q636 (Pavel 2026-11-23: choosing an empty spot = pick a traveller aboard, a filled one = free it; instant, like the sail logo: cheap and undone the same way): a Crew row chosen. A Mate's spot: filled = freed (they go back to the travellers' list), empty = the picker (the travellers aboard not working, and Back);
@@ -3563,6 +3706,7 @@ function drawQuests(family: ReturnType<typeof padFamilyOf> | null): void {
   if (tab === 'quests') { const { rows, more } = questRowsNow(q); drawHubMenu({ ...base, title: questText('title'), lines: questStatus(q, more), rows }); return }
   if (tab === 'personnel') { const v = menuView(bookList, bookSpecNow(q)), fid = v.rows[v.focus]?.id, held = fid && ((skillsOpen && (BOOK_SKILL_ROW.test(fid) || fid === BOOK_RESPEC_ROW)) || BOOK_LETGO_ROW.test(fid)) && v.rows[v.focus]?.enabled ? { id: fid, progress: holdShare(bookList, TUNING.holdList.hold) } : undefined; drawHubMenu({ ...base, sel: v.focus, title: bookTabName(tab), lines: bookInfoStatus(tab, bookInfoNow()), slots: bookSlots(v.total), rows: v.rows, held, ...(skillsOpen ? { spark: BOOK_RESPEC_ROW } : {}), ...(v.marks ? { scroll: v.marks } : {}) }); return } // (Q667: the respec row throws sparks; Q636: a scrolled list like the Log)
   if (tab === 'purse') { const v = menuView(bookList, bookSpecNow(q)); drawHubMenu({ ...base, sel: v.focus, title: bookTabName(tab), lines: bookInfoStatus(tab, bookInfoNow()), slots: bookSlots(v.total), rows: v.rows, ...(v.marks ? { scroll: v.marks } : {}) }); return } // (Q718: a scrolled list like the Log)
+  if (tab === 'races') { const v = menuView(bookList, bookSpecNow(q)); drawHubMenu({ ...base, sel: v.focus, title: bookTabName(tab), lines: [raceText('tabStatus')], slots: bookSlots(v.total), rows: v.rows, ...(v.marks ? { scroll: v.marks } : {}) }); return } // (Q239: a scrolled list; choosing a course puts the waypoint on its start gate)
   if (tab === 'villages') { const v = menuView(bookList, bookSpecNow(q)), fid = v.rows[v.focus]?.id, held = fid && BOOK_TRAVEL_ROW.test(fid) && v.rows[v.focus]?.enabled ? { id: fid, progress: holdShare(bookList, TUNING.holdList.hold) } : undefined; drawHubMenu({ ...base, sel: v.focus, title: bookTabName(tab), lines: [villagesStatus()], slots: bookSlots(v.total), rows: v.rows, held, ...(v.marks ? { scroll: v.marks } : {}) }); return } // (Q655: a scrolled list like the Crew tab; the village row being held shows its ring)
   const b = bookInfoNow(), iv = menuView(bookList, bookSpecNow(q)), hid = iv.rows[iv.focus]?.enabled && isBookHoldRow(iv.rows[iv.focus]!.id) ? iv.rows[iv.focus]!.id : undefined, held = tab === 'inventory' && hid ? { id: hid, progress: holdShare(bookList, TUNING.holdList.hold) } : undefined // (Q591 slice 7: the lumber row is held: its ring)
   drawHubMenu({ ...base, title: bookTabName(tab), lines: bookInfoStatus(tab, b), rows: questMenuRows(q), held, preview: tab === 'ship' && logoAtlas ? { tile: logoAtlas.tile(playerLogo.icon), color: logoColor(playerLogo.colour) } : undefined })
@@ -4485,7 +4629,7 @@ let mapView: MapView = { cx: 0, cz: 0, zoom: 1 }
 /** Makes `w` the waypoint; saved per seed in free sailing when `save` (scenes keep theirs in memory). */
 function setWaypointNow(w: Waypoint | null, save = true): void {
   waypoint = w
-  highlightList = buildHighlights({ waypoint })
+  highlightList = buildHighlights({ waypoint, raceMark: raceMarkNow() })
   if (save && persistent && world) saveWaypoint(world.seed, w)
 }
 /** Q655: the map's hold on a village with a dock (src/sim/fastTravel.ts MapHold; undefined = none), and whether the touch finger / WP button was already down last frame (a hold begins when it goes down). */
@@ -5108,6 +5252,10 @@ async function gameInit(): Promise<void> {
     /** The lighthouses (Q268) of this scene's seed, for the screenshots: position, tower base height, lamp position and where the beam points now. */
     lighthouses: () => lighthouseList.map((l) => ({ id: l.id, source: l.source, x: l.x, z: l.z, baseY: l.baseY, lamp: lampPos(l), angle: beamAngle(l, lighthouseSpin()), lit: l.lit })),
     /** Q238: the houseboat villages (marinas) of this scene's seed, for the screenshots and tests: place, size, the walkway's end, the mooring, the houseboats and the marks the maps show now. */
+    race: () => ({ phase: race?.phase, vi: race?.vi, next: race?.next, t: race?.t, voided: race?.voided, vessel: race?.vessel, hud: raceHudNow(), quitT: raceQuitT, offer: interactNow?.kind, mark: raceMarkNow(), want: raceWant, book: raceBook, courses: TERRAIN_DUNES() ? [] : getCourses(SEED).map((c) => ({ vi: c.vi, name: c.name, length: Math.round(c.length), marks: c.marks.map((m) => ({ x: Math.round(m.x), z: Math.round(m.z), heading: m.heading, half: m.half, kind: m.kind })) })) }), // Q239: the race state for tests and screenshots
+    raceArm: (vi: number) => { race = armRace(vi, playerVessel); raceQuitT = 0; raceQuitLatch = false }, // (Q239: arm a race at once, as the Mayor's row does at the undocking)
+    raceSet: (p: Partial<Race>) => { if (race) Object.assign(race, p) },
+    raceBookSet: (b: RaceBook) => { raceBook = b },
     marinas: () => ({ list: TERRAIN_DUNES() ? [] : getMarinas(SEED).map((m) => ({ index: m.index, name: m.name, size: m.size, x: m.x, z: m.z, yaw: m.yaw, cx: m.cx, cz: m.cz, reach: m.reach, uEnd: m.uEnd, harbor: m.harbor, quay: m.quay, walkEnd: m.walkEnd, houses: m.houses.map((h) => { const [x, z] = marinaPoint(m, h.u, h.v); return { model: h.model, u: h.u, v: h.v, side: h.side, length: h.length, x, z, y: heightAt(SEED, x, z) } }), lanterns: m.lanterns, groundY: heightAt(SEED, m.cx, m.cz) })), marks: marinaMarks() }),
     /** The outcrops (rock villages, Q286) of this scene's seed, for the screenshots: centre, size, top height, the foot of the staircase and the spots. */
     outcrops: () => getOutcrops(SEED).map((o) => ({ index: o.index, x: o.x, z: o.z, w: o.w, d: o.d, tiers: o.tiers, baseY: o.baseY, top: outcropGround(o, o.x, o.z), stairs: o.stairs, spots: o.spots })),
@@ -5209,7 +5357,7 @@ function resetEverything(): void {
   const seed = world?.seed
   shelfNow = undefined; closeRetake()
   if (persistent && seed !== undefined) void photoStore.clear(seed) // (Q660 S1c: the world's kept photos go with the rest; async, nothing waits for it)
-  const cleared = !persistent || seed === undefined ? true : [clearProgress(seed), clearFelled(seed), clearLogs(seed), clearRun(seed), clearTraffic(seed), clearRescue(seed), clearTrails(seed), clearAgents(seed), clearWeather(seed), clearTrains(seed), clearWaypoint(seed), clearDockProgress(seed), clearEvents(seed), clearPlayerLogo(seed), clearVessel(seed), clearPirates(seed), clearFight(seed), clearLossPending(seed), clearScatter(seed), clearPurse(seed), clearSkills(seed), clearStorms(seed), clearFinds(seed), clearStory(seed), clearAlmanac(seed), clearCargo(seed), clearCharacters(seed)].every(Boolean) // all twenty-seven run, whatever one returns
+  const cleared = !persistent || seed === undefined ? true : [clearProgress(seed), clearFelled(seed), clearLogs(seed), clearRun(seed), clearTraffic(seed), clearRescue(seed), clearTrails(seed), clearAgents(seed), clearWeather(seed), clearTrains(seed), clearWaypoint(seed), clearDockProgress(seed), clearEvents(seed), clearPlayerLogo(seed), clearVessel(seed), clearPirates(seed), clearFight(seed), clearLossPending(seed), clearScatter(seed), clearPurse(seed), clearSkills(seed), clearStorms(seed), clearFinds(seed), clearStory(seed), clearAlmanac(seed), clearCargo(seed), clearCharacters(seed), clearRaces(seed)].every(Boolean) // all twenty-eight run, whatever one returns
   persistent = false // setVillage's own save of the world being left must not write the old state back
   felledDirty = false
   progressDirty = false
@@ -5423,7 +5571,7 @@ function readControls(): Frame {
   touch.glassChoice = glass.on && !!retake?.ready // Q674: the retake panel's rows take the fingers
   touch.photoOn = glass.on && cameraNow() && !retake // Q678: the PHOTO button of the spyglass, only with Harold's camera (Q660 S2)
   touch.aimOn = !!aimNow && !glass.on && !fight?.aim && !fight?.show && !outScene && !titleUp && !pause.paused && !touch.viewOn // Q497: the AIM button only while Square would work
-  touch.holdProgress = actHoldT > 0 ? Math.min(1, actHoldT / TUNING.dock.actionHold) : interactNow?.kind === 'shout' ? Math.min(1, shoutHoldT / TUNING.dock.holdSeconds) : dock.phase === 'holding' ? Math.min(1, dock.hold / TUNING.dock.holdSeconds) : trainDock.phase === 'holding' || trainRiding(trainDock) ? Math.min(1, trainDock.hold / TUNING.dock.holdSeconds) : 0
+  touch.holdProgress = raceQuitT > 0 ? Math.min(1, raceQuitT / TUNING.races.quitHold) : actHoldT > 0 ? Math.min(1, actHoldT / TUNING.dock.actionHold) : interactNow?.kind === 'shout' ? Math.min(1, shoutHoldT / TUNING.dock.holdSeconds) : dock.phase === 'holding' ? Math.min(1, dock.hold / TUNING.dock.holdSeconds) : trainDock.phase === 'holding' || trainRiding(trainDock) ? Math.min(1, trainDock.hold / TUNING.dock.holdSeconds) : 0
   setTouchMode(touch, titleUp ? 'menu' : pause.map ? 'map' : pause.paused ? 'menu' : (fight?.aim || fight?.show || outScene) ? 'battle' : glass.on ? 'glass' : questsOpen ? 'quests' : lookS.on ? 'look' : anyCine() ? 'cinematic' : anyMenu() ? (talkUp() ? 'talk' : 'dock') : 'play')
   touchOut = consumeTouch(touch) // taps and drags since the last tick (zero while the pad or keys are in use: their fingers were released)
   for (const c of touchOut.pressed) pressed.add(c)
@@ -5657,16 +5805,19 @@ function gameUpdateBody(): void {
     if (world && dockOfferNow) { const sp = speakerForNow(dockOfferNow.vi, 'mayor'); if (sp) preloadPortrait(sp.model) } // (the mayor's atlas is fetched while the offer is up, ready by the time the menu opens)
     const fighting = !!fight || !!blackout || !!outScene // (Q376 / Q497: no dock, shout, train or traveller offer during a fight)
     if (undockLock >= 0 && (!TUNING.dock.undockLock || !world?.villages[undockLock] || !nearVillage(world.villages[undockLock]!.village, sim.x, sim.z, TUNING.dock.offerRange + TUNING.dock.rearmMargin, SHOUT_RANGE + TUNING.dock.rearmMargin))) undockLock = -1 // out of reach of the village's offers: it may be docked at again on the way back (2026-11-23: just past the offer ranges)
-    dockOfferNow = world && idleish && !trainOn && !boardHint && !pause.map && !fighting ? offerDock(dockPlaces().filter((e) => e.vi !== undockLock), sim, claimsOf) : undefined
+    const racingNow = raceOffersOff(race) // Q239: a race is running: every sailing offer is off, Cross means 'quit'
+    dockOfferNow = world && idleish && !trainOn && !boardHint && !pause.map && !fighting && !racingNow ? offerDock(dockPlaces().filter((e) => e.vi !== undockLock), sim, claimsOf) : undefined
     if (dock.phase !== 'holding') dockOfferNow = applyAvailability(dockOfferNow, !!boarding || !!landing, dockFeasible) // busy / no way from here: said instead of 'hold to dock' (a running hold keeps its offer)
-    shoutOfferNow = world && !SCENE && idleish && !trainOn && !boardHint && !pause.map && !boarding && !landing && !fighting ? shoutOffer(foundVillages().filter((e) => e.vi !== undockLock), sim) : undefined // (the village just left is skipped, so a neighbour in reach is still offered; Q343: free sailing only; test scenes are the perfect world)
+    shoutOfferNow = world && !SCENE && idleish && !trainOn && !boardHint && !pause.map && !boarding && !landing && !fighting && !racingNow ? shoutOffer(foundVillages().filter((e) => e.vi !== undockLock), sim) : undefined // (the village just left is skipped, so a neighbour in reach is still offered; Q343: free sailing only; test scenes are the perfect world)
     applyTrainPilot()
-    const trainFree = !fighting && !kinematic(dock) && !!world && !pause.map && !boardHint && !!trainsState && trainDock.cooldown <= 0 && (trainDock.phase === 'idle' || trainDock.phase === 'prompt' || trainDock.phase === 'holding') // (stranded travellers and docks come first: src/sim/dockFlow.ts interactOffer)
+    const trainFree = !fighting && !racingNow && !kinematic(dock) && !!world && !pause.map && !boardHint && !!trainsState && trainDock.cooldown <= 0 && (trainDock.phase === 'idle' || trainDock.phase === 'prompt' || trainDock.phase === 'holding') // (stranded travellers and docks come first: src/sim/dockFlow.ts interactOffer)
     const trainCand = trainFree ? trainOffer(trainsState!, sim, freeze.frozen) : undefined
     const fightOk = canFight() // (a wreck within reach can be salvaged)
-    wreckOfferNow = fightOk ? wreckNear(pirates, sim.x, sim.z, 18, SEED) : undefined // (Q681: not one under the sand)
-    { const n = findsOn && !shipKin() && !fighting && !vig ? findNear(findList, sim.x, sim.z, findExposed) : undefined; findOfferNow = n ? { find: n.find, state: speedOf(sim) > TUNING.finds.offerSpeed ? 'tooFast' : 'ok' } : undefined } // Q440
-    interactNow = shipKin() || dock.phase === 'waiting' || fighting ? undefined : interactOffer(boardHint, dockOfferNow, undockLock >= 0 && homecomingVillage() === undockLock ? undefined : landHint, trainCand, shoutOfferNow, { wreck: !!wreckOfferNow }, findOfferNow ? { kind: findAction(findOfferNow.find.kind), state: findOfferNow.state } : undefined)
+    wreckOfferNow = fightOk && !racingNow ? wreckNear(pirates, sim.x, sim.z, 18, SEED) : undefined // (Q681: not one under the sand)
+    { const n = findsOn && !shipKin() && !fighting && !vig && !racingNow ? findNear(findList, sim.x, sim.z, findExposed) : undefined; findOfferNow = n ? { find: n.find, state: speedOf(sim) > TUNING.finds.offerSpeed ? 'tooFast' : 'ok' } : undefined } // Q440
+    const offerBase = shipKin() || dock.phase === 'waiting' || fighting ? undefined : interactOffer(boardHint, dockOfferNow, undockLock >= 0 && homecomingVillage() === undockLock ? undefined : landHint, trainCand, shoutOfferNow, { wreck: !!wreckOfferNow }, findOfferNow ? { kind: findAction(findOfferNow.find.kind), state: findOfferNow.state } : undefined)
+    interactNow = (racingNow || (race && !offerBase && !fighting && !shipKin() && dock.phase !== 'waiting')) ? { kind: 'quitRace', state: 'ok' } : offerBase // (Q239: while racing the one offer is QUIT; an armed race with no other offer showing can be quit the same way)
+    stepRaceQuit(act.dockHold && !shipKin(), !!offerBase && !racingNow)
     const trainWants = interactNow?.kind === 'train', trainMenu = trainDock.phase === 'locked'
     const listMode = act.mode === 'dock' && visitListUp() && !trainMenu // Q471: the village list (not the train menu)
     const hasSpeaker = act.mode === 'dock' && !trainMenu && !!speakerViewNow(SCREEN_ROLE[visitScreen]) // (the same flag for the pointer and the drawing: the rows must be where they are drawn; the train menu has no speaker in this phase)
@@ -5720,9 +5871,11 @@ function gameUpdateBody(): void {
       blocked: cinematic(dock) && !dock.makingWay && dockBlocked(), ship: { x: sim.x, z: sim.z, heading: sim.heading, speed: speedOf(sim) }, dt: 1 / 60,
     })
     const tr = runTrainFlow({ offer: trainWants ? trainCand : undefined, holdDown: act.dockHold && !pause.paused, busy: !!boarding || !!landing || kinematic(dock), skip: skipNow && trainOn, lapse: trainLapse, steer: leaveSteerNow(padStick.x) }) // (Q584: the train menu is run as a hold list above)
+    const racePrev = { x: sim.x, z: sim.z } // (Q239: the race follows the segment the ship sails this tick)
     if (dr.pose) applyDockPose(dr.pose)
     else if (tr.pose) { applyDockPose(tr.pose); if (trainLapse > 0 || tr.events.some((e) => e.type === 'aborted')) jumpWatch.respawn('player') } // (Q639: the catch-up's ship was carried tick by tick; the lapse's end is a declared relocation all the same)
     else if (!trainKinematic(trainDock) && !glass.on && !fight?.aim && !fight?.show && !freeze.scene) { const mine = fight ? shipOf(fight.f, 'you:0') : undefined, pm = skillMuls(mine ? mine.skills : crewNow()).speed; sim.speedMul = pm; sim.turnMul = pm; stepShip(sim, vig || dockBuild || dock.phase === 'waiting' ? { steer: 0, gearDelta: 0, brake: 1, boost: 0, throttle: 0 } : fight?.on ? { ...input, throttle: (input.throttle ?? 0) * (shipOf(fight.f, 'you:0') ? sailMulOf(shipOf(fight.f, 'you:0')!) : 1) } : input, windNow(), SEED, 1 / 60, colliders) } // (Q347: during a scene the controls are off and the ship brakes to a stop; Q657 S2: the Pilot sets speedMul / turnMul: the crew's, or in a fight the fight's saved skills, the one source gunnery reads too)
+    stepRaceNow(racePrev, input.boost ?? 0, wdt > 0 ? 1 / 60 : 0)
     for (const e of dr.events) onDockEvent(e)
     if (world) { const h = takeHail(traffic, world.routes, dock.phase === 'waiting', anyCine() || anyMenu()); if (h) notify(dockText('hail', { village: world.villages[originOf(world.routes[h.route]!, h.leg)]?.name }), 4) } // Q455: a leaving ship the parked boat holds hails once (nothing moves the boat)
     for (const e of tr.events) onTrainEvent(e)
@@ -6072,6 +6225,26 @@ function drawClock(): void {
   if (freeze.frozen) drawTextScreen('TIME FROZEN', vec2(ex, e.y + 0.25 * e.h), fitSize(11, e.w, L.size.extra * 1.4, 9), new Color(0.45, 0.85, 1), 3, BLACK, align) // debug time freeze (Cross / B + L1): stays up until toggled
 }
 
+/** Q239: the race timer ('0:24.6 · Mark 3 of 6', 'Start' while armed): the HUD layout's `race` rect, centred, gold-white on a dark backing (nothing in the centre of the screen: the top band). */
+function drawRaceTimer(): void {
+  const text = raceHudNow()
+  if (!text) return
+  const L = hudNow(), r = L.race, size = fitSize(text.length, r.w, L.touch ? 20 * L.scale : 34 * L.scale, 11), w = Math.min(r.w, textWidth(text.length, size) + 28 * L.scale)
+  drawRect(vec2(r.x + r.w / 2, r.y + r.h / 2), vec2(w, Math.min(r.h, size * 1.5)), new Color(0.04, 0.05, 0.09, 0.45), 0, false, true)
+  drawTextScreen(text, vec2(r.x + r.w / 2, r.y + r.h / 2), size, new Color(1, 0.9, 0.45), 3, BLACK, 'center', undefined, undefined, r.w)
+  const mk = raceMarkNow() // (Pavel's play-test 2026-11-26: which way is the gate? A gold arrow under the line points at the next gate / mark as seen from the camera: up = straight ahead on screen)
+  if (!mk || !cam) return
+  const vx = mk.x - sim.x, vz = mk.z - sim.z, len0 = Math.hypot(vx, vz)
+  if (len0 < 1) return
+  const [fx, fz] = forward(cam.yaw + Math.PI) /* (the orbit's yaw points from the ship to the EYE: the view looks the other way) */, ahead = (vx * fx + vz * fz) / len0, side = (vx * -fz + vz * fx) / len0
+  const d = vec2(side, -ahead).normalize(), n = vec2(-d.y, d.x), k = (L.touch ? 0.7 : 1) * L.scale, ax = r.x + r.w / 2, ay = r.y + r.h / 2 + Math.min(r.h, size * 1.5) / 2 + 26 * k
+  const P = (x: number, y: number) => vec2(x, -y) // (drawPoly's local y is flipped against the screen's)
+  const gold = new Color(1, 0.84, 0.3), tail = d.scale(-14 * k), head = d.scale(8 * k)
+  drawLine(vec2(ax + tail.x, ay + tail.y), vec2(ax + head.x, ay + head.y), 6 * k, gold, vec2(), 0, false, true)
+  const tip = d.scale(12 * k), b1 = d.scale(-6 * k).add(n.scale(10 * k)), b2 = d.scale(-6 * k).add(n.scale(-10 * k))
+  drawPoly([P(tip.x, tip.y), P(b1.x, b1.y), P(b2.x, b2.y)], gold, 0, BLACK, vec2(ax + head.x, ay + head.y), 0, false, true)
+}
+
 /** Speed (bottom right; Q328: knots only, one line). The gears are removed for now: R2 is the throttle. */
 function drawSpeed(): void { // Q364: a bar like the touch throttle lever (dark backing, a pale track, the yellow fill and thumb), 0 to the top gear's speed; no number
   const L = hudNow(), b = speedBar(L.speed, speedOf(sim), vesselCls().speed, L.scale)
@@ -6199,6 +6372,14 @@ function drawBoardHint(family: ReturnType<typeof padFamilyOf> | null): void {
     drawTextScreen(text, vec2(g.tx, y + 2 * k), g.size, WHITE, 3, BLACK, 'left')
     return
   }
+  if (io.kind === 'quitRace') { // Q239: a race (armed with no other offer, or running): hold to quit it (touch: the QUIT button and its ring)
+    if (touchWidgets()) return
+    const text = raceText('quitHint'), g = group(text)
+    drawGlyph(family ? padGlyphId(family, 'south') : 'key_e', g.gx, y, 44 * k, 1)
+    if (raceQuitT > 0) drawHoldRing(g.gx, y, 32 * k, raceQuitT / TUNING.races.quitHold)
+    drawTextScreen(text, vec2(g.tx, y + 2 * k), g.size, WHITE, 3, BLACK, 'left')
+    return
+  }
   const slow = io.state === 'tooFast'
   if (slow) { say(io.kind === 'land' ? 'Slow down to bring them home' : 'Slow down to take them aboard'); return }
   if (touchWidgets()) return
@@ -6293,12 +6474,12 @@ function gameRenderPostBody(): void {
     if (track) { const touch = touchWidgets(); drawNowPlaying(W, H, menuPanel(menuLay(touch), W, touch), touch ? (touchDom?.layout().scale ?? 1) : Math.max(0.5, Math.min(W / 1280, H / 720)), track) } }
   if (TUNING.ship.windEnabled && !pause.map && !cine) drawWindCompass(110, H - 120)
   const touchPaused = touchWidgets() && pause.paused // the touch pause menu fills the screen: no clock or speed over its rows
-  if (!pause.map && !touchPaused && !cine && !fight?.aim && !glass.on && !(docked && touchWidgets())) { drawSpeed(); drawClock() }
+  if (!pause.map && !touchPaused && !cine && !fight?.aim && !glass.on && !(docked && touchWidgets())) { drawSpeed(); drawClock(); drawRaceTimer() }
   if (!pause.map && !pause.paused && !cine && !docked && !fight?.aim && !glass.on && settings.minimap !== 'off') {
     drawMinimap({
       rect: hudNow().minimap, mode: settings.minimap, northUp: settings.minimapNorthUp,
       seed: SEED, dunesOnly: TERRAIN_DUNES(), explored: mapEx(), fogVersion, found: mapReveal ? -1 - discovery.found.length : discovery.found.length, ship: sim, now: performance.now() / 1000,
-      data: minimapData, waypoint, traders: minimapTraders(), pirates: piratePoints(), storms: stormPoints(), finds: findsOn ? findMarks : undefined, statue: edithMark(), ghost: ghostOn && ghostNow ? ghostNow : undefined, stranded: strandedMarks(), homeBound: homeBoundMarks(), outcrops: outcropMarks(), marinas: marinaMarks(), lighthouses: lighthouseMarks(), rail: railMarks(), trains: trainDots(), forestPosts: forestMarks(), animals: animalDots(), wind: TUNING.ship.windEnabled ? windNow() : undefined,
+      data: minimapData, waypoint, raceMark: raceMarkNow(), traders: minimapTraders(), pirates: piratePoints(), storms: stormPoints(), finds: findsOn ? findMarks : undefined, statue: edithMark(), ghost: ghostOn && ghostNow ? ghostNow : undefined, stranded: strandedMarks(), homeBound: homeBoundMarks(), outcrops: outcropMarks(), marinas: marinaMarks(), lighthouses: lighthouseMarks(), rail: railMarks(), trains: trainDots(), forestPosts: forestMarks(), animals: animalDots(), wind: TUNING.ship.windEnabled ? windNow() : undefined,
     })
   }
   if (!pause.map && !pause.paused && !cine && !docked && !fight?.aim && !glass.on && settings.minimap === 'off') drawPosition(hudNow().minimap, sim.x, sim.z, false, hudNow().safe) // Q275: the position stays when the minimap is off (Q434: bottom-left corner)
