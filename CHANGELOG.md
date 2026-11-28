@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Storm music (Q558 slice 3, Pavel 2026-11-27): inside a dust storm the music changes. Struck singing bowls ring out every few seconds (more often and louder deeper in, at most three audible at once) over a low drone, and the normal music (the playlist or the live synth) fades down to about a quarter and comes back when the storm has passed. The bowls and drone count as music (Music off or its volume slider silences them); the roaring wind stays a sound. Tool: tools/bowl-check.mjs writes the bowl and a stretch of storm music to a WAV file.
 - Ships and pirates and dust storms (Q558 slice 2, Pavel 2026-11-27): a trade ship that sees a storm coming works out whether it can reach its destination first (it carries on), else whether it can get back to the village it left (it turns round and sails home), else it stops and waits where it is until the storm has passed. Ships waiting at a berth stay there while a storm is at or coming to the berth and they could not finish their trip in time, and a moored skiff does not set out into a storm. Pirates are used to storms: their shots suffer only half the dust penalty, and a pirate inside a storm sees you before you can see it.
 - Choose the music's instruments (Q735): in the pause menu's Sound tab, Instrument By region lets you pick the instrument of each area (dunes, flats, badlands, green land, forest), or pick one instrument for the whole game. The list of pieces moved to its own Music tab.
 - Waiting in line at a village dock no longer shows a Skip button that did nothing.

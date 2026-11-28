@@ -5,6 +5,7 @@ import { TUNING } from '../sim/tuning.ts'
 import type { MusicEngineMode } from '../sim/musicEngine.ts'
 import type { MusicArea } from '../sim/musicArea.ts'
 import { createLiveMusic } from './liveMusic.ts'
+import { createStormMusic, duckGain, type StormMusic } from './stormMusic.ts'
 import { chooseMusicEngine, decodeMusicResume, encodeMusicResume, musicFile, nextEnabledTrack, type AudioMix, type ThumpEvent } from './mix.ts'
 import { UI_CLIP, UI_SOUNDS } from './uiSounds.ts'
 
@@ -24,6 +25,8 @@ export interface AudioOut {
   ui(clip: string, rate?: number, delay?: number): void
   /** Music bus gain 0..1 (src/audio/mix.ts musicGain): its own bus, straight to the speakers (not through the compressor, which would pump the piano), up while paused / on the map. */
   setMusic(g: number): void
+  /** Q558 S3: the storm's strength 0..1 at the ship and the frame's seconds: ducks the playlist / live synth (TUNING.stormLook.duck) and plays the storm's singing bowls + drone on the music bus (Music off = silent; nothing runs with no storm). */
+  setStorm(strength: number, dt: number): void
   /** The file stem of the music being heard now (e.g. 'reverie'), or null (Music off, not started, locked, or the tab hidden). */
   musicPlaying(): string | null
   /** Q730: the instrument heard now (src/sim/musicArea.ts; the piano wherever no area version can play: .m4a, a missing file, the live bank not loaded), or null when `musicPlaying()` is null. */
@@ -95,6 +98,7 @@ export function createAudio(base = './', playlist: readonly string[] = ['reverie
   let wantMaster = 0, wantUi = 0
   let uiBus: GainNode | undefined
   let musicBus: GainNode | undefined, wantMusic = 0
+  let playBus: GainNode | undefined, stormMusic: StormMusic | undefined, wantStorm = 0 // (Q558 S3: playBus = the playlist / live synth's own gain (the storm duck) before the music bus; the bowls go straight to the music bus)
   let music: MusicBackend | undefined
   const clips = new Map<string, AudioBuffer>() // decoded once, after the first gesture (the context exists then)
 
@@ -125,6 +129,10 @@ export function createAudio(base = './', playlist: readonly string[] = ['reverie
     musicBus = c.createGain()
     musicBus.gain.value = wantMusic
     musicBus.connect(c.destination)
+    playBus = c.createGain()
+    playBus.gain.value = duckGain(wantStorm)
+    playBus.connect(musicBus)
+    stormMusic = createStormMusic(c, musicBus)
     noise = c.createBuffer(1, c.sampleRate * 2, c.sampleRate)
     const d = noise.getChannelData(0)
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1 // audio is not part of the deterministic sim
@@ -191,7 +199,7 @@ export function createAudio(base = './', playlist: readonly string[] = ['reverie
     const mkSlot = (): Slot => {
       const el = new Audio(), gain = c.createGain(), source = c.createMediaElementSource(el)
       el.preload = 'auto'
-      source.connect(gain); gain.connect(musicBus!)
+      source.connect(gain); gain.connect(playBus!)
       return { el, gain, source }
     }
     const slots = [mkSlot(), mkSlot()]
@@ -350,7 +358,7 @@ export function createAudio(base = './', playlist: readonly string[] = ['reverie
   }
   const pickEngine = (): 'live' | 'recorded' => (liveFailed ? 'recorded' : chooseMusicEngine(engineSetting, { mobile, worklet: typeof AudioWorkletNode !== 'undefined' && window.isSecureContext }))
   const makeBackend = (c: AudioContext, kind: 'live' | 'recorded'): MusicBackend => {
-    const b = kind === 'recorded' ? fileBackend(c) : (liveBackend = createLiveMusic(c, musicBus!, base, liveHooks()))
+    const b = kind === 'recorded' ? fileBackend(c) : (liveBackend = createLiveMusic(c, playBus!, base, liveHooks()))
     b.setArea(area, 0) // (Q350: before its first load, so the piece starts in the current area's instrument)
     return b
   }
@@ -423,6 +431,12 @@ export function createAudio(base = './', playlist: readonly string[] = ['reverie
       if (ctx && musicBus) musicBus.gain.setTargetAtTime(g, ctx.currentTime, 0.15)
       if (g > 0) playMusic()
       else if (music && !music.paused()) music.pause() // (Music off: stop where it is, it goes on from there)
+    },
+    setStorm(strength, dt) {
+      wantStorm = strength
+      if (!ctx || !playBus || ctx.state !== 'running') return
+      playBus.gain.setTargetAtTime(duckGain(strength), ctx.currentTime, 0.5)
+      if (wantMusic > 0) stormMusic?.update(strength, dt); else stormMusic?.update(0, dt) // (Music off: the bowls stop striking and the drone dies away)
     },
     nextMusic() {
       if (!music) return null
