@@ -126,7 +126,7 @@ describe('About tab (Q362; it replaced the About row and the pop-up panel)', () 
   })
   it('the version line names the version, the build and its date; the source link is the public code browser', () => {
     expect(fillAbout(ABOUT_TEXT.version, { version: '0.0.1', build: 'd2b58ce', date: '2026-11-15' })).toBe('Version 0.0.1, build d2b58ce (2026-11-15)')
-    expect(SOURCE_URL).toBe('https://code.fuzzyworld.net/shifting-sands/')
+    expect(SOURCE_URL).toBe('https://github.com/PavelFuzzyworld/shifting-sands')
     expect(ABOUT_TEXT.credits.join(' ')).toMatch(/xUMR.*CC BY 4\.0/) // (the controller drawings need their credit)
     expect(ABOUT_SECTIONS.flatMap((p) => p.lines).join(' ')).toMatch(/xUMR/) // and it is in the text
   })

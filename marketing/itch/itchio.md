@@ -19,7 +19,7 @@ Steam's version of the same data: `marketing/steam/store-page.md`.
 | 6 | Cover image | Pavel (photo editor) | not started | Q344 |
 | 7 | Screenshots | Claude (spec file + tool) | done 2026-11-26: `npm run shots -- --store itch` writes 8 at 1920x1080 into `marketing/itch/screenshots/` (made on demand, not committed: today they equal the Steam set), spec `marketing/shots.json` | Q430 |
 | 8 | Gameplay video / trailer | Claude (scripted) | not started | Q345 |
-| 9 | Upload (HTML5 zip) | Claude (CI build, code.fw link) | local zip done 2026-11-26: `npm run itch:zip` -> `dist-itch-zip/shifting-sands-<version>-html5.zip` (main 2026-11-28: 582 files, 274 MB unpacked, 263 MB zipped; about 259 MB of it is music, mostly the Q350 area-instrument recordings; inside itch's limits of 1000 files / 500 MB unpacked / 200 MB a file / 1 GB upload); CI-built download waits on fw CI artifacts (fuzzyworld-tools) | Q431, Q390 |
+| 9 | Upload (HTML5 zip) | Claude (CI build, code.fw link) | local zip done 2026-11-26: `npm run itch:zip` -> `dist-itch-zip/shifting-sands-<version>-html5.zip` (main 2026-11-28: 582 files, 274 MB unpacked, 263 MB zipped; about 259 MB of it is music, mostly the Q350 area-instrument recordings; inside itch's limits of 1000 files / 500 MB unpacked / 200 MB a file / 1 GB upload); built on GitHub since 2026-11-28 (`.github/workflows/itch.yml`: tags -> Release asset, Run workflow -> artifact) | Q431, Q390 |
 | 10 | Genre, tags, custom noun, release status, pricing | Pavel decided 2026-11-28 (section 2) | done | Q429 |
 
 ## 2. Form fields
@@ -123,7 +123,7 @@ an AI wrote that tool or code. Only content an AI itself produced (text, drawn i
 | Cover image | 630x500 recommended (315x250 minimum; check the form) | Pavel, photo editor | Q344 |
 | Screenshots | 1920x1080, `marketing/itch/screenshots/` (generated, git-ignored; from `marketing/shots.json`: add, drop or reorder shots there) | `npm run shots -- --store itch` | Q430 |
 | Gameplay video / trailer | YouTube or Vimeo link | scripted capture + ffmpeg | Q345 |
-| Upload: HTML5 zip | `npm run itch:zip` (today, local); later the CI build job, linked from code.fuzzyworld.net | Q431 |
+| Upload: HTML5 zip | `npm run itch:zip` (local), or GitHub Actions: the "itch zip" workflow (a version tag attaches the zip to the GitHub Release; Run workflow keeps it as a 30-day artifact) | Q431 |
 | Background / banner (optional) | | later | |
 
 ## 7. Open decisions (Pavel)

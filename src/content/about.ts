@@ -1,6 +1,6 @@
 // PLACEHOLDER (Q304): Pavel rewrites all text before launch. The words of the pause menu's About tab (Q362, drawn by src/ui/pauseMenu.ts; it replaced the separate About pop-up) and of the
 // "now playing" title on the pause screen (src/ui/nowPlaying.ts). Keep the ids; change the words freely. Links are not words: SOURCE_URL is the public code browser, DIARY_URL the developer diary (Q574).
-export const SOURCE_URL = 'https://code.fuzzyworld.net/shifting-sands/'
+export const SOURCE_URL = 'https://github.com/PavelFuzzyworld/shifting-sands' // (GitHub since 2026-11-28, Pavel: the code.fuzzyworld.net pages are private now)
 /** The developer diary on the real site (Q574: one page per release, built from docs/releases/ by tools/diary.ts). The itch build links here; the web builds use their own copy (src/main.ts diaryUrl). */
 export const DIARY_URL = 'https://apps.fuzzyworld.net/shifting-sands/releases/'
 
