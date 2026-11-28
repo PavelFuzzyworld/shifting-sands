@@ -51,6 +51,14 @@ The description is player-facing text, so Pavel writes it himself (Q432). These 
 - Made for a controller; keyboard, mouse and touch also work.
 - Free edition built from an MIT-licensed codebase; music is public-domain classical piano; 3D models are Kenney's CC0 packs.
 
+### Pavel's words
+
+This is a [Game Off 2026](https://itch.io/jam/game-off-2026) entry (theme: **SHIFT**): Shifting Sands, a game where you sail a ship across a desert and try to bring balance to a wrecked world, while trying to find your way home.
+
+This game was built for a controller first (tested on PS5 DualSense) uses in-browser generated music that changes as you travel across the multiple regions of the world. You have to find lost villagers, restore battered docks, fight pirates, and establish trade routes.
+
+This game is coded by Claude Code, but all the graphical assets are open source, care of the good folks at [Kenney.nl](https://kenney.nl/), and the music is a dozen public domain pieces played in the browser.
+
 ## 4. AI disclosure
 
 itch's form (seen 2026-11-18): "What kind of AI generated content is used?" with four boxes, **Graphics**, **Sounds**,
