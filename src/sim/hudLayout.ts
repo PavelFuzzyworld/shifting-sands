@@ -14,7 +14,7 @@ import { TOUCH_TOP_BAND, bandGap } from './villageMenu.ts'
 export interface HudRect { x: number; y: number; w: number; h: number }
 /** What the layout needs of the touch widgets (a TouchLayout fits this): the safe area and the rectangles that carry fingers. */
 export interface HudTouchInput { scale: number; safe: HudRect; lever: HudRect; interact: HudRect; minimap: HudRect; buttons: Readonly<Record<string, HudRect>> }
-export interface HudOptions { touch?: HudTouchInput }
+export interface HudOptions { touch?: HudTouchInput; /** Q717: the compass strip is on (default true). Touch only: with it off the race line keeps its old place in the top band. */ compass?: boolean }
 
 export interface HudLayout {
   touch: boolean
@@ -36,6 +36,8 @@ export interface HudLayout {
   speed: HudRect
   /** 'Waypoint 420 m NE', left-aligned. */
   waypoint: HudRect
+  /** Q717 (Pavel 2026-11-27): the compass strip along the top. Desktop: the top centre (above the race line). Touch: the free stretch of the top band between the minimap and the first button (the same gap a fight's toasts use), level with the buttons; undefined when that stretch is under 140 px wide (a phone too narrow to read it). */
+  compass: HudRect | undefined
   /** The debug scene line, left-aligned (may wrap). */
   scene: HudRect
   /** Bottom band, upper slot: the interaction prompt or the reason it cannot be used (stays while it applies). */
@@ -70,7 +72,7 @@ export const speedLabel = (ms: number): string => `${(ms * KNOTS_PER_MS).toFixed
 
 export function hudLayout(w: number, h: number, o: HudOptions = {}): HudLayout {
   const t = o.touch
-  if (t) return touchHud(t)
+  if (t) return touchHud(t, o.compass !== false)
   const k = desktopScale(w, h), m = 16 * k
   const safe: HudRect = { x: 0, y: 0, w, h }
   const centre: HudRect = { x: 0.25 * w, y: 0.2 * h, w: 0.5 * w, h: 0.6 * h }
@@ -83,17 +85,19 @@ export function hudLayout(w: number, h: number, o: HudOptions = {}): HudLayout {
   const colW = Math.min(300 * k, centre.x - m - 4 * k)
   const waypoint: HudRect = { x: m, y: m + 2 * r + 6 * k, w: colW, h: 30 * k }
   const sx = m + 2 * r + 12 * k
-  const scene: HudRect = { x: sx, y: m, w: Math.max(100, clockExtra.x - 12 * k - sx), h: 44 * k }
+  const compass: HudRect = { x: centre.x, y: m, w: centre.w, h: 30 * k }
+  const raceRect: HudRect = { x: centre.x, y: m + 38 * k, w: centre.w, h: 40 * k } // (below the compass strip)
+  const scene: HudRect = { x: sx, y: raceRect.y + raceRect.h + 4 * k, w: Math.max(100, clockExtra.x - 12 * k - sx), h: Math.max(20 * k, Math.min(44 * k, centre.y - (raceRect.y + raceRect.h + 4 * k))) } // (Q717: under the compass strip and the race line, so a race test scene's lines do not overlap; a debug line, test scenes only)
   const toast: HudRect = { x: centre.x, y: h - 44 * k, w: centre.w, h: 38 * k }
   const prompt: HudRect = { x: centre.x, y: toast.y - 2 * k - 72 * k, w: centre.w, h: 72 * k }
   return {
-    touch: false, scale: k, safe, centre, minimap, clock, clockExtra, status, speed, waypoint, scene, prompt, toast, race: { x: centre.x, y: m + 38 * k, w: centre.w, h: 40 * k }, // (below the debug scene line's two rows)
+    touch: false, scale: k, safe, centre, minimap, clock, clockExtra, status, speed, waypoint, compass, scene, prompt, toast, race: raceRect,
     topBand: { x: centre.x, y: m, w: centre.w, h: 36 * k }, fightBand: { x: centre.x, y: m, w: centre.w, h: 36 * k }, cineBand: { x: centre.x, y: 0, w: centre.w, h: 36 * k },
     size: { clockTime: Math.min(36 * k, fitSize(CLOCK_CHARS, 150 * k, 36 * k, 1)), clockPhase: 18 * k, speed: 30 * k, waypoint: 24 * k, scene: 17 * k, toast: 32 * k, prompt: 30 * k, extra: 16 * k },
   }
 }
 
-function touchHud(t: HudTouchInput): HudLayout {
+function touchHud(t: HudTouchInput, compassOn: boolean): HudLayout {
   const k = t.scale, M = 12 * k, s = t.safe, bottom = s.y + s.h
   const colRight = s.x + 0.3 * s.w
   const colX = s.x + M, colW = Math.max(60 * k, colRight - colX - 4 * k)
@@ -113,8 +117,12 @@ function touchHud(t: HudTouchInput): HudLayout {
   const centre: HudRect = { x: s.x + 0.3 * s.w, y: lowest, w: 0.4 * s.w, h: s.y + 0.8 * s.h - lowest }
   const band = TOUCH_TOP_BAND * k, g = bandGap(Object.entries(t.buttons).map(([, b]) => b), s.x, s.x + s.w, band), pad = 8 * k
   const fg = bandGap(Object.entries(t.buttons).map(([, b]) => b), mm.x + mm.w + pad, s.x + s.w, band) // (Q525: right of the minimap, left of the first button there)
+  // Q717: the strip level with the buttons' top, 24 k high; the race line moves under it (still inside the buttons' 56 k rows) when the strip shows
+  const pb = t.buttons.pause!, cw = fg.x1 - fg.x0 - pad
+  const compass: HudRect | undefined = compassOn && cw >= 140 * k ? { x: fg.x0, y: pb.y + 2 * k, w: cw, h: 24 * k } : undefined
+  const race: HudRect = compass ? { x: compass.x, y: compass.y + compass.h + 2 * k, w: compass.w, h: 26 * k } : { x: g.x0 + pad, y: band / 2 - 14 * k, w: Math.max(40, g.x1 - g.x0 - 2 * pad), h: 28 * k }
   return {
-    touch: true, scale: k, safe: s, centre, minimap: { cx: mm.x + r, cy: mm.y + r, r }, clock, clockExtra, status, speed, waypoint, scene, prompt, toast, race: { x: g.x0 + pad, y: band / 2 - 14 * k, w: Math.max(40, g.x1 - g.x0 - 2 * pad), h: 28 * k },
+    touch: true, scale: k, safe: s, centre, minimap: { cx: mm.x + r, cy: mm.y + r, r }, clock, clockExtra, status, speed, waypoint, compass, scene, prompt, toast, race,
     topBand: { x: g.x0 + pad, y: band / 2 - 14 * k, w: Math.max(40, g.x1 - g.x0 - 2 * pad), h: 28 * k }, fightBand: { x: fg.x0, y: band / 2 - 22 * k, w: Math.max(40, fg.x1 - fg.x0 - pad), h: 44 * k }, cineBand: { x: cg.x0 + pad, y: 0, w: Math.max(40, cg.x1 - cg.x0 - 2 * pad), h: 28 * k },
     size: { clockTime: Math.min(26 * k, fitSize(CLOCK_CHARS, clock.w, 26 * k, 1)), clockPhase: 15 * k, speed: 28 * k, waypoint: 16 * k, scene: 13 * k, toast: 20 * k, prompt: 18 * k, extra: 12 * k },
   }

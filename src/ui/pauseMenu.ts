@@ -60,9 +60,9 @@ export interface MenuView {
 }
 
 // (Q615: the performance report row is local-runs only (src/main.ts reportAvail); its labels are empty in a build, so no 'performance report' text ships)
-const LABEL: Record<MenuItem, string> = { resume: 'Resume', worldMap: 'World map', travel: TRAVEL_TEXT.row, exit: 'Exit to main menu', allSound: 'All sound', musicOn: 'Music on', sound: 'Sound', music: 'Music', musicEngine: 'Music engine', musicAll: 'All pieces', strength: 'Rumble', invert: 'Invert vertical look', lanterns: 'Ship lanterns', minimap: 'Minimap', minimapNorth: 'Minimap north up', ao: 'Ambient occlusion', quality: 'Quality', controlsView: 'Controls shown', controllerView: 'Controller shown', tilt: 'Tilt steering', fullscreen: 'Fullscreen', scene: 'Scene', perfReport: import.meta.env.DEV ? 'Send performance report' : '', aboutText: '', source: ABOUT_TEXT.source, diary: ABOUT_TEXT.diary, channel: CHANNEL_TEXT.label, reload: 'Reload page to pick up new changes' }
+const LABEL: Record<MenuItem, string> = { resume: 'Resume', worldMap: 'World map', travel: TRAVEL_TEXT.row, exit: 'Exit to main menu', allSound: 'All sound', musicOn: 'Music on', sound: 'Sound', music: 'Music', musicEngine: 'Music engine', musicAll: 'All pieces', strength: 'Rumble', invert: 'Invert vertical look', lanterns: 'Ship lanterns', minimap: 'Minimap', minimapNorth: 'Minimap north up', compass: 'Compass strip', ao: 'Ambient occlusion', quality: 'Quality', controlsView: 'Controls shown', controllerView: 'Controller shown', tilt: 'Tilt steering', fullscreen: 'Fullscreen', scene: 'Scene', perfReport: import.meta.env.DEV ? 'Send performance report' : '', aboutText: '', source: ABOUT_TEXT.source, diary: ABOUT_TEXT.diary, channel: CHANNEL_TEXT.label, reload: 'Reload page to pick up new changes' }
 /** Short labels for the three-column touch layout (a very short screen, e.g. 667 x 300: src/sim/pauseMenu.ts menuLayout): narrower columns, smaller font. */
-export const COMPACT_LABEL: Record<MenuItem, string> = { resume: 'Resume', worldMap: 'Map', travel: TRAVEL_TEXT.rowCompact, exit: 'Main menu', allSound: 'All sound', musicOn: 'Music on', sound: 'Sound', music: 'Music', musicEngine: 'Music engine', musicAll: 'All', strength: 'Rumble', invert: 'Invert look', lanterns: 'Lanterns', minimap: 'Minimap', minimapNorth: 'North up', ao: 'Occlusion', quality: 'Quality', controlsView: 'Shown', controllerView: 'Controller', tilt: 'Tilt', fullscreen: 'Fullscreen', scene: 'Scene', perfReport: import.meta.env.DEV ? 'Send report' : '', aboutText: '', source: ABOUT_TEXT.source, diary: ABOUT_TEXT.diary, channel: CHANNEL_TEXT.label, reload: 'Reload page' }
+export const COMPACT_LABEL: Record<MenuItem, string> = { resume: 'Resume', worldMap: 'Map', travel: TRAVEL_TEXT.rowCompact, exit: 'Main menu', allSound: 'All sound', musicOn: 'Music on', sound: 'Sound', music: 'Music', musicEngine: 'Music engine', musicAll: 'All', strength: 'Rumble', invert: 'Invert look', lanterns: 'Lanterns', minimap: 'Minimap', minimapNorth: 'North up', compass: 'Compass', ao: 'Occlusion', quality: 'Quality', controlsView: 'Shown', controllerView: 'Controller', tilt: 'Tilt', fullscreen: 'Fullscreen', scene: 'Scene', perfReport: import.meta.env.DEV ? 'Send report' : '', aboutText: '', source: ABOUT_TEXT.source, diary: ABOUT_TEXT.diary, channel: CHANNEL_TEXT.label, reload: 'Reload page' }
 export const menuLabel = (item: MenuItem, compact = false): string => {
   if (isTrackItem(item)) { const t = TRACKS[trackStem(item)]; return t ? (compact ? t.title : `${t.title} - ${t.composer}`) : trackStem(item) } // (a piece: title - composer; the narrow touch layout: the title)
   return (compact ? COMPACT_LABEL : LABEL)[item]
@@ -85,6 +85,7 @@ export function menuValue(item: MenuItem, s: Settings, scene: string | undefined
     case 'lanterns': return s.shipLanterns[0]!.toUpperCase() + s.shipLanterns.slice(1)
     case 'minimap': return s.minimap === 'off' ? 'Off' : s.minimap === 'near' ? (compact ? 'Near' : 'Near (150 m)') : s.minimap === 'mid' ? (compact ? 'Mid' : 'Mid (300 m)') : compact ? 'Far' : 'Far (600 m)'
     case 'minimapNorth': return s.minimapNorthUp ? 'On' : 'Off'
+    case 'compass': return s.compass ? 'On' : 'Off'
     case 'musicEngine': return s.musicEngine === 'auto' ? 'Auto' : s.musicEngine === 'live' ? 'Live' : 'Recorded'
     case 'ao': return s.ambientOcclusion === 'auto' ? 'Auto' : s.ambientOcclusion === 'on' ? 'On' : 'Off'
     case 'quality': return compact ? qualityLabel(s.quality, qualityLevel).replace('medium', 'med') : qualityLabel(s.quality, qualityLevel)
@@ -107,6 +108,7 @@ function toggleOn(item: MenuItem, st: Settings, fullscreen: boolean): boolean {
     case 'allSound': return st.allSound
     case 'musicOn': return st.musicOn
     case 'minimapNorth': return st.minimapNorthUp
+    case 'compass': return st.compass
     case 'tilt': return st.tiltSteering
     case 'fullscreen': return fullscreen
     default: return isTrackItem(item) && !st.musicOff.includes(trackStem(item))

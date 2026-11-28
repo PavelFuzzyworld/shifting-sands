@@ -780,6 +780,11 @@ export const TUNING = {
     refreshHz: 8,
     opacity: 0.85,
   },
+  /** The compass strip (Q717, Pavel 2026-11-27): a strip along the top of the screen that follows the CAMERA (its middle = the middle of the screen). `halfSpan` rad each side of the middle (90 deg: the strip shows the half circle in front); the letters and marks fade over the outer `edgeFade` share of it; a tick every `minorStep` rad. `ranges` = how far (m) each kind of mark shows (it fades over the last `fade` share of its range and shrinks to `farScale` at the range's end; a kind with no range shows at any distance: what is "in sight" is decided by its source); `pinnedAlpha` = the waypoint's and the next race gate's alpha when they are outside the span and sit at the strip's edge; `minDist` = marks closer than this (m) are not drawn (they are under the ship). */
+  compass: {
+    halfSpan: Math.PI / 2, edgeFade: 0.15, minorStep: Math.PI / 12, fade: 0.4, farScale: 0.7, pinnedAlpha: 0.6, minDist: 15,
+    ranges: { village: 900, marina: 500, outcrop: 500, lighthouse: 500, forestPost: 500, train: 600, trader: 400, stranded: 400, statue: 500, find: 250 } as Record<string, number>,
+  },
   /** Touch controls (Q251). */
   touch: {
     /** Camera turn per CSS pixel of finger drag (rad). */

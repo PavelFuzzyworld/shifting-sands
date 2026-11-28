@@ -58,3 +58,6 @@ export const LEGEND_HEADING = { title: 'Legend', ground: 'Ground colours' } as c
 
 /** The toast when the legend key (Triangle / L / the LEGEND button) shows or hides it. */
 export const LEGEND_TOAST: Record<'on' | 'off', string> = { on: 'Legend shown', off: 'Legend hidden' }
+
+/** Q717 (Pavel 2026-11-27): the compass strip's letters, in the order of the eight compass points. PLACEHOLDER TEXT (Q304): the usual abbreviations. */
+export const COMPASS_TEXT = { n: 'N', ne: 'NE', e: 'E', se: 'SE', s: 'S', sw: 'SW', w: 'W', nw: 'NW' } as const

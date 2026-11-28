@@ -140,13 +140,15 @@ describe('touch minimap', () => {
     expect(c.text).toMatch(/minimap/i)
     expect(touchCallouts(L, false).some((o) => o.target === 'minimap')).toBe(false)
   })
-  it('the pause menu has Minimap and Minimap north up rows on the Display tab (Q362); its touch layout is one column of 6 rows plus the tab strip at 800x330, every height >= 44 CSS px', () => {
+  it('the pause menu has Minimap, Minimap north up and Compass strip (Q717) rows on the Display tab (Q362); its touch layout is one column of 7 rows plus the tab strip at 844x390 and 667x375 (two columns at 800x330), every height >= 44 CSS px', () => {
     const display = MENU_TABS.indexOf('display'), touchRows = menuItems(true, false, display)
-    expect(touchRows).toHaveLength(6)
-    const ml = menuLayout(800, 330, true, 1)
-    expect(ml.cols).toBe(1); expect(ml.count).toBe(6); expect(ml.rowH).toBeGreaterThanOrEqual(44); expect(ml.stripH).toBeGreaterThanOrEqual(44)
-    expect(menuBounds(ml).bottom).toBeLessThanOrEqual(330); expect(menuBounds(ml).top).toBeGreaterThanOrEqual(0)
-    expect(touchRows).toEqual(expect.arrayContaining(['minimap', 'minimapNorth']))
+    expect(touchRows).toHaveLength(7)
+    for (const [w, h, cols] of [[844, 390, 1], [667, 375, 1], [800, 330, 2]] as const) {
+      const ml = menuLayout(w, h, true, 1)
+      expect(ml.cols, `${w}x${h}`).toBe(cols); expect(ml.count).toBe(7); expect(ml.rowH).toBeGreaterThanOrEqual(44); expect(ml.stripH).toBeGreaterThanOrEqual(44)
+      expect(menuBounds(ml).bottom).toBeLessThanOrEqual(h); expect(menuBounds(ml).top).toBeGreaterThanOrEqual(0)
+    }
+    expect(touchRows).toEqual(expect.arrayContaining(['minimap', 'minimapNorth', 'compass']))
     expect(menuItems(false, false, display)).toEqual(expect.arrayContaining(['minimap', 'minimapNorth']))
     const i = touchRows.indexOf('minimap'), m = newMenu()
     const left = stepMenu(m, { move: 0, adjust: 0, select: false, back: false, pick: i, pickSide: -1 }, { ...DEFAULTS, minimap: 'mid' }, touchRows)
@@ -396,7 +398,7 @@ describe('pause menu taps', () => {
     })
   }
   it('one column (strip + 6 rows) while that fits 95 % of the height at 44 CSS px each, then two, then three narrower columns', () => {
-    expect(menuLayout(800, 330, true).cols).toBe(1)
+    expect(menuLayout(800, 330, true).cols).toBe(2) // (7 rows since Q717's Compass strip: 8 x 44 = 352 does not fit 95 % of 330)
     expect(menuLayout(844, 390, true).cols).toBe(1)
     expect(menuLayout(390, 844, true).cols).toBe(1)
     expect(menuLayout(800, 250, true).cols).toBe(2)
@@ -425,13 +427,13 @@ describe('pause menu taps', () => {
     const l = menuLayout(1280, 720), p = menuPanel(l, 1280, false)
     expect(menuRow(l, 1280, 5).cy + l.rowH / 2).toBeLessThanOrEqual(p.y + p.h)
     expect(p.y + p.h).toBeLessThanOrEqual(720) // (inside the screen)
-    expect(menuItems(false)).toHaveLength(23) // the flat list: every row of every tab (Q574: + What's new; Q379: + Exit to main menu; Q419: + World map; Q490: + Reload page, dev only; Q561: + All sound, Music on; Q349: + Music engine)
-    expect(menuItems(false, true)).toHaveLength(24) // with the report row
+    expect(menuItems(false)).toHaveLength(24) // the flat list: every row of every tab (Q717: + Compass strip; Q574: + What's new; Q379: + Exit to main menu; Q419: + World map; Q490: + Reload page, dev only; Q561: + All sound, Music on; Q349: + Music engine)
+    expect(menuItems(false, true)).toHaveLength(25) // with the report row
     expect(menuItems(false)).toEqual(MENU_ITEMS) // the desktop menu has no tilt or fullscreen row
-    expect([0, 1, 2, 3, 4].map((t) => menuItems(false, false, t).length)).toEqual([6, 5, 4, 5, 3])
+    expect([0, 1, 2, 3, 4].map((t) => menuItems(false, false, t).length)).toEqual([6, 5, 4, 6, 3])
     expect(menuItems(false, false, 0, false, false)).not.toContain('reload'); expect(menuItems(true, false, 0)).not.toContain('reload') // (Q490: published builds and touch have no Reload page row)
-    expect([0, 1, 2, 3, 4].map((t) => menuItems(true, false, t).length)).toEqual([4, 5, 3, 6, 3])
-    expect(maxTabRows(false)).toBe(6); expect(maxTabRows(true)).toBe(6) // (desktop: the Game tab with World map + Send report; touch has no World map row)
+    expect([0, 1, 2, 3, 4].map((t) => menuItems(true, false, t).length)).toEqual([4, 5, 3, 7, 3])
+    expect(maxTabRows(false)).toBe(6); expect(maxTabRows(true)).toBe(7) // (Q717: the touch Display tab has 7 rows; desktop: the Game tab with World map + Send report; touch has no World map row)
   })
   it('a tap selects and activates; value rows use the half; the backdrop resumes; reset needs two taps', () => {
     const m = newMenu(), s = { ...DEFAULTS }
@@ -693,8 +695,9 @@ describe('Q255d: every touch menu row fits its column, selected (with the < > ar
       expect(need, `${item}: ${label} ${val}`).toBeLessThanOrEqual(l.colW * (item === 'scene' ? 1.15 : 1)) // (a long scene name shrinks its text in the row: src/sim/pauseMenuRows.ts)
     }
   })
-  it('one column at 800x330, 844x390 and 667x375 now (the longest tab has 6 rows): the old three-column layout only returns on a very short screen', () => {
-    for (const [w, h] of [[800, 330], [844, 390], [667, 375]] as const) { const l = menuLayout(w, h, true, 1); expect(l.cols, `${w}x${h}`).toBe(1); expect(menuRowsPerCol(l)).toBe(6) }
+  it('one column at 844x390 and 667x375 (the longest tab, Display, has 7 rows since Q717), two at 800x330: the old three-column layout only returns on a very short screen', () => {
+    for (const [w, h] of [[844, 390], [667, 375]] as const) { const l = menuLayout(w, h, true, 1); expect(l.cols, `${w}x${h}`).toBe(1); expect(menuRowsPerCol(l)).toBe(7) }
+    expect(menuLayout(800, 330, true, 1).cols).toBe(2)
     const l = menuLayout(800, 170, true, 1)
     expect(l.cols).toBe(3)
     for (let i = 0; i < l.count; i++) { const r = menuRow(l, 800, i); expect(r.cx - r.w / 2).toBeGreaterThanOrEqual(0); expect(r.cx + r.w / 2).toBeLessThanOrEqual(800); expect(menuPick(l, 800, r.cx - 20, r.cy, false, true)).toEqual({ kind: 'row', row: i, side: -1 }) }
@@ -703,7 +706,7 @@ describe('Q255d: every touch menu row fits its column, selected (with the < > ar
 
 describe('About tab text box (Q362 review)', () => {
   const ov = (a: { x: number; y: number; w: number; h: number }, b: { x: number; y: number; w: number; h: number }): boolean => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
-  for (const [W, H, touch, cols] of [[1280, 720, false, 1], [800, 330, true, 1], [844, 390, true, 1], [740, 320, true, 2], [852, 310, true, 2], [667, 300, true, 3]] as const) it(`the text sits inside the panel, clear of the two rows, with room for the scrolled text (${W}x${H}, ${cols} column${cols > 1 ? 's' : ''})`, () => {
+  for (const [W, H, touch, cols] of [[1280, 720, false, 1], [800, 330, true, 2], [844, 390, true, 1], [740, 320, true, 2], [852, 310, true, 2], [667, 300, true, 3]] as const) it(`the text sits inside the panel, clear of the two rows, with room for the scrolled text (${W}x${H}, ${cols} column${cols > 1 ? 's' : ''})`, () => {
     const l = menuLayout(W, H, touch, 1), box = aboutTextRect(l, W), p = menuPanel(l, W, touch)
     expect(l.cols).toBe(cols)
     expect(box.x).toBeGreaterThanOrEqual(p.x); expect(box.x + box.w).toBeLessThanOrEqual(p.x + p.w + 1e-6)

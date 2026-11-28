@@ -46,7 +46,7 @@ const textsOk = (r: HudRect, min: number, h = r.h): void => {
 /** The elements that stay on screen all play long, by name. */
 const parts = (l: HudLayout, minimapOn = true): [string, HudRect][] => [
   ...(minimapOn ? [['minimap', { x: l.minimap.cx - l.minimap.r, y: l.minimap.cy - l.minimap.r, w: 2 * l.minimap.r, h: 2 * l.minimap.r }] as [string, HudRect]] : []),
-  ['clock', l.clock], ['clockExtra', l.clockExtra], ['status', l.status], ['speed', l.speed], ['waypoint', l.waypoint], ['scene', l.scene], ['prompt', l.prompt], ['toast', l.toast],
+  ...(l.compass ? [['compass', l.compass] as [string, HudRect]] : []), ['clock', l.clock], ['clockExtra', l.clockExtra], ['status', l.status], ['speed', l.speed], ['waypoint', l.waypoint], ['scene', l.scene], ['prompt', l.prompt], ['toast', l.toast],
 ]
 
 describe('hudLayout: desktop', () => {
@@ -83,6 +83,17 @@ describe('hudLayout: desktop', () => {
     expect(hudLayout(1920, 1080).minimap.r).toBeCloseTo(0.13 * 1080, 9) // 140, at most 150
     expect(hudLayout(1920, 1080).size.clockTime).toBeCloseTo(150 * 1.5 / (CLOCK_CHARS * 0.58), 9) // (36 x k, shrunk so the longest word fits the 150 x k box)
   })
+  it('Q717 the compass strip is the top centre, above the race line and the debug scene line, inside the free band (never in the centre rectangle)', () => {
+    for (const [w, h] of DESKTOP) {
+      const l = hudLayout(w, h), c = l.compass!, k = l.scale
+      expect(c).toBeDefined(); expect(c.x).toBeCloseTo(0.25 * w, 6); expect(c.w).toBeCloseTo(0.5 * w, 6); expect(c.y).toBeCloseTo(16 * k, 6)
+      expect(overlap(c, l.centre)).toBe(false); expect(overlap(c, l.race)).toBe(false); expect(overlap(c, l.scene)).toBe(false); expect(overlap(c, l.clockExtra)).toBe(false)
+      expect(c.x).toBeGreaterThanOrEqual(l.minimap.cx + l.minimap.r); expect(c.x + c.w).toBeLessThanOrEqual(l.clock.x)
+    }
+  })
+  it('Q717 the debug scene line sits under the race line (they never overlap, also in a race test scene)', () => {
+    for (const [w, h] of DESKTOP) { const l = hudLayout(w, h); expect(overlap(l.scene, l.race)).toBe(false); expect(overlap(l.scene, l.compass!)).toBe(false) }
+  })
   it('speed is one line in knots', () => { expect(speedLabel(10)).toBe('19 kn'); expect(speedLabel(0)).toBe('0 kn') })
 })
 
@@ -94,6 +105,21 @@ describe('hudLayout: touch', () => {
       const list = parts(l)
       for (const [n, r] of list) { expect(within(r, l.safe), n).toBe(true); for (const [wn, w] of widgets()) expect(overlap(r, w), `${n} / ${wn}`).toBe(false) }
       for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) expect(overlap(list[i]![1], list[j]![1]), `${list[i]![0]} / ${list[j]![0]}`).toBe(false)
+    })
+    it(`Q717 the compass strip is defined, level with the buttons, clear of them and of the minimap, and the race line sits under it inside the button rows (${tag})`, () => {
+      const c = l.compass!
+      expect(c).toBeDefined(); expect(c.w).toBeGreaterThanOrEqual(140 * k - 1e-6)
+      for (const [wn, w] of widgets()) { expect(overlap(c, w), `compass / ${wn}`).toBe(false); expect(overlap(l.race, w), `race / ${wn}`).toBe(false) }
+      expect(overlap(c, l.race)).toBe(false); expect(l.race.y).toBeGreaterThanOrEqual(c.y + c.h - 1e-6)
+      expect(c.x).toBeGreaterThanOrEqual(l.minimap.cx + l.minimap.r - 1e-6)
+      expect(c.y).toBeGreaterThanOrEqual(l.safe.y); expect(l.race.y + l.race.h).toBeLessThanOrEqual(tl.buttons.pause!.y + tl.buttons.pause!.h + 1e-6)
+    })
+    it(`Q717 with the compass strip off the race line keeps its old place in the top band, and so it does when the strip does not fit (${tag})`, () => {
+      const off = hudLayout(t.w * t.dpr, t.h * t.dpr, { touch: tl, compass: false })
+      expect(off.compass).toBeUndefined(); expect(off.race.y).toBeCloseTo(TOUCH_TOP_BAND * k / 2 - 14 * k, 6); expect(off.race).toEqual(off.topBand)
+      expect(l.race.y).toBeGreaterThan(off.race.y)
+      const narrow = hudLayout(t.w * t.dpr, t.h * t.dpr, { touch: { ...tl, minimap: { ...tl.minimap, w: tl.minimap.w + 1000 } } })
+      expect(narrow.compass).toBeUndefined(); expect(narrow.race).toEqual(narrow.topBand)
     })
     it(`nothing in the centre rectangle (${tag})`, () => {
       expect(l.centre.x).toBeCloseTo(l.safe.x + 0.3 * l.safe.w, 6); expect(l.centre.w).toBeCloseTo(0.4 * l.safe.w, 6)

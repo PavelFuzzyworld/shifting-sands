@@ -46,9 +46,10 @@ describe('now playing title', () => {
     expect(l.titleSize).toBeLessThan(64)
     expect(l.x + fake('Prélude à l\'après-midi d\'un faune', 'title') * l.titleSize).toBeLessThanOrEqual(panel.x + 1e-6)
   })
-  it('touch: the single column of rows (Q362) leaves room left of the panel at 800x330 and 844x390, so the title goes there; at 667x375 it goes in the strip above the panel or nowhere', () => {
+  it('touch: the single column of rows (Q362) leaves room left of the panel at 844x390 (at 800x330 the 7th row of the Display tab, Q717, makes two columns: the title shrinks and loses its NOW PLAYING label there), so the title goes there; at 667x375 it goes in the strip above the panel or nowhere', () => {
     const at = (w: number, h: number, k: number) => { const panel = menuPanel(menuLayout(w * k, h * k, true, k), w * k, true); return { panel, l: nowPlayingLayout(w * k, h * k, panel, k, 'NOW PLAYING', track.title, track.composer, fake) } }
-    for (const [w, h] of [[800, 330], [844, 390]] as const) { const { panel, l } = at(w, h, 1); expect(l, `${w}x${h}`).not.toBeNull(); expect(l!.labelSize).toBeGreaterThan(0); expect(l!.x + fake(track.title, 'title') * l!.titleSize).toBeLessThanOrEqual(panel.x + 1e-6) }
+    { const l = at(800, 330, 1).l; expect(l).not.toBeNull(); expect(l!.labelSize).toBe(0) } // (Q717: two columns now: only the title and composer fit)
+    for (const [w, h] of [[844, 390]] as const) { const { panel, l } = at(w, h, 1); expect(l, `${w}x${h}`).not.toBeNull(); expect(l!.labelSize).toBeGreaterThan(0); expect(l!.x + fake(track.title, 'title') * l!.titleSize).toBeLessThanOrEqual(panel.x + 1e-6) }
     for (const [w, h] of [[800, 330], [844, 390], [667, 375]] as const) { // a phone at DPR 3 behaves like DPR 1, sizes x 3
       const a = at(w, h, 1).l, b = at(w, h, 3).l
       expect(b === null, `${w}x${h}`).toBe(a === null)

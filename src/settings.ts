@@ -24,6 +24,8 @@ export interface Settings {
   minimap: MinimapMode
   /** The minimap keeps north up instead of turning with the ship's heading. */
   minimapNorthUp: boolean
+  /** Q717 (Pavel 2026-11-27): the compass strip along the top of the screen (on by default; the Display tab turns it off). */
+  compass: boolean
   /** Ambient occlusion (Q232): auto (on unless touch is the active device), on, off. Old saved data has none and gets 'auto'. */
   ambientOcclusion: AoMode
   /** Quality (Q294): auto (the performance monitor lowers and raises it) or fixed high / medium / low. Old saved data has none and gets 'auto'. */
@@ -50,7 +52,7 @@ export interface Settings {
 
 export const SETTINGS_KEY = 'shift.settings.v1'
 export const STRENGTH_STEP = 10
-export const DEFAULT_SETTINGS: Readonly<Settings> = { rumbleStrength: 100, invertY: true, touchHelp: false, shipLanterns: DEFAULT_LANTERN_MODE, tiltSteering: false, minimap: DEFAULT_MINIMAP_MODE, minimapNorthUp: false, ambientOcclusion: DEFAULT_AO_MODE, quality: DEFAULT_QUALITY_MODE, allSound: true, soundOn: true, soundVolume: 30, musicOn: true, musicVolume: 70, musicEngine: DEFAULT_MUSIC_ENGINE, musicOff: [], mapLegend: DEFAULT_LEGEND_SETTING, cannonAmmo: 'round' }
+export const DEFAULT_SETTINGS: Readonly<Settings> = { rumbleStrength: 100, invertY: true, touchHelp: false, shipLanterns: DEFAULT_LANTERN_MODE, tiltSteering: false, minimap: DEFAULT_MINIMAP_MODE, minimapNorthUp: false, compass: true, ambientOcclusion: DEFAULT_AO_MODE, quality: DEFAULT_QUALITY_MODE, allSound: true, soundOn: true, soundVolume: 30, musicOn: true, musicVolume: 70, musicEngine: DEFAULT_MUSIC_ENGINE, musicOff: [], mapLegend: DEFAULT_LEGEND_SETTING, cannonAmmo: 'round' }
 
 /** Rounds to a step of 10 and clamps to 0..100; NaN or a non-number gives the default. */
 export function clampStrength(v: unknown): number {
@@ -90,6 +92,7 @@ export function decodeSettings(raw: string | null | undefined): Settings {
   if (typeof r.touchHelp === 'boolean') out.touchHelp = r.touchHelp // (the old `showControls` is ignored on purpose)
   if (typeof r.tiltSteering === 'boolean') out.tiltSteering = r.tiltSteering
   if (typeof r.minimapNorthUp === 'boolean') out.minimapNorthUp = r.minimapNorthUp
+  if (typeof r.compass === 'boolean') out.compass = r.compass
   if (typeof r.allSound === 'boolean') out.allSound = r.allSound
   if (typeof r.soundOn === 'boolean') out.soundOn = r.soundOn
   if ('soundVolume' in r) out.soundVolume = clampVolume(r.soundVolume)

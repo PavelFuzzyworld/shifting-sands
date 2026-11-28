@@ -8,10 +8,10 @@ import { menuValue } from '../src/ui/pauseMenu.ts'
 describe('settings', () => {
   it('defaults: rumble at 100 %, invert look on, controls panel shown', () => {
     expect(decodeSettings(null)).toEqual(DEFAULT_SETTINGS)
-    expect(DEFAULT_SETTINGS).toEqual({ rumbleStrength: 100, invertY: true, touchHelp: false, shipLanterns: 'auto', tiltSteering: false, minimap: 'mid', minimapNorthUp: false, ambientOcclusion: 'off', quality: 'auto', allSound: true, soundOn: true, soundVolume: 30, musicOn: true, musicVolume: 70, musicEngine: 'auto', musicOff: [], mapLegend: 'auto', cannonAmmo: 'round' })
+    expect(DEFAULT_SETTINGS).toEqual({ rumbleStrength: 100, invertY: true, touchHelp: false, shipLanterns: 'auto', tiltSteering: false, minimap: 'mid', minimapNorthUp: false, compass: true, ambientOcclusion: 'off', quality: 'auto', allSound: true, soundOn: true, soundVolume: 30, musicOn: true, musicVolume: 70, musicEngine: 'auto', musicOff: [], mapLegend: 'auto', cannonAmmo: 'round' })
   })
   it('round-trips', () => {
-    const s = { rumbleStrength: 40, invertY: false, touchHelp: true, shipLanterns: 'on' as const, tiltSteering: true, minimap: 'far' as const, minimapNorthUp: true, ambientOcclusion: 'off' as const, quality: 'medium' as const, allSound: false, soundOn: false, soundVolume: 30, musicOn: false, musicVolume: 80, musicEngine: 'recorded' as const, musicOff: ['reverie'], mapLegend: 'on' as const, cannonAmmo: 'chain' as const }
+    const s = { rumbleStrength: 40, invertY: false, touchHelp: true, shipLanterns: 'on' as const, tiltSteering: true, minimap: 'far' as const, minimapNorthUp: true, compass: false, ambientOcclusion: 'off' as const, quality: 'medium' as const, allSound: false, soundOn: false, soundVolume: 30, musicOn: false, musicVolume: 80, musicEngine: 'recorded' as const, musicOff: ['reverie'], mapLegend: 'on' as const, cannonAmmo: 'chain' as const }
     expect(decodeSettings(encodeSettings(s))).toEqual(s)
   })
   it('the cannons\' ammunition (Pavel 2026-11-20): chain survives a round trip; old data and junk give round', () => {
@@ -65,6 +65,20 @@ describe('settings', () => {
     expect(menuValue('minimap', DEFAULT_SETTINGS, undefined, false)).toBe('Mid (300 m)')
     expect(menuValue('minimapNorth', DEFAULT_SETTINGS, undefined, false)).toBe('Off')
   })
+  it('Q717 the compass strip: on by default (old saves too), only a boolean loads, the Display row toggles it', () => {
+    expect(DEFAULT_SETTINGS.compass).toBe(true)
+    expect(decodeSettings('{"rumbleOn":false}').compass).toBe(true)
+    expect(decodeSettings('{"compass":"no"}').compass).toBe(true)
+    expect(decodeSettings('{"compass":false}').compass).toBe(false)
+    const m = newMenu()
+    m.sel = MENU_ITEMS.indexOf('compass')
+    expect(stepMenu(m, { move: 0, adjust: 0, select: true, back: false }, DEFAULT_SETTINGS).settings.compass).toBe(false)
+    expect(stepMenu(m, { move: 0, adjust: 0, select: true, back: false }, { ...DEFAULT_SETTINGS, compass: false }).settings.compass).toBe(true)
+    expect(stepMenu(m, { move: 0, adjust: 1, select: false, back: false }, DEFAULT_SETTINGS).settings.compass).toBe(false) // (Right / Left toggle it like the other check boxes: 'compass' is a value row)
+    expect(stepMenu(m, { move: 0, adjust: -1, select: false, back: false }, { ...DEFAULT_SETTINGS, compass: false }).settings.compass).toBe(true)
+    expect(menuValue('compass', DEFAULT_SETTINGS, undefined, false)).toBe('On')
+    expect(menuValue('compass', { ...DEFAULT_SETTINGS, compass: false }, undefined, false)).toBe('Off')
+  })
   it('the pause menu row changes the ship lanterns with left / right (wrapping) and Cross', () => {
     const m = newMenu()
     m.sel = MENU_ITEMS.indexOf('lanterns')
@@ -93,7 +107,7 @@ describe('settings', () => {
     expect(loadSettings()).toEqual(DEFAULT_SETTINGS)
     const store = new Map<string, string>()
     vi.stubGlobal('localStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, v) }, removeItem: (k: string) => { store.delete(k) } })
-    const s = { rumbleStrength: 30, invertY: false, touchHelp: true, shipLanterns: 'on' as const, tiltSteering: true, minimap: 'far' as const, minimapNorthUp: true, ambientOcclusion: 'off' as const, quality: 'medium' as const, allSound: false, soundOn: false, soundVolume: 30, musicOn: false, musicVolume: 80, musicEngine: 'recorded' as const, musicOff: ['reverie'], mapLegend: 'on' as const, cannonAmmo: 'chain' as const }
+    const s = { rumbleStrength: 30, invertY: false, touchHelp: true, shipLanterns: 'on' as const, tiltSteering: true, minimap: 'far' as const, minimapNorthUp: true, compass: false, ambientOcclusion: 'off' as const, quality: 'medium' as const, allSound: false, soundOn: false, soundVolume: 30, musicOn: false, musicVolume: 80, musicEngine: 'recorded' as const, musicOff: ['reverie'], mapLegend: 'on' as const, cannonAmmo: 'chain' as const }
     expect(saveSettings(s)).toBe(true)
     expect(loadSettings()).toEqual(s)
     store.set(progressKey(7), 'x')

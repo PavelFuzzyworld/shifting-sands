@@ -130,7 +130,9 @@ import { nextLegendStep, resolveLegend, type LegendPage } from './sim/mapLegend.
 import { inRect, mapLayout, toMap, type MapLayout } from './sim/mapLayout.ts'
 import { drawMinimap, drawPosition, type MiniPoint } from './ui/minimap.ts'
 import { drawIcon } from './ui/icons.ts'
-import { nextMinimapMode, nextTapMode } from './sim/minimapView.ts'
+import { ghostMarkStrength, nextMinimapMode, nextTapMode } from './sim/minimapView.ts'
+import { stripMarks, type CompassPoint } from './sim/compassStrip.ts'
+import { drawCompass } from './ui/compass.ts'
 import { drawUiText, measure, setInlinePadFamily } from './ui/kit.ts'
 import { titleFont } from './ui/fonts.ts'
 import { extendNewest, messageLines, newMessageLog, noticeShowing, pushMessage, stepMessages, trimMessages, type MessageLog } from './sim/messages.ts'
@@ -5225,6 +5227,7 @@ async function gameInit(): Promise<void> {
     findsNow: () => findList.map((f) => { const l = lieOfFind(f); return { id: f.id, kind: f.kind, x: f.x, z: f.z, cover: l.cover, exposed: l.exposed, hidden: l.hidden, marked: findMarks.some((m) => m.x === f.x && m.z === f.z) } }), // (Q681: how each lies in the sand, and whether its map mark shows)
     /** For screenshots: the minimap's mode and north-up setting, and a wider explored area with every village found (so the routes and the traders show). */
     setMinimap: (mode: 'off' | 'near' | 'mid' | 'far', northUp = false) => setSettings({ ...settings, minimap: mode, minimapNorthUp: northUp }),
+    setCompass: (on: boolean) => setSettings({ ...settings, compass: on }), // Q717
     exploreAll: (r: number) => { reveal(explored, sim.x, sim.z, r); fogVersion++; world?.villages.forEach((_, i) => { if (!discovery.found.includes(i)) discovery.found.push(i) }) },
     /** For screenshots and checks: the ship's lanterns mode (auto / on / off) and a settle so the fade has finished. */
     /** Q483: forces every village's defence (the guards in the corner towers); undefined gives the real one back. The pad's route is the perfect-world toggle (R3 / J): every tower manned. */
@@ -5509,7 +5512,7 @@ let tiltDom: ReturnType<typeof installTilt> | undefined
 /** A finger lifted (a user gesture): where iOS may be asked for the motion permission, when tilt is saved as on or this tap hits the pause menu's Tilt row (the row's own toggle runs a frame later, outside the gesture). */
 function tiltGesture(x: number, y: number): void {
   if (!tiltDom?.needsGesture() || !touchDom) return
-  const onRow = pause.paused && !pause.map && touchWidgets() && (() => { const t = menuPick(menuLay(), mainCanvasSize.x, x, y, false, true, pauseItems(true).length, aboutRow(true)); return t.kind === 'row' && menuItems(true, reportAvail(), menu.tab, showPieces(settings))[t.row] === 'tilt' })()
+  const onRow = pause.paused && !pause.map && touchWidgets() && (() => { const t = menuPick(menuLay(), mainCanvasSize.x, x, y, false, true, pauseItems(true).length, aboutRow(true)); return t.kind === 'row' && pauseItems(true)[t.row] === 'tilt' })()
   if (settings.tiltSteering || onRow) void enableTilt()
 }
 async function enableTilt(): Promise<void> {
@@ -6400,11 +6403,51 @@ function drawWindCompass(cx: number, cy: number): void {
 }
 
 /** The HUD layout for the current canvas (src/sim/hudLayout.ts, Q328): cached while the canvas, the touch layout and the debug flag stay as they are. */
-let hudCache: { w: number; h: number; tl: unknown; layout: HudLayout } | undefined
+let hudCache: { w: number; h: number; tl: unknown; compass: boolean; layout: HudLayout } | undefined
 function hudNow(): HudLayout {
   const w = mainCanvasSize.x, h = mainCanvasSize.y, tl = touchWidgets() && touchDom ? touchDom.layout() : undefined
-  if (!hudCache || hudCache.w !== w || hudCache.h !== h || hudCache.tl !== tl) hudCache = { w, h, tl, layout: hudLayout(w, h, { touch: tl }) }
+  if (!hudCache || hudCache.w !== w || hudCache.h !== h || hudCache.tl !== tl || hudCache.compass !== settings.compass) hudCache = { w, h, tl, compass: settings.compass, layout: hudLayout(w, h, { touch: tl, compass: settings.compass }) }
   return hudCache.layout
+}
+
+/** Q717 (Pavel 2026-11-27): the marks for the compass strip: the minimap's own sources with the same known / explored / in-sight rules (villages found, places in explored fog, trains in explored fog, trade ships on
+ *  known routes, pirates / storms in sight, finds seen, Edith once told of), plus the waypoint and the race's next gate. The places hardly change: rebuilt twice a second; the moving things every frame. No animals, no photo subjects. */
+let compassPlaces: { at: number; world: unknown; fog: number; pts: CompassPoint[] } | undefined
+const compassPool: CompassPoint[] = [], compassOut: CompassPoint[] = []
+const compassPt = (kind: CompassPoint['kind'], x: number, z: number, alpha?: number, heading?: number): CompassPoint => {
+  const p = (compassPool[compassOut.length] ??= { kind, x, z })
+  p.kind = kind; p.x = x; p.z = z; p.alpha = alpha; p.heading = heading
+  compassOut.push(p)
+  return p
+}
+/** One frame's value of a HUD source (the minimap and the compass strip both read the trains, trade ships, pirates and storms in the same frame: worked out once). `hudFrame` counts the HUD passes. */
+let hudFrame = 0
+const frameMemo = <T,>(f: () => T): (() => T) => { let at = -1, v: T; return () => { if (at !== hudFrame) { v = f(); at = hudFrame } return v } }
+const hudTrains = frameMemo(trainDots), hudTraders = frameMemo(minimapTraders), hudPirates = frameMemo(piratePoints), hudStorms = frameMemo(stormPoints)
+function compassPoints(): CompassPoint[] {
+  const t = performance.now()
+  if (!compassPlaces || compassPlaces.world !== world || compassPlaces.fog !== fogVersion || t - compassPlaces.at > 500) { // (a new game / scene = another world; new fog = new places seen; else twice a second)
+    const pts: CompassPoint[] = []
+    if (world) world.villages.forEach((v, i) => { if (mapKnown(i)) pts.push({ kind: 'village', x: v.village.cx, z: v.village.cz }) })
+    for (const m of marinaMarks()) pts.push({ kind: 'marina', x: m.x, z: m.z })
+    for (const m of outcropMarks()) pts.push({ kind: 'outcrop', x: m.x, z: m.z })
+    for (const m of lighthouseMarks()) pts.push({ kind: 'lighthouse', x: m.x, z: m.z })
+    for (const m of forestMarks()) pts.push({ kind: 'forestPost', x: m.x, z: m.z })
+    for (const m of strandedMarks()) pts.push({ kind: 'stranded', x: m.x, z: m.z })
+    if (findsOn) for (const m of findMarks) pts.push({ kind: 'find', x: m.x, z: m.z })
+    const e = edithMark(); if (e) pts.push({ kind: 'statue', x: e.x, z: e.z })
+    compassPlaces = { at: t, world, fog: fogVersion, pts }
+  }
+  const out = compassOut; out.length = 0 // (REUSED, as are its points: the strip draws them this frame)
+  for (const p of compassPlaces.pts) compassPt(p.kind, p.x, p.z)
+  for (const m of hudTrains()) compassPt(m.kind === 'cargo' ? 'trainCargo' : 'trainPassenger', m.x, m.z)
+  for (const m of hudTraders()) compassPt('trader', m.x, m.z, undefined, m.heading)
+  for (const m of hudPirates()) compassPt('pirate', m.x, m.z, m.alpha, m.heading)
+  for (const m of hudStorms()) compassPt('storm', m.x, m.z)
+  if (ghostOn && ghostNow) { const a = ghostMarkStrength(ghostNow.alpha); if (a > 0) compassPt('ghost', ghostNow.x, ghostNow.z, a) }
+  if (waypoint) compassPt('waypoint', waypoint.x, waypoint.z)
+  const g = raceGuideNow(); if (g) compassPt('raceGate', g.x, g.z)
+  return out
 }
 
 /** Time of day (Q328: top right on a desktop, top left under the minimap on touch): the time, white by day, gold at dawn and dusk, blue at night, and the phase word (no day count, no date). With the debug text on the clock moves to the bottom right (above the speed). */
@@ -6646,6 +6689,7 @@ function gameRenderPostBody(): void {
   if (SHOT_CLEAN) return // (Q385: key-art backgrounds: the 3D world only, no HUD)
   const [W, H] = [mainCanvasSize.x, mainCanvasSize.y]
   sampleFrame(performance.now())
+  hudFrame++
   if (showControlsDebug && !claudeShotWanted() && !pause.map) drawFpsGraph(20, H - 24) // (Q614: never in a "send to Claude" picture)
   const family = currentPadFamily()
   if ((pause.paused || pause.map || questsOpen) && !titleUp && (catchBlack > 0.002 || trainLapsing(trainDock))) drawRect(vec2(W / 2, H / 2), vec2(W, H), new Color(0, 0, 0, trainLapsing(trainDock) ? 1 : catchBlack), 0, false, true) // Q639: a pause (the menu, the map, the Logbook) in the middle of the hidden lapse: the world behind it stays hidden, the black is drawn under the menus
@@ -6684,11 +6728,15 @@ function gameRenderPostBody(): void {
   const touchPaused = touchWidgets() && pause.paused // the touch pause menu fills the screen: no clock or speed over its rows
   if (!pause.map && !touchPaused && !cine && !fight?.aim && !glass.on && !(docked && touchWidgets())) { drawSpeed(); drawClock() }
   if (!pause.paused && !pause.map && !cine && !fight?.aim && !glass.on && !questsUp && !docked && !talk && !anyMenu()) { drawRaceTimer(); drawRaceSplit() } // (Pavel's play-test 2026-11-26: the race line and arrow showed over the pause menu: only over the open world, like the waypoint hint)
+  if (settings.compass && !fight && !pause.paused && !pause.map && !cine && !glass.on && !questsUp && !docked && !talk && !anyMenu() && cam) { // Q717: the compass strip (not in a fight, nor over a menu / the spyglass / a scene: the race line's conditions)
+    const strip = hudNow().compass
+    if (strip) drawCompass({ strip, yaw: cam.yaw, scale: hudNow().scale, marks: stripMarks(compassPoints(), sim.x, sim.z, cam.yaw), now: performance.now() / 1000 })
+  }
   if (!pause.map && !pause.paused && !cine && !docked && !fight?.aim && !glass.on && settings.minimap !== 'off') {
     drawMinimap({
       rect: hudNow().minimap, mode: settings.minimap, northUp: settings.minimapNorthUp,
       seed: SEED, dunesOnly: TERRAIN_DUNES(), explored: mapEx(), fogVersion, found: mapReveal ? -1 - discovery.found.length : discovery.found.length, ship: sim, now: performance.now() / 1000,
-      data: minimapData, waypoint, raceMark: raceGuideNow(), raceCourse: raceLineNow(), traders: minimapTraders(), pirates: piratePoints(), storms: stormPoints(), finds: findsOn ? findMarks : undefined, statue: edithMark(), ghost: ghostOn && ghostNow ? ghostNow : undefined, stranded: strandedMarks(), homeBound: homeBoundMarks(), outcrops: outcropMarks(), marinas: marinaMarks(), lighthouses: lighthouseMarks(), rail: railMarks(), trains: trainDots(), forestPosts: forestMarks(), animals: animalDots(), wind: TUNING.ship.windEnabled ? windNow() : undefined,
+      data: minimapData, waypoint, raceMark: raceGuideNow(), raceCourse: raceLineNow(), traders: hudTraders(), pirates: hudPirates(), storms: hudStorms(), finds: findsOn ? findMarks : undefined, statue: edithMark(), ghost: ghostOn && ghostNow ? ghostNow : undefined, stranded: strandedMarks(), homeBound: homeBoundMarks(), outcrops: outcropMarks(), marinas: marinaMarks(), lighthouses: lighthouseMarks(), rail: railMarks(), trains: hudTrains(), forestPosts: forestMarks(), animals: animalDots(), wind: TUNING.ship.windEnabled ? windNow() : undefined,
     })
   }
   if (!pause.map && !pause.paused && !cine && !docked && !fight?.aim && !glass.on && settings.minimap === 'off') drawPosition(hudNow().minimap, sim.x, sim.z, false, hudNow().safe) // Q275: the position stays when the minimap is off (Q434: bottom-left corner)

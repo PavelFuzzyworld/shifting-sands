@@ -15,7 +15,7 @@ const LONG = 'INVERT VERTICAL LOOK' // the longest real label (desktop)
 
 describe('layoutRow (Q296 phase 6)', () => {
   it('row kinds: switches are check boxes, Sound and Rumble have sliders, Version is an action', () => {
-    for (const i of ['invert', 'minimapNorth', 'tilt', 'fullscreen'] as const) expect(rowKind(i)).toBe('toggle')
+    for (const i of ['invert', 'minimapNorth', 'compass', 'tilt', 'fullscreen'] as const) expect(rowKind(i)).toBe('toggle')
     expect(rowKind('sound')).toBe('level'); expect(rowKind('strength')).toBe('level')
     for (const i of ['resume', 'perfReport', 'channel'] as const) expect(rowKind(i)).toBe('action')
     for (const i of ['lanterns', 'minimap', 'ao', 'quality', 'scene'] as const) expect(rowKind(i)).toBe('picker')
@@ -77,7 +77,7 @@ describe('layoutRow (Q296 phase 6)', () => {
       }
     }))
     expect(menuValue('controllerView', DEFAULT_SETTINGS, undefined, false, false, 0, false, 'running', 'auto', 'playstation')).toBe('PlayStation')
-    expect(Object.keys(COMPACT_LABEL)).toHaveLength(28) // (Q349 S2: Music engine); (Q655: Travel to; Q574: What's new); (Q561: All sound, Music on); (Q379: Exit to main menu; Q419: World map; Pavel 2026-11-18: All pieces; Q490: Reload page, dev only)
+    expect(Object.keys(COMPACT_LABEL)).toHaveLength(29) // (Q717: Compass strip); (Q349 S2: Music engine); (Q655: Travel to; Q574: What's new); (Q561: All sound, Music on); (Q379: Exit to main menu; Q419: World map; Pavel 2026-11-18: All pieces; Q490: Reload page, dev only)
   })
 })
 const s1 = (s: number): number => s
@@ -97,6 +97,15 @@ describe('Exit to main menu row (Q379)', () => {
 })
 
 describe('Controls tab in a published build (Pavel, 2026-11-18)', () => {
+  it('Q731 (Pavel 2026-11-27: "please remove \'scene\' from the non-local version"): the Game tab has the Scene row only in a local run, desktop and touch; the list keeps its identity', () => {
+    const g = MENU_TABS.indexOf('game')
+    for (const touch of [false, true]) {
+      expect(menuItems(touch, false, g)).toContain('scene')
+      expect(menuItems(touch, false, g, false, false)).not.toContain('scene')
+      expect(menuItems(touch, true, g, false, false)).not.toContain('scene')
+      expect(menuItems(touch, false, g, false, false)).toBe(menuItems(touch, false, g, false, false))
+    }
+  })
   it('has no Controls shown row (no debug mode there), keeps Controller shown, and the list keeps its identity between calls', () => {
     const c = MENU_TABS.indexOf('controls'), play = menuItems(false, false, c, false, false)
     expect(menuItems(false, false, c)).toContain('controlsView') // (local runs: debug mode exists)

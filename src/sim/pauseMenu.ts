@@ -15,7 +15,7 @@ export type TrackItem = `track:${string}`
 export const trackItem = (stem: string): TrackItem => `track:${stem}`
 export const isTrackItem = (i: MenuItem): i is TrackItem => i.startsWith('track:')
 export const trackStem = (i: TrackItem): string => i.slice(6)
-export type MenuItem = 'resume' | 'worldMap' | 'travel' | 'exit' | 'allSound' | 'musicOn' | 'sound' | 'music' | 'musicEngine' | 'musicAll' | TrackItem | 'strength' | 'invert' | 'lanterns' | 'minimap' | 'minimapNorth' | 'ao' | 'quality' | 'controlsView' | 'controllerView' | 'tilt' | 'fullscreen' | 'scene' | 'perfReport' | 'aboutText' | 'source' | 'diary' | 'channel' | 'reload'
+export type MenuItem = 'resume' | 'worldMap' | 'travel' | 'exit' | 'allSound' | 'musicOn' | 'sound' | 'music' | 'musicEngine' | 'musicAll' | TrackItem | 'strength' | 'invert' | 'lanterns' | 'minimap' | 'minimapNorth' | 'compass' | 'ao' | 'quality' | 'controlsView' | 'controllerView' | 'tilt' | 'fullscreen' | 'scene' | 'perfReport' | 'aboutText' | 'source' | 'diary' | 'channel' | 'reload'
 
 /** Q362 (Pavel, 2026-11-16: "the pause menu is also very crowded, can we move the settings into different 'frames', and switch through the different frames using L1/R1"): the pause menu is five tabs (Game, Sound, Controls, Display, About). L1 / R1 (Q / E, Tab / Shift+Tab, a click or tap on the tab strip) switch. Tab names: src/content/menu.ts. */
 export type MenuTab = 'game' | 'sound' | 'controls' | 'display' | 'about'
@@ -32,7 +32,7 @@ const TAB_ROWS: Record<MenuTab, readonly MenuItem[]> = {
   game: ['resume', 'worldMap', 'travel', 'exit', 'scene', 'reload', 'channel'], // travel (Q655): Travel to < village > (a value row; only while there is a place to go: `menuItems(..., travel)`; touch has it right after Resume); reload: dev only (Q490, Pavel 2026-11-20: "put the explicit 'reload page to pick up new changes' in the main menu"; the published build and touch drop it); worldMap: opens the map (Q419, 2026-11-18: every pad and device can reach it); channel: the Version row (stable / upcoming copy of the game; Q371); exit: Exit to main menu (Q379)
   sound: ['allSound', 'sound', 'musicOn', 'music', 'musicEngine'], // (Q349 S2: Music engine under the Music level)  (Q561, Pavel 2026-11-21: check boxes for all sound and for the music)
   controls: ['strength', 'invert', 'controlsView', 'controllerView'],
-  display: ['lanterns', 'minimap', 'minimapNorth', 'ao', 'quality'],
+  display: ['lanterns', 'minimap', 'minimapNorth', 'compass', 'ao', 'quality'],
   about: ['diary', 'source', 'aboutText'], // (Q574: What's new = this version's developer-diary page; Q646: the text is the last row)
 }
 /** (No panel on touch: no Controls shown / Controller shown rows there; no World map row either: touch has its Map button, and a 7th row would push the phone menu to two columns.) */
@@ -59,13 +59,14 @@ const FLAT = { desktop: noTravel(TAB_LISTS.desktop.flat()), desktopReport: noTra
 /** All rows in tab order (a flat view of the desktop / touch menu; the game shows one tab at a time, see menuItems). */
 export const MENU_ITEMS: readonly MenuItem[] = FLAT.desktop
 export const TOUCH_MENU_ITEMS: readonly MenuItem[] = FLAT.touch
-/** The rows of tab number `tab` (an index into MENU_TABS; out of range = the first tab). Without `tab`: every row of every tab in tab order (a flat list for tests and tools; the game always passes the open tab). `debug` false (a published build): no Controls shown row. */
+/** The rows of tab number `tab` (an index into MENU_TABS; out of range = the first tab). Without `tab`: every row of every tab in tab order (a flat list for tests and tools; the game always passes the open tab). `debug` false (a published build): no Controls shown row and (Q731) no Scene row. */
 export function menuItems(touch: boolean, reportReady = false, tab?: number, pieces = false, debug = true, reload = true, travel = false): readonly MenuItem[] {
   if (pieces && tab === MENU_TABS.indexOf('sound')) return SOUND_WITH_PIECES
   const key = touch ? (reportReady ? 'touchReport' : 'touch') : debug ? (reportReady ? 'desktopReport' : 'desktop') : reportReady ? 'desktopPlayReport' : 'desktopPlay'
   const l = tab === undefined ? FLAT[key] : TAB_LISTS[key][tab] ?? TAB_LISTS[key][0]!
   const l2 = tab === undefined ? l : travel ? l : without(l, 'travel') // (the flat views never list Travel)
-  return reload ? l2 : without(l2, 'reload')
+  const l3 = debug ? l2 : without(l2, 'scene') // (Q731, Pavel 2026-11-27: "please remove 'scene' from the non-local version": the test-scene picker is for local runs only, desktop and touch)
+  return reload ? l3 : without(l3, 'reload')
 }
 /** Q495 (Pavel, 2026-11-20: the Reload row "should be disabled (or not appear) if there are no new changes"): `menuItems(..., reload = false)` leaves the dev Reload page row out; Q655: without `travel` the Travel row is left out the same way. The trimmed copy is made once per list and row, so it keeps its identity between frames like every other list. */
 const TRIMMED = new Map<MenuItem, WeakMap<readonly MenuItem[], readonly MenuItem[]>>()
@@ -182,7 +183,7 @@ export interface MenuResult {
 /** The press-twice rows (Q591 slice 6: the shared confirm, `armed` = the row's item): the Version row (it leaves this page; Q371). Q668: Reset everything is gone (New game on the main menu starts a world over). */
 export const CONFIRM_ROWS: ReadonlySet<MenuItem> = new Set<MenuItem>(['channel'])
 /** Q591 slice 8: the rows whose value Left / Right change (pickers, levels, check boxes, and Select all / Deselect all): VALUE rows of the shared core; the other rows are PRESS rows, Version the press-twice. */
-const isValueRow = (item: MenuItem): boolean => VALUE_ROWS.has(item) || isTrackItem(item) || item === 'musicAll' || item === 'invert' || item === 'minimapNorth' || item === 'tilt' || item === 'fullscreen' || item === 'allSound' || item === 'musicOn' || item === 'travel'
+const isValueRow = (item: MenuItem): boolean => VALUE_ROWS.has(item) || isTrackItem(item) || item === 'musicAll' || item === 'invert' || item === 'minimapNorth' || item === 'compass' || item === 'tilt' || item === 'fullscreen' || item === 'allSound' || item === 'musicOn' || item === 'travel'
 /** The open tab as a menu of the shared core (src/sim/menuList.ts; row id = the item, the labels are the drawer's): its step moves the selection (wrapping), arms and confirms the press-twice rows, and says whether Cross or Left / Right reached a row. Made once per list (lists keep their identity). */
 const SPECS = new WeakMap<readonly MenuItem[], MenuSpec>()
 export function pauseSpec(items: readonly MenuItem[]): MenuSpec {
@@ -270,6 +271,7 @@ export function stepMenu(m: MenuState, i: MenuInput, s: Settings, items: readonl
     case 'lanterns': r.settings.shipLanterns = stepLanternMode(s.shipLanterns, act); break
     case 'minimap': r.settings.minimap = stepMinimapMode(s.minimap, act); break
     case 'minimapNorth': r.settings.minimapNorthUp = !s.minimapNorthUp; break
+    case 'compass': r.settings.compass = !s.compass; break // (Q717)
     case 'ao': r.settings.ambientOcclusion = stepAoMode(s.ambientOcclusion, act); break
     case 'musicEngine': r.settings.musicEngine = stepMusicEngine(s.musicEngine, act); break // (Q349 S2)
     case 'quality': r.settings.quality = stepQualityMode(s.quality, act); break
