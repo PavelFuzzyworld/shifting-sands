@@ -1,5 +1,5 @@
 // Skiffs (Q214): small boats (rowing, speed, fishing, sail boats and paddled canoes) that live only in a bubble round the player and are not saved. They moor at village piers,
-// visit the big ships that lie at a berth or an anchorage (stopping alongside on the starboard side), and nose up to island shores. Each one is a plain
+// visit the big ships that lie at a berth or an anchorage (stopping alongside on the starboard side, or the port side when a pier or rock is on the starboard one, Q534), and nose up to island shores. Each one is a plain
 // `Skiff` (a ShipPose plus a hull, a behaviour and a target); `stepSkiffs` advances them by a fixed dt and is pure and deterministic: every random number comes from
 // stream(seed, 'skiff:<serial>') (the spawn) or stream(seed, 'skiff:<id>:<n>') (the n-th decision of a skiff), and the only inputs are the world pieces in `SkiffCtx`,
 // the player and the tick count.
@@ -25,7 +25,7 @@ export type SkiffBehaviour = 'moored' | 'travelling' | 'alongside' | 'recovering
 /** Where a skiff is moored / going: a spot on a village pier, the side of a big ship, a point off an island shore, or just where it floats ('sea', after a failed trip). */
 export type SkiffTarget =
   | { kind: 'pier'; village: number; spot: number; x: number; z: number; heading: number }
-  | { kind: 'ship'; ship: number; x: number; z: number }
+  | { kind: 'ship'; ship: number; x: number; z: number; /** Q534: the side it lies on, 1 = starboard (the default), -1 = port: the one clear of piers and rocks (`alongsideSide`). */ side?: 1 | -1 }
   | { kind: 'shore'; x: number; z: number; heading: number }
   /** Q238 slice 4: an errand to a houseboat village: the berth at the end of its quay (`spot` 0 / 1 = the -v / +v end, `marinaTip`). */
   | { kind: 'marina'; marina: number; spot: number; x: number; z: number; heading: number }
@@ -115,6 +115,8 @@ const wrapAngle = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a))
 const headingOf = (dx: number, dz: number): number => Math.atan2(-dx, -dz)
 const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v))
 const reachOf = (h: SkiffHull): number => HULLS[h].circles.reduce((m, c) => Math.max(m, Math.abs(c.off) + c.r), 0)
+/** The largest reach of any skiff hull (a mooring point must be clear for whichever hull comes). */
+const MAX_REACH = Math.max(...SKIFF_HULLS.map(([h]) => reachOf(h)))
 const cruiseOf = (h: SkiffHull): number => Math.min(HULLS[h].speed, TUNING.skiffs.speed)
 const dist = (a: { x: number; z: number }, b: { x: number; z: number }): number => Math.hypot(a.x - b.x, a.z - b.z)
 
@@ -129,10 +131,21 @@ export function alongsideOffset(ship: { hull: HullKind }): number {
   const h = HULLS[ship.hull], halfW = MODEL_FOOTPRINTS[h.model]!.size[0] * h.scale / 2, circle = h.circles.reduce((m, c) => Math.max(m, c.r), 0)
   return Math.max(halfW + 3, circle + 1.7 + 0.5)
 }
-/** The point beside the big ship's starboard side where a skiff lies alongside. */
-export function alongsidePoint(ship: BigShip): [number, number] {
-  const [rx, rz] = right(ship.heading), k = alongsideOffset(ship)
+/** The point beside the big ship's starboard side (`side` 1) or port side (-1) where a skiff lies alongside. */
+export function alongsidePoint(ship: BigShip, side: 1 | -1 = 1): [number, number] {
+  const [rx, rz] = right(ship.heading), k = alongsideOffset(ship) * side
   return [ship.x + rx * k, ship.z + rz * k]
+}
+/** Q534: true when a skiff of reach `reach` lying at (x, z), any way round, would touch a static solid that is not buried (a pier, a rock, a house...). */
+function onSolid(ctx: Pick<SkiffCtx, 'seed' | 'hash'>, x: number, z: number, reach: number): boolean {
+  if (!ctx.hash) return false
+  const ground = (gx: number, gz: number): number => heightAt(ctx.seed, gx, gz)
+  return nearby(ctx.hash, x, z, reach + 1).some((o) => o.kind !== 'ship' && !buried(o, ground, o.x, o.z) && Math.hypot(o.x - x, o.z - z) < o.r + reach)
+}
+/** Q534 (measured 2026-11-27): every skiff 'dock' graze of the vesselSolids soak was a skiff lying ALONGSIDE a ship berthed by a pier, on the pier side. The side a skiff lies on: starboard when a skiff there is clear of solids, else port; 0 when neither is (the ship is not offered). */
+export function alongsideSide(ctx: Pick<SkiffCtx, 'seed' | 'hash'>, ship: BigShip): 1 | -1 | 0 {
+  for (const sd of [1, -1] as const) { const [x, z] = alongsidePoint(ship, sd); if (!onSolid(ctx, x, z, MAX_REACH + 0.3)) return sd }
+  return 0
 }
 /** Where a skiff moored to an island shore lies: SHORE_OFFSET m outside the island's blocked circle, on the side toward (x, z). */
 export function shorePoint(isl: Island, x: number, z: number): { x: number; z: number; heading: number } {
@@ -226,14 +239,16 @@ function candidates(st: Skiffs, ctx: SkiffCtx, self: Skiff | undefined, ox: numb
   if (kinds.has('ship'))
     for (const b of ctx.bigShips) {
       if (b.moving || Math.hypot(b.vx, b.vz) >= 1 || others.some((s) => s.target.kind === 'ship' && s.target.ship === b.id)) continue
-      const [x, z] = alongsidePoint(b)
-      if (inRange(x, z)) out.push({ kind: 'ship', target: { kind: 'ship', ship: b.id, x, z } })
+      const side = alongsideSide(ctx, b)
+      if (!side) continue // (Q534: both sides against a pier or a rock: not a place to lie)
+      const [x, z] = alongsidePoint(b, side)
+      if (inRange(x, z)) out.push({ kind: 'ship', target: { kind: 'ship', ship: b.id, x, z, side } })
     }
   if (kinds.has('shore'))
     for (const isl of ctx.islands) {
       if (others.some((s) => s.target.kind === 'shore' && dist(s.target, shorePoint(isl, ox, oz)) < 6)) continue
-      const p = shorePoint(isl, sx, sz)
-      if (inRange(p.x, p.z)) out.push({ kind: 'shore', target: { kind: 'shore', ...p } })
+      const p = shorePoint(isl, sx, sz) // (Q534: not one inside a rock: seed 5 has one, and a skiff moored there lay 5 m into it)
+      if (inRange(p.x, p.z) && !onSolid(ctx, p.x, p.z, MAX_REACH + 0.3)) out.push({ kind: 'shore', target: { kind: 'shore', ...p } })
     }
   return out
 }
@@ -316,9 +331,8 @@ function spawnOne(st: Skiffs, ctx: SkiffCtx, range: SpawnRange): Skiff | undefin
     const trip = pickTrip(st, ctx, s, t.kind, rng)
     if (trip) {
       const f = 0.15 + 0.7 * rng(), x = s.x + (trip.target.x - s.x) * f, z = s.z + (trip.target.z - s.z) * f, d = Math.hypot(x - p.x, z - p.z)
-      const ground = (gx: number, gz: number): number => heightAt(ctx.seed, gx, gz)
-      const onSolid = ctx.hash !== undefined && nearby(ctx.hash, x, z, reachOf(hull)).some((o) => o.kind !== 'ship' && !buried(o, ground, o.x, o.z) && Math.hypot(o.x - x, o.z - z) < o.r + reachOf(hull)) // (a point part-way along the line may lie inside a house or rock: then it stays at its start)
-      if (d >= range.lo && d <= range.hi && !onSolid) {
+      const solid = onSolid(ctx, x, z, reachOf(hull)) // (a point part-way along the line may lie inside a house or rock: then it stays at its start)
+      if (d >= range.lo && d <= range.hi && !solid) {
         s.x = x; s.z = z; s.target = trip.target; s.va = trip.va; s.vb = trip.vb; s.marina = trip.ma; s.behaviour = 'travelling'
         s.heading = s.chosen = headingOf(trip.target.x - x, trip.target.z - z)
         s.speed = cruiseOf(hull)
@@ -395,6 +409,7 @@ function decide(s: Skiff, st: Skiffs, ctx: SkiffCtx, desired: number, toTarget: 
       if (!blocked && ((openHere && !isOpen(ctx.seed, px, pz, s.va, s.vb, SLACK, ma)) || !isOpen(ctx.seed, px, pz, s.va, s.vb, HARD_SLACK, ma))) blocked = true
       if (blocked) { pen += 1.2 - 0.2 * i; hit = Math.min(hit, ts) }
     }
+    if (k === 0 && pen === 0) { bestK = 0; bestHit = Infinity; break }
     const score = Math.cos(k * STEP) - 2 * pen + (k === s.turnK ? 0.15 : 0) - (k * s.turnK < 0 ? 0.4 : 0) + (k < 0 ? 0.05 : 0)
     if (score > best) { best = score; bestK = k; bestHit = hit }
   }
@@ -511,7 +526,7 @@ function stepOne(s: Skiff, st: Skiffs, ctx: SkiffCtx, dt: number): void {
   if (tgt.kind === 'ship') {
     ship = ctx.bigShips.find((b) => b.id === tgt.ship)
     if (!ship || ship.moving) { goSea(s); return } // (gone, or under way: Q368 lists the moving traders too, for the steering only)
-    ;[tgt.x, tgt.z] = alongsidePoint(ship)
+    ;[tgt.x, tgt.z] = alongsidePoint(ship, tgt.side)
   }
   if (s.behaviour === 'moored') {
     s.timer -= dt

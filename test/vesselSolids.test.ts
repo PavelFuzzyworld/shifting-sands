@@ -60,8 +60,9 @@ describe('vessels never lie in a solid (Q316)', () => {
   // main.ts (they see the traders under way; the old wiring had walls and towers on seeds 1 and 8 by then): traders seed 2: 5, seed 5: 4, seed 6: 4; skiffs seed 1: 1, seed 2: 2, seed 6: 1. (First baseline, Q316: traders 2: 3, 4: 6; skiffs 1: 1.)
   // Q533 (2026-11-20): the traders' grazes were one bug: every trader sailed 16 degrees to starboard of its guide for good (the starboard bias, then the keep-your-side bonus) and ran 5 m off its line, along the quay. Fixed in
   // traffic.ts decide(): the traders now have NONE on seeds 1-10. The skiffs' single mooring grazes move from seed to seed with any change to the traders (seeds 3, 5, 6, 9 then, one each; a rock at 5): at most one a seed and four in all.
-  const CAP: Record<string, Record<number, number>> = { traders: {}, skiffs: { 1: 1, 2: 1, 3: 1, 4: 1, 5: 1, 6: 1, 7: 1, 8: 1, 9: 1, 10: 1 } }, TOTAL: Record<string, number> = { traders: 0, skiffs: 4 }
-  it('traders, liners and skiffs (seeds 1-10 x 600 s; SOAK; else seed 2 x 100 s): never a wall, tower, house or rift; the known pier-end and rock grazes stay within their baseline', () => {
+  // Q534 (2026-11-27): measured, every skiff graze was a skiff LYING somewhere bad (alongside a ship on its pier side, at an island shore point inside a rock), never one under way; with the clear-side mooring and the straight steering the skiffs have NONE on seeds 1-10 (macOS and Linux x64): caps 0, like the traders.
+  const CAP: Record<string, Record<number, number>> = { traders: {}, skiffs: {} }, TOTAL: Record<string, number> = { traders: 0, skiffs: 0 }
+  it('traders, liners and skiffs (seeds 1-10 x 600 s; SOAK; else seed 2 x 100 s): never a wall, tower, house or rift; no pier-end or rock grazes either (caps 0 since Q533 traders / Q534 skiffs)', () => {
     const seeds = tier([2], [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]), secs = tier(100, 600), table: string[] = [], total: Record<string, number> = { traders: 0, skiffs: 0 }
     for (const seed of seeds) {
       const w = getWorld(seed)

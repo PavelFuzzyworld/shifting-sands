@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { forward, right } from '../src/sim/axes.ts'
-import { buildHash, buried, type Collider } from '../src/sim/collision.ts'
+import { buildHash, buried, chained, nearby, type Collider } from '../src/sim/collision.ts'
+import { makeTrainCtx } from '../src/sim/trainWorld.ts'
 import { HULLS } from '../src/sim/hulls.ts'
 import { isOpen } from '../src/sim/routes.ts'
-import { alongsideOffset, alongsidePoint, fillSkiffs, PIER_SPOTS, pierSpot, skiffColliders, skiffPlacements, stepSkiffs, type BigShip, type Skiffs, type SkiffCtx } from '../src/sim/skiffs.ts'
+import { alongsideOffset, alongsidePoint, alongsideSide, fillSkiffs, PIER_SPOTS, pierSpot, skiffColliders, skiffPlacements, stepSkiffs, type BigShip, type Skiffs, type SkiffCtx } from '../src/sim/skiffs.ts'
 import { hullColliders, spawnTraffic } from '../src/sim/traffic.ts'
 import { heightAt, setPads } from '../src/sim/terrain.ts'
 import { TUNING } from '../src/sim/tuning.ts'
@@ -221,5 +222,82 @@ describe('Q729: a skiff backing out (recovering) looks astern first', () => {
     const r = back(undefined)
     expect(r.still).toBe(true)
     expect(r.moved).toBeGreaterThan(1.2)
+  })
+})
+
+describe('Q534: skiffs keep to their line and moor clear of solids', () => {
+  it('Q534: a skiff lies alongside on the side of a berthed ship that is clear of piers and rocks (starboard first, else port, else the ship is not offered)', () => {
+    const reach = Math.max(...(['row', 'fishing', 'sail', 'speed', 'canoe'] as const).map((h) => HULLS[h].circles.reduce((m, c) => Math.max(m, Math.abs(c.off) + c.r), 0)))
+    let port = 0, ships = 0
+    for (let seed = 1; seed <= 10; seed++) {
+      const w = getWorld(seed)
+      setPads(w.pads)
+      try {
+        const c = ctxFor(seed); c.hash = chained(w.hash, makeTrainCtx(w).tileHash) // (as main.ts: the static colliders with the rocks and props)
+        const solidAt = (x: number, z: number): boolean => nearby(c.hash!, x, z, reach + 2).some((o) => o.kind !== 'ship' && !buried(o, (gx, gz) => heightAt(seed, gx, gz), o.x, o.z) && Math.hypot(o.x - x, o.z - z) < o.r + reach + 0.3) // (the margin alongsideSide uses)
+        for (const b of c.bigShips) {
+          ships++
+          const sd = alongsideSide(c, b), [sx, sz] = alongsidePoint(b, 1)
+          if (sd === 1) { expect(solidAt(sx, sz)).toBe(false); continue }
+          expect(solidAt(sx, sz), `seed ${seed} ship ${b.id}: starboard refused only when blocked`).toBe(true)
+          if (sd === -1) { port++; const [px, pz] = alongsidePoint(b, -1); expect(solidAt(px, pz)).toBe(false) }
+          const st = fillSkiffs(seed, c)
+          for (const q of st.skiffs) if (q.target.kind === 'ship' && q.target.ship === b.id) expect(q.target.side ?? 1, `seed ${seed} ship ${b.id}`).toBe(sd)
+        }
+      } finally { setPads([]) }
+    }
+    expect(ships).toBeGreaterThan(10)
+    expect(port).toBe(0) // (the ships berthed at the start all have a clear starboard side; the soak's grazes came from ships berthed later beside a pier: the case below)
+    { // a ship lying with its starboard alongside point ON a pier (as the soak found on seeds 2, 4, 6, 7, 8): the skiff goes to the port side
+      const seed = 2, w = getWorld(seed)
+      setPads(w.pads)
+      try {
+        const c = ctxFor(seed), v = w.villages[0]!.village
+        let b: BigShip | undefined
+        for (const dock of nearby(c.hash!, v.cx, v.cz, 80).filter((o) => o.kind === 'dock')) { // a ship turned so that its starboard point lies ON a pier end and its port side is open water
+          for (let k = 0; k < 16 && !b; k++) {
+            const heading = (k / 16) * 2 * Math.PI, [rx, rz] = right(heading), proto: BigShip = { id: 77, hull: 'cargoA', x: 0, z: 0, heading, vx: 0, vz: 0 }, off = alongsideOffset(proto)
+            const q: BigShip = { ...proto, x: dock.x - rx * off, z: dock.z - rz * off }
+            const sd = alongsideSide(c, q)
+            expect(sd, 'starboard point on a pier').not.toBe(1)
+            if (sd === -1) b = q
+          }
+          if (b) break
+        }
+        if (!b) throw new Error('no ship pose with a pier to starboard and open water to port')
+        const [px, pz] = alongsidePoint(b, -1)
+        expect(nearby(c.hash!, px, pz, 8).some((o) => o.kind !== 'ship' && Math.hypot(o.x - px, o.z - pz) < o.r + reach)).toBe(false)
+        // a skiff sent there holds the PORT point (stepOne follows the target's side) and never lies in the hull
+        c.bigShips = [b]; c.islands = []; c.player = { x: b.x + 150, z: b.z, vx: 0, vz: 0 }
+        const st = fillSkiffs(seed, c); st.skiffs.length = 0; st.serial = 950
+        st.skiffs.push({ id: 950, hull: 'row', x: px, z: pz, heading: b.heading, vx: 0, vz: 0, behaviour: 'alongside', target: { kind: 'ship', ship: b.id, x: px, z: pz, side: -1 }, speed: 0, yawRate: 0, timer: 10, stuckT: 0, stuckD: Infinity, recoverTries: 0, va: -1, vb: -1, trips: 1, turnK: 0, chosen: b.heading, hitT: Infinity, near: [] })
+        const me = st.skiffs[0]!
+        run(st, c, 3, () => { for (const h of hullColliders(me, me.hull)) for (const k of hullColliders(b, b.hull)) expect(Math.hypot(h.x - k.x, h.z - k.z)).toBeGreaterThan(h.r + k.r) })
+        expect(me.behaviour).toBe('alongside'); expect(Math.hypot(me.x - px, me.z - pz)).toBeLessThan(0.1)
+      } finally { setPads([]) }
+    }
+  })
+  it('Q534: a skiff whose way to its target is clear sails straight at it, also after a dodge (it used to keep the dodge\'s 16 degree step to starboard for good)', () => {
+    const seed = 1, w = getWorld(seed)
+    setPads(w.pads)
+    try {
+      const c = ctxFor(seed); c.bigShips = []; c.islands = []
+      let tested = 0
+      for (let k = 0; k < 40 && tested < 3; k++) { // open sand, 120 m of clear line
+        const a = (k * 2.4) % (2 * Math.PI), x0 = c.player.x + Math.cos(a) * 80, z0 = c.player.z + Math.sin(a) * 80, x1 = x0 + Math.cos(a + 1) * 120, z1 = z0 + Math.sin(a + 1) * 120
+        let open = true
+        for (let f = 0; f <= 1 && open; f += 0.05) if (!isOpen(seed, x0 + (x1 - x0) * f, z0 + (z1 - z0) * f, -1, -1, -8) || nearby(c.hash!, x0 + (x1 - x0) * f, z0 + (z1 - z0) * f, 25).length) open = false
+        if (!open) continue
+        tested++
+        const st = fillSkiffs(seed, c); st.skiffs.length = 0; st.serial = 900
+        const h0 = Math.atan2(-(x1 - x0), -(z1 - z0))
+        st.skiffs.push({ id: 900, hull: 'row', x: x0, z: z0, heading: h0, vx: 0, vz: 0, behaviour: 'travelling', target: { kind: 'sea', x: x1, z: z1 }, speed: 0, yawRate: 0, timer: 0, stuckT: 0, stuckD: 120, recoverTries: 0, va: -1, vb: -1, trips: 1, turnK: -1, chosen: h0, hitT: Infinity, near: [] }) // (turnK -1: it has just steered round something to starboard; the old scoring then held that step for good)
+        const me = st.skiffs[0]!, nx = -(z1 - z0) / 120, nz = (x1 - x0) / 120
+        let off = 0
+        run(st, c, 20, () => { if (me.behaviour === 'travelling') off = Math.max(off, Math.abs((me.x - x0) * nx + (me.z - z0) * nz)) })
+        expect(off, `line ${k}`).toBeLessThan(0.5)
+      }
+      expect(tested).toBeGreaterThan(0)
+    } finally { setPads([]) }
   })
 })
