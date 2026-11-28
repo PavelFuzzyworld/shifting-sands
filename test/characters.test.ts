@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { bookInfoRows, type BookInfo } from '../src/sim/book.ts'
+import { crewBreakdown } from '../src/sim/skillView.ts'
 import { haroldRows } from '../src/sim/quests.ts'
 import { VISIT_HOLD, haroldChoices, hireChoices, screenChoices } from '../src/sim/visit.ts'
 import { buildCast, castOf } from '../src/sim/cast.ts'
@@ -179,17 +180,16 @@ describe('the words and rows (Q660)', () => {
     expect(crewRow({ ...h({ title: 'Navigator', level: 1, done: 2, next: 3 }), touch: true }).note).toBe('Pat · Lv 1 · 2/3 · 7 %')
     expect(crewRow({ ...h({ title: 'Navigator', level: 3, done: 9 }), touch: true }).note).toBe('Pat · Lv 3 · 9 · 7 %')
   })
-  it("'Your skills' says +1 from Pat on the Pilot row only (short on a phone), the level text intact", () => {
-    const b = { skills: sk, skillsOpen: true, crew: { ...sk, pilot: 4 }, crewFrom: [{ source: 'Pat', skill: 'pilot' as const, delta: 1 }] }
-    const row = (o: Partial<BookInfo>, id: string) => bookInfoRows('personnel', { vessel: 'ship', timber: 0, holdCap: 12, travellers: [], logo: { icon: 'crown_a', colour: 'crimson' }, topSpeed: 28, ...b, ...o }).find((r) => r.id === id)!
-    expect(row({}, 'skill:pilot').note).toContain('crew 4 · +1 from Pat'); expect(row({}, 'skill:fighter').note).not.toContain('Pat')
-    expect(row({ touch: true }, 'skill:pilot').note).toContain('+1 Pat'); expect(row({ touch: true }, 'skill:pilot').note).not.toContain('from')
-    expect(row({ skills: { ...sk, pilot: 5 }, crew: { ...sk, pilot: 5 }, crewFrom: [] }, 'skill:pilot').note).not.toContain('Pat') // (at the cap main.ts hands over no sources)
+  it("the Skills screen says +1 Pat on the Pilot row only, and no bonus at the top", () => {
+    const people = [{ who: 'you' as const, name: 'You', skills: sk }], pat = [{ source: 'Pat', skill: 'pilot' as const, delta: 1, kind: 'character' as const }]
+    const row = (o: Partial<BookInfo>, id: string) => bookInfoRows('personnel', { vessel: 'ship', timber: 0, holdCap: 12, travellers: [], logo: { icon: 'crown_a', colour: 'crimson' }, topSpeed: 28, skills: sk, skillsOpen: true, breakdown: crewBreakdown(people, pat), ...o }).find((r) => r.id === id)!
+    expect(row({}, 'skill:pilot').note).toContain('You, +1 Pat'); expect(row({}, 'skill:fighter').note).not.toContain('Pat')
+    expect(row({ touch: true }, 'skill:pilot').note).toBe('4 · You') // (a phone's row leaves the bonuses to the status line)
+    expect(row({ skills: { ...sk, pilot: 5 }, breakdown: crewBreakdown([{ ...people[0]!, skills: { ...sk, pilot: 5 } }], pat) }, 'skill:pilot').note).not.toContain('Pat') // (at the top the bonus changes nothing: the row leaves it out, the status line says 'at the top')
   })
   it('main.ts: the sources are in both crewSkills calls, only those that raise the crew are shown, and the progress loads with the world', () => {
     const src = readFileSync('src/main.ts', 'utf8')
-    expect(src).toMatch(/crewSkills\(working, all\)/); expect(src).toMatch(/crew\[x\.skill\] > plain\[x\.skill\]/)
-    expect(src).toMatch(/crewSkills\(\[effectiveSkills\(playerSkills\), \.\.\.ms, \.\.\.hs\], all\)|crewSkills\(working, all\)/)
+    expect(src).toMatch(/crewBreakdown\(people, all\)/)
     expect(src).toMatch(/crewSkills\(\[effectiveSkills\(playerSkills\), \.\.\.keep, \.\.\.hired\], characterSources\(/)
     expect(src).toMatch(/charStates = persistent && world && !UTOPIA \? loadCharacters\(world\.seed\)/)
   })

@@ -8,7 +8,7 @@ export const CHARACTER_WORDS: Partial<Record<CharacterId, { name: string; title:
   harold: { name: 'Harold', title: 'Storekeeper' },
 }
 
-export type CharacterTextId = 'hireLabel' | 'crewNote' | 'crewNoteMax' | 'crewNoteTouch' | 'crewNoteMaxTouch' | 'fromSource' | 'fromSourceTouch' | 'perkSkill' | 'perkJobs' | 'perkNew' | 'descPerk'
+export type CharacterTextId = 'hireLabel' | 'crewNote' | 'crewNoteMax' | 'crewNoteTouch' | 'crewNoteMaxTouch' | 'perkSkill' | 'perkJobs' | 'perkNew' | 'descPerk'
   | 'subjHouseCat' | 'subjChubs' | 'subjLighthouse' | 'subjTrain' | 'subjShip' | 'subjHerd' | 'subjGhost' | 'subjLions' | 'subjTigers' | 'subjSandfish'
   | 'haroldRow' | 'haroldRowDesc' | 'haroldShowRow' | 'haroldShowDesc'
   | 'haroldAsk1' | 'haroldAsk2' | 'haroldAsk3' | 'haroldAskReply' | 'haroldThanks1' | 'haroldThanks2' | 'haroldThanksReply'
@@ -22,8 +22,6 @@ const CHARACTER_TEXT: Record<CharacterTextId, string> = {
   crewNoteMax: '{name} · {title} · Lv {lv} · {done} jobs · {cut} %', // ... at the top level
   crewNoteTouch: '{name} · Lv {lv} · {done}/{next} · {cut} %', // ... on a phone (no title, short)
   crewNoteMaxTouch: '{name} · Lv {lv} · {done} · {cut} %',
-  fromSource: '+{n} from {name}', // 'Your skills': a skill row's note when a character adds to the crew's level
-  fromSourceTouch: '+{n} {name}', // ... on a phone
   perkSkill: '{skill} +{n} while working', // the Inn's description: what they give at their level now (src/main.ts hirePerkLine)
   perkJobs: 'gives jobs', // a crew character who gives jobs
   perkNew: '{perk}', // a level-up line: what is NEW at the level, joined with ' and '

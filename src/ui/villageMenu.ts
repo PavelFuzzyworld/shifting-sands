@@ -51,7 +51,7 @@ export interface HubMenuView {
   avoid?: readonly Rect[]
   /** Q591 slice 7: the row (by id) chosen by HOLDING Cross in a press menu (the Logbook's lumber row): it carries the hold list's ring (`drawRowRing`; the Cross glyph when focused, touch: only while a finger holds it), filled to `progress` (0..1) while held. */
   held?: { id: string; progress: number }
-  /** Q667: the row (by id) that throws electric sparks (the 'buggy' respec row of 'Your skills'); none when that row is not on screen. */
+  /** Q667: the row (by id) that throws electric sparks (the 'buggy' respec row of the Skills screen); none when that row is not on screen. */
   spark?: string
   /** Q660 S1c: room (canvas px) kept free at the right end of a row (by id) for something drawn there afterwards (the Photos tab's thumbnail): the name fits the rest. */
   reserve?: ReadonlyMap<string, number>

@@ -110,7 +110,7 @@ function workingPerks(hires: readonly Pick<Hire, 'vi' | 'idx' | 'spot'>[], chars
 /** The ship's skill sources the working characters add (Pilot +1 ... by level), labelled with the character's name. */
 export function characterSources(hires: readonly Pick<Hire, 'vi' | 'idx' | 'spot'>[], chars: ReadonlyMap<string, CharacterId>, states: CharStates, spots: number): SkillSource[] {
   const out: SkillSource[] = []
-  for (const w of workingPerks(hires, chars, states, spots)) for (const p of w.perks) if (p.kind === 'skill') out.push({ source: CHARACTER_WORDS[w.id]?.name ?? w.id, skill: p.skill, delta: p.delta })
+  for (const w of workingPerks(hires, chars, states, spots)) for (const p of w.perks) if (p.kind === 'skill') out.push({ source: CHARACTER_WORDS[w.id]?.name ?? w.id, skill: p.skill, delta: p.delta, kind: 'character' })
   return out
 }
 /** The non-skill perks of the working characters: the speed multiplier (no crew character gives one yet). */

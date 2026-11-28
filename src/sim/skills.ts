@@ -15,7 +15,9 @@ export const SKILL_IDS: readonly SkillId[] = ['pilot', 'fighter', 'trader', 'eng
 export type SkillSet = Record<SkillId, number>
 export const BASE_SKILLS: SkillSet = Object.freeze({ pilot: 1, fighter: 1, trader: 1, engineer: 1 })
 /** A source of skill (a character, a piece of equipment, an upgrade, an artifact): it adds `delta` (may be negative) to one skill while it applies. */
-export interface SkillSource { source: string; skill: SkillId; delta: number }
+export interface SkillSource { source: string; skill: SkillId; delta: number; /** Q747: what kind of thing it is (the Skills screen's breakdown groups and words it by this; absent = unspecified). */ kind?: SourceKind }
+/** Q747: the kinds of skill source (a working character today; equipment, upgrades, artifacts and timed effects are the hooks for later). */
+export type SourceKind = 'character' | 'equipment' | 'upgrade' | 'artifact' | 'effect'
 
 const clampLevel = (n: number): number => Math.max(TUNING.skills.min, Math.min(TUNING.skills.max, n))
 /** The points spent beyond all-ones. */

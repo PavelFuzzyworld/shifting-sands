@@ -237,7 +237,7 @@ export const KEY_QUESTS_CONTROLS: readonly MapControl[] = [
   { keys: 'Q / Esc', label: 'close / back' },
 ]
 /** The ship's book's key footer (Q384: it also names the tab keys). */
-/** (Q655: on the Villages tab Enter is a hold to travel. Q657: on a skill row of 'Your skills' (the Crew tab) it is a hold to add a point; Q657 S3: on 'Let them go' it is a hold to send a hired hand home. `hold` = the label of that hold.) */
+/** (Q655: on the Villages tab Enter is a hold to travel. Q657: on a skill row of the Skills screen (the Crew tab) it is a hold to add a point; Q657 S3: on 'Let them go' it is a hold to send a hired hand home. `hold` = the label of that hold.) */
 /** `sideBySide` (Pavel 2026-11-25): an opened photo or Almanac entry with two buttons side by side: the arrows all select there, only Tab switches tabs. */
 export const questsFooter = (villages = false, hold?: string, sideBySide = false): string => KEY_QUESTS_CONTROLS.flatMap((c) => [`${sideBySide && c.keys === 'Up / Down' ? 'Arrows' : sideBySide && c.keys === 'Left / Right / Tab' ? 'Tab' : c.keys}: ${villages && c.keys === 'Enter' ? TRAVEL_TEXT.hold : hold && c.keys === 'Enter' ? `hold: ${hold}` : c.label}`, ...(villages && c.keys === 'Enter' ? [`X: ${TRAVEL_TEXT.mark}`] : [])]).join('   ') // (Q716: the Villages tab's X / Delete = waypoint, after Enter)
 /** Q674: the keyboard footer of the spyglass's retake panel (`back` = the word for Esc / Backspace). */

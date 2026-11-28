@@ -1,9 +1,10 @@
 // Q657 / Q659 / Q406: the skills model, the traits and the player's point-buy (src/sim/skills.ts): pure rules, the save, the Logbook rows.
 import { describe, expect, it } from 'vitest'
 import { BASE_SKILLS, SKILL_IDS, addPoint, crewSkills, cutOf, decodeSkills, effectiveSkills, encodeSkills, haggledCut, personSkills, pointsLeft, pointsSpent, skillsKey, traitsOf, type SkillSet } from '../src/sim/skills.ts'
-import { BOOK_RESPEC_ROW, BOOK_SKILL_ROW, bookInfoRows, bookInfoStatus, skillDescription, type BookInfo } from '../src/sim/book.ts'
+import { BOOK_RESPEC_ROW, BOOK_SKILL_ROW, bookInfoRows, bookInfoStatus, type BookInfo } from '../src/sim/book.ts'
 import { TUNING } from '../src/sim/tuning.ts'
-import { TRAIT_NAMES, SKILL_NAMES } from '../src/content/skills.ts'
+import { TRAIT_NAMES, SKILL_NAMES, skillEffectText } from '../src/content/skills.ts'
+import { crewBreakdown, skillEffects } from '../src/sim/skillView.ts'
 
 const S = (p: number, f: number, t: number, e: number): SkillSet => ({ pilot: p, fighter: f, trader: t, engineer: e })
 const ids = (s: SkillSet): string[] => traitsOf(s).map((t) => t.id)
@@ -87,38 +88,51 @@ describe('the save', () => {
 })
 
 describe('the Logbook\'s Crew tab', () => {
-  it('the Captain row opens \'Your skills\': it says the points left, then the traits', () => {
+  it('the Captain row opens the Skills screen: it says the points left, then the crew\'s skills on one line', () => {
     const cap = (s: SkillSet) => bookInfoRows('personnel', info({ skills: s })).find((r) => r.id === 'crew:0')!
     expect(cap(BASE_SKILLS)).toMatchObject({ label: 'Captain', note: '6 points to spend', enabled: true })
     expect(cap(S(2, 2, 2, 2)).note).toBe('2 points to spend')
     expect(cap(S(5, 1, 2, 1)).note).toBe('1 point to spend')
-    expect(cap(S(5, 2, 2, 1)).note).toBe('Speed demon, Butterfingers')
+    expect(cap(S(5, 2, 2, 1)).note).toBe('P5 F2 T2 E1')
+    expect(bookInfoRows('personnel', info({ skills: S(5, 2, 2, 1), crew: S(5, 2, 4, 1) })).find((r) => r.id === 'crew:0')!.note).toBe('P5 F2 T4 E1') // (the crew's levels, a Mate's included)
     expect(bookInfoRows('personnel', info()).find((r) => r.id === 'crew:0')).toMatchObject({ note: 'you', enabled: false }) // (no skills given: as before)
   })
-  it('\'Your skills\': four skill rows (held to add a point while there is one and the skill is below the top), the traits, Respec, Back', () => {
+  it('the Skills screen: four skill rows (held to add a point while there is one and the skill is below the top), the traits, Respec, Back', () => {
     const b = info({ skills: S(5, 1, 1, 1), skillsOpen: true }), rows = bookInfoRows('personnel', b)
     expect(rows.map((r) => r.id)).toEqual(['skill:pilot', 'skill:fighter', 'skill:trader', 'skill:engineer', 'traits', BOOK_RESPEC_ROW, 'back'])
     expect(rows.map((r) => r.label)).toEqual([...SKILL_IDS.map((k) => SKILL_NAMES[k]), 'Traits', 'Respec (buggy, works for free, will be fixed eventually)', 'Back'])
-    expect(rows[0]).toMatchObject({ note: '5 of 5', enabled: false }) // (at the top)
-    expect(rows[1]).toMatchObject({ note: '1 of 5 · hold to add a point', enabled: true })
+    expect(rows[0]).toMatchObject({ note: '5 of 5 · You', enabled: false }) // (at the top)
+    expect(rows[1]).toMatchObject({ note: '1 of 5 · You · hold to add a point', enabled: true })
     expect(rows[4]).toMatchObject({ note: 'Speed demon, Faint-hearted', enabled: false })
     expect(rows.every((r) => BOOK_SKILL_ROW.test(r.id) || ['traits', BOOK_RESPEC_ROW, 'back'].includes(r.id))).toBe(true)
     expect(bookInfoStatus('personnel', b)).toEqual(['Skill points to spend: 2'])
-    const done = info({ skills: S(5, 2, 2, 2), skillsOpen: true }); expect(bookInfoStatus('personnel', done)).toEqual(['Your skills'])
+    const done = info({ skills: S(5, 2, 2, 2), skillsOpen: true }); expect(bookInfoStatus('personnel', done)).toEqual(['Skills'])
     expect(bookInfoRows('personnel', done).filter((r) => r.id.startsWith('skill:')).every((r) => !r.enabled)).toBe(true) // (no points left)
     expect(bookInfoRows('personnel', info({ skills: BASE_SKILLS, skillsOpen: true })).find((r) => r.id === 'traits')!.note).toBe('Greenhorn')
   })
-  it('Q666: a focused skill is described under the points line, numbers from TUNING, fights named; touch gets one short line', () => {
-    const b = info({ skills: S(2, 1, 1, 1), skillsOpen: true, skillFocus: 'fighter' })
-    expect(bookInfoStatus('personnel', b)).toEqual(['Skill points to spend: 5', ...skillDescription('fighter')])
-    expect(skillDescription('pilot').join(' ')).toContain('+8 %')
-    expect(skillDescription('fighter').join(' ')).toMatch(/fights.*\+4 % to hit.*\+5 % for a Hail.*reload 8 %/)
-    expect(skillDescription('trader').join(' ')).toContain('+5 %')
-    expect(skillDescription('engineer').join(' ')).toMatch(/repairs cost 10 % less.*level 4 gives \+1 cargo.*Brace, Patch and Hail come back 8 % sooner/)
-    for (const k of SKILL_IDS) { for (const l of [...skillDescription(k), ...skillDescription(k, true)]) { expect(l).not.toMatch(/[{}]/); expect(l.length).toBeLessThanOrEqual(72) } }
-    expect(bookInfoStatus('personnel', { ...b, touch: true })).toEqual([`5 left · ${skillDescription('fighter', true)[0]}`])
-    expect(bookInfoStatus('personnel', { ...b, touch: true, skills: S(5, 2, 2, 2) })).toEqual(skillDescription('fighter', true))
+  it('Q747: a focused skill: the points line, where its level comes from, then what it does at that level; touch gets one line', () => {
+    const b = info({ skills: S(2, 1, 1, 1), skillsOpen: true, skillFocus: 'pilot' }), fx = (k: 'pilot', v: number) => skillEffects(k, v, { vessel: 'sailboat' }).map(skillEffectText)
+    expect(bookInfoStatus('personnel', b)).toEqual(['Skill points to spend: 5', 'You 2', ...fx('pilot', 2)])
+    expect(bookInfoStatus('personnel', { ...b, skills: S(5, 2, 2, 2) })[0]).toBe('The crew uses its best Pilot, plus bonuses (top 5)') // (no points left: the rule instead)
+    expect(bookInfoStatus('personnel', { ...b, touch: true })).toEqual([`5 left · Pilot 2: ${fx('pilot', 2)[0]}`])
+    expect(bookInfoStatus('personnel', { ...b, touch: true, skills: S(2, 3, 3, 2) })).toEqual([`Pilot 2: ${fx('pilot', 2)[0]}`])
     expect(bookInfoStatus('personnel', { ...b, skillFocus: undefined })).toEqual(['Skill points to spend: 5'])
+    // with a Mate and a bonus: the breakdown names both, the row says who the level is from
+    const people = [{ who: 'you' as const, name: 'You', skills: S(2, 1, 1, 1) }, { who: 'mate' as const, name: 'Ada', skills: S(4, 1, 1, 1) }]
+    const c = { ...b, skills: S(5, 2, 2, 2), crew: S(5, 1, 1, 1), breakdown: crewBreakdown(people, [{ source: 'Compass', skill: 'pilot', delta: 1, kind: 'equipment' }]) }
+    expect(bookInfoStatus('personnel', c)[1]).toBe('You 2 · Ada 4 (best) · +1 Compass')
+    expect(bookInfoRows('personnel', c).find((r) => r.id === 'skill:pilot')!.note).toBe('5 of 5 · Ada, +1 Compass')
+    expect(bookInfoRows('personnel', { ...c, touch: true }).find((r) => r.id === 'skill:pilot')!.note).toBe('5 · Ada') // (your own 5 is the crew's: not repeated)
+    // a phone: the row note is at most 26 characters with the longest name, a bonus and every level; the status line is bounded too
+    const longest = ['Christopher', 'A traveller', 'Jessica']
+    for (const name of longest) for (let lv = 1; lv <= 5; lv++) for (let own = 1; own <= 5; own++) for (const bonus of [[], [{ source: 'Compass of the Far Dunes', skill: 'pilot' as const, delta: 1 }]]) {
+      const bd = crewBreakdown([{ who: 'you', name: 'You', skills: S(own, 1, 1, 1) }, { who: 'mate', name: name + ' the Elder', skills: S(lv, 1, 1, 1) }], bonus)
+      const rows = bookInfoRows('personnel', info({ skills: S(own, 1, 1, 1), skillsOpen: true, touch: true, breakdown: bd }))
+      expect(rows.find((r) => r.id === 'skill:pilot')!.note!.length).toBeLessThanOrEqual(26)
+      for (const k of SKILL_IDS) for (const touch of [true, false]) { const st = bookInfoStatus('personnel', info({ skills: S(own, 1, 1, 1), skillsOpen: true, touch, skillFocus: k, breakdown: bd })); if (touch) { expect(st).toHaveLength(1); expect(st[0]!.length).toBeLessThanOrEqual(80) } }
+    }
+    expect(bookInfoRows('personnel', info({ skills: S(1, 1, 1, 1), skillsOpen: true, touch: true, breakdown: crewBreakdown([{ who: 'you', name: 'You', skills: S(1, 1, 1, 1) }, { who: 'mate', name: 'Jason', skills: S(4, 1, 1, 1) }]) })).find((r) => r.id === 'skill:pilot')!.note).toBe('4 · Jason · you 1') // (your own level shows while the crew's is another's)
+    for (const k of SKILL_IDS) for (const l of [1, 3, 5]) for (const e of skillEffects(k, l, { vessel: 'ship' }).map(skillEffectText)) { expect(e).not.toMatch(/[{}]/); expect(e.length).toBeLessThanOrEqual(72) }
   })
   it('Q667: the Respec row (labelled buggy, "will be fixed eventually") is choosable whenever a point is spent, greyed with none spent', () => {
     const respec = (s: SkillSet) => bookInfoRows('personnel', info({ skills: s, skillsOpen: true })).find((r) => r.id === BOOK_RESPEC_ROW)!

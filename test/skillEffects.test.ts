@@ -5,6 +5,7 @@ import { decodePurse, earn, emptyPurse, encodePurse, repairQuote, yieldCoins, yi
 import { hailChance, hitChance } from '../src/sim/fightRules.ts'
 import { aimChance, newDuel, pirateShip, playerShip, sailMulOf, skillMuls, speedMulOf } from '../src/sim/fight.ts'
 import { readFileSync } from 'node:fs'
+import { crewBreakdown } from '../src/sim/skillView.ts'
 import { weaponDef } from '../src/sim/weapons.ts'
 import { holdCap, roomFor, timberCapFor } from '../src/sim/hold.ts'
 import { shipOffers, switchBlock } from '../src/sim/shipSwitch.ts'
@@ -122,9 +123,10 @@ describe('the Crew tab', () => {
     const rows = bookInfoRows('personnel', info({ travellers: folk, mates: [], crewPick: 0 }))
     expect(rows.find((r) => r.id === 'pick:7')!.note).toBe('from Dune · Haggler'); expect(rows.find((r) => r.id === 'pick:8')!.note).toBe('from Bay · Greenhorn')
   })
-  it('Your skills shows the crew\'s level only where a Mate beats you', () => {
-    const rows = bookInfoRows('personnel', info({ skills: S(2, 1, 1, 1), crew: S(2, 1, 4, 1), skillsOpen: true }))
-    expect(rows.find((r) => r.id === 'skill:trader')!.note).toContain('crew 4'); expect(rows.find((r) => r.id === 'skill:pilot')!.note).not.toContain('crew')
+  it('the Skills screen shows the crew\'s level and who it is from (a Mate who beats you)', () => {
+    const breakdown = crewBreakdown([{ who: 'you', name: 'You', skills: S(2, 1, 1, 1) }, { who: 'mate', name: 'Ada', skills: S(1, 1, 4, 1) }])
+    const rows = bookInfoRows('personnel', info({ skills: S(2, 1, 1, 1), crew: S(2, 1, 4, 1), breakdown, skillsOpen: true }))
+    expect(rows.find((r) => r.id === 'skill:trader')!.note).toContain('4 of 5 · Ada'); expect(rows.find((r) => r.id === 'skill:pilot')!.note).toContain('You')
   })
 })
 

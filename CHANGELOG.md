@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The Skills screen (Logbook, Crew tab, Captain row) now shows the crew's level of each skill and who it comes from (you, a Mate, a hired hand, a character's bonus), and explains what the skill does at that level with this ship's real numbers (top speed, reload seconds, repair price ...). The Captain row shows the crew's skills on one line once your points are spent (Q747).
+
 - A lost fight now says your ship sinks (it said it was overrun) and that the cargo goes down with her; an empty hold gets no line of its own (Q754).
 
 - The pause menu's Version row (switch between the released and the upcoming copy of the game) is gone: the game is on itch.io now (Q752).

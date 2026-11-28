@@ -15,9 +15,10 @@ import { stepTab } from './menuList.ts'
 import { TUNING } from './tuning.ts'
 import { TRAVEL_TEXT } from '../content/menu.ts'
 import type { TravelRow } from './fastTravel.ts'
+import { SKILL_IDS, type SkillId, cutOf, haggledCut, pointsLeft, pointsSpent, traitsOf, type SkillSet } from './skills.ts'
 import { characterText } from '../content/characters.ts'
-import { SKILL_IDS, type SkillSource, type SkillId, cutOf, haggledCut, pointsLeft, pointsSpent, traitsOf, type SkillSet } from './skills.ts'
-import { SKILL_DESC, SKILL_DESC_TOUCH, SKILL_NAMES, TRAIT_NAMES, skillsText } from '../content/skills.ts'
+import { crewBreakdown, skillEffects, type EffectsCtx, type SkillBreakdown } from './skillView.ts'
+import { SKILL_NAMES, TRAIT_NAMES, breakdownText, compactSkills, clip, signed, skillEffectText, skillsText } from '../content/skills.ts'
 
 export type { BookTab }
 export const BOOK_TABS: readonly BookTab[] = ['quests', 'news', 'almanac', 'photos', 'inventory', 'personnel', 'purse', 'ship', 'races', 'villages'] // (Q239: Races before Villages, hidden until a first finish; Q660 S1c: Photos after the Almanac; Q655: Villages = fast travel, last so the other tabs keep their places)
@@ -41,20 +42,22 @@ export interface BookInfo {
   travellers: readonly { id?: number; name: string; village: string; /** Q657 S2: their skills (a Mate's cut and traits show on the Crew tab). */ skills?: SkillSet }[]
   /** Q636: the working spots after the captain's, in order: the traveller id working there, or -1 (empty). Shorter than the spots = the rest empty. */
   mates?: readonly number[]
-  /** Q657: the player's skills (src/sim/skills.ts): the Captain row shows the points left or the traits and opens 'Your skills'. Absent in older tests: the row says 'you'. */
+  /** Q657: the player's skills (src/sim/skills.ts): the Captain row shows the points left or the crew's skills and opens the Skills screen. Absent in older tests: the row says 'you'. */
   skills?: SkillSet
-  /** Q657 S2: the CREW's skills (the best of you and the working Mates): 'Your skills' shows the crew's level next to yours when a Mate beats you, and a Mate's cut is haggled by its Trader. */
+  /** Q657 S2: the CREW's skills (the best of you and the working Mates): the Skills screen's breakdown values; a Mate's cut is haggled by its Trader. */
   crew?: SkillSet
-  /** Q657: the Crew tab shows 'Your skills' (a skill row adds a point, held; Back returns). */
+  /** Q657: the Crew tab shows the Skills screen (a skill row adds a point, held; Back returns). */
   skillsOpen?: boolean
-  /** Q666: the skill whose row is focused in 'Your skills': the status block describes it (what it does, in fights too). */
+  /** Q666: the skill whose row is focused on the Skills screen: the status block explains it (where its level comes from, what it does). */
   skillFocus?: SkillId
   /** Q666: touch shows one status line: the points left and the focused skill's short line. */
   touch?: boolean
   /** Q657 S3: the hired hands, each at its Mate spot (a spot holds a traveller OR a hire): name, skills, the cut they were hired for (%), their home village. */
   hired?: readonly { spot: number; name: string; skills: SkillSet; cut: number; village: string; /** Q660: a character's title, level and jobs (done / the jobs for the next level, none at the top). */ character?: { title: string; level: number; done: number; next?: number } }[]
-  /** Q660: what the working characters add to the crew's skills (src/sim/characters.ts): 'Your skills' says '+1 from {name}'. */
-  crewFrom?: readonly SkillSource[]
+  /** Q747: where each of the crew's skills comes from (src/sim/skillView.ts crewBreakdown): the Skills screen's rows and status line. Absent in older tests: just you. */
+  breakdown?: Record<SkillId, SkillBreakdown>
+  /** Q747: the ship the effect lines' numbers are about. */
+  effectsCtx?: EffectsCtx
   /** Q636: the Crew tab is choosing who works at spot k (its picker shows instead of the list; Q657 S3: at a hired spot it is the 'Let them go' screen). */
   crewPick?: number
   /** The sail logo: icon and colour ids (src/sim/logos.ts). */
@@ -106,13 +109,36 @@ const mateNote = (name: string, s: SkillSet | undefined, crew: SkillSet | undefi
   const cut = haggledCut(cutOf(s), crew?.trader ?? s.trader), trait = firstTrait(s)
   return skillsText(trait ? 'mateNote' : 'mateNoTrait', { name, trait, cut })
 }
-/** Q657: the Captain row's note: the points still to spend, else the traits (or 'you' when there are none). */
-const captainNote = (s: SkillSet): string => { const n = pointsLeft(s); return n > 0 ? skillsText(n === 1 ? 'pointLeft' : 'pointsLeft', { n }) : traitsOf(s).map((t) => TRAIT_NAMES[t.id]).join(', ') || bookText('you') }
+/** Q657 / Q747: the Captain row's note: the points still to spend, else the crew's skills on one line ('P4 F2 T3 E1'; the traits are on the Skills screen's Traits row). */
+const captainNote = (s: SkillSet, crew: SkillSet = s): string => { const n = pointsLeft(s); return n > 0 ? skillsText(n === 1 ? 'pointLeft' : 'pointsLeft', { n }) : compactSkills(crew) }
+/** Q747: the breakdown the Skills screen reads: the one main.ts gathered, else just you (older callers). */
+const breakdownOf = (b: BookInfo): Record<SkillId, SkillBreakdown> => b.breakdown ?? crewBreakdown([{ who: 'you', name: breakdownText('you'), skills: b.skills ?? { pilot: 1, fighter: 1, trader: 1, engineer: 1 } }])
+const personName = (p: { who: string; name: string }): string => (p.who === 'you' ? breakdownText('you') : p.name)
+/** Q747: a bonus as the row and the breakdown line say it ('+1 Compass'; the part that counts when only part does). */
+const bonusText = (x: SkillBreakdown['bonuses'][number]): string => breakdownText(x.used === 0 && x.delta > 0 ? 'capped' : x.used !== x.delta ? 'part' : 'bonus', { n: signed(x.delta), used: signed(x.used), name: x.source })
+/** Q747: who a skill's level comes from, short: the best person (the first when it is a tie, you first), then the bonuses that change the level ('Ada, +1 Compass'). */
+function whoOf(d: SkillBreakdown): string {
+  const first = d.bestBy[0], names = first ? [personName(first)] : []
+  for (const x of d.bonuses) if (x.used !== 0) names.push(breakdownText('bonus', { n: signed(x.used), name: x.source }))
+  return names.join(', ')
+}
+/** Q747: a skill row's note on a phone, at most 26 characters: the level, the best person (cut to fit; the bonuses are on the status line) and, when your own level is not the crew's, yours ('4 · Jason · you 1'). */
+function touchNote(d: SkillBreakdown, own: number): string {
+  const first = d.bestBy[0], who = first ? personName(first) : '', mine = first?.who !== 'you' && own !== d.value
+  const fixed = breakdownText(mine ? 'rowTouchOwn' : 'rowTouch', { v: d.value, who: '', own })
+  return breakdownText(mine ? 'rowTouchOwn' : 'rowTouch', { v: d.value, who: clip(who, 26 - fixed.length), own })
+}
+/** Q747: the breakdown on one line: every working person's level (the one that counts marked when there are several), then every bonus ('You 2 · Ada 4 (best) · +1 Compass'; one that does not count, or only partly, says so). */
+function breakdownLine(d: SkillBreakdown): string {
+  const many = d.people.length > 1, parts = d.people.map((x) => breakdownText('person', { name: personName(x.p), v: x.level }) + (many && x.counts ? breakdownText('counts') : ''))
+  for (const x of d.bonuses) parts.push(bonusText(x))
+  return parts.join(' · ')
+}
 /** Q657 S3: the Crew tab's held row that sends a hired hand home. */
 export const BOOK_LETGO_ROW = /^letgo:\d+$/
 /** Q657: the Crew tab's rows that add a point to a skill (HELD, like every costly choice). */
 export const BOOK_SKILL_ROW = /^skill:(pilot|fighter|trader|engineer)$/
-/** Q667 (Pavel 2026-11-24): 'Your skills' respec row: HELD, takes every point back to spend again. Labelled buggy (sparks fly off it, src/ui/villageMenu.ts `spark`): a joke for now, to be "fixed eventually". */
+/** Q667 (Pavel 2026-11-24): the Skills screen's respec row: HELD, takes every point back to spend again. Labelled buggy (sparks fly off it, src/ui/villageMenu.ts `spark`): a joke for now, to be "fixed eventually". */
 export const BOOK_RESPEC_ROW = 'respec'
 const info = (id: string, label: string, note?: string, enabled = false): MenuRow => ({ id, label, enabled, ...(note ? { note } : {}) })
 /** Q718: a line of a scrolled list (the Purse's ledger): selectable (the focus moves over it and the list follows), choosing it does nothing, as a Log entry. */
@@ -131,9 +157,10 @@ export function bookInfoRows(tab: 'inventory' | 'personnel' | 'purse' | 'ship', 
   if (tab === 'personnel') {
     // Q636 (Pavel 2026-11-22: "list the working spots and allow them to be filled with travelers"): the captain (you), one Mate row per working spot (filled: the traveller, chosen = freed; empty: chosen = pick a traveller aboard,
     // choosable only while one is free), then the travellers aboard who are not working (those past the seats ride in the hold) and those apart. One scrolled list (src/main.ts), so `max` does not cut it.
-    if (b.skills && b.skillsOpen) { // Q657: 'Your skills': one row per skill (HELD to add a point while there is one to spend and the skill is below the top), the traits, Back
+    if (b.skills && b.skillsOpen) { // Q657: the Skills screen: one row per skill (HELD to add a point while there is one to spend and the skill is below the top), the traits, Back
       const left = pointsLeft(b.skills), tr = traitsOf(b.skills).map((t) => TRAIT_NAMES[t.id]).join(', ')
-      return [...SKILL_IDS.map((k) => { const add = left > 0 && b.skills![k] < TUNING.skills.max; const c = b.crew && b.crew[k] > b.skills![k] ? b.crew[k] : 0; const from = (b.crewFrom ?? []).filter((x) => x.skill === k && x.delta !== 0).map((x) => characterText(b.touch ? 'fromSourceTouch' : 'fromSource', { n: x.delta, name: x.source })).join(', '); /* (Q660: '+1 from Marcy'; main.ts keeps only the sources that raise the crew's level) */ return info(`skill:${k}`, SKILL_NAMES[k], skillsText(c ? (add ? 'levelAddCrew' : 'levelCrew') : (add ? 'levelAdd' : 'level'), { v: b.skills![k], max: TUNING.skills.max, c, from: from ? ` · ${from}` : '' }), add) }),
+      const bd = breakdownOf(b)
+      return [...SKILL_IDS.map((k) => { const add = left > 0 && b.skills![k] < TUNING.skills.max; return info(`skill:${k}`, SKILL_NAMES[k], b.touch ? touchNote(bd[k], b.skills![k]) : breakdownText(add ? 'rowAdd' : 'row', { v: bd[k].value, max: TUNING.skills.max, who: whoOf(bd[k]) }), add) }),
         info('traits', skillsText('traits'), tr || skillsText('traitsNone')),
         info(BOOK_RESPEC_ROW, skillsText(b.touch ? 'respecTouch' : 'respec'), b.touch ? skillsText('respecTouchNote', { note: skillsText(pointsSpent(b.skills) > 0 ? 'respecNote' : 'respecNone') }) : skillsText(pointsSpent(b.skills) > 0 ? 'respecNote' : 'respecNone'), pointsSpent(b.skills) > 0) /* (a phone: the short label, Pavel 2026-11-24) */, { id: 'back', label: skillsText('back'), enabled: true }]
     }
@@ -151,7 +178,7 @@ export function bookInfoRows(tab: 'inventory' | 'personnel' | 'purse' | 'ship', 
     const working = new Set(Array.from({ length: mateSpots(b.vessel) }, (_, k) => mateAt(b.mates, k)))
     const folk = b.travellers.flatMap((t, i) => (t.id !== undefined && working.has(t.id) ? [] : [info(`traveller:${i}`, t.name, bookText(i >= seats ? 'fromInHold' : 'from', { village: t.village }))]))
     const apart = (b.apart ?? []).map((t, i) => info(`apart:${i}`, t.name, t.riding ? bookText('riding', { village: t.riding }) : t.village ? bookText('waitingAt', { village: t.village }) : bookText('missing')))
-    return [info('crew:0', b.vessel === 'dinghy' ? DINGHY_ROLE : CAPTAIN_ROLE, b.skills ? captainNote(b.skills) : bookText('you'), !!b.skills), ...spots, ...folk, ...apart]
+    return [info('crew:0', b.vessel === 'dinghy' ? DINGHY_ROLE : CAPTAIN_ROLE, b.skills ? captainNote(b.skills, b.crew) : bookText('you'), !!b.skills), ...spots, ...folk, ...apart]
   }
   if (tab === 'purse') { // Q405: what came in (newest first). Q718 (Pavel 2026-11-25: "make it be similar to the log list, where it can be an infinite scrollable list"): every line the ledger keeps (TUNING.money.ledger), selectable so the list scrolls (src/main.ts), no 'and n more'
     const lines = [...(b.ledger ?? [])].reverse().map((e, i) => line(`ledger:${i}`, moneyText(e.kind, { village: e.village }), e.kind === 'robbed' || e.kind === 'repair' || e.kind === 'goods' ? moneyText('ledgerNote', { kept: e.kept }) : e.kept === e.gross ? moneyText('ledgerNote', { kept: e.kept }) : moneyText('ledgerShared', { kept: e.kept, gross: e.gross })))
@@ -171,23 +198,16 @@ export function bookInfoRows(tab: 'inventory' | 'personnel' | 'purse' | 'ship', 
   return rows
 }
 
-/** Q666: a skill's description lines (`short`: the one touch line) with the numbers from TUNING, all per level above 1. */
-export function skillDescription(k: SkillId, short = false): string[] {
-  const e = TUNING.skills.effect, b = TUNING.battle.skill, pc = (x: number): string => String(Math.round(x * 1000) / 10)
-  const v: Record<string, string> = { pilot: pc(b.pilot), hit: String(e.fighterHit), hail: String(e.fighterHail), reload: pc(b.fighter), handOver: pc(e.handOver), trader: pc(e.trader), trade: pc(TUNING.trade.perTrader), haggle: String(TUNING.skills.haggle), floor: String(TUNING.skills.cutFloor), repair: pc(e.engineerRepair), cargo: String(e.engineerCargo), cargoAt: String(e.engineerCargoAt), cool: pc(b.engineer) }
-  const fill = (t: string): string => t.replace(/\{(\w+)\}/g, (m, id: string) => v[id] ?? m)
-  return short ? [fill(SKILL_DESC[k].short)] : SKILL_DESC[k].long.map(fill)
-}
-
 /** The status lines over an information tab's rows (touch shows the first). */
 export function bookInfoStatus(tab: 'inventory' | 'personnel' | 'purse' | 'ship', b: BookInfo): string[] {
   if (tab === 'inventory') { const c = { travellers: b.travellers.length, timber: b.timber, goods: (b.goods ?? []).reduce((a, g) => a + g.n, 0) }, used = holdUsed(c, b.vessel), seats = seatsOf(b.vessel); return [bookText(used > b.holdCap ? 'inventoryOver' : 'inventoryStatus', { s: Math.min(seats, c.travellers), seats, n: used, cap: b.holdCap })] } // (an overfull hold, e.g. a sand-ship save moved to the sailboat: nothing new fits until something goes)
   if (tab === 'purse') return [moneyText('purseStatus', { n: b.coins ?? 0 })]
-  if (tab === 'personnel' && b.skills && b.skillsOpen) { // (Q657; Q666: a focused skill is described under the points line; touch has one line: the points left and the short description)
-    const n = pointsLeft(b.skills), head = n > 0 ? skillsText('statusLeft', { n }) : skillsText('statusDone')
-    if (!b.skillFocus) return [head]
-    const short = skillDescription(b.skillFocus, true)[0]!
-    return b.touch ? [n > 0 ? SKILL_DESC_TOUCH.replace('{n}', String(n)).replace('{desc}', short) : short] : [head, ...skillDescription(b.skillFocus)]
+  if (tab === 'personnel' && b.skills && b.skillsOpen) { // (Q657; Q666 / Q747: a focused skill is explained under the points line: where its level comes from, then what it does at that level; touch has one line)
+    const n = pointsLeft(b.skills), k = b.skillFocus
+    if (!k) return [n > 0 ? skillsText('statusLeft', { n }) : skillsText('statusDone')]
+    const d = breakdownOf(b)[k], fx = skillEffects(k, d.value, b.effectsCtx ?? { vessel: b.vessel }).map(skillEffectText)
+    if (b.touch) { const line = breakdownText('touchLine', { skill: SKILL_NAMES[k], v: d.value, effect: fx[0] ?? '' }); return [n > 0 ? breakdownText('touchLeft', { n, line }) : line] }
+    return [n > 0 ? skillsText('statusLeft', { n }) : breakdownText('rule', { skill: SKILL_NAMES[k], max: TUNING.skills.max }), breakdownLine(d), ...fx]
   }
   if (tab === 'personnel' && b.crewPick !== undefined && b.hired?.some((h) => h.spot === b.crewPick)) return [skillsText('letGoStatus', { name: b.hired.find((h) => h.spot === b.crewPick)!.name })] // (Q657 S3)
   if (tab === 'personnel') return [b.crewPick !== undefined ? bookText('pickStatus') : bookText('crewStatus', { n: workTaken(b.vessel, b.mates, b.hired), cap: vesselClass(b.vessel).work })] // (Q636: "remove 'who is aboard' text": the spots taken of all; the picker asks who works there)
