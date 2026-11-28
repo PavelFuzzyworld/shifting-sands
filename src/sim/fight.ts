@@ -8,7 +8,7 @@ import { battleText } from '../content/battle.ts'
 import { speedMul, sailsOfHull, type Part } from './battle.ts'
 import { fighterHailBonus, fighterHitBonus } from './skills.ts'
 import { geoOf, sideToward, zoneCheck, type Geo, type Pose2 } from './fightGeometry.ts'
-import { applyShot, cloneStats, gunsTotal, partPoints, hailChance, hitChance, makeStats, resolveShot, targetsOf, wouldStrike, type Guns, type ShipId, type ShipStats, type Shot } from './fightRules.ts'
+import { applyShot, cloneStats, gunsTotal, partPoints, hailChance, hitChance, shotDust, makeStats, resolveShot, targetsOf, wouldStrike, type Guns, type ShipId, type ShipStats, type Shot } from './fightRules.ts'
 import { HULLS, type HullKind } from './hulls.ts'
 import { hashString, mulberry32 } from './rng.ts'
 import { TUNING } from './tuning.ts'
@@ -215,7 +215,7 @@ export function aimChance(f: Fight, shooter: ShipId, target: ShipId, part: Part,
   if (!me || !t || t.status !== 'in' || !targetsOf(t.stats).includes(part)) return undefined
   const w = weaponDef('cannons'), geo = geoBetween(shooter, target, poses, fr)
   if (!geo || gunsTotal(me.stats) <= 0 || (!fr.frozen && !zoneCheck(geo.dist, geo.bearing).ok)) return undefined
-  const c = hitChance(t.stats, part, geo, w, ammo, f.dust, fighterHitBonus(me.skills.fighter))
+  const c = hitChance(t.stats, part, geo, w, ammo, shotDust(f.dust, me.who !== 'player'), fighterHitBonus(me.skills.fighter))
   return c > 0 ? c : undefined
 }
 
@@ -250,7 +250,7 @@ export function act(f: Fight, a: FightAction, poses: Poses, fr: Frame = {}): { o
   } else {
     const target = shipOf(f, a.target)!, w = weaponDef(a.weapon), geo = geoBetween(me.id, target.id, poses, fr)!, near = sideToward(poses[me.id]!, poses[target.id]!), mount = me.stats.guns[near] > 0 ? near : near === 'port' ? 'starboard' : 'port' // (the guns are ornaments: the shot is drawn from the side that faces the target, or the other one when that side's guns are silenced)
     if (setHostile(f, me.id, target.id)) ev.push({ kind: 'hostile', a: me.id, b: target.id })
-    const chance = hitChance(target.stats, a.part, geo, w, a.ammo, f.dust, fighterHitBonus(me.skills.fighter))
+    const chance = hitChance(target.stats, a.part, geo, w, a.ammo, shotDust(f.dust, me.who !== 'player'), fighterHitBonus(me.skills.fighter))
     for (let i = 0; i < me.stats.guns[mount]; i++) {
       const r = resolveShot(() => roll(f), a.part, chance, a.ammo)
       const shot: Shot = { from: me.id, to: target.id, weapon: a.weapon, ammo: a.ammo, mount, part: a.part, gun: i, facing: geo.facing, chance, hit: r.hit, crit: r.crit, damage: r.damage, firedAt: f.t + i * w.stagger, landsAt: f.t + i * w.stagger + geo.dist / w.speed }

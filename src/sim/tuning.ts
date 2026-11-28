@@ -297,6 +297,10 @@ export const TUNING = {
     sitOutTries: 3,
     /** Q455: seconds the player's parked boat has held a ship leaving its berth (counted once its patience is spent) before the ship hails the player ONCE per hold ('The ship leaving X asks you to make way'). Never while the player is in line to dock. While held, arriving ships treat the held ship's slot as taken. */
     hailAfter: 10,
+    /** Q558 S2 (Pavel 2026-11-27, src/sim/stormShelter.ts): a ship looks for a storm every second, up to `stormHorizon` s ahead. It carries on when it reaches its destination (x `stormMargin` for the ease and the turns) before the storm does, or when the destination is within `stormPort` m; else it turns back when it reaches the village it left that way; else it hunkers (stands still) until the storm has passed. A berthed ship waits while it could not sail its whole leg in time. */
+    stormHorizon: 60,
+    stormMargin: 1.3,
+    stormPort: 100,
     /** Ships beyond fullRange (m; a little more than viewRange, so every drawn ship moves smoothly) step once every coarseTicks ticks with the route only (no props, no avoidance, just room behind the ship ahead). */
     fullRange: 750,
     coarseTicks: 30,
@@ -976,6 +980,8 @@ export const TUNING = {
     burn: 15,
     /** Dust (Q497, Pavel: in stage 1): at full dust every hit chance is x (1 - `dustAim`). */
     dustAim: 0.5,
+    /** Q558 S2 (Pavel 2026-11-27: pirates are used to storms): a pirate's shots feel the dust x pirateDust (the player's shots feel it in full). */
+    pirateDust: 0.5,
     /** Skills (Q406 hooks; all 1 until then): a point above 1 adds `pilot` to the top speed, takes `fighter` off the reload, takes `engineer` off every cooldown (x (1 -/+ rate x (skill - 1)), never under `floor`). */
     skill: { pilot: 0.08, fighter: 0.08, engineer: 0.08, floor: 0.25 },
     /** The odds simulation (src/sim/fightOdds.ts): seconds per step and the cap (s) after which a run counts as a draw. */

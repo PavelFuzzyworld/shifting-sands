@@ -230,8 +230,9 @@ import { buildWreckView, type WreckView } from './render/wrecks.ts'
 import { buildEdithView, type EdithView } from './render/edith.ts'
 import { edithShown, edithSite, nextPeak, swellPeriod, firstPeak, type EdithSite } from './sim/edith.ts'
 import { isLineBand } from './sim/pirateLine.ts'
-import { WRECK_R, wreckLie, lineOfSight, canSee, battleSeedOf, beginEngage, endEngage, pirateColliders, pirateMarks, pirateHull, salvageWreck, stripHulk, repairedHull, spawnPirates, syncLargeBand, stepPirates, updateSight, wreckNear, type Pirate, type PirateCtx, type Pirates } from './sim/pirates.ts'
-import { newStorms, sceneStorms, stormsInSight, withRegion, spawnStormComing, spawnStormOnTop, stepStorms, stormMarks, stormStrengthAt, stormToWarn, stormWallPuffs, type Puff, type Storm, type Storms } from './sim/storms.ts'
+import { WRECK_R, wreckLie, lineOfSight, canSee, battleSeedOf, beginEngage, endEngage, pirateColliders, pirateMarks, pirateHull, salvageWreck, stripHulk, repairedHull, spawnPirates, syncLargeBand, stepPirates, updateSight, inSight, wreckNear, type Pirate, type PirateCtx, type Pirates } from './sim/pirates.ts'
+import type { StormView } from './sim/stormShelter.ts'
+import { newStorms, sceneStorms, stormsInSight, withRegion, spawnStormComing, spawnStormOnTop, stepStorms, stormMarks, stormArrival, stormStrengthAt, stormToWarn, stormWallPuffs, type Puff, type Storm, type Storms } from './sim/storms.ts'
 import { stormText } from './content/storms.ts'
 import { describeAt } from './sim/mapDescribe.ts'
 import { describeText } from './content/mapDescribe.ts'
@@ -1106,7 +1107,7 @@ function updateTraffic(dt = 1 / 60): void { // dt 0 = time frozen: nobody moves,
   for (const r of runnersNow) if (Math.hypot(r.x - sim.x, r.z - sim.z) <= T.fullRange + 150) runnersNear.push(r)
   const ph = playerHullOf(sim), trafficPlayer = { x: sim.x, z: sim.z, vx: sim.vx, vz: sim.vz, heading: sim.heading, circles: ph.offs.map((off) => ({ off, r: ph.radius })) } // (Q443: the real hull, not a cover circle)
   const subN = Math.max(1, Math.round(dt * 60)) // (Q400: a sleep tick is longer than a frame: the traders and skiffs are still stepped in frame-sized steps, so they cover the whole night at their own speed)
-  if (dt > 0) for (let k = 0; k < subN; k++) { stepTraffic(traffic, { seed: SEED, routes: world?.routes ?? [], player: trafficPlayer, hash: staticColliders, skiffs: piratesOn && pirates.ships.length ? [...(skiffsOn ? skiffs.skiffs : []), ...pirates.ships.filter((q) => q.state !== 'beaten')] : skiffsOn ? skiffs.skiffs : undefined, runners: runnersNear, trains: piratesOn ? [...trainDiscsNow, ...pirates.ships.filter((q) => q.state === 'beaten').map((q) => ({ x: q.x, z: q.z, vx: 0, vz: 0, r: WRECK_R }))] : trainDiscsNow, dockLevel: (vi) => world?.villages[vi]?.village.docks.length ?? 3, playerDock: world && (kinematic(dock) || dock.phase === 'waiting') && world.villages[dock.vi] ? { village: dock.vi, berths: blockingBerths(world.villages[dock.vi]!.village, dock.slot), queued: dock.phase === 'waiting' } : undefined }, dt / subN); stepRidersNow() } // (Q550: the people finding their own way home look at the berths after every step)
+  if (dt > 0) for (let k = 0; k < subN; k++) { stepTraffic(traffic, { seed: SEED, routes: world?.routes ?? [], player: trafficPlayer, hash: staticColliders, skiffs: piratesOn && pirates.ships.length ? [...(skiffsOn ? skiffs.skiffs : []), ...pirates.ships.filter((q) => q.state !== 'beaten')] : skiffsOn ? skiffs.skiffs : undefined, runners: runnersNear, trains: piratesOn ? [...trainDiscsNow, ...pirates.ships.filter((q) => q.state === 'beaten').map((q) => ({ x: q.x, z: q.z, vx: 0, vz: 0, r: WRECK_R }))] : trainDiscsNow, dockLevel: (vi) => world?.villages[vi]?.village.docks.length ?? 3, playerDock: world && (kinematic(dock) || dock.phase === 'waiting') && world.villages[dock.vi] ? { village: dock.vi, berths: blockingBerths(world.villages[dock.vi]!.village, dock.slot), queued: dock.phase === 'waiting' } : undefined, storm: stormView() }, dt / subN); stepRidersNow() } // (Q550: the people finding their own way home look at the berths after every step)
   if (skiffsPending) { skiffsPending = false; skiffs = fillSkiffs(SEED, skiffCtx()) }
   if (skiffsOn && dt > 0) for (let k = 0; k < subN; k++) stepSkiffs(skiffs, skiffCtx(), dt / subN)
   if (piratesOn) updatePirates(dt)
@@ -1172,7 +1173,7 @@ function updatePirates(dt: number): void {
     if (!SCENE && !UTOPIA) syncLargeBand(pirates, world.seed, world.routes, wantsLargeBand(playerVessel), sim) // (Q505: the large band is out only while the player sails a T4)
     stepPirates(pirates, { seed: SEED, routes: world.routes, player: { x: sim.x, z: sim.z, vx: sim.vx, vz: sim.vz }, hunt: otherPiratesMayHunt(canFight(), piratesCalm() || race?.phase === 'running', !!fight), huntLine: otherPiratesMayHunt(canMeet(), piratesCalm() || race?.phase === 'running', !!fight), hash: staticColliders, ships: pirateOthers, trains: trainDiscsNow, fight: pirateFightCtx() }, dt)
   }
-  const res = updateSight(pirates, sim, (x, z) => heightAt(SEED, x, z), localDust(), dt)
+  const res = updateSight(pirates, sim, (x, z) => heightAt(SEED, x, z), localDust(), dt, (x, z) => (stormsOn ? stormStrengthAt(storms, x, z) : 0)) // (Q558 S2: a pirate hiding in a storm sees the player first)
   for (const q of res.fresh) {
     const reported = vesselCls().guns || isLineBand(q.id), quiet = reported && !SCENE && !UTOPIA && TUNING.arrival.tour && !storyFlags.pirate && !introPending // (Q547: the first pirate ever seen has its scene: no notice; an unarmed boat sees pirates ignore it: a notice, the entry says why)
     unlockAlmanac('pirates', !quiet)
@@ -2822,7 +2823,7 @@ const glassLayoutNow = (): ReturnType<typeof glassLayout> => glassLayout(mainCan
 /** The things the glass names: the photo list's subjects (what is known and in sight) and the pirate ships in sight, each with its size by the key's prefix. */
 function glassCandidates(): GlassCand[] {
   const R = TUNING.spyglass.radius, out: GlassCand[] = photoCandidates().map((c) => ({ ...c, r: R[c.key.split(':')[0]!] ?? 6 }))
-  if (piratesOn) for (const q of pirates.ships) if (q.state !== 'beaten' && canSeeAt(q.x, q.z)) out.push({ key: `pirate:${PIRATE_SIZE[q.hull]}:${q.id}`, name: glassText(q.hull === 'pirateSmall' ? 'subjPirateSmall' : q.hull === 'pirateLarge' ? 'subjPirateLarge' : 'subjPirateMedium'), x: q.x, y: heightAt(SEED, q.x, q.z) + 3, z: q.z, r: R.pirate ?? 6, crew: pirateSkills(SEED, q.id, q.hull) })
+  if (piratesOn) for (const q of pirates.ships) if (q.state !== 'beaten' && canSeeAt(q.x, q.z) && inSight(q)) out.push({ key: `pirate:${PIRATE_SIZE[q.hull]}:${q.id}`, name: glassText(q.hull === 'pirateSmall' ? 'subjPirateSmall' : q.hull === 'pirateLarge' ? 'subjPirateLarge' : 'subjPirateMedium'), x: q.x, y: heightAt(SEED, q.x, q.z) + 3, z: q.z, r: R.pirate ?? 6, crew: pirateSkills(SEED, q.id, q.hull) })
   return out
 }
 /** Q678: the player's own boat is hidden while the spyglass is open (the eye is at the masthead, the boat would be all you see): the sand ship's model and its sails, logo and damage marks, the dinghy / sailboat hull and its sail logo, the cannons, the lantern posts and glows (the lights stay) and every crew member and character on the deck (updateCharacters drops the `player:` ones while it is open). `on` false brings everything back. */
@@ -4320,7 +4321,7 @@ function updateGhost(dt = 1 / 60): void {
 /** What the skiffs need of the world: the villages' piers, the islands, the traders and liners lying at an anchorage or a berth (the ones to tie up beside), the player and the static colliders. */
 function skiffCtx(): SkiffCtx {
   const bigShips: BigShip[] = traffic.ships.filter((t) => t.behaviour === 'berthed' || Math.hypot(t.x - sim.x, t.z - sim.z) <= TUNING.skiffs.despawn + 50).map((t) => ({ id: t.id, hull: t.hull, x: t.x, z: t.z, heading: t.heading, vx: t.vx, vz: t.vz, moving: t.behaviour !== 'berthed' })) // (Q368: the moving traders too: skiffs steer round them and are pushed out of them, but only the berthed ones are places to tie up; Q443: as far out as a skiff can be, not 300 m)
-  return { seed: SEED, villages: (world?.villages ?? []).map((v) => v.village), islands: world?.islands ?? [], bigShips, player: { x: sim.x, z: sim.z, vx: sim.vx, vz: sim.vz }, hash: staticColliders, tick: traffic.tick, trains: trainDiscsNow, runners: runnersNear }
+  return { seed: SEED, villages: (world?.villages ?? []).map((v) => v.village), islands: world?.islands ?? [], bigShips, player: { x: sim.x, z: sim.z, vx: sim.vx, vz: sim.vz }, hash: staticColliders, tick: traffic.tick, trains: trainDiscsNow, runners: runnersNear, storm: stormView() }
 }
 /** The ghost's clock: the day clock; a scene's clock is frozen, so the ghost there runs on the scene's own seconds (the scenes with a ghost start at night). */
 const ghostClock = (): number => dayTime + (SCENE ? simTime : 0)
@@ -4623,6 +4624,8 @@ const currentDust = (): number => dustOverride ?? (SCENE ? SCENE.dust ?? 0 : wea
 const trailWear = (x: number, z: number): number => trailErosion(currentDust(), stormsOn ? stormStrengthAt(storms, x, z) : 0) // (the GLOBAL dust + the storm there: not counted twice)
 /** Q439: the dust where the ship is: the weather's, or thicker inside a storm. The fog, tint, light, motes, wind sound and sight follow it; currentDust() stays the weather's. */
 const localDust = (): number => Math.max(currentDust(), stormHere)
+/** Q558 S2: the storms as the traders and the skiffs see them (src/sim/stormShelter.ts); none while the storms are off or none is alive (the ships then behave as before; the Q518 region storm of a world with a pirate line, seed 1 among them, always counts as alive). */
+const stormView = (): StormView | undefined => (stormsOn && (storms.list.length || storms.region) ? { strengthAt: (x, z) => stormStrengthAt(storms, x, z), arrival: (x, z, h) => stormArrival(storms, x, z, h) } : undefined)
 /** The camera pole length (m) the fog is measured from (the camera does not exist yet before the first frame). */
 const camDistNow = (): number => (cam as ThirdPersonCamera3D | undefined)?.distance ?? TUNING.camera.distance
 let simTime = 0

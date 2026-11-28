@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Ships and pirates and dust storms (Q558 slice 2, Pavel 2026-11-27): a trade ship that sees a storm coming works out whether it can reach its destination first (it carries on), else whether it can get back to the village it left (it turns round and sails home), else it stops and waits where it is until the storm has passed. Ships waiting at a berth stay there while a storm is at or coming to the berth and they could not finish their trip in time, and a moored skiff does not set out into a storm. Pirates are used to storms: their shots suffer only half the dust penalty, and a pirate inside a storm sees you before you can see it.
 - Choose the music's instruments (Q735): in the pause menu's Sound tab, Instrument By region lets you pick the instrument of each area (dunes, flats, badlands, green land, forest), or pick one instrument for the whole game. The list of pieces moved to its own Music tab.
 - Waiting in line at a village dock no longer shows a Skip button that did nothing.
 - A dust storm's wall now shows only when you are near it (within about 500 m, full from 250 m), not from far across the desert. Land behind a storm no longer shows through its wall. The wall's clouds stay put as you sail or turn the camera (they used to turn with it). The white streaks of blown sand inside a storm are gone for now.

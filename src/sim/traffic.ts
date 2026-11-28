@@ -21,9 +21,11 @@ const TRADE_DOCKS = 1
 /** The old row-of-berths spacing on the berth line (m), kept only for the inert slot logic (slot 0 stops at the leg's end). */
 const BERTH_GAP = 15.5
 import { TUNING } from './tuning.ts'
+import { shelterChoice, stormEta, type StormView } from './stormShelter.ts'
 
-export type Behaviour = 'berthed' | 'departing' | 'cruising' | 'arriving' | 'holding' | 'recovering'
-const BEHAVIOURS: readonly Behaviour[] = ['berthed', 'departing', 'cruising', 'arriving', 'holding', 'recovering']
+/** (Q558 S2: 'hunkered' = standing still while a storm passes. Saved as an index into BEHAVIOURS: append at the END, never reorder.) */
+export type Behaviour = 'berthed' | 'departing' | 'cruising' | 'arriving' | 'holding' | 'recovering' | 'hunkered'
+const BEHAVIOURS: readonly Behaviour[] = ['berthed', 'departing', 'cruising', 'arriving', 'holding', 'recovering', 'hunkered']
 
 /** What the renderer, the collision hash and the minimap need of a ship. */
 export interface ShipPose {
@@ -82,6 +84,12 @@ export interface Trader extends ShipPose, BuriedMemory {
   byPlayerT: number
   /** The static colliders round the ship at the last decision (the push-out reads them every tick). Not saved. */
   near: Collider[]
+  /** Q558 S2: seconds until the next look for a storm (every second), what it decided for the storm in reach ('carry' on, or 'turn'ed back: not decided again until the storm has gone; undefined: no storm / not decided), and, while berthed, whether the leg ahead is too risky to leave on. Not saved. */
+  stormT: number
+  shelter?: 'carry' | 'turn'
+  /** Q558 S2: the ship has turned back at sea (its leg is the other direction of the route: deckLoaded still goes by the leg it LEFT on). Cleared at berthing. Not saved. */
+  turned?: boolean
+  stormHold: boolean
 }
 
 export interface Traffic {
@@ -106,6 +114,8 @@ export interface TrafficCtx {
   dockLevel?: (village: number) => number
   /** The player is docking, docked or undocking (Q302, src/sim/dockFlow.ts) at village `village`: the trade berths in `berths` (autodock.ts `blockingBerths`: the ones whose ships would lie across the player's lane) count as held, so a trader bound there takes a slot above them, or holds. Omitted: nobody claims anything. */
   playerDock?: { village: number; berths: readonly number[]; queued?: boolean }
+  /** Q558 S2 (Pavel 2026-11-27): the storms, as ships see them (src/sim/stormShelter.ts): a ship carries on, turns back or hunkers down when one is coming, and a berthed ship waits for it to pass. Omitted: no storms (the ships behave as before). */
+  storm?: StormView
 }
 
 /** The ground-following part: y is the ship's own height (keel sunk like the player's), pitch (nose up positive) and roll (right side down positive) in radians. */
@@ -140,7 +150,7 @@ const easeAccel = (h: Hull): number => h.speed ** 2 / (2 * h.ease)
 
 function make(id: number, route: number, leg: 'out' | 'back', along: number, r: Route, hull: HullKind): Trader {
   const l = legOf(r, leg), [x, z] = pointAt(l, along), [dx, dz] = directionAt(l, along), h = headingOf(dx, dz)
-  return { id, hull, route, leg, along, dock: 0, x, z, heading: h, vx: 0, vz: 0, speed: 0, yawRate: 0, behaviour: 'cruising', timer: 0, stuckT: 0, stuckAlong: along, recoverTries: 0, arriveT: 0, guideX: x, guideZ: z, chosen: h, hitT: Infinity, turnK: 0, patienceT: 0, jamX: x, jamZ: z, sitOut: 0, sitOuts: 0, heldT: 0, hailed: false, byPlayerT: 0, near: [] }
+  return { id, hull, route, leg, along, dock: 0, x, z, heading: h, vx: 0, vz: 0, speed: 0, yawRate: 0, behaviour: 'cruising', timer: 0, stuckT: 0, stuckAlong: along, recoverTries: 0, arriveT: 0, guideX: x, guideZ: z, chosen: h, hitT: Infinity, turnK: 0, patienceT: 0, jamX: x, jamZ: z, sitOut: 0, sitOuts: 0, heldT: 0, hailed: false, byPlayerT: 0, near: [], stormT: 0, stormHold: false }
 }
 
 /** Puts a ship on the leg `along` metres from its start, moving at the speed the ease allows there. */
@@ -316,7 +326,7 @@ export function clearBerths(tr: Traffic, routes: readonly Route[], vi: number, b
 
 /** Does the ship carry its deck load (a tow boat's container)? On the out leg, and while berthed at the from end before it leaves; the back leg is empty (a berthed ship's `leg` is the leg it will leave on). */
 export function deckLoaded(t: Trader, _routes?: readonly Route[]): boolean {
-  return !!hullOf(t).deck && t.leg === 'out'
+  return !!hullOf(t).deck && ((t.leg === 'out') !== !!t.turned) // (Q558 S2: a ship that turned back at sea keeps the load it left with: its leg is flipped, `turned` says so)
 }
 
 /** The point of the leg nearest the ship, searched from a window round its last `along` (the whole leg if it has been pushed far from the lane): every 3 m, then refined to 0.5 m. */
@@ -345,6 +355,7 @@ function highestClaim(t: Trader, ships: readonly Trader[], routes: readonly Rout
     const d = r.kind === 'liner' ? 0 : o.dock
     if (r.kind === 'trade' && originOf(ro, o.leg) === dest && heldByPlayer(o, routes)) { m = Math.max(m, leavingSlot(o, routes)); continue } // (Q455: a ship the player holds at its berth still occupies its slot: arrivals take another one)
     if (o.behaviour === 'berthed') { if (originOf(ro, o.leg) === dest) m = Math.max(m, d); continue }
+    if (o.behaviour === 'hunkered') continue // (Q558 S2: a ship standing out of the storm has no place in line: the ones that can still berth go first)
     if (destOf(ro, o.leg) === dest && legOf(ro, o.leg).length - o.along < mine) m = Math.max(m, d)
   }
   if (r.kind === 'trade' && ctx.playerDock?.village === dest && !(ctx.playerDock.queued && mine < TUNING.traffic.holdRange - 3)) for (const b of ctx.playerDock.berths) m = Math.max(m, b) // (Q365: a player waiting in line lets the ships already inside the hold range go first: they were in line before it, and stopped there they would stand in its lane) // (the player is docked here, or on its way in: the trade berths that cross its lane are taken)
@@ -362,7 +373,7 @@ function pickDock(t: Trader, ships: readonly Trader[], routes: readonly Route[],
     const ro = routes[o.route]!
     if (ro.kind !== 'trade' || o.dock !== k) return false
     if (o.behaviour === 'berthed') return originOf(ro, o.leg) === dest
-    if (o.behaviour === 'departing' || o.behaviour === 'holding' || destOf(ro, o.leg) !== dest) return false
+    if (o.behaviour === 'departing' || o.behaviour === 'holding' || o.behaviour === 'hunkered' || destOf(ro, o.leg) !== dest) return false
     return legOf(ro, o.leg).length - o.along < mine + (k > 0 ? SLOT_NEAR : 0) // (Q368: the margin only for the slots above the first: for slot 0 a ship BEHIND `t` that reserved it made `t` hold while `t`, stopped at the hold point, blocked it: both waited for ever)
   })) k++
   return k < built ? k : undefined
@@ -485,10 +496,12 @@ function stepOne(t: Trader, tr: Traffic, ctx: TrafficCtx, dt: number, full: bool
     // A queue is waiting for this berth (ships holding 80 m out, bound for the village it leaves from): leave soon instead of finishing the wait (home hubs have 4-5 routes).
     if (t.timer > T.queueLeave && tr.ships.some((o) => o.behaviour === 'holding' && ctx.routes[o.route]!.kind === r.kind && destOf(ctx.routes[o.route]!, o.leg) === originOf(r, t.leg))) t.timer = T.queueLeave
     if (t.timer > 0) return
+    if (stormHolds(t, ctx, r, dt)) { t.timer = 0; return } // (Q558 S2: a storm is at the berth or coming to it and the ship could not sail its whole leg before it: it waits at the berth)
     // A ship in dock slot k leaves toward +a past the slots below k: it waits (timer 0) until the ships lying there have gone.
     if (t.dock > 0 && tr.ships.some((o) => o !== t && o.behaviour === 'berthed' && o.dock < t.dock && ctx.routes[o.route]!.kind === r.kind && originOf(ctx.routes[o.route]!, o.leg) === originOf(r, t.leg))) return
     t.behaviour = 'departing'; t.stuckT = 0; t.stuckAlong = 0; t.recoverTries = 0; t.patienceT = 0; t.sitOut = 0; t.sitOuts = 0; t.heldT = 0; t.hailed = false; t.byPlayerT = 0
   }
+  if (stormStep(t, ctx, r, hull, dt, full)) return // (Q558 S2: carry on / turn back / hunker down; true = standing still this tick)
   const leg = legOf(r, t.leg), len = leg.length
   t.along = nearestAlong(leg, t.x, t.z, t.along)
   // The dock slot it is bound for (liners: the anchorage). A better (lower) slot is taken as soon as one frees up; a higher one only while the ship is still well short of its stop.
@@ -513,7 +526,7 @@ function stepOne(t: Trader, tr: Traffic, ctx: TrafficCtx, dt: number, full: bool
   if (remaining < 1 && ((toStop < 2.5 || (t.dock > 0 && Math.abs(t.speed) < 1) || settle)) && (Math.abs(wrapAngle(t.heading - berthH)) < T.arriveTurn || t.arriveT >= 4 * T.arriveGrace)) { // (a farther slot lies where the leg starts to bend away from the line: a crawling ship counts as arrived at its stop, wherever it drifted)
     const here = destOf(r, t.leg)
     t.leg = t.leg === 'out' ? 'back' : 'out'
-    t.behaviour = 'berthed'; t.timer = waitAt(r, here); t.along = t.stuckAlong = 0; t.speed = 0; t.vx = t.vz = 0; t.yawRate = 0; t.stuckT = 0; t.arriveT = 0; t.patienceT = 0; t.sitOut = 0; t.sitOuts = 0; t.heldT = 0; t.hailed = false; t.byPlayerT = 0
+    t.behaviour = 'berthed'; t.timer = waitAt(r, here); t.along = t.stuckAlong = 0; t.speed = 0; t.vx = t.vz = 0; t.yawRate = 0; t.stuckT = 0; t.arriveT = 0; t.patienceT = 0; t.sitOut = 0; t.sitOuts = 0; t.heldT = 0; t.hailed = false; t.byPlayerT = 0; t.shelter = undefined; t.turned = false; t.stormHold = false; t.stormT = 0
     return
   }
   if (!full || (tr.tick + t.id) % T.decideTicks === 0) decide(t, ctx, tr.ships, desired, full, r) // 10 times a second, not 60 (ships are staggered by id)
@@ -573,6 +586,56 @@ function stepOne(t: Trader, tr: Traffic, ctx: TrafficCtx, dt: number, full: bool
       }
     }
   }
+}
+
+/** Q558 S2: a berthed ship that has waited out its time: should it stay? Once a second it asks when a storm reaches its berth and, if one does (or is there), whether it could sail its whole leg before that (shelterChoice 'carry'): if not it stays. Without storm data it never stays. */
+function stormHolds(t: Trader, ctx: TrafficCtx, r: Route, dt: number): boolean {
+  const S = ctx.storm
+  if (!S) return false
+  t.stormT -= dt
+  if (t.stormT <= 0) {
+    t.stormT = 1
+    const a = stormEta(S, t.x, t.z)
+    t.stormHold = a !== Infinity && shelterChoice(legOf(r, t.leg).length, 0, hullOf(t).speed, a) !== 'carry'
+  }
+  return t.stormHold
+}
+
+/** Q558 S2 (Pavel 2026-11-27): a ship under way looks for a storm once a second. Seeing one in reach it decides ONCE (`shelter`) with shelterChoice: carry on, turn back (the leg is flipped: the village it left becomes its destination) or hunker (behaviour 'hunkered': it brakes to a stop and stands). A hunkered ship sails on ('cruising') when the storm has passed it, or when there is no storm data. Returns true while it stands still (the caller skips the rest of the step). */
+function stormStep(t: Trader, ctx: TrafficCtx, r: Route, hull: Hull, dt: number, full: boolean): boolean {
+  const S = ctx.storm, hunkered = t.behaviour === 'hunkered'
+  if (!S) { if (hunkered) { t.behaviour = 'cruising'; t.stuckT = 0; t.stuckAlong = t.along } t.shelter = undefined; return false }
+  if (t.behaviour === 'recovering') return false
+  t.stormT -= dt
+  if (t.stormT <= 0) {
+    t.stormT = 1
+    const a = stormEta(S, t.x, t.z)
+    if (a === Infinity) { t.shelter = undefined; if (hunkered) { t.behaviour = 'cruising'; t.stuckT = 0; t.stuckAlong = t.along; return false } }
+    else if (!hunkered && t.shelter === undefined) {
+      const len = legOf(r, t.leg).length, o = legOf(r, t.leg === 'out' ? 'back' : 'out') // (the way home is the OTHER leg, which can be a different length)
+      const toOrigin = o.length - nearestAlong(o, t.x, t.z, clamp(o.length - t.along, 0, o.length)), c = shelterChoice(len - t.along, toOrigin, hull.speed, a)
+      if (c === 'hunker') { t.behaviour = 'hunkered'; t.patienceT = 0; t.sitOut = 0; t.stuckT = 0; t.heldT = 0; t.hailed = false; t.byPlayerT = 0 }
+      else { t.shelter = c; if (c === 'turn') turnBack(t, r) }
+    }
+  }
+  if (t.behaviour !== 'hunkered') return false
+  const [fx, fz] = forward(t.heading)
+  t.speed = Math.max(0, t.speed - TUNING.traffic.brake * dt); t.yawRate = 0
+  t.x += fx * t.speed * dt; t.z += fz * t.speed * dt; t.vx = fx * t.speed; t.vz = fz * t.speed
+  if (full) { pushOutOfTrains(t, ctx.trains); pushOutOfSmall(t, ctx.skiffs, ctx.runners); pushOutOfPlayer(t, ctx.player); pushOut(t) } // (a standing ship is still solid: trains, skiffs and the player push it clear)
+  t.stuckT = 0; t.stuckAlong = t.along
+  return true
+}
+
+/** Q558 S2: the ship sails back to the village it left: its leg flips to the other direction of the route, and `along` follows to the same spot of the new leg. */
+function turnBack(t: Trader, r: Route): void {
+  const was = t.along // (metres from the village it left; on the other leg that village is the END, so the same spot is nl.length - was)
+  t.leg = t.leg === 'out' ? 'back' : 'out'
+  const nl = legOf(r, t.leg)
+  t.along = nearestAlong(nl, t.x, t.z, clamp(nl.length - was, 0, nl.length))
+  t.turned = !t.turned
+  t.dock = 0; t.turnK = 0; t.stuckT = 0; t.stuckAlong = t.along; t.recoverTries = 0; t.arriveT = 0; t.patienceT = 0; t.sitOut = 0; t.sitOuts = 0; t.heldT = 0; t.hailed = false; t.byPlayerT = 0
+  t.behaviour = 'cruising'
 }
 
 /** Q443: counts the seconds a ship has been jammed (blocked in the first look-ahead sample and crawling), and after sitOutAfter s lets it sit out for the ship that blocks it. Restores its room once it is patienceClear m from where the jam began. */

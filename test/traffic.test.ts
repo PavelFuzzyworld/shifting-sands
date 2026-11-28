@@ -1,5 +1,6 @@
 import { readdirSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
+import { newStorms, stepStorms, stormArrival, stormStrengthAt } from '../src/sim/storms.ts'
 import { HULLS, type HullKind } from '../src/sim/hulls.ts'
 import { MODEL_FOOTPRINTS } from '../src/sim/modelFootprints.ts'
 import { buildHash, chained, freeFraction, layered, nearby, resolveShip, type Collider } from '../src/sim/collision.ts'
@@ -314,6 +315,33 @@ describe('giving way and berths', () => {
       expect(Math.min(...trips), `seed ${seed} arrivals`).toBeGreaterThanOrEqual(1)
     }
   }, ciTime(120000))
+  it('Q558 S2: a storm crossing the whole fleet (seeds 1, 7 for 6 min; SOAK: seeds 1, 2, 7, 12 for 15 min): no NaN, no two hulls overlap, ships hunker or turn but none stays hunkered once the storm has died, and the fleet still makes trips', () => {
+    let hunkeredAll = 0
+    for (const seed of tier([1, 7], [1, 2, 7, 12])) {
+      const w = getWorld(seed), tr = spawnTraffic(seed, w.routes), st = newStorms(seed)
+      const cx = tr.ships.reduce((a, t) => a + t.x, 0) / tr.ships.length, cz = tr.ships.reduce((a, t) => a + t.z, 0) / tr.ships.length
+      st.list.push({ id: 1, x: cx - 900, z: cz, dx: 1, dz: 0, speed: 7, radius: 300, age: 0, life: 300, p0: 0, p1: 0, warned: true, bornX: cx - 900, bornZ: cz })
+      const view = { strengthAt: (x: number, z: number): number => stormStrengthAt(st, x, z), arrival: (x: number, z: number, h: number): number => stormArrival(st, x, z, h) }
+      let closest = Infinity, hunkered = 0, trips = 0
+      const was = tr.ships.map((t) => t.behaviour === 'berthed'), ctx: TrafficCtx = { seed, routes: w.routes, hash: w.hash, storm: view }
+      run(tr, ctx, tier(360, 900), () => {
+        stepStorms(st, { wind: { dx: 1, dz: 0 }, player: { x: cx, z: cz }, spawn: false }, FRAME)
+        for (let i = 0; i < tr.ships.length; i++) {
+          const t = tr.ships[i]!, b = t.behaviour === 'berthed'
+          if (b && !was[i]) trips++; was[i] = b
+          if (t.behaviour === 'hunkered') hunkered++
+          expect(Number.isFinite(t.x + t.z + t.speed), `seed ${seed} ship ${t.id}`).toBe(true)
+          for (let j = i + 1; j < tr.ships.length; j++) closest = Math.min(closest, Math.hypot(t.x - tr.ships[j]!.x, t.z - tr.ships[j]!.z))
+        }
+      })
+      expect(st.list.length, `seed ${seed}: the storm has died`).toBe(0)
+      expect(tr.ships.filter((t) => t.behaviour === 'hunkered'), `seed ${seed}: nobody still hunkered`).toHaveLength(0)
+      expect(closest, `seed ${seed}`).toBeGreaterThan(2 * MIN_R)
+      expect(trips, `seed ${seed} trips`).toBeGreaterThan(0)
+      hunkeredAll += hunkered
+    }
+    expect(hunkeredAll, 'the storm made some ship hunker').toBeGreaterThan(0)
+  }, ciTime(180000))
   it('hull circles of two ships that overlap are pushed apart silently (none is pushed into the other, a berthed one stays)', () => {
     const { w, r } = home()
     const tr = spawnTraffic(1, w.routes), [a, b] = tr.ships as [Trader, Trader]

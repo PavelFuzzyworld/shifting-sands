@@ -68,6 +68,9 @@ export function hitChance(target: ShipStats, part: Part, geo: Pick<Geo, 'dist' |
   return clamp(Math.round(base * rf * end * (1 - K.dustAim * clamp(dust, 0, 1))) + bonus, K.hitMin, K.hitMax)
 }
 
+/** Q558 S2 (Pavel 2026-11-27: pirates are used to storms): the dust a shooter's shots feel: a pirate's at `TUNING.battle.pirateDust` (0.5) of the dust, the player's side's in full. */
+export const shotDust = (dust: number, isPirate: boolean): number => isPirate ? dust * B().pirateDust : dust
+
 /** Would this ship strike its colours on its own now? Morale at or under `yieldMorale`, or the hull at `yieldHull` of full with morale at half or less; a PIRATE also with no crew left (Q397). */
 export function wouldStrike(s: ShipStats, isPirate: boolean): boolean {
   const K = B()

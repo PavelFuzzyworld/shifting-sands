@@ -2,7 +2,7 @@
 // stalk it and close in to start a real-time fight (src/sim/fight.ts, src/sim/fightSteer.ts). They are not clock-driven: the state is a plain `Pirates`, saved with the world (`encodePirates`), stepped by a fixed dt from the world pieces in `PirateCtx`.
 // Steering is the NPC steering of the traders and the runners (src/sim/vesselSteer.ts: the arc chooser, the push-out): a pirate gives way to the player, the traders, the skiffs, the runners, the other pirates and the train cars, and keeps
 // to open water (routes.ts `isOpen`). It is slower than the sand ship (hulls.ts: 5 / 5.5 m/s against 8.5 at the lowest throttle step), so a fight can always be avoided. Pirates shoot only in a fight (Q497: real time, src/sim/fight.ts).
-// The sight rule (`canSee`, `updateSight`): a pirate is in sight when it is within `TUNING.pirates.sight` m (dust cuts the range) and the ground does not hide it (a line from the eye over the ground to the mast top). Only a pirate in sight is
+// The sight rule (`canSee`, `updateSight`): a pirate is in sight when it is within `TUNING.pirates.sight` m (dust cuts the range) and the ground does not hide it (a line from the eye over the ground to the mast top). Q558 S2: the sight is not the same both ways: a pirate in a storm sees the player (`spotT`, `spots`: dust at the player only) before the player sees it (`seenT`, `inSight`: dust at the player AND the storm the pirate is in). Only a pirate in sight is
 // on the minimap and the world map, and it fades out `seenFade` s after it is lost; the first sight of a band is reported (the News tab), and a route where one was seen is remembered (`warned`, saved).
 // Seeds: the spawn comes from stream(seed, 'pirate:...'); the only other inputs are the world pieces, the player and the tick count. States: patrol, stalk, engage (a fight is on: the engaged pirate keeps sailing, steered by the fight, src/sim/fightSteer.ts), fled (keeps away for a while), beaten (a wreck).
 import { forward } from './axes.ts'
@@ -51,6 +51,8 @@ export interface Pirate extends ShipPose, BuriedMemory {
   /** The band has been seen (its News entry is made) and the seconds since it was last in sight (Infinity: never / not since the world loaded), with where it was then. Not saved. */
   sighted: boolean
   seenT: number
+  /** Q558 S2: the seconds since the PIRATE last saw the player (Infinity: never / not since the world loaded). Its sight is cut by the dust at the player only, the player's by the storm the pirate hides in too (`updateSight`). Not saved. */
+  spotT: number
   lastX: number
   lastZ: number
   lastHeading: number
@@ -107,7 +109,7 @@ export const battleSeedOf = (seed: number, p: Pick<Pirate, 'id' | 'fights'>): nu
 
 const blank = (id: number, hull: PirateHull, route: number, dir: 1 | -1, along: number, leg: Leg): Pirate => {
   const [x, z] = pointAt(leg, along), [dx, dz] = directionAt(leg, along), h = headingOf(dx * dir, dz * dir)
-  return { id, hull, route, dir, along, x, z, heading: h, vx: 0, vz: 0, speed: 0, yawRate: 0, state: 'patrol', timer: 0, hold: 0, fights: 0, cargo: true, sighted: false, seenT: Infinity, lastX: x, lastZ: z, lastHeading: h, salvaged: false, sunkSand: 0, hulk: false, stuckT: 0, tries: 0, near: [] }
+  return { id, hull, route, dir, along, x, z, heading: h, vx: 0, vz: 0, speed: 0, yawRate: 0, state: 'patrol', timer: 0, hold: 0, fights: 0, cargo: true, sighted: false, seenT: Infinity, spotT: Infinity, lastX: x, lastZ: z, lastHeading: h, salvaged: false, sunkSand: 0, hulk: false, stuckT: 0, tries: 0, near: [] }
 }
 
 /** The pirates of a world: up to `TUNING.pirates.bands`, each on a different trade route (when there are enough) long enough to hold a patrol, placed by the seed. A world with no usable route has none. */
@@ -197,14 +199,22 @@ export function canSee(groundAt: (x: number, z: number) => number, from: { x: nu
 /** Whether a pirate is in sight right now (a check within the last half second). */
 export const inSight = (p: Pirate): boolean => p.seenT < 0.5
 
+/** Q558 S2: does the pirate see the player now (it saw it within the last half second)? Its own sight, or the player's: a pirate the player sees always sees the player. */
+export const spots = (p: Pirate): boolean => p.spotT < 0.5 || p.seenT < 0.5
+
 export interface SightResult { /** Bands seen for the first time now (their News entry). */ fresh: Pirate[] }
 /** One tick of the sight: every `sightEvery` ticks each pirate (not a wreck) is checked against the player; the seconds since it was seen run on. A band seen for the first time is reported and its route is marked as dangerous. */
-export function updateSight(st: Pirates, player: { x: number; z: number } | undefined, groundAt: (x: number, z: number) => number, dust: number, dt: number): SightResult {
+export function updateSight(st: Pirates, player: { x: number; z: number } | undefined, groundAt: (x: number, z: number) => number, dust: number, dt: number, stormAt?: (x: number, z: number) => number): SightResult {
   const out: Pirate[] = []
   for (const p of st.ships) {
     if (p.seenT !== Infinity) p.seenT += dt
+    if (p.spotT !== Infinity) p.spotT += dt
     if (p.state === 'beaten' || !player || (st.tick + p.id) % T().sightEvery !== 0) continue
-    if (canSee(groundAt, player, p, dust)) {
+    // Q558 S2 (Pavel 2026-11-27: pirates are used to storms): the pirate sees the player through the dust at the PLAYER (weather + the storm there); the player sees the pirate through that dust AND the storm the pirate is in (`stormAt`): a pirate in a storm sees first. Without `stormAt` the two are the same, as before.
+    const cover = stormAt ? stormAt(p.x, p.z) : 0
+    const spotted = canSee(groundAt, player, p, dust), seen = cover > dust ? canSee(groundAt, player, p, cover) : spotted
+    if (spotted) p.spotT = 0
+    if (seen) {
       p.seenT = 0; p.lastX = p.x; p.lastZ = p.z; p.lastHeading = p.heading
       if (!p.sighted) { p.sighted = true; out.push(p) }
       if (p.route >= 0 && !st.warned.includes(p.route)) st.warned.push(p.route)
@@ -298,7 +308,7 @@ function stepOne(p: Pirate, st: Pirates, ctx: PirateCtx, dt: number, regionHunte
   p.hold = Math.max(0, p.hold - dt)
   // state changes
   if (regionHunter && may && pl && (p.state === 'stalk' || (p.state === 'patrol' && p.hold <= 0))) { p.state = 'stalk'; p.timer = K.stalkMax } // (Q518: the nearest line ship hunts a vessel inside the cut-off region, unseen and at any range; the stalk below ends it once the vessel is out)
-  else if (p.state === 'patrol' && may && pl && p.hold <= 0 && inSight(p) && dPl < K.detect) { p.state = 'stalk'; p.timer = K.stalkMax }
+  else if (p.state === 'patrol' && may && pl && p.hold <= 0 && spots(p) && dPl < K.detect) { p.state = 'stalk'; p.timer = K.stalkMax }
   else if (p.state === 'stalk') {
     p.timer -= dt
     if (!may || !pl || dPl > K.lose || p.timer <= 0) { p.state = 'patrol'; p.hold = Math.max(p.hold, 12) }
@@ -432,7 +442,7 @@ export function respawnHulk(st: Pirates, ctx: Pick<PirateCtx, 'routes' | 'player
     if (p.timer > 0) continue
     if (ctx.player && Math.hypot(p.x - ctx.player.x, p.z - ctx.player.z) <= clear) continue
     const leg = legOf(ctx.routes, p)
-    p.hulk = false; p.salvaged = false; p.cargo = true; p.sighted = false; p.seenT = Infinity
+    p.hulk = false; p.salvaged = false; p.cargo = true; p.sighted = false; p.seenT = Infinity; p.spotT = Infinity
     vanish(p, leg, ctx.player)
     n++
   }

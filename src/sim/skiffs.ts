@@ -6,6 +6,7 @@
 // A trip is free pursuit (no route search) with the same nine-heading, four-second look-ahead avoidance the trade ships use; it is only accepted if the open-water grid
 // (`isOpen`, routes.ts) holds every 8 m along the straight line from where the skiff is to where it is going. Count: up to TUNING.skiffs.count within `bubble` metres of
 // the player; one that gets beyond `despawn` metres is removed; new ones appear only 200-500 m from the player.
+import { stormEta, type StormView } from './stormShelter.ts'
 import { forward, right } from './axes.ts'
 import { buried, ignoreBuried, nearby, type BuriedMemory, type Collider, type ColliderHash } from './collision.ts'
 import { HULLS, type HullKind } from './hulls.ts'
@@ -86,6 +87,8 @@ export interface SkiffCtx {
   tick: number
   /** The train cars near the player as moving discs (Q332, trains.ts `trainDiscs`): steered round, and pushed out of (the trains never yield). Omitted: no trains. */
   trains?: readonly { x: number; z: number; vx: number; vz: number; r: number }[]
+  /** Q558 S2 (Pavel 2026-11-27): the storms (src/sim/stormShelter.ts): a moored skiff does not set out while a storm is at, or reaching, its mooring (it looks again every second). Omitted: no storms. */
+  storm?: StormView
   /** Q368: the Ridge Line's runners near the player (trains.ts `runnerPoses`): vessels the skiffs steer round and are pushed out of, like the big ships. Omitted: none. */
   runners?: readonly (ShipPose & { hull: HullKind })[]
 }
@@ -536,7 +539,10 @@ function stepOne(s: Skiff, st: Skiffs, ctx: SkiffCtx, dt: number): void {
       s.x += (tgt.x - s.x) * k; s.z += (tgt.z - s.z) * k
       s.heading = wrapAngle(s.heading + wrapAngle(tgt.heading - s.heading) * k)
     }
-    if (s.timer <= 0) replan(s, st, ctx)
+    if (s.timer <= 0) {
+      if (ctx.storm && tgt.kind !== 'sea' && stormEta(ctx.storm, s.x, s.z) !== Infinity) { s.timer = 1; return } // (Q558 S2: no trip into a storm from a pier, shore or marina mooring: stays moored, asks again in a second; a skiff adrift at sea (goSea) still heads home)
+      replan(s, st, ctx)
+    }
     return
   }
   if (s.behaviour === 'alongside' && ship) { // holds the point beside the ship, moving with it
