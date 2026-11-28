@@ -1,6 +1,8 @@
 # The itch.io HTML5 zip, built on GitHub (Pavel 2026-11-28: "we need to produce the itch zip in github"; Q431). The same `npm run itch:zip` as on a Mac:
 # build:itch (type check, the Almanac pictures baked in headless Chromium, the relative-base Vite build into dist-itch/), then tools/itch-zip.mjs
 # (checks itch's limits and zips dist-itch/ with index.html at the root).
+#  - Every push to main (Pavel 2026-11-28, Q753: "can you configure it so github creates an itch zip on every commit"): the zip of that push's newest commit
+#    is a run artifact (unwrapped, 30 days), so the itch zip of any recent commit is on its Actions run. A push of several commits builds the last one.
 #  - A version TAG (v0.9.0, ...): the zip is attached to that tag's GitHub Release (made if missing) and kept as a run artifact (unwrapped, 30 days).
 #  - On demand (Actions tab -> "itch zip" -> Run workflow, any branch or tag): the zip is a run artifact, kept 30 days, downloaded as the zip
 #    itself (not wrapped), ready for itch.
@@ -11,6 +13,7 @@ name: itch zip
 
 on:
   push:
+    branches: [main]
     tags: ['v*']
   workflow_dispatch:
 
@@ -18,7 +21,7 @@ permissions:
   contents: write # (attach the zip to the Release)
 
 concurrency:
-  group: itch-${{ github.ref }}
+  group: itch-${{ github.ref }}-${{ github.sha }} # (per commit: a later push to main never cancels or skips an earlier commit's zip; a manual run of the same commit while it builds cancels that build and makes the zip itself)
   cancel-in-progress: true
 
 jobs:
