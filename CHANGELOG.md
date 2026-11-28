@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The pause menu's Version row (switch between the released and the upcoming copy of the game) is gone: the game is on itch.io now (Q752).
+
 - The source code is now on GitHub (github.com/PavelFuzzyworld/shifting-sands): the About tab's Source code row opens it. The itch.io version is built there too.
 
 - Debug mode (local runs only) lost four keys that are fully tested and no longer needed: build the next dock, perfect world on / off, the performance test burn cycle and the dust cycle (Q751). The `?burn=N` address option stays.

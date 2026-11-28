@@ -106,6 +106,14 @@ describe('Controls tab in a published build (Pavel, 2026-11-18)', () => {
       expect(menuItems(touch, false, g, false, false)).toBe(menuItems(touch, false, g, false, false))
     }
   })
+  it('Q752 (Pavel 2026-11-28: the Version row "is no longer relevant, now that the build is on itch"): the Game tab has the Version (channel) row only in a local run, desktop and touch, in every flat view too', () => {
+    const g = MENU_TABS.indexOf('game')
+    for (const touch of [false, true]) for (const report of [false, true]) {
+      expect(menuItems(touch, report, g)).toContain('channel')
+      expect(menuItems(touch, report, g, false, false)).not.toContain('channel')
+      expect(menuItems(touch, report, undefined, false, false)).not.toContain('channel')
+    }
+  })
   it('has no Controls shown row (no debug mode there), keeps Controller shown, and the list keeps its identity between calls', () => {
     const c = MENU_TABS.indexOf('controls'), play = menuItems(false, false, c, false, false)
     expect(menuItems(false, false, c)).toContain('controlsView') // (local runs: debug mode exists)

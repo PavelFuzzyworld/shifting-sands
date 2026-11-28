@@ -74,13 +74,13 @@ const FLAT = { desktop: noTravel(TAB_LISTS.desktop.flat()), desktopReport: noTra
 /** All rows in tab order (a flat view of the desktop / touch menu; the game shows one tab at a time, see menuItems). */
 export const MENU_ITEMS: readonly MenuItem[] = FLAT.desktop
 export const TOUCH_MENU_ITEMS: readonly MenuItem[] = FLAT.touch
-/** The rows of tab number `tab` (an index into MENU_TABS; out of range = the first tab). Without `tab`: every row of every tab in tab order (a flat list for tests and tools; the game always passes the open tab). `debug` false (a published build): no Controls shown row and (Q731) no Scene row. */
+/** The rows of tab number `tab` (an index into MENU_TABS; out of range = the first tab). Without `tab`: every row of every tab in tab order (a flat list for tests and tools; the game always passes the open tab). `debug` false (a published build): no Controls shown row, (Q731) no Scene row and (Q752) no Version row. */
 export function menuItems(touch: boolean, reportReady = false, tab?: number, pieces: boolean | 'regions' = false, debug = true, reload = true, travel = false): readonly MenuItem[] {
   if (pieces && tab === MENU_TABS.indexOf('sound')) return pieces === 'regions' ? SOUND_REGIONS : SOUND_SINGLE
   const key = touch ? (reportReady ? 'touchReport' : 'touch') : debug ? (reportReady ? 'desktopReport' : 'desktop') : reportReady ? 'desktopPlayReport' : 'desktopPlay'
   const l = tab === undefined ? FLAT[key] : TAB_LISTS[key][tab] ?? TAB_LISTS[key][0]!
   const l2 = tab === undefined ? l : travel ? l : without(l, 'travel') // (the flat views never list Travel)
-  const l3 = debug ? l2 : without(l2, 'scene') // (Q731, Pavel 2026-11-27: "please remove 'scene' from the non-local version": the test-scene picker is for local runs only, desktop and touch)
+  const l3 = debug ? l2 : without(without(l2, 'scene'), 'channel') // (Q731, Pavel 2026-11-27: "please remove 'scene' from the non-local version": the test-scene picker is for local runs only, desktop and touch; Q752, Pavel 2026-11-28: the Version row (released / upcoming copy, Q371) too: "it's no longer relevant, now that the build is on itch")
   return reload ? l3 : without(l3, 'reload')
 }
 /** Q495 (Pavel, 2026-11-20: the Reload row "should be disabled (or not appear) if there are no new changes"): `menuItems(..., reload = false)` leaves the dev Reload page row out; Q655: without `travel` the Travel row is left out the same way. The trimmed copy is made once per list and row, so it keeps its identity between frames like every other list. */

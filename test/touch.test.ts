@@ -434,7 +434,7 @@ describe('pause menu taps', () => {
     expect([0, 1, 2, 3, 4, 5].map((t) => menuItems(false, false, t).length)).toEqual([6, 5, 1 + Object.keys(TRACKS).length, 4, 6, 3]) // (Q735: the Music tab = All + the pieces)
     expect(menuItems(false, false, 0, false, false)).not.toContain('reload'); expect(menuItems(true, false, 0)).not.toContain('reload') // (Q490: published builds and touch have no Reload page row)
     expect([0, 1, 2, 3, 4, 5].map((t) => menuItems(true, false, t).length)).toEqual([4, 5, 1 + Object.keys(TRACKS).length, 3, 7, 3])
-    expect(maxTabRows(false)).toBe(6); expect(maxTabRows(true)).toBe(7) // (Q717: the touch Display tab has 7 rows; desktop: the Game tab with World map + Send report; touch has no World map row)
+    expect(maxTabRows(false)).toBe(6); expect(maxTabRows(true)).toBe(7) // (Q717: the touch Display tab has 7 rows; desktop: the Display tab (a published Game tab has 5 since Q752); touch has no World map row)
   })
   it('a tap selects and activates; value rows use the half; the backdrop resumes; reset needs two taps', () => {
     const m = newMenu(), s = { ...DEFAULTS }
