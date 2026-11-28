@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Spyglass on touch: dragging a finger now moves the landscape with the finger sideways too (it moved the other way) (Q742).
+- Spyglass: dragging a finger (touch) or the mouse (desktop) now moves the landscape with it, both ways (sideways it moved the other way) (Q742).
 
 - Map and minimap: a dust storm no longer has a triangle in its middle, and a stronger storm is drawn darker and more solid (a Squall light tan, a Fury deep brown) (Q741).
 

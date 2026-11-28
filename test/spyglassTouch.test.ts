@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { newGlass, turnGlass, viewDir } from '../src/sim/spyglass.ts'
+import { mouseLookTurn } from '../src/input/mouseLook.ts'
 
 const src = readFileSync('src/main.ts', 'utf8')
 const line = src.split('\n').find((l) => l.includes('touchOut.lookDx * TUNING.touch.look / z')) ?? ''
@@ -13,6 +14,25 @@ const afterDrag = (lookDx: number, lookDy: number, invertY: boolean): { x: numbe
   turnGlass(g, tx, ty, invertY)
   return viewDir(eye as never, g.yaw, g.pitch)
 }
+
+const mouseLine = src.split('\n').find((l) => l.includes('mouseLookTurn(mouseDeltaScreen.x, mouseDeltaScreen.y, TUNING.camera.mouseLook, true)')) ?? ''
+/** The spyglass mouse step as main.ts does it (pinned below). */
+const afterMouse = (dx: number, dy: number, invertY: boolean): { x: number; y: number; z: number } => {
+  const g = newGlass(), t = mouseLookTurn(dx, dy, K, true)
+  turnGlass(g, t.yaw / z, (invertY ? 1 : -1) * t.pitch / z, invertY)
+  return viewDir(eye as never, g.yaw, g.pitch)
+}
+describe('Q742 spyglass mouse drag (desktop)', () => {
+  it('the main.ts line is the one modelled here', () => {
+    expect(mouseLine).toMatch(/tx \+= t\.yaw \/ z; ty \+= \(TUNING\.camera\.invertY \? 1 : -1\) \* t\.pitch \/ z/)
+  })
+  for (const invertY of [true, false]) {
+    it(`dragging right turns the view left, down tilts it up (the landscape follows the mouse), invertY ${invertY}`, () => {
+      expect(afterMouse(30, 0, invertY).x).toBeLessThan(0)
+      expect(afterMouse(0, 30, invertY).y).toBeGreaterThan(0)
+    })
+  }
+})
 
 describe('Q742 spyglass touch drag', () => {
   it('the main.ts line is the one modelled here', () => {

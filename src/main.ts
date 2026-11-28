@@ -2998,7 +2998,7 @@ function stepGlassView(act: Actions): void {
   if (Math.hypot(st.x, st.y) > TUNING.camera.lookDeadzone) { tx += st.x * turn; ty += st.y * turn }
   tx += kd.x * turn; ty += kd.y * turn
   if (touchOut.lookDx !== 0 || touchOut.lookDy !== 0) { tx -= touchOut.lookDx * TUNING.touch.look / z; ty -= (TUNING.camera.invertY ? 1 : -1) * touchOut.lookDy * TUNING.touch.look / z } // (Q742, Pavel 2026-11-28: a finger dragged right moved the landscape LEFT, "unnatural": now the finger drags the LANDSCAPE both ways, like dragging a picture, whatever the Invert setting (it is for the sticks; turnGlass applies it, so it is undone here))
-  if (!touchWidgets() && !mouseSwallow && mouseIsDown(0) && (mouseDeltaScreen.x !== 0 || mouseDeltaScreen.y !== 0)) { const t = mouseLookTurn(mouseDeltaScreen.x, mouseDeltaScreen.y, TUNING.camera.mouseLook, true); tx -= t.yaw / z; ty += t.pitch / z }
+  if (!touchWidgets() && !mouseSwallow && mouseIsDown(0) && (mouseDeltaScreen.x !== 0 || mouseDeltaScreen.y !== 0)) { const t = mouseLookTurn(mouseDeltaScreen.x, mouseDeltaScreen.y, TUNING.camera.mouseLook, true); tx += t.yaw / z; ty += (TUNING.camera.invertY ? 1 : -1) * t.pitch / z } // (Q742, Pavel 2026-11-28: "please flip this in desktop as well": a mouse drag moves the LANDSCAPE like the touch drag, both ways, whatever Invert)
   if (tx !== 0 || ty !== 0) turnGlass(glass, tx, ty, TUNING.camera.invertY)
   const fov = easeFov(glass, dt), eye = lookS.on && lookPose ? lookPose.eye : glassEyeNow() // (Q697: riding, the look-around view's eye (the boat's deck or the tug), worked out just before)
   lookPose = { eye, at: lookTarget(eye, glass.yaw, glass.pitch) }
