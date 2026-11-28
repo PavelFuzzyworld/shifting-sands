@@ -2,11 +2,11 @@
 
 Sail a sand ship across a living desert and find the village that moves.
 
-A [Game Off 2026](https://itch.io/jam/game-off-2026) entry (theme: **SHIFT**). Built for a controller first (PS5 DualSense, with rumble), then the keyboard, and it plays on a phone too.
+A [Game Off 2026](https://itch.io/jam/game-off-2026) entry (theme: **SHIFT**): **[rate the jam entry on itch.io](https://itch.io/jam/game-off-2026/rate/5469672)**. Built for a controller first (PS5 DualSense, with rumble), then the keyboard, and it plays on a phone too.
 
 ![A sailboat crossing the dunes at dusk](docs/images/dunes-dusk.jpg)
 
-**▶ Play it in the browser: [apps.fuzzyworld.net/shifting-sands](https://apps.fuzzyworld.net/shifting-sands/)**
+**▶ Play it in the browser: [on itch.io](https://pavelfuzzyworld.itch.io/shifting-sands) or [apps.fuzzyworld.net/shifting-sands](https://apps.fuzzyworld.net/shifting-sands/)**
 
 Version **0.8.0** (2026-11-25).
 
