@@ -93,17 +93,17 @@ describe('touch ABOARD button (Q274 slice 3)', () => {
     setTouchMode(s, 'map')
     pointerDown(s, 1, r.x + 3, r.y + 3, l)
     expect(s.fingers.get(1)!.role).toBe('look')
-    expect(touchCallouts(l).find((c) => c.target === 'interact')!.text).toMatch(/aboard/i)
+    expect(touchCallouts(l).find((c) => c.target === 'interact')!.text).toMatch(/interact: tap or hold/i) // (Q744: the callout is short; the button shows its own word: ABOARD / HOME / TRAIN / DOCK ...)
   })
-  it('Q280: the same button brings a traveller HOME (label HOME, shorter than ABOARD so it fits at 667x375); the callout names both', () => {
+  it('Q280: the same button brings a traveller HOME (label HOME, shorter than ABOARD so it fits at 667x375); the callout is the short \'Interact: tap or hold\' (Q744)', () => {
     const l = touchLayout(667, 375, NONE, 1)
-    expect(touchCallouts(l).find((c) => c.target === 'interact')!.text).toMatch(/home/i)
+    expect(touchCallouts(l).find((c) => c.target === 'interact')!.text).toMatch(/interact: tap or hold/i) // (Q744: the callout is short; the button shows its own word: ABOARD / HOME / TRAIN / DOCK ...)
     expect('HOME'.length).toBeLessThan('ABOARD'.length)
     expect(l.interact.w).toBeGreaterThan(0)
   })
-  it('Q312: the same button comes alongside a train (label TRAIN, no longer than ABOARD); the callout names it; the touch state accepts the label', () => {
+  it('Q312: the same button comes alongside a train (label TRAIN, no longer than ABOARD); the callout is the short one (Q744); the touch state accepts the label', () => {
     const l = touchLayout(667, 375, NONE, 1)
-    expect(touchCallouts(l).find((c) => c.target === 'interact')!.text).toMatch(/train/i)
+    expect(touchCallouts(l).find((c) => c.target === 'interact')!.text).toMatch(/interact: tap or hold/i) // (Q744: the callout is short; the button shows its own word: ABOARD / HOME / TRAIN / DOCK ...)
     expect('TRAIN'.length).toBeLessThanOrEqual('ABOARD'.length)
     const t = newTouch(); t.interactLabel = 'TRAIN'; expect(t.interactLabel).toBe('TRAIN')
   })
@@ -653,7 +653,7 @@ describe('Q255: callouts do not overlap', () => {
     const w = c.text.length * c.size * 0.58, h = c.size * 1.1
     return { x: c.align === 'left' ? c.x : c.align === 'right' ? c.x - w : c.x - w / 2, y: c.y - h / 2, w, h }
   }
-  for (const [w, h] of [[800, 330], [844, 390], [932, 430]] as [number, number][]) for (const minimapOn of [true, false]) {
+  for (const [w, h] of [[800, 330], [844, 390], [932, 430], [667, 375]] as [number, number][]) for (const minimapOn of [true, false]) { // (Q744: 667x375 too; 568x320: 'Two fingers: zoom' meets the speed readout there, older than Q744: Q745)
     it(`no two callouts overlap, nor a widget, at ${w}x${h} (minimap ${minimapOn})`, () => {
       const l = touchLayout(w, h, NONE, 1), cs = touchCallouts(l, minimapOn)
       for (let i = 0; i < cs.length; i++) for (let j = i + 1; j < cs.length; j++) expect(overlap(box(cs[i]!), box(cs[j]!)), `${cs[i]!.text} / ${cs[j]!.text}`).toBe(false)

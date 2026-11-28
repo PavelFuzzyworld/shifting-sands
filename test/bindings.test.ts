@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { questsFooter } from '../src/input/bindings.ts'
 import { TRAVEL_TEXT } from '../src/content/menu.ts'
 import { decide } from '../src/input/controlMode.ts'
-import { TOUCH_CONTROLS, KEY_CONTROLS, KEY_DEBUG_CONTROLS, KEY_MAP_CONTROLS, PAD_CONTROLS, PAD_DEBUG_CONTROLS, PAD_MAP_CONTROLS, PAD_CINEMATIC_CONTROLS, PAD_DOCK_CONTROLS, PAD_BATTLE_CONTROLS, KEY_BATTLE_CONTROLS, PAD_LOOK_CONTROLS, PAD_GLASS_CONTROLS, KEY_GLASS_CONTROLS, glassFooter, padGlassControls, glassFooterItems, keyControls, padStickClickName, battleFooter, TOUCH_MAP_FOOTER, mapFooter, cinematicFooter, listKeyFooter, dockFooter, padButtonName } from '../src/input/bindings.ts'
+import { TOUCH_CONTROLS, TOUCH_GESTURES, KEY_CONTROLS, KEY_DEBUG_CONTROLS, KEY_MAP_CONTROLS, PAD_CONTROLS, PAD_DEBUG_CONTROLS, PAD_MAP_CONTROLS, PAD_CINEMATIC_CONTROLS, PAD_DOCK_CONTROLS, PAD_BATTLE_CONTROLS, KEY_BATTLE_CONTROLS, PAD_LOOK_CONTROLS, PAD_GLASS_CONTROLS, KEY_GLASS_CONTROLS, glassFooter, padGlassControls, glassFooterItems, keyControls, padStickClickName, battleFooter, TOUCH_MAP_FOOTER, mapFooter, cinematicFooter, listKeyFooter, dockFooter, padButtonName } from '../src/input/bindings.ts'
 import { existsSync } from 'node:fs'
 import { GLYPH_IDS, dpadGlyphId, glyphUrls, padGlyphId } from '../src/ui/glyphs.ts'
 import { UI_IDS, uiSpriteUrls, uiTexture } from '../src/ui/uiSprites.ts'
@@ -38,6 +38,7 @@ describe('controls table', () => {
     expect(TOUCH_CONTROLS.find((c) => c.action === 'openQuests')!.target).toBe('quests')
     expect(row('dpad').label).toMatch(/music \(right[;)]/i) // (Pavel, 2026-11-18: the music moved from Triangle to D-pad right)
     for (const l of [...PAD_CONTROLS, ...PAD_DEBUG_CONTROLS, ...PAD_MAP_CONTROLS, ...PAD_CINEMATIC_CONTROLS, ...PAD_DOCK_CONTROLS, ...PAD_BATTLE_CONTROLS, ...PAD_LOOK_CONTROLS, ...PAD_GLASS_CONTROLS, ...TOUCH_CONTROLS, ...KEY_DEBUG_CONTROLS].flatMap((c) => [c.label, (c as { short?: string }).short ?? ''])) expect(l).not.toMatch(/\bQ\d{3}\b/) // Q743: no work-item numbers anywhere a player reads
+    for (const c of [...TOUCH_CONTROLS, ...TOUCH_GESTURES]) expect(c.short.length).toBeLessThanOrEqual(26) // Q744 (Pavel 2026-11-28: "please shorten the callouts the same way"): the touch ? callouts are short too
     for (const k of KEY_CONTROLS) { expect(k.label).not.toMatch(/\bQ\d{3}\b/); expect(k.label.length).toBeLessThanOrEqual(34) } // Q743 (Pavel 2026-11-28: "very crowded and has references to queue work items"): short player words, no work-item numbers (rumble Off lives in the pause menu's Controls tab)
     expect(KEY_CONTROLS.some((k) => k.glyphs.includes('key_z') && /north up/i.test(k.label))).toBe(true)
     expect(KEY_CONTROLS.some((k) => k.glyphs.includes('key_x'))).toBe(false) // X no longer toggles rumble

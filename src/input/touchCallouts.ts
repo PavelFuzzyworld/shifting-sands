@@ -5,7 +5,7 @@ import type { Rect, TouchLayout } from './touch.ts'
 
 export interface Callout { text: string; x: number; y: number; align: 'left' | 'center' | 'right'; target: TouchTarget; size: number }
 
-/** `avoid`: a block the gesture labels must keep clear of (the fight HUD, Q529: at 800x330 it covered 'Drag here to steer' and 'Drag anywhere else: camera'); they move up above it, in the same order. `aimOn`: the AIM button shows (a pirate in reach); its label shows only then (Pavel 2026-11-21: a label under an empty spot confuses). `glassOn` (Q677): the GLASS button shows (it sits left of AIM, so the ABOARD label goes left of it). */
+/** `avoid`: a block the gesture labels must keep clear of (the fight HUD, Q529: at 800x330 it covered 'Drag here to steer' and 'Drag anywhere else: camera', the old wording before Q744); they move up above it, in the same order. `aimOn`: the AIM button shows (a pirate in reach); its label shows only then (Pavel 2026-11-21: a label under an empty spot confuses). `glassOn` (Q677): the GLASS button shows (it sits left of AIM, so the ABOARD label goes left of it). */
 export function touchCallouts(l: TouchLayout, minimapOn = true, avoid?: Rect, aimOn = true, viewOn = false, glassOn = false): Callout[] {
   const k = l.scale, out: Callout[] = []
   const shorts = (t: TouchTarget): string[] => [...TOUCH_CONTROLS, ...TOUCH_GESTURES].filter((c) => 'target' in c && c.target === t && c.short).map((c) => c.short)

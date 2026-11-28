@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Touch help (the ? button): shorter callouts, e.g. "Interact: tap or hold" and "Drag elsewhere: camera" (Q744).
+
 - The desktop controls list (the ` key) is short and tidy: one short line per key, nothing runs into the next column, no work-item numbers (Q743).
 
 - Spyglass: dragging a finger (touch) or the mouse (desktop) now moves the landscape with it, both ways (sideways it moved the other way) (Q742).
