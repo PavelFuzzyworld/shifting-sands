@@ -1,7 +1,7 @@
 // Q385 / Q430: the store images. The shots are DATA in marketing/shots.json (which shot, at which size, for which store: Steam's 1920x1080
 // screenshots and capsule art, itch's screenshots); this tool takes each shot once per size and copies it to every store that wants it, then
-// cuts Steam's capsule images (the game's name over an art shot, at each size Steam asks for) into marketing/steam/capsules/.
-// The capsules are PLACEHOLDER art (Pavel may replace them with real key art later); the itch cover is Pavel's own picture.
+// cuts the capsule images (the game's name over an art shot: Steam's sizes into marketing/steam/capsules/, the itch-cover* candidates into marketing/itch/).
+// The capsules are PLACEHOLDER art (Pavel may replace them with real key art later); the itch-cover* entries are candidate itch covers (marketing/itch/).
 // Run: npm run shots [-- [--store steam|itch] [name ...]]   (npm run steam:shots = --store steam; CHROME_PATH=<chrome-headless-shell> picks the browser, else Playwright's own)
 import { copyFileSync, mkdirSync, readFileSync } from 'node:fs'
 import { createServer } from 'vite'
@@ -56,7 +56,7 @@ for (const { name, shot: s, width, height, out } of jobs.values()) {
   await page.close()
 }
 
-// Capsules (Steam only): [width, height, title size as a share of the height, title place, background art] from marketing/shots.json.
+// Capsules (made when the store is steam or none is given; the itch-cover* ones too): [width, height, title size as a share of the height, title place, background art] from marketing/shots.json.
 const OUT = 'marketing/steam', ART = SPEC.stores.steam.artDir // (the capsules read the art where the steam store writes it)
 const CAPS = !storeArg || storeArg === 'steam' ? Object.entries(SPEC.capsules).filter(([k]) => !k.startsWith('_')).map(([file, c]) => [file, ...c]) : []
 if (CAPS.length) mkdirSync(`${OUT}/capsules`, { recursive: true })
@@ -79,7 +79,7 @@ for (const [file, w, h, k, where, bg] of CAPS) {
   </style></head><body>${bg ? '<div class="bg"></div>' : ''}${bg && where !== 'none' ? '<div class="shade"></div>' : ''}${title}</body></html>`)
   await page.evaluate(() => document.fonts.ready) // (Q682: the font is a data URI; wait for it)
   await page.waitForTimeout(200)
-  await page.screenshot({ path: `${OUT}/capsules/${file}.png`, omitBackground: !bg })
+  await page.screenshot({ path: file.startsWith('itch-') ? `marketing/itch/${file}.png` : `${OUT}/capsules/${file}.png`, omitBackground: !bg }) // (the itch-cover* candidates go to marketing/itch/)
   console.log('capsule', file, `${w}x${h}`)
   await page.close()
 }
