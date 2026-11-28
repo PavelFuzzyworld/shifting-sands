@@ -170,7 +170,7 @@ import { SAIL_RIGS, makeSailRigs } from './render/sailRig.ts'
 import { LOGO_COLOURS, LOGO_ICONS, cycleLogo, defaultPlayerLogo, fixPlayerLogo, villageLogos, type Logo } from './sim/logos.ts'
 import { loadCatalog, loadShipModel, type Catalog } from './render/modelCatalog.ts'
 import { buildPropSets, type PropSets } from './render/propSets.ts'
-import { buildTrafficView, setNightLevel, type FleetItem, type TrafficView } from './render/traffic.ts'
+import { buildTrafficView, setNightLevel, setStormToss, type FleetItem, type TrafficView } from './render/traffic.ts'
 import { buildGhostView, type GhostView } from './render/ghost.ts'
 import { buildVesselLights, type VesselLights } from './render/vesselLights.ts'
 import { buildCharacterView, loadCharacterModels, type CharacterRequest, type CharacterView } from './render/characters.ts'
@@ -229,11 +229,17 @@ import { buildRaceGates, type RaceGates } from './render/raceGates.ts'
 import { buildWreckView, type WreckView } from './render/wrecks.ts'
 import { buildEdithView, type EdithView } from './render/edith.ts'
 import { edithShown, edithSite, nextPeak, swellPeriod, firstPeak, type EdithSite } from './sim/edith.ts'
-import { isLineBand } from './sim/pirateLine.ts'
+import { inRegion, isLineBand } from './sim/pirateLine.ts'
 import { WRECK_R, wreckLie, lineOfSight, canSee, battleSeedOf, beginEngage, endEngage, pirateColliders, pirateMarks, pirateHull, salvageWreck, stripHulk, repairedHull, spawnPirates, syncLargeBand, stepPirates, updateSight, inSight, wreckNear, type Pirate, type PirateCtx, type Pirates } from './sim/pirates.ts'
 import { stormEta, type StormView } from './sim/stormShelter.ts'
-import { newStorms, sceneStorms, stormsInSight, withRegion, spawnStormComing, spawnStormOnTop, stepStorms, stormMarks, stormArrival, stormGale, stormStrengthAt, stormToWarn, stormWallPuffs, type Gale, type Puff, type Storm, type Storms } from './sim/storms.ts'
+import { newStorms, sceneStorms, stormsInSight, withRegion, spawnStormComing, spawnStormOnTop, stepStorms, stormMarks, stormArrival, stormGale, stormStrengthAt, stormToWarn, stormWallPuffs, furyCoreAt, stormStrengthOf, type Gale, type Puff, type Storm, type Storms } from './sim/storms.ts'
+import { TIER_ORDER, type StormTier } from './sim/stormTiers.ts'
+import { drawLightning, setLightning, BOLT_LIFE, type BoltShape, type RingShape } from './render/lightning.ts'
 import { stormText } from './content/storms.ts'
+import { newLightning, stepLightning, lightningRand, stormHull } from './sim/lightning.ts'
+import { carryPose, dropCheck, pickChance, startCarry, stepCarry, type Carry, type CarryPose } from './sim/furyCarry.ts'
+import { strikeLevel } from './audio/lightningSound.ts'
+import { isClear, layoutTile, type PropTile } from './sim/props.ts'
 import { describeAt } from './sim/mapDescribe.ts'
 import { describeText } from './content/mapDescribe.ts'
 import { findSightRange, markSeen, allFinds, findAction, findColliders, findLie, findNear, findSink, type Lie, sceneFinds, takeFind, uncoverAfterStorm, emptyFinds, type Find, type FindsState } from './sim/finds.ts'
@@ -387,7 +393,7 @@ let schoolPending = false // a `fish` scene: the school is made at the first ste
 let vesselLights: VesselLights | undefined
 let fleetItems: (FleetItem | undefined)[] = []
 /** Q374 / Q403: the player's dinghy or sailboat as a fleet item (the row boat the skiffs use, or the sailboat's own hull), at the sim's pose and tilt. It is not in `fleetItems`: the map, the debug list and the crews' loop never see it as a trader. */
-const dinghyItem = (): FleetItem => ({ id: 'player', hull: vesselCls().hull ?? 'row', loaded: false, p: { x: sim.x, z: sim.z, heading: sim.heading, vx: sim.vx, vz: sim.vz, y: heightAt(SEED, sim.x, sim.z) - sinkNow(), pitch: sim.pitch, roll: sim.roll } })
+const dinghyItem = (): FleetItem => ({ id: 'player', hull: vesselCls().hull ?? 'row', loaded: false, p: { ...shownPose(heightAt(SEED, sim.x, sim.z) - sinkNow() + (carry ? carryPoseNow.lift : 0)), vx: sim.vx, vz: sim.vz } })
 let staticColliders: ColliderHash | undefined // the villages' and the props' hashes without the ships: what the ships steer round
 let npcPlacements: (ShipPlacement | undefined)[] = []
 /** The dotted routes of the world map (computed when first wanted). */
@@ -487,6 +493,14 @@ let stormsOn = false
 let stormsPending: 'coming' | 'inside' | 'region' | 'wall' | undefined
 const galeNow: Gale = { s: 0, dx: 0, dz: 0 } // Q558 S4: the stormwind at the ship (reused)
 let stormHere = 0, stormWarnT = 0, stormKeyT = 0, stormKeyFired = false
+let stormsPendingTier: StormTier = 'dust' // Q558 S5: the tier a scene's storm has
+let debugTier: StormTier = 'dust' // Q558 S5: the tier the debug storm key makes (L1 + L2 / ` + I cycles it)
+/** Q558 S5 / Q452 the Fury: the lightning schedule (src/sim/lightning.ts; not saved), the bolts falling (drawn for BOLT_LIFE s), the screen flash (0..1, fades over TUNING.fury.flash s) and the pick-up in progress (src/sim/furyCarry.ts; the ship is carried to its drop spot, a save mid-carry keeps the drop spot). */
+let lightning = newLightning()
+const bolts: BoltShape[] = [], ringViews: RingShape[] = []
+let flashK = 0, flashT = 0
+let carry: Carry | undefined
+const carryPoseNow: CarryPose = { x: 0, z: 0, vx: 0, vz: 0, lift: 0, yaw: 0, pitch: 0, roll: 0 }
 const stormPuffs: Puff[] = []
 const wallView = { camY: 0, shell: 0 } // (reused every frame)
 const wallGround = (x: number, z: number): number => heightAt(SEED, x, z) // Q736 review: each wall column stands on the ground at its own slot
@@ -641,7 +655,7 @@ let fireworks = newFireworks()
 /** For the screenshot hook: Interact is pressed for this many more ticks. */
 let forceInteract = 0
 const takeForceInteract = (): boolean => (forceInteract > 0 ? (forceInteract--, true) : false)
-const shipKin = (): boolean => kinematic(dock) || trainKinematic(trainDock) || !!dockBuild || !!vig || !!tour || !!sight // (Q536: a tour or a sighting scene owns the camera: no interact hold, shout or dock offer starts under it)
+const shipKin = (): boolean => kinematic(dock) || trainKinematic(trainDock) || !!dockBuild || !!vig || !!tour || !!sight || !!carry // (Q536: a tour or a sighting scene owns the camera: no interact hold, shout or dock offer starts under it)
 /** A cinematic plays (docking, leaving, coming alongside, leaving the train): the letterbox, Skip and Pause only. */
 const anyCine = (): boolean => cinematic(dock) || trainCinematic(trainDock) || !!dockBuild || !!vig || !!tour || !!sight
 /** A hub menu is up: the village menu (docked) or the train menu (locked). */
@@ -819,7 +833,7 @@ function saveRunNow(): void {
   const riding = trainRiding(trainDock), camera = sp.still || (tp && !riding) || (shipKin() && !riding) || tour || sight || !cam ? undefined : cameraToSave(cam, sim.heading) // (Q597 review: riding, the camera is the player's: kept like free sailing's)
   camSaved = camera ? `${camera.yawRel.toFixed(3)}|${camera.pitch.toFixed(3)}|${camera.distance.toFixed(1)}` : ''
   const ride = rideNowSave() ?? pendingRide // (Q597, Pavel 2026-11-22: a reload puts the boat back in the train it rides; a save before the ride is resumed keeps it)
-  saveRun(world.seed, tp ? { ...sim, x: tp.x, z: tp.z, heading: tp.heading, vx: tp.vx, vz: tp.vz } : sp.still ? { ...sim, x: sp.x, z: sp.z, heading: sp.heading, vx: 0, vz: 0 } : sim, dayTime, camera, playerHull, ride, sandTime())
+  saveRun(world.seed, tp ? { ...sim, x: tp.x, z: tp.z, heading: tp.heading, vx: tp.vx, vz: tp.vz } : sp.still ? { ...sim, x: sp.x, z: sp.z, heading: sp.heading, vx: 0, vz: 0 } : carry ? { ...sim, x: carry.x1, z: carry.z1, vx: 0, vz: 0 } : sim, dayTime, camera, playerHull, ride, sandTime())
 }
 /** The run saved at most once a second while the camera has changed since (the 5 s periodic save is too slow for an orbit). */
 let camSaveT = 0
@@ -963,7 +977,8 @@ function setVillage(sc: Scene | undefined, buildSets = true): void {
   stormsOn = !!world && TUNING.storms.enabled && (sc ? !!sc.storm : true)
   storms = !world ? newStorms(0) : sc ? newStorms(world.seed) : (persistent ? loadStorms(world.seed) : undefined) ?? newStorms(world.seed) // free sailing carries on from the save; Utopia and scenes start fresh and are never saved
   if (world && stormsOn && !sc) withRegion(storms, world.seed) // Q518: the perpetual storm over the pirate line's cut-off region (free sailing and Utopia; a scene asks for it with storm.at 'region')
-  stormsPending = sc?.storm?.at; stormHere = 0; setStormLight(0); stormWarnT = 0
+  stormsPending = sc?.storm?.at; stormsPendingTier = sc?.storm?.tier ?? 'dust'; stormHere = 0; setStormLight(0); stormWarnT = 0
+  lightning = newLightning(); carry = undefined; bolts.length = 0; ringViews.length = 0; flashK = 0 // (Q558 S5)
   findsOn = !!world && TUNING.finds.enabled && (sc ? !!sc.finds : true)
   finds = persistent && world && !sc ? loadFinds(world.seed) : emptyFinds(); findsPending = sc?.finds
   digRun = undefined; findOfferNow = undefined; findView?.clearPose()
@@ -1106,7 +1121,7 @@ function updateTraffic(dt = 1 / 60): void { // dt 0 = time frozen: nobody moves,
   runnersNow = trainsState ? runnerPoses(trainsState) : []
   runnersNear.length = 0
   for (const r of runnersNow) if (Math.hypot(r.x - sim.x, r.z - sim.z) <= T.fullRange + 150) runnersNear.push(r)
-  const ph = playerHullOf(sim), trafficPlayer = { x: sim.x, z: sim.z, vx: sim.vx, vz: sim.vz, heading: sim.heading, circles: ph.offs.map((off) => ({ off, r: ph.radius })) } // (Q443: the real hull, not a cover circle)
+  const ph = playerHullOf(sim), trafficPlayer = { x: sim.x, z: sim.z, vx: sim.vx, vz: sim.vz, heading: sim.heading, circles: carry ? [] : ph.offs.map((off) => ({ off, r: ph.radius })) } // (Q443: the real hull, not a cover circle)
   const subN = Math.max(1, Math.round(dt * 60)) // (Q400: a sleep tick is longer than a frame: the traders and skiffs are still stepped in frame-sized steps, so they cover the whole night at their own speed)
   if (dt > 0) for (let k = 0; k < subN; k++) { stepTraffic(traffic, { seed: SEED, routes: world?.routes ?? [], player: trafficPlayer, hash: staticColliders, skiffs: piratesOn && pirates.ships.length ? [...(skiffsOn ? skiffs.skiffs : []), ...pirates.ships.filter((q) => q.state !== 'beaten')] : skiffsOn ? skiffs.skiffs : undefined, runners: runnersNear, trains: piratesOn ? [...trainDiscsNow, ...pirates.ships.filter((q) => q.state === 'beaten').map((q) => ({ x: q.x, z: q.z, vx: 0, vz: 0, r: WRECK_R }))] : trainDiscsNow, dockLevel: (vi) => world?.villages[vi]?.village.docks.length ?? 3, playerDock: world && (kinematic(dock) || dock.phase === 'waiting') && world.villages[dock.vi] ? { village: dock.vi, berths: blockingBerths(world.villages[dock.vi]!.village, dock.slot), queued: dock.phase === 'waiting' } : undefined, storm: stormView() }, dt / subN); stepRidersNow() } // (Q550: the people finding their own way home look at the berths after every step)
   if (skiffsPending) { skiffsPending = false; skiffs = fillSkiffs(SEED, skiffCtx()) }
@@ -1670,13 +1685,75 @@ function catchLapseTicks(): number {
 const queueTicks = (): number => lapseTicks(false, queueFreeNow, Math.max(0, Math.round(TUNING.dock.queueSpeed) - 1))
 /** One extra world tick of `dt` s beyond the frame's own (Q365's time-lapse in line, Q400's night of sleep): the clock and the dust weather (free sailing), the traders, skiffs and pirates, the villagers and animals, the trains, the ghost, the jump watch, the regrowth. The player's ship is not stepped (it waits in line or lies docked). */
 /** Q439: one tick of the dust storms: born upwind, carried by the wind, grown and died (src/sim/storms.ts); `dt` 0 = time frozen. Also during sleep and the dock time-lapse (worldTick). */
-function stepDustStorms(dt: number): void {
+function stepDustStorms(dt: number, live = true): void {
   if (findsPending && world) { finds = sceneFinds(world.seed, findsPending, { x: sim.x, z: sim.z, heading: sim.heading }); findsPending = undefined; refreshFinds() }
   if (!stormsOn || !world) { stormHere = 0; setStormLight(0); return }
-  if (stormsPending) { storms = sceneStorms(world.seed, stormsPending, sim, windNow()); stormsPending = undefined }
+  if (stormsPending) { storms = sceneStorms(world.seed, stormsPending, sim, windNow(), stormsPendingTier); stormsPending = undefined }
   if (dt > 0) { const ev = stepStorms(storms, { wind: windNow(), player: sim, spawn: !SCENE }, dt); if (ev.died) onStormDied(ev.died) }
+  if (dt > 0) stepFuryLightning(dt, live)
   stormHere = stormStrengthAt(storms, sim.x, sim.z)
   setStormLight(stormHere) // Q558 S1: the storm's own light and fog (src/sim/stormLook.ts), on top of the dust
+}
+/** Q558 S5: may a Fury lift or strike the player's ship now? The stormwind's exclusions (docked, in line, in a vignette, building a dock, in a fight, on a train, in a race, the debug time-freeze) and every scene, menu, map and blackout. */
+const furyOk = (): boolean => !!world && stormsOn && !blackout && !outScene && !titleUp && !pause.paused && !pause.map && !questsOpen && !shipKin() && !vig && !tour && !dockBuild && !boarding && !landing && !anyCine() && !anyMenu() && !fight && !race && !freeze.frozen && !glass.on && !glassFly
+  && (dock.phase === 'idle' || dock.phase === 'prompt' || dock.phase === 'holding') && (trainDock.phase === 'idle' || trainDock.phase === 'prompt' || trainDock.phase === 'holding')
+/** Q558 S5: the lightning of a Fury (src/sim/lightning.ts): a ring and its crackle when a strike is scheduled, the bolt, thunder and flash when it falls; a bolt over the ship's ring costs 1 hull (never below 1). `live` = the world is really being watched: false in the sleep and the dock / train time-lapses (worldTick), where the schedule still runs but nothing is heard, drawn or flashed, and nothing can hit the ship (furyOk is false there anyway). */
+function stepFuryLightning(dt: number, live: boolean): void {
+  const ev = stepLightning(lightning, storms, dt, live && furyOk() ? sim : undefined)
+  for (const w of ev.warned) if (live) audio.strike('crackle', strikeLevel(Math.hypot(w.x - sim.x, w.z - sim.z)))
+  for (const b of ev.struck) {
+    const d = Math.hypot(b.x - sim.x, b.z - sim.z)
+    if (!live) continue
+    audio.strike('thunder', strikeLevel(d))
+    bolts.push({ x: b.x, z: b.z, y: heightAt(SEED, b.x, b.z), age: 0, id: b.id })
+    if (d < TUNING.fury.seen) { flashK = Math.max(flashK, 1 - d / TUNING.fury.seen); flashT = TUNING.fury.flash }
+  }
+  if (ev.hit) { if (isShipTier(playerVessel)) playerHull = stormHull(playerHull, TUNING.fury.strikeHit); rumblePulse(1, 1, 300); saveRunNow() }
+}
+/** Q558 S5: how hard a Fury shakes a vessel at (x, z), 0..1: its strength there (the NPC ships' extra roll and heave, src/render/traffic.ts; visual only, nothing is damaged). */
+let furyShaking: Storm | undefined
+const furyShakeAt = (x: number, z: number): number => (furyShaking ? stormStrengthOf(furyShaking, x, z) : 0) // (one closure: nothing allocated per frame)
+/** Q558 S5: the drop check for a carry from (x, z), built ONCE per carry: `dropClear` m clear (src/sim/props.ts isClear: rim, rifts, rock and houseboat villages, forests, islands, village pads), clear of the villages' solids, of EVERY prop tile's solids whether loaded or not (an unloaded tile is laid out on the spot and cached: `layoutTile` is deterministic), of NPC ships, pirates and train cars (npcHash), and on the same side of the pirate line as the lift spot (a carry never hops it). Rails are not checked. */
+function carryDropCheck(x0: number, z0: number): (x: number, z: number) => boolean {
+  if (!world) return () => true
+  const w = world, pads = w.pads.map((p) => ({ cx: p.x, cz: p.z, padExtra: p.extra })), T = TUNING.props.tile, cache = new Map<string, PropTile>()
+  const tileOf = (tx: number, tz: number): PropTile | undefined => {
+    const k = `${tx},${tz}`, live = propStream?.tiles.get(k)
+    if (live) return live
+    if (!propStream) return undefined
+    let t = cache.get(k)
+    if (!t) { t = layoutTile(w.seed, tx, tz, propStream.centres); cache.set(k, t) }
+    return t
+  }
+  const hits = (cs: readonly { x: number; z: number; r: number }[], x: number, z: number, r: number): boolean => cs.some((c) => Math.hypot(c.x - x, c.z - z) < c.r + r)
+  const reg = storms.region
+  return dropCheck({
+    from: { x: x0, z: z0 },
+    clear: (x, z, r) => isClear(x, z, r, pads, w.islands, plainDunes() ? undefined : w.seed),
+    solid: (x, z, r) => {
+      if (hits(nearby(w.hash, x, z, r + 8), x, z, r) || hits(nearby(npcHash, x, z, r + 8), x, z, r + 8)) return true
+      for (let tx = Math.floor((x - r - 8) / T); tx <= Math.floor((x + r + 8) / T); tx++) for (let tz = Math.floor((z - r - 8) / T); tz <= Math.floor((z + r + 8) / T); tz++) { const t = tileOf(tx, tz); if (t && hits(t.colliders, x, z, r)) return true }
+      return false
+    },
+    ...(reg ? { region: (x: number, z: number) => inRegion(reg, x, z) } : {}),
+  })
+}
+/** Q558 S5: a Fury lifts the ship (once per Fury): the hull takes TUNING.fury.hullHit points (never below 1) now, so a save mid-carry is already right; cargo, coins and people are untouched. The drop spot is saved at once. */
+function beginCarry(f: Storm): void {
+  carry = startCarry(sim.x, sim.z, f.dx, f.dz, lightningRand(lightning), carryDropCheck(sim.x, sim.z))
+  f.carried = true
+  if (isShipTier(playerVessel)) playerHull = stormHull(playerHull, TUNING.fury.hullHit)
+  rumblePulse(0.6, 1, 500)
+  if (persistent && world) { saveStorms(world.seed, storms); saveRunNow() }
+}
+/** Q558 S5: one tick of the carry (input is off, the ship does not sail): the pose along the path; at the end the ship stands on the drop spot, stopped. */
+function stepCarryNow(dt: number): void {
+  if (!carry) return
+  const done = stepCarry(carry, dt), p = carryPose(carry, carryPoseNow)
+  sim.x = p.x; sim.z = p.z; sim.vx = 0; sim.vz = 0; sim.impact = 0 // (the ship is carried, not sailing: no speed for the wake, the trail, the sound, the fish or the traders)
+  settleAttitude(sim, SEED, 1 / 60)
+  jumpWatch.respawn('player')
+  if (done) { sim.vx = 0; sim.vz = 0; carry = undefined; carryPoseNow.lift = carryPoseNow.yaw = carryPoseNow.pitch = carryPoseNow.roll = 0; rumblePulse(0.8, 1, 250); audio.thump({ gain: TUNING.audio.thump, f0: 90, f1: 38, ms: 400 }); jumpWatch.respawn('player') }
 }
 /** Q439 / Q440: a storm blew itself out: the sand it moved uncovers finds along its path (no time limit on them). */
 function onStormDied(s: Storm): void {
@@ -1721,7 +1798,7 @@ function endDig(): void {
 function worldTick(dt: number): void {
   if (!SCENE) { dayTime += dt; advanceSand(dt); stepWeather(weather, dt) }
   updateTraffic(dt)
-  stepDustStorms(dt)
+  stepDustStorms(dt, false) // (worldTick = the lapses: no lightning sound, bolt or flash)
   stepAgents(ghostClock())
   stepAnimalsNow(ghostClock()); stepPetsNow(ghostClock())
   if (trainsState && trainCtx) { trainCtx.viewer = { x: sim.x, z: sim.z }; trainCtx.slowFor = trainSlowFor(); trainCtx.holdTrain = trainHold(); stepTrains(trainsState, trainCtx, dt) }
@@ -2932,7 +3009,9 @@ function stepGlassView(act: Actions): void {
 /** Q497, the targeting panel: the UI scale and layout (src/sim/aimLayout.ts), the ship's pose for the view, the fight's poses, start and end. */
 const battleScale = (): number => (touchWidgets() && touchDom ? touchDom.layout().scale : Math.max(0.5, Math.min(mainCanvasSize.x / 1280, mainCanvasSize.y / 720)))
 const aimLayoutNow = (entries?: readonly StripId[], ships = 2): AimLayout => { const t = touchWidgets() && touchDom ? touchDom.layout() : undefined; return aimLayout(mainCanvasSize.x, mainCanvasSize.y, battleScale(), !!t, 0, entries, ships) }
-const shipPoseNow = (): { x: number; z: number; heading: number; pitch: number; roll: number; y: number } => ({ x: sim.x, z: sim.z, heading: sim.heading, pitch: sim.pitch, roll: sim.roll, y: ship.pos3D.y })
+/** Q558 S5: the pose the boat is SHOWN in: the sim's, plus the Fury's carry (yaw, pitch, roll) while it lifts the ship; `y` is the shown height (its lift included). The one source for the crew, the lanterns, the cannons, the sail logo and the dinghy / sailboat. */
+const shownPose = (y: number): { x: number; z: number; heading: number; pitch: number; roll: number; y: number } => ({ x: sim.x, z: sim.z, heading: sim.heading + (carry ? carryPoseNow.yaw : 0), pitch: sim.pitch + (carry ? carryPoseNow.pitch : 0), roll: sim.roll + (carry ? carryPoseNow.roll : 0), y })
+const shipPoseNow = (): { x: number; z: number; heading: number; pitch: number; roll: number; y: number } => shownPose(ship.pos3D.y)
 const pirateShipId = (p: Pirate): string => `pir:${p.id}`
 /** The ships' flat poses for the fight's rules. */
 const fightPoses = (F: NonNullable<typeof fight>): Poses => ({ 'you:0': { x: sim.x, z: sim.z, heading: sim.heading }, [pirateShipId(F.pirate)]: { x: F.pirate.x, z: F.pirate.z, heading: F.pirate.heading } })
@@ -4062,7 +4141,7 @@ function updateCharacters(_dt: number): void {
   const C = TUNING.characters, cam3 = render3D.camera.pos
   const range = Math.min(C.range, CAPS.charRange) // the quality ladder (Q294) can shorten it
   const reqs: CharacterRequest[] = []
-  const pose = { x: sim.x, z: sim.z, heading: sim.heading, pitch: sim.pitch, roll: sim.roll, y: ship.pos3D.y }
+  const pose = shipPoseNow()
   const fightCrew = fight && battleView ? battleView.crew(fight.f, 'you:0') : undefined // (Q376: the sailors still aboard, standing in the ship as it sinks)
   const dig = digRun
   for (const m of fightCrew ? aboardCrew().slice(0, fightCrew.members.length) : aboardCrew()) if (dig && dig.walkers.includes(m)) { const w = digWalkerPose(dig, dig.walkers.indexOf(m), pose, (x, z) => heightAt(SEED, x, z)); reqs.push({ key: `player:${m.index}`, model: m.model, x: w.x, y: w.y, z: w.z, rotX: 0, rotY: w.rotY, rotZ: 0, clip: w.clip, hold: w.hold, keep: true }) } else reqs.push({ key: `player:${m.index}`, model: m.model, ...crewPlacement(fightCrew?.pose ?? pose, m), clip: crewAnimation(m, 'player', feelT), keep: true }) // (Q374: the dinghy has its one rower; Q403: the sailboat's captain)
@@ -4968,6 +5047,7 @@ async function gameInit(): Promise<void> {
     render3D.transparentQueue = undefined
     try { drawSky(); render3D.flush() } finally { render3D.transparentQueue = q }
     drawStormWall()
+    drawLightning() // Q558 S5: the Fury's rings and bolts (additive, depth tested, over the wall)
   }
   render3D.onRenderTransparent = () => { drawCannonZonesNow(); drawSkyThenWall(); drawDustMotes(); drawRiftFog(SEED, simTime, daylight); drawFireworks(fireworks, daylight.night); drawHighlights(); drawLighthouses(); drawLanterns(simTime); drawTrainGlows(); if (!glass.on && !glassFly) drawShipLanterns(playerVessel === 'dinghy' ? TUNING.dinghy.lantern.glow : playerVessel === 'sailboat' ? TUNING.sailboat.lantern.glow : 1); vesselLights?.draw(simTime); battleView?.draw(); if (showControlsDebug && !claudeShotWanted()) drawCollisionCircles(SEED, colliders, sim, traffic.ships) }
   render3D.shadows = true
@@ -5431,7 +5511,14 @@ async function gameInit(): Promise<void> {
     setDust: (d?: number) => { dustOverride = d; daylight = applyDaylight(dayTime, true, localDust(), camDistNow()) },
     dust: () => ({ now: currentDust(), override: dustOverride, weather: { ...weather }, motes: dustMoteCount(), storm: stormHere, local: localDust() }),
     storms: () => ({ on: stormsOn, here: stormHere, region: !!storms.region, puffs: stormPuffs.length, puff0: stormPuffs[0] ? { ...stormPuffs[0] } : null, strengthAt: (x: number, z: number) => stormStrengthAt(storms, x, z), list: storms.list.map((t) => ({ ...t })), next: storms.next }),
-    spawnStorm: (kind: 'coming' | 'top') => { if (!stormsOn) return false; if (kind === 'top') spawnStormOnTop(storms, sim.x, sim.z, windNow()); else spawnStormComing(storms, sim, windNow()); return true },
+    spawnStorm: (kind: 'coming' | 'top', tier: StormTier = 'dust') => { if (!stormsOn) return false; if (kind === 'top') spawnStormOnTop(storms, sim.x, sim.z, windNow(), tier); else spawnStormComing(storms, sim, windNow(), tier); return true },
+    /** Q558 S5: the Fury's state for checks and screenshots: the pick-up (`carry`), the rings waiting, the bolts drawn, the flash. `lift` starts the pick-up now (once per Fury); `strike(dx, dz)` puts a ring that far from the ship (the bolt falls TUNING.fury.ringTime s later). */
+    fury: () => ({ carry: carry ? { t: carry.t, dur: carry.dur, x0: carry.x0, z0: carry.z0, x1: carry.x1, z1: carry.z1, lift: carryPoseNow.lift } : null, rings: lightning.rings.map((r) => ({ ...r })), bolts: bolts.map((b) => ({ ...b })), flash: flashK, hull: playerHull, ok: furyOk() }),
+    furyLift: () => { const f = storms.list.find((q) => q.tier === 'fury'); if (!f || carry) return false; f.carried = false; beginCarry(f); return true },
+    furyStrike: (fwd: number, side: number, t: number = TUNING.fury.ringTime) => { const [fx, fz] = forward(sim.heading), [rx, rz] = right(sim.heading); lightning.rings.push({ id: ++lightning.n, x: sim.x + fx * fwd + rx * side, z: sim.z + fz * fwd + rz * side, t }); return lightning.rings.length },
+    /** A bolt drawn now `fwd` m ahead and `right` m to the right of the ship (screenshots; no damage, no sound). */
+    furyBolt: (fwd: number, side: number) => { const [fx, fz] = forward(sim.heading), [rx, rz] = right(sim.heading), x = sim.x + fx * fwd + rx * side, z = sim.z + fz * fwd + rz * side; bolts.push({ x, z, y: heightAt(SEED, x, z), age: 0.02, id: ++lightning.n }); return bolts.length },
+    setFreeze: (on: boolean) => { if (freeze.frozen !== on) toggleFreeze(freeze); return freeze.frozen },
     /** Steps the scene's script without rendering (for screenshots at a given scene time). */
     advance: (seconds: number) => { for (let i = 0; i < seconds * 60; i++) { if (propStream && i % 10 === 0) updatePropSets(Infinity); updateTraffic(); updateGhost(); stepAgents(ghostClock()); stepAnimalsNow(ghostClock()); stepPetsNow(ghostClock()); if (trainsState && trainCtx) { trainCtx.viewer = { x: sim.x, z: sim.z }; trainCtx.slowFor = trainSlowFor(); trainCtx.holdTrain = trainHold(); stepTrains(trainsState, trainCtx, worldDt(freeze, 1 / 60)) }; applyTrainPilot(); const lapse = trainsState && trainLapsing(trainDock) && !freeze.frozen ? catchLapseTicks() : 0; const tr = trainKinematic(trainDock) || trainPilot ? runTrainFlow({ offer: undefined, holdDown: false, busy: false, skip: takeSkip() && trainKinematic(trainDock), lapse }) : undefined; if (tr?.pose) { applyDockPose(tr.pose); if (lapse > 0 || tr.events.some((e) => e.type === 'aborted')) jumpWatch.respawn('player') }; if (tr) for (const e of tr.events) onTrainEvent(e); if (trainKinematic(trainDock) || tr?.pose) { /* the train flow has the ship */ } else if (kinematic(dock)) { const dr = stepDock(dock, { offer: undefined, holdDown: false, busy: false, skip: takeSkip(), plan: () => 'blocked', unplan: () => planUndockingNow(dock.frame!), blocked: false, ship: { x: sim.x, z: sim.z, heading: sim.heading, speed: speedOf(sim) }, dt: 1 / 60 }); if (dr.pose) applyDockPose(dr.pose); for (const e of dr.events) onDockEvent(e) } else stepShip(sim, SCENE ? SCENE.script(simTime) : { steer: 0, gearDelta: 0, brake: 0 }, windNow(), SEED, 1 / 60, colliders); updateSandFish(1 / 60); spinLighthouses(1 / 60); paintTrails(trails, fxVessels(), 1 / 60); paintAnimals(); simTime += 1 / 60; fellBroken(); pickUpLogsNow(dock.phase === 'idle'); tickRegrow(1 / 60) } },
     /** For screenshots and checks (Q261): the animals now (groups with their mode and position, the pastures' grass, the school) and a way to hold the sim for `s` seconds (without rendering). */
@@ -5805,7 +5892,7 @@ let showControlsDebug = false // debug mode held (L1 / `, in play): the collisio
 
 /** The ship's three lanterns (posts, lights, glow) follows the ship; `dt` 0 while paused (no fade: the brightness jumps to its target, so a menu change or time scrub shows at once). */
 function updateShipLanternsNow(dt: number): void {
-  updateShipLanterns({ x: sim.x, z: sim.z, heading: sim.heading, pitch: sim.pitch, roll: sim.roll, y: ship.pos3D.y }, settings.shipLanterns, lanternNight(daylight.night, stormHere), dt, playerVessel === 'dinghy' ? TUNING.dinghy.lantern : playerVessel === 'sailboat' ? TUNING.sailboat.lantern : undefined, shipLanternMounts(playerVessel))
+  updateShipLanterns(shipPoseNow(), settings.shipLanterns, lanternNight(daylight.night, stormHere), dt, playerVessel === 'dinghy' ? TUNING.dinghy.lantern : playerVessel === 'sailboat' ? TUNING.sailboat.lantern : undefined, shipLanternMounts(playerVessel))
 }
 
 /** One tick, timed for the performance monitor (the update time counts toward the frame's CPU time). */
@@ -5855,14 +5942,25 @@ function gameUpdateBody(): void {
   if (act.buildDock) devDocks('build')
   if (act.togglePerfectDocks) devDocks('perfect')
   if (act.toggleMapReveal) toggleMapReveal() // Q565
-  if (act.debugStorm) { stormKeyT += 1 / 60; if (!stormKeyFired && stormKeyT >= TUNING.storms.debugHold) { stormKeyFired = true; if (stormsOn) { spawnStormOnTop(storms, sim.x, sim.z, windNow()); notify(stormText('debugHere'), 2) } else notify(stormText('debugOff'), 2) } } // Q439: L1 + L3 / ` + G held 1 s: a storm on top of you
-  else { if (stormKeyT > 0 && !stormKeyFired) { if (stormsOn) { spawnStormComing(storms, sim, windNow()); notify(stormText('debugComing'), 2) } else notify(stormText('debugOff'), 2) } stormKeyT = 0; stormKeyFired = false } // a press: one coming
+  if (act.debugStorm) { stormKeyT += 1 / 60; if (!stormKeyFired && stormKeyT >= TUNING.storms.debugHold) { stormKeyFired = true; if (stormsOn) { spawnStormOnTop(storms, sim.x, sim.z, windNow(), debugTier); notify(stormText('debugHere', { tier: debugTier }), 2) } else notify(stormText('debugOff'), 2) } } // Q439: L1 + L3 / ` + G held 1 s: a storm on top of you
+  else { if (stormKeyT > 0 && !stormKeyFired) { if (stormsOn) { spawnStormComing(storms, sim, windNow(), debugTier); notify(stormText('debugComing', { tier: debugTier }), 2) } else notify(stormText('debugOff'), 2) } stormKeyT = 0; stormKeyFired = false } // a press: one coming
+  if (act.cycleStormTier) { debugTier = TIER_ORDER[(TIER_ORDER.indexOf(debugTier) + 1) % TIER_ORDER.length]!; notify(stormText('debugTier', { tier: debugTier }), 2) } // Q558 S5: L1 + L2 / ` + I
   if (act.cycleDust) { dustOverride = DUST_CYCLE[(DUST_CYCLE.indexOf(dustOverride) + 1) % DUST_CYCLE.length]; notify(dustOverride === undefined ? `Dust: live (${(SCENE ? SCENE.dust ?? 0 : weather.dust).toFixed(2)})` : `Dust: ${dustOverride} (debug)`, 2) } // D-pad down / H in debug mode (Q235)
   // Debug (L1 / ` held): time scrub (Square / Circle, `,` `.`), scene stepping (D-pad left / right, `[` `]`).
   if (act.scrub !== 0) { dayTime += act.scrub * TUNING.day.scrubSpeed / 60; advanceTrails(trails, Math.max(0, act.scrub) * TUNING.day.scrubSpeed / 60); advanceSand(Math.max(0, act.scrub) * TUNING.day.scrubSpeed / 60); /* (Q681: a forward scrub drifts the dunes; backward leaves them) */ if (!SCENE) dayTime = Math.max(0, dayTime) }
   if (act.stepScene !== 0) stepScene(act.stepScene)
   daylight = applyDaylight(dayTime, false, localDust(), camDistNow())
   if (stormsOn && (storms.list.length || storms.region)) { const c = render3D.camera.pos; wallView.camY = c.y; wallView.shell = TUNING.stormLook.shell; setStormWall(stormWallPuffs(storms, c.x, c.z, wallGround, Math.round(TUNING.storms.wallPuffs * CAPS.particleScale), stormPuffs, wallView), wallBright(baseDaylight()), 1 - stormHere) } else setStormWall(stormPuffs, 1, 0) // Q439: the storm seen from outside
+  { // Q558 S5: the Fury's lightning as drawn: the rings waiting (on the dunes' tops), the bolts falling, the flash fading (real frames: a bolt stays in view while time is frozen), the fleet tossed
+    const vis = TUNING.fury.seen, c = render3D.camera.pos
+    for (let i = bolts.length - 1; i >= 0; i--) { bolts[i]!.age += 1 / 60; if (bolts[i]!.age > BOLT_LIFE) bolts.splice(i, 1) }
+    flashT = Math.max(0, flashT - 1 / 60); if (flashT <= 0) flashK = 0
+    ringViews.length = 0
+    for (const r of lightning.rings) { if (Math.hypot(r.x - c.x, r.z - c.z) > vis) continue; const R = TUNING.fury.ringRadius; ringViews.push({ x: r.x, z: r.z, y: Math.max(heightAt(SEED, r.x, r.z), heightAt(SEED, r.x + R, r.z), heightAt(SEED, r.x - R, r.z), heightAt(SEED, r.x, r.z + R), heightAt(SEED, r.x, r.z - R)), t: r.t }) }
+    setLightning(ringViews, bolts)
+    furyShaking = stormsOn ? storms.list.find((q) => q.tier === 'fury') : undefined
+    setStormToss(furyShaking ? furyShakeAt : undefined, simTime)
+  }
   const worldShown = !(pause.paused || questsOpen || titleUp) // Q632: the world behind the pause menu, the Logbook and the main menu stands still: every timer drawn as world time (the motes' drift, the lighthouse beam) stops with it
   { const w = windNow(); updateDustMotes(worldShown ? worldDt(freeze, 1 / 60) : 0, render3D.camera.pos.x, render3D.camera.pos.y, render3D.camera.pos.z, w.dx, w.dz, w.speed * (1 + TUNING.storms.moteWind * stormHere), localDust(), daylight.fog, Math.min(1, Math.max(daylight.fog[0], daylight.fog[1], daylight.fog[2]))) }
   updatePostFx(aoActive(settings.ambientOcclusion, touchShown(devices)) && CAPS.ao)
@@ -6005,9 +6103,9 @@ function gameUpdateBody(): void {
   if (outScene) stepOutScene(act) // (Q395)
   if (blackout && !blackout.loss) { blackout.t += 1 / 60; if (!blackout.done && blackout.t >= fadeSwitchAt()) { if (blackout.sleep) { sleepNow(); if (!blackout.done) blackout.t = fadeSwitchAt() } else wakeUp() } if (blackout && blackout.t >= fadeLength()) blackout = undefined } // (the loss: the world changes under the black)
   updateTraffic(wdt)
-  stepDustStorms(wdt)
+  stepDustStorms(wdt, !blackout && dock.phase !== 'waiting' && !trainLapsing(trainDock))
   stepFindLies(); seeFinds(); seeEdith()
-  if (stormsOn && !blackout && wdt > 0 && (stormWarnT -= 1 / 60) <= 0) { stormWarnT = 1; const w = stormToWarn(storms, sim.x, sim.z); if (w) { notify(stormText(w.here ? 'here' : 'coming', { dir: w.dir }), 5); unlockAlmanac('storms', true) } } // Q439: a forecast once a second, no countdown
+  if (stormsOn && !blackout && wdt > 0 && (stormWarnT -= 1 / 60) <= 0) { stormWarnT = 1; const w = stormToWarn(storms, sim.x, sim.z); if (w) { notify(stormText(w.here ? 'here' : 'coming', { dir: w.dir, tier: w.tier }), 5); unlockAlmanac('storms', true) } } // Q439: a forecast once a second, no countdown
   lap('traffic')
   stepAgents(ghostClock()) // (the same clock the ghost and the characters read; frozen time repeats it, so nobody moves)
   stepAnimalsNow(ghostClock()); stepPetsNow(ghostClock())
@@ -6096,8 +6194,10 @@ function gameUpdateBody(): void {
     const racePrev = { x: sim.x, z: sim.z } // (Q239: the race follows the segment the ship sails this tick)
     if (dr.pose) applyDockPose(dr.pose)
     else if (tr.pose) { applyDockPose(tr.pose); if (trainLapse > 0 || tr.events.some((e) => e.type === 'aborted')) jumpWatch.respawn('player') } // (Q639: the catch-up's ship was carried tick by tick; the lapse's end is a declared relocation all the same)
+    else if (carry) stepCarryNow(wdt) // (Q558 S5: a Fury has the ship: it does not sail)
     else if (!trainKinematic(trainDock) && !glass.on && !fight?.aim && !fight?.show && !freeze.scene) { const mine = fight ? shipOf(fight.f, 'you:0') : undefined, pm = skillMuls(mine ? mine.skills : crewNow()).speed; sim.speedMul = pm; sim.turnMul = pm; stepShip(sim, vig || dockBuild || dock.phase === 'waiting' ? { steer: 0, gearDelta: 0, brake: 1, boost: 0, throttle: 0 } : fight?.on ? { ...input, throttle: (input.throttle ?? 0) * (shipOf(fight.f, 'you:0') ? sailMulOf(shipOf(fight.f, 'you:0')!) : 1) } : input, windNow(), SEED, 1 / 60, colliders, !stormsOn || vig || dockBuild || dock.phase === 'waiting' || fight?.on || race || freeze.frozen ? undefined : stormGale(storms, sim.x, sim.z, galeNow)) } // (Q347: during a scene the controls are off and the ship brakes to a stop; Q657 S2: the Pilot sets speedMul / turnMul: the crew's, or in a fight the fight's saved skills, the one source gunnery reads too)
     stepRaceNow(racePrev, input.boost ?? 0, wdt > 0 ? 1 / 60 : 0)
+    if (!carry && wdt > 0 && furyOk()) { const f = furyCoreAt(storms, sim.x, sim.z); if (f && !f.carried && lightningRand(lightning) < pickChance(wdt)) beginCarry(f) } // Q558 S5: the unlucky ship in a Fury's core, once per Fury
     for (const e of dr.events) onDockEvent(e)
     if (world) { const h = takeHail(traffic, world.routes, dock.phase === 'waiting', anyCine() || anyMenu()); if (h) notify(dockText('hail', { village: world.villages[originOf(world.routes[h.route]!, h.leg)]?.name }), 4) } // Q455: a leaving ship the parked boat holds hails once (nothing moves the boat)
     for (const e of tr.events) onTrainEvent(e)
@@ -6106,7 +6206,7 @@ function gameUpdateBody(): void {
     holdHintT = Math.max(0, holdHintT - 1 / 60)
     catchBlack = catchBlackStep(catchBlack, trainDock, 1 / 60) // Q639: black before the lapse begins, back after the cut
   }
-  updateSandFish(wdt) // (after the ship's step: the school follows where the ship is now)
+  updateSandFish(carry ? 0 : wdt) // (after the ship's step: the school follows where the ship is now)
   simTime += wdt
   fellBroken()
   pickUpLogsNow(dock.phase === 'idle' && !vig && !dockBuild && !fight && !pause.paused && wdt > 0)
@@ -6116,8 +6216,8 @@ function gameUpdateBody(): void {
   const hit = hitPulse(sim.impact, feelT, hitState, haptics.muted)
   if (hit) rumblePulse(hit.strong, hit.weak, hit.ms)
   // The Kenney model faces +Z (hence the +PI yaw), so a positive X rotation tips the bow DOWN: negate the sim's nose-up pitch.
-  ship.rotation3D = vec3(-sim.pitch, sim.heading + Math.PI, sim.roll)
-  ship.pos3D = vec3(sim.x, heightAt(SEED, sim.x, sim.z) - sinkNow(), sim.z)
+  ship.rotation3D = vec3(-sim.pitch - (carry ? carryPoseNow.pitch : 0), sim.heading + Math.PI + (carry ? carryPoseNow.yaw : 0), sim.roll + (carry ? carryPoseNow.roll : 0))
+  ship.pos3D = vec3(sim.x, heightAt(SEED, sim.x, sim.z) - sinkNow() + (carry ? carryPoseNow.lift : 0), sim.z) // (Q558 S5: carried by a Fury, the ship hangs in the air and wobbles)
   if (fight && battleView) { const k = battleView.sinkOf('you:0'); ship.pos3D = vec3(sim.x, ship.pos3D.y - k.drop, sim.z); ship.rotation3D = vec3(-sim.pitch + k.pitch, sim.heading + Math.PI, sim.roll + k.roll) } // (a sinking ship drops and tips)
   updateShipLanternsNow(1 / 60)
   updateRaceGatesNow()
@@ -6158,7 +6258,7 @@ function gameUpdateBody(): void {
   shipFx?.update(fv, 1 / 60, windNow())
   lap('fx')
   erodeTrails(trails, wdt, trailWear) // Q438: dust and storms fill the furrows in faster
-  if (paintTrails(trails, fv, wdt)) trailsDirty = true
+  if (!carry && paintTrails(trails, fv, wdt)) trailsDirty = true // (Q558 S5: no furrow under a ship in the air)
   if (paintAnimals()) trailsDirty = true
   trailView?.update()
   lap('trails')
@@ -6798,6 +6898,7 @@ function gameRenderPostBody(): void {
     const sl = hudNow(), sr = sl.scene, st = `scene ${SCENE.name}${AUTO ? ' (auto)' : ''}: ${SCENE.description}`
     const sf = fitText(st, sr.w, sr.h, sl.size.scene, 2); drawTextScreen(sf.text, vec2(sr.x, sr.y + sr.h / 2), Math.max(sf.size, 9 * sl.scale), new Color(1, 1, 1, 0.9), 3, BLACK, 'left', undefined, undefined, sr.w)
   }
+  if (flashK > 0.01 && flashT > 0 && !pause.map && !pause.paused && !questsOpen && !titleUp) drawRect(vec2(W / 2, H / 2), vec2(W, H), new Color(0.86, 0.9, 1, 0.42 * flashK * Math.min(1, flashT / TUNING.fury.flash)), 0, false, true) // Q558 S5: the lightning's flash (one soft white pulse, never a strobe)
   if (catchBlack > 0.002 && !pause.map && !pause.paused && !questsOpen) drawRect(vec2(W / 2, H / 2), vec2(W, H), new Color(0, 0, 0, catchBlack), 0, false, true) // Q639: the hidden lapse of a catch-up (under the letterbox and the caption: the bars stay)
   if (barsNow() > 0.001 && !pause.map) { // the docking / leaving / coming alongside scene: the letterbox over everything, the caption and the Skip hint in the bottom bar
     const trainBars = trainDock.bars > dock.bars, bars = barsNow()

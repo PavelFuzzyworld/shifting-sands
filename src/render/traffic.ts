@@ -61,6 +61,16 @@ export function onNightLevel(f: (level: number) => void): () => void {
   return () => { nightAppliers.delete(g) }
 }
 
+/** Q558 S5 (Pavel, 2026-11-27: NPC ships are "only tossed" in a Fury, never damaged): `at(x, z)` = how hard a Fury shakes things there, 0..1 (undefined = no Fury: nothing is added); `t` = the storm clock (s). Visual only: a little extra roll, pitch and heave (TUNING.fury.npcRoll rad). */
+let toss: ((x: number, z: number) => number) | undefined, tossT = 0
+export function setStormToss(at: ((x: number, z: number) => number) | undefined, t: number): void { toss = at; tossT = t }
+/** The extra roll, pitch (rad) and heave (m) at a vessel's spot for a toss `k` 0..1, `t` s and a per-vessel phase. Pure (tested). */
+export function tossOf(k: number, t: number, phase: number): { roll: number; pitch: number; heave: number } {
+  const a = TUNING.fury.npcRoll * Math.max(0, Math.min(1, k))
+  return { roll: a * Math.sin(t * 2.1 + phase), pitch: a * 0.6 * Math.sin(t * 1.6 + phase * 1.7 + 1), heave: 3 * a * Math.sin(t * 2.7 + phase * 0.6) }
+}
+
+let ownBoat = false // (the player's own dinghy / sailboat is drawn through here too: never tossed)
 const posTmp = vec3(), rotTmp = vec3(), scaleTmp = vec3(), sailTmp = buildMatrix(vec3())
 
 export function buildTrafficView(catalog: Catalog, capacity: number): TrafficView {
@@ -92,8 +102,10 @@ export function buildTrafficView(catalog: Catalog, capacity: number): TrafficVie
   /** Places one instance (the hull's own rotation: the Kenney models face +Z, hence the +PI yaw, and a positive X rotation tips the bow DOWN). */
   const put = (s: Slot, x: number, y: number, z: number, p: ShipPlacement, k: number, tint?: Color): void => {
     if (s.n >= s.mesh.maxCount) return
-    posTmp.set(x, y, z)
-    rotTmp.set(-p.pitch, p.heading + Math.PI, p.roll)
+    let ex = 0, ep = 0, eh = 0
+    if (toss && !ownBoat) { const k = toss(x, z); if (k > 0.02) { const o = tossOf(k, tossT, x * 0.37 + z * 0.23); ex = o.roll; ep = o.pitch; eh = o.heave } }
+    posTmp.set(x, y + eh, z)
+    rotTmp.set(-p.pitch - ep, p.heading + Math.PI, p.roll + ex)
     scaleTmp.set(k, k, k)
     s.mesh.setTransformAt(s.n, posTmp, rotTmp, scaleTmp)
     if (tint) s.mesh.setColorAt(s.n, tint)
@@ -113,6 +125,7 @@ export function buildTrafficView(catalog: Catalog, capacity: number): TrafficVie
       for (const it of items) {
         if (!it) continue
         const p = it.p
+        ownBoat = it.id === 'player'
         if (Math.hypot(p.x - px, p.z - pz) > range) continue
         const hull = HULLS[it.hull]
         put(setFor(hull.model), p.x, p.y, p.z, p, hull.scale)

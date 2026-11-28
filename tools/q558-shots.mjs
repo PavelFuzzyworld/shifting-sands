@@ -1,6 +1,6 @@
 // Q558 S1 / Q580 screenshots: the dust storm's LOOK and FEEL. The wall seen from outside (scene storm-wall: thin weather dust, a grown storm 200 m ahead; and closer), the inside (scene storm-inside: very strong, about 50 m of sight, brown light,
 // no sun), a storm coming in clear air (scene storm-coming) and the Q518 region storm's wall. Desktop 1280x720 and touch 844x390 -> screenshots/q558/<date>-*.png.
-// Run: CHROME_PATH=<chrome-headless-shell> nice -n 15 node tools/q558-shots.mjs [wall|inside|coming|region]
+// Run: CHROME_PATH=<chrome-headless-shell> nice -n 15 node tools/q558-shots.mjs [wall|inside|coming|region|fury]
 import { mkdirSync } from 'node:fs'
 import { createServer } from 'vite'
 import { chromium } from 'playwright'
@@ -79,6 +79,35 @@ if (!only || only === 'region') for (const [name, extra, vp] of SIZES.slice(0, 1
   console.log('region inside', name, await info(page))
   await shot(page, `region-inside-${name}`)
   await page.context().close()
+}
+// 5. Q558 S5 the Fury (scene storm-fury: a grown Fury 200 m ahead): a lightning ring on the sand (world frozen so it stays lit), the bolt, and the ship in the air during a pick-up
+if (!only || only === 'fury') for (const [name, extra, vp] of SIZES.slice(0, 1)) {
+  const page = await open(`scene=storm-fury&nointro${extra}`, vp)
+  await page.waitForTimeout(1500)
+  await page.evaluate(() => { const s = window.__spike; s.setFreeze(true); s.furyStrike(38, 10, 1.1); s.view(0, 0.5, 40) })
+  await page.waitForTimeout(2500)
+  console.log('fury ring', name, await page.evaluate(() => JSON.stringify(window.__spike.fury())))
+  await shot(page, `fury-ring-${name}`)
+  await page.evaluate(() => { const s = window.__spike; s.furyBolt(170, 30); s.view(0, 0.14, 30) })
+  await page.waitForTimeout(150)
+  await shot(page, `fury-bolt-${name}`)
+  await page.evaluate(() => window.__spike.setFreeze(false))
+  await page.waitForTimeout(500)
+  await page.evaluate(() => { const s = window.__spike; s.furyLift(); s.view(0.9, 0.18, 36) })
+  await page.evaluate(() => new Promise((res) => { const f = () => { const c = window.__spike.fury().carry; if (c && c.t >= 2.7) { window.__spike.setFreeze(true); res(c) } else requestAnimationFrame(f) }; f() }))
+  await page.waitForTimeout(1500)
+  console.log('fury carry', name, await page.evaluate(() => JSON.stringify(window.__spike.fury())))
+  await shot(page, `fury-carry-${name}`)
+  await page.context().close()
+  // the same lift in the SAILBOAT (the visible boat is the fleet's, not the sand ship: it must hang in the air with its crew and logo)
+  const boat = await open(`scene=storm-fury&nointro&vessel=sailboat${extra}`, vp)
+  await boat.waitForTimeout(1500)
+  await boat.evaluate(() => { const s = window.__spike; s.furyLift(); s.view(0.9, 0.18, 30) })
+  await boat.evaluate(() => new Promise((res) => { const f = () => { const c = window.__spike.fury().carry; if (c && c.t >= 2.7) { window.__spike.setFreeze(true); res(c) } else requestAnimationFrame(f) }; f() }))
+  await boat.waitForTimeout(1500)
+  console.log('fury carry sailboat', name, await boat.evaluate(() => JSON.stringify(window.__spike.fury())))
+  await shot(boat, `fury-carry-sailboat-${name}`)
+  await boat.context().close()
 }
 console.log(errors.length ? errors.join('\n') : 'no errors')
 await browser.close(); await server.close()

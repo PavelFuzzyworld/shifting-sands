@@ -43,6 +43,7 @@ export type Ctl =
   | 'mapReveal'    // pressed: touchpad, M (debug only, Q565): the maps fully revealed / as discovered
   | 'perfectDocks' // pressed: R3, J (debug only): the perfect world (every dock built) on / off (Q338)
   | 'peace'        // pressed: Options, O (debug only, so L1 + Options does not pause): pirates leave you alone on / off (Q441)
+  | 'stormTier'    // pressed: L2, I (debug only, Q558 S5): the tier the storm key makes, Squall / Dust storm / Haboob / Fury (src/main.ts; L2 is also the brake: a press brakes for a moment)
   | 'storm'        // held: L3, G (debug only): a press = a dust storm coming, a hold of TUNING.storms.debugHold s = one on top of you (Q439; src/main.ts times it)
   | 'map'          // pressed: touchpad, M (opens the map; closes it again)
   | 'mapAlt'       // pressed: Share / View (Xbox) / Minus (Nintendo): the world map for pads without a touchpad (Q419, 2026-11-18); with L1 held it sends a picture to Claude in a local run (Q614, src/main.ts)
@@ -163,6 +164,8 @@ export interface Actions {
   cycleDust: boolean
   /** Q439 debug: the dust storm key (L1 + L3, ` + G) is held; src/main.ts times a press (one coming) against a hold (one on top of you). */
   debugStorm: boolean
+  /** Q558 S5 debug: L2 / I cycles the tier the storm key makes (Squall, Dust storm, Haboob, Fury). */
+  cycleStormTier: boolean
   /** Q441 debug: pirates leave the player alone on / off (L1 + Options, ` + O). */
   togglePirates: boolean
   /** Build the next dock of the nearest village (R1 / K, debug mode only; Q338 dev route until tasks build them). */
@@ -231,6 +234,7 @@ export const PHYSICAL: { held: Partial<Record<Ctl, { pad?: keyof typeof PAD_BUTT
     freeze: { pad: 'cross', keys: ['KeyB'] },
     burn: { pad: 'dpadUp', keys: ['KeyU'] },
     dust: { pad: 'dpadDown', keys: ['KeyH'] },
+    stormTier: { pad: 'l2', keys: ['KeyI'] },
     peace: { pad: 'options', keys: ['KeyO'] },
     buildDock: { pad: 'r1', keys: ['KeyK'] },
     perfectDocks: { pad: 'r3', keys: ['KeyJ'] },
@@ -280,7 +284,7 @@ export const PHYSICAL: { held: Partial<Record<Ctl, { pad?: keyof typeof PAD_BUTT
 }
 
 export function decide(f: Frame): Actions {
-  const off: Actions = { mode: 'play', toggleMapReveal: false, openQuests: false, quests: { move: 0, select: false, back: false, pause: false, tab: 0 }, title: { move: 0, select: false, back: false }, toggleNorthUp: false, placeWaypoint: false, clearWaypoint: false, cycleLegend: false, cycleLanterns: false, nextMusic: false, musicHeld: false, cycleMinimap: false, openMap: false, closeMap: false, togglePause: f.pressed.has('pause'), toggleControls: false, resetCamera: false, interact: false, dockHold: false, skipCinematic: false, dockMenu: { move: 0 }, cycleBurn: false, cycleDust: false, debugStorm: false, togglePirates: false, buildDock: false, togglePerfectDocks: false, toggleFreeze: false, stepScene: 0, scrub: 0, boost: 0, throttle: 0, brake: 0, menu: { move: 0, adjust: 0, tab: 0, select: false, back: false, circle: false, escape: false }, battle: { target: undefined, act: undefined, select: false, hold: false, skip: false }, openAim: false, talk: { confirm: false, skip: false }, look: { hold: false, step: 0, reset: false, toggle: false }, openGlass: false, glass: { close: false, zoom: 0, photo: false, choice: { move: 0, hold: false } } }
+  const off: Actions = { mode: 'play', toggleMapReveal: false, openQuests: false, quests: { move: 0, select: false, back: false, pause: false, tab: 0 }, title: { move: 0, select: false, back: false }, toggleNorthUp: false, placeWaypoint: false, clearWaypoint: false, cycleLegend: false, cycleLanterns: false, nextMusic: false, musicHeld: false, cycleMinimap: false, openMap: false, closeMap: false, togglePause: f.pressed.has('pause'), toggleControls: false, resetCamera: false, interact: false, dockHold: false, skipCinematic: false, dockMenu: { move: 0 }, cycleBurn: false, cycleDust: false, debugStorm: false, cycleStormTier: false, togglePirates: false, buildDock: false, togglePerfectDocks: false, toggleFreeze: false, stepScene: 0, scrub: 0, boost: 0, throttle: 0, brake: 0, menu: { move: 0, adjust: 0, tab: 0, select: false, back: false, circle: false, escape: false }, battle: { target: undefined, act: undefined, select: false, hold: false, skip: false }, openAim: false, talk: { confirm: false, skip: false }, look: { hold: false, step: 0, reset: false, toggle: false }, openGlass: false, glass: { close: false, zoom: 0, photo: false, choice: { move: 0, hold: false } } }
   if (f.title) { const q = (c: Ctl): boolean => f.pressed.has(c); return { ...off, mode: 'title', togglePause: false, title: { move: ((q('menuDown') ? 1 : 0) - (q('menuUp') ? 1 : 0)) as -1 | 0 | 1, select: q('menuSelect'), hold: f.held.has('doHold'), adjust: ((q('menuRight') ? 1 : 0) - (q('menuLeft') ? 1 : 0)) as -1 | 0 | 1, back: q('circle') || q('mapClose') || q('escape') } } } // the main menu (Q373): its own controls, nothing else (not even Options / P or L1)
   if (f.mapOpen) return { ...off, mode: 'map', toggleMapReveal: f.held.has('debug') && f.pressed.has('mapReveal'), closeMap: f.pressed.has('mapClose') || (f.pressed.has('map') && !f.held.has('debug')) || f.pressed.has('mapAlt') || f.pressed.has('escape'), placeWaypoint: f.pressed.has('waypoint'), clearWaypoint: f.pressed.has('waypointClear'), cycleLegend: f.pressed.has('legend') } // the map's own controls: nothing else
   if (f.quests) { // the ship's book (Q346, tabs Q384): its own controls, nothing else (not even L1)
@@ -333,6 +337,7 @@ export function decide(f: Frame): Actions {
     cycleBurn: debug && p('burn'),
     cycleDust: debug && p('dust'),
     debugStorm: debug && h('storm'),
+    cycleStormTier: debug && p('stormTier'),
     togglePirates: debug && p('peace'),
     buildDock: debug && p('buildDock'),
     togglePerfectDocks: debug && p('perfectDocks'),

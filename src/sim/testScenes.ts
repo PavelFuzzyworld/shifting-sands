@@ -4,6 +4,7 @@
 // `tools/screenshots.mjs`: `runScene` drives the script with the real physics. Pure: no engine, no DOM.
 import { setPads, setTerrainOverride, type TerrainOverride } from './terrain.ts'
 import type { Biome } from './biomes.ts'
+import type { StormTier } from './stormTiers.ts'
 import { biomeSpot, forestSpot, getWorld, homeWorld, islandSpot, lighthouseSpot, outcropSpot, riftSpot, rimSpot, sizesWorld, conditionWorld, type World } from './world.ts'
 import { homeVillage } from './village.ts'
 import { roomFor } from './hold.ts'
@@ -106,7 +107,8 @@ export interface Scene {
   /** Q235: the dust the scene shows, 0 (clear: exactly the look before dust) .. 1 (thick). Default 0; free sailing uses the saved weather. */
   dust?: number
   /** Q439: a dust storm is on in this scene (held in memory, nothing is saved): 'coming' = one aimed at you that arrives after the warning, 'inside' = you start in its core, 'region' = only the perpetual storm of the cut-off region, 'wall' = a grown one dead ahead with its edge about 200 m away, coming at you (Q558 S1 / Q580: the wall seen from outside; `sceneStorms`, src/sim/storms.ts). */
-  storm?: { at: 'coming' | 'inside' | 'region' | 'wall' }
+  /** `tier` (Q558 S5): the storm's tier, default 'dust'. */
+  storm?: { at: 'coming' | 'inside' | 'region' | 'wall'; tier?: StormTier }
   /** Q518: the pirate LINE's ships (src/sim/pirateLine.ts) patrol in this scene (a `line` start: `ahead` m from the middle of ship `ship`'s beat on the outside of the line, facing it). Needs `world` (the seed's world). */
   line?: { ship: number; ahead: number }
   /** Q440: the finds this scene shows (the builders are in src/sim/finds.ts): 'after' = three uncovered ahead (chest ~40 m, crate ~70 m, wreck ~110 m), 'chest' / 'wreck' = the ship is stopped near one half-buried find. */
@@ -375,6 +377,8 @@ export const SCENES: readonly Scene[] = [
     seed: 1, world: true, props: true, biome: 'dunes', wind: BEAM, start: 'biome', gear: 0, speed: 0, time: { at: 'noon' }, dust: 0, storm: { at: 'coming' }, script: () => none, seconds: 60 },
   { name: 'storm-inside', description: 'Q439: noon, you stand in the core of a grown dust storm: very strong (Q558 S1): you see about 50 m, the sun is gone, the light is brown and about half as bright and the wind roars. Hold debug L3 / G for 1 s to make one on top of you anywhere.',
     seed: 1, world: true, props: true, biome: 'dunes', wind: BEAM, start: 'biome', gear: 0, speed: 0, time: { at: 'noon' }, dust: 0, storm: { at: 'inside' }, script: () => none, seconds: 30 },
+  { name: 'storm-fury', description: 'Q558 S5 / Q452: noon, thin dust, a grown FURY (the fourth tier) dead ahead with its edge about 200 m away, coming at you: a huge dark wall. Sail (or sit) into its core: within about ten seconds the ship is lifted, carried 150-300 m downwind over 6 s in the air and set down on open sand, the hull 2 points down (never below 1); lightning rings glow on the sand, a bolt falls two seconds later (a ship inside the ring loses 1 hull point). Debug L1 + L2 / I picks the tier of the storm key.',
+    seed: 1, world: true, props: true, biome: 'dunes', wind: HEADWIND, start: 'biome', gear: 0, speed: 0, time: { at: 'noon' }, dust: 0.3, storm: { at: 'wall', tier: 'fury' }, script: () => none, seconds: 60 },
   { name: 'storm-wall', description: 'Q558 S1 / Q580: noon, thin everyday dust (0.3), a GROWN dust storm dead ahead with its edge about 200 m away, coming at you: its wall must be clearly visible from outside, a dark brown mass with lighter tops rolling slowly (ships, villages and hills nearer than it stand in front of it; land behind it is hidden). Sit still: it arrives in about a minute and the inside is very strong (you see about 50 m, the sun is gone, the light is brown, a roaring wind).',
     seed: 1, world: true, props: true, biome: 'dunes', wind: HEADWIND, start: 'biome', gear: 0, speed: 0, time: { at: 'noon' }, dust: 0.3, storm: { at: 'wall' }, script: () => none, seconds: 60 },
   { name: 'storm-after', description: 'Q440: after a storm: three finds are uncovered ahead of you (a chest about 40 m, a crate about 70 m, a wreck about 110 m); gear 0, sail up and stop beside one to dig.',

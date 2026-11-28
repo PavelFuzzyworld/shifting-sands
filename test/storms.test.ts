@@ -6,9 +6,9 @@ import { inRegion, linePointInto } from '../src/sim/pirateLine.ts'
 const K = TUNING.storms
 const WIND = { dx: 1, dz: 0 }
 const P = { x: 0, z: 0 }
-const mk = (o: Partial<Storm> = {}): Storm => ({ id: 1, x: 0, z: 0, dx: 1, dz: 0, speed: 10, radius: 200, age: 100, life: 300, p0: 0, p1: 0, warned: false, bornX: 0, bornZ: 0, ...o })
-const withStorm = (s: Storm): Storms => ({ v: 1, list: [s], next: 1e9, rng: 12345, nextId: 2 })
-const none = (): Storms => ({ v: 1, list: [], next: 1e9, rng: 12345, nextId: 1 })
+const mk = (o: Partial<Storm> = {}): Storm => ({ id: 1, x: 0, z: 0, dx: 1, dz: 0, speed: 10, radius: 200, age: 100, life: 300, p0: 0, p1: 0, warned: false, bornX: 0, bornZ: 0, tier: 'dust', ...o })
+const withStorm = (s: Storm): Storms => ({ v: 1, list: [s], next: 1e9, rng: 12345, nextId: 2, born: 0, clock: 0, furyAt: -1 })
+const none = (): Storms => ({ v: 1, list: [], next: 1e9, rng: 12345, nextId: 1, born: 0, clock: 0, furyAt: -1 })
 
 /** Runs `days` game days in 1 s steps with a rotating wind; returns the births (centre, speed, radius, the player) and whether two were ever alive. */
 function simulate(seed: number, days: number, player = P) {
@@ -356,10 +356,11 @@ describe('storms: Q558 S1 pace (Pavel: slower and longer, a still ship inside wi
     const player = P, wind = { dx: 1, dz: 0 }
     let hit = 0
     const insides: number[] = []
-    for (let seed = 1; seed <= 24; seed++) {
+    for (let seed = 1; seed <= 60; seed++) {
       const st = newStorms(seed)
       const s = stepStorms(st, { wind, player, spawn: true }, K.firstDelay + 1).born!
       expect(s).toBeDefined()
+      if (s.tier === 'squall') continue // (Q558 S5: a Squall is smaller, shorter and 0.6 strong at most: this is the Dust storm's pace)
       let t = 0, inside = 0, first = -1, warnedAt = -1, edgeAt = -1
       for (; t < s.life && st.list.length; t++) {
         stepStorms(st, { wind, player, spawn: false }, 1)

@@ -320,7 +320,7 @@ describe('giving way and berths', () => {
     for (const seed of tier([1, 7], [1, 2, 7, 12])) {
       const w = getWorld(seed), tr = spawnTraffic(seed, w.routes), st = newStorms(seed)
       const cx = tr.ships.reduce((a, t) => a + t.x, 0) / tr.ships.length, cz = tr.ships.reduce((a, t) => a + t.z, 0) / tr.ships.length
-      st.list.push({ id: 1, x: cx - 900, z: cz, dx: 1, dz: 0, speed: 7, radius: 300, age: 0, life: 300, p0: 0, p1: 0, warned: true, bornX: cx - 900, bornZ: cz })
+      st.list.push({ id: 1, x: cx - 900, z: cz, dx: 1, dz: 0, speed: 7, radius: 300, age: 0, life: 300, p0: 0, p1: 0, warned: true, bornX: cx - 900, bornZ: cz, tier: 'dust' })
       const view = { strengthAt: (x: number, z: number): number => stormStrengthAt(st, x, z), arrival: (x: number, z: number, h: number): number => stormArrival(st, x, z, h) }
       let closest = Infinity, hunkered = 0, trips = 0
       const was = tr.ships.map((t) => t.behaviour === 'berthed'), ctx: TrafficCtx = { seed, routes: w.routes, hash: w.hash, storm: view }

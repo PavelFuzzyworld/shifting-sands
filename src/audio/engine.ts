@@ -8,6 +8,7 @@ import { createLiveMusic } from './liveMusic.ts'
 import { createStormMusic, duckGain, type StormMusic } from './stormMusic.ts'
 import { chooseMusicEngine, decodeMusicResume, encodeMusicResume, musicFile, nextEnabledTrack, type AudioMix, type ThumpEvent } from './mix.ts'
 import { UI_CLIP, UI_SOUNDS } from './uiSounds.ts'
+import { strikeBursts, type StrikeSound } from './lightningSound.ts'
 
 export type AudioState = 'locked' | 'running' | 'off'
 export interface AudioOut {
@@ -19,6 +20,8 @@ export interface AudioOut {
   update(mix: AudioMix): void
   thump(t: ThumpEvent): void
   crunch(gain: number): void
+  /** Q558 S5: a lightning cue (src/audio/lightningSound.ts): the crackle when a ring appears, the thunder when the bolt falls; `level` 0..1 (strikeLevel by the distance). On the world's master: Sound off silences it. */
+  strike(kind: StrikeSound, level: number): void
   /** Menu clip gain 0..1 (src/audio/uiSounds.ts uiGain): its own bus, so it stays up while the game is paused (the world's master is 0 then). */
   setUi(g: number): void
   /** Plays a menu clip (a file name from UI_CLIP) once it has decoded; silent before the first gesture, while locked, or when the gain is 0. `rate` (default 1) is the pitch, `delay` (s) a start after now: the race's cues (src/audio/raceSounds.ts) play the same clips higher, lower and in short runs. */
@@ -390,10 +393,10 @@ export function createAudio(base = './', playlist: readonly string[] = ['reverie
     } catch { music = undefined }
   }
 
-  const burst = (c: AudioContext, ms: number, type: BiquadFilterType, freq: number, q: number, gain: number): void => {
+  const burst = (c: AudioContext, ms: number, type: BiquadFilterType, freq: number, q: number, gain: number, delay = 0): void => {
     const src = c.createBufferSource(), f = filter(c, type, freq, q), g = c.createGain()
     src.buffer = noise!
-    const t = c.currentTime
+    const t = c.currentTime + Math.max(0, delay)
     g.gain.setValueAtTime(gain, t)
     g.gain.exponentialRampToValueAtTime(0.001, t + ms / 1000)
     src.connect(f); f.connect(g); g.connect(master!)
@@ -513,6 +516,10 @@ export function createAudio(base = './', playlist: readonly string[] = ['reverie
     crunch(g) {
       if (!ctx || !master || !noise || ctx.state !== 'running') return
       burst(ctx, 180, 'bandpass', 900, 1, g)
+    },
+    strike(kind, level) {
+      if (!ctx || !master || !noise || ctx.state !== 'running') return
+      for (const b of strikeBursts(kind, level, Math.random)) burst(ctx, b.ms, b.type, b.freq, b.q, b.gain, b.at)
     },
     suspend() { music?.pause(); if (ctx && ctx.state === 'running') void ctx.suspend().catch(() => {}) }, // (the music stops where it is, so a hidden tab does not run it on unheard)
     resume() { if (ctx && ctx.state === 'suspended') void ctx.resume().catch(() => {}); if (wantMusic > 0) playMusic() },

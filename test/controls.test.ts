@@ -73,6 +73,10 @@ describe('control modes', () => {
   })
   it('debug (L1 / `): D-pad down / H cycles the dust; it does nothing in play, on the map or in the menu', () => {
     expect(decide(frame({ held: ['debug'], pressed: ['dust'] }))).toMatchObject({ mode: 'debug', cycleDust: true })
+    expect(decide(frame({ held: ['debug'], pressed: ['stormTier'] }))).toMatchObject({ mode: 'debug', cycleStormTier: true }) // (Q558 S5: L1 + L2 / ` + I picks the storm key's tier)
+    expect(decide(frame({ pressed: ['stormTier'] })).cycleStormTier).toBe(false)
+    expect(decide(frame({ paused: true, held: ['debug'], pressed: ['stormTier'] })).cycleStormTier).toBe(false)
+    expect(PHYSICAL.pressed.stormTier).toEqual({ pad: 'l2', keys: ['KeyI'] })
     expect(decide(frame({ pressed: ['dust'] })).cycleDust).toBe(false)
     expect(decide(frame({ map: true, held: ['debug'], pressed: ['dust'] })).cycleDust).toBe(false)
     expect(decide(frame({ paused: true, pressed: ['dust'] })).cycleDust).toBe(false)

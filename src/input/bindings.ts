@@ -256,7 +256,8 @@ export const PAD_DEBUG_CONTROLS: readonly PadControl[] = [
   { slot: 'share', label: 'Send a picture to Claude', works: true }, // (Q614: was the debug info text)
   { slot: 'r1', label: 'Build the next dock nearby', works: true },
   { slot: 'rstick', label: 'Perfect world on / off (R3)', works: true },
-  { slot: 'lstick', label: 'Dust storm: press L3 = one coming, hold 1 s = on top of you', works: true },
+  { slot: 'lstick', label: 'Storm: press L3 = one coming, hold 1 s = on top of you', works: true },
+  { slot: 'l2', label: 'Storm tier for L3: Squall / Dust storm / Haboob / Fury (press; brakes too)', works: true }, // (Q558 S5)
   { slot: 'options', label: 'Pirates leave you alone on / off', works: true },
 ]
 
@@ -335,7 +336,8 @@ export const KEY_DEBUG_CONTROLS: readonly KeyControl[] = [
   { glyphs: [], label: 'K: build the next dock nearby', works: true },
   { glyphs: [], label: 'J: perfect world on / off', works: true },
   { glyphs: [], label: 'O: pirates leave you alone on / off', works: true },
-  { glyphs: [], label: 'G: dust storm (press: coming; hold 1 s: on top of you)', works: true },
+  { glyphs: [], label: 'G: storm (press: coming; hold 1 s: on top of you)', works: true },
+  { glyphs: [], label: 'I: storm tier for G: Squall / Dust storm / Haboob / Fury (cycles)', works: true }, // (Q558 S5)
   { glyphs: [], label: 'M: maps fully revealed / as discovered (also on the map)', works: true }, // Q565
 ]
 
@@ -382,7 +384,8 @@ export const TOUCH_CONTROLS: readonly TouchControl[] = [
   { action: 'buildDock', gesture: 'debug toggle (planned: stage 3)', label: 'Build the next dock of the nearest village (dev)', short: '', works: false },
   { action: 'togglePerfectDocks', gesture: 'debug toggle (planned: stage 3)', label: 'Perfect world (every dock built) on / off (dev)', short: '', works: false },
   { action: 'toggleMapReveal', gesture: 'debug toggle (planned: stage 3)', label: 'Maps fully revealed / as discovered (dev, Q565)', short: '', works: false },
-  { action: 'debugStorm', gesture: 'debug toggle (planned: stage 3)', label: 'Dust storm: coming / on top of you (dev)', short: '', works: false },
+  { action: 'debugStorm', gesture: 'debug toggle (planned: stage 3)', label: 'Storm: coming / on top of you (dev)', short: '', works: false },
+  { action: 'cycleStormTier', gesture: 'debug toggle (planned: stage 3)', label: 'Storm tier for the storm key: Squall / Dust storm / Haboob / Fury (dev, Q558 S5)', short: '', works: false },
   { action: 'togglePirates', gesture: 'debug toggle (planned: stage 3)', label: 'Pirates leave you alone on / off (dev)', short: '', works: false },
   { action: 'menu', gesture: 'tap', label: 'Pause menu: tap a tab = open it; tap a row = select + activate', short: '', works: true },
   { action: 'tilt', gesture: 'pause menu row Tilt steering (off by default)', label: 'Steer by tilting the phone like a wheel; the neutral pose is where you hold it when you switch it on and each time you resume', short: '', works: true },
