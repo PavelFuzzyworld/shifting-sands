@@ -6,13 +6,13 @@ A [Game Off 2026](https://itch.io/jam/game-off-2026) entry (theme: **SHIFT**): *
 
 ![A sailboat crossing the dunes at dusk](docs/images/dunes-dusk.jpg)
 
-**▶ Play it in the browser: [on itch.io](https://pavelfuzzyworld.itch.io/shifting-sands) or [apps.fuzzyworld.net/shifting-sands](https://apps.fuzzyworld.net/shifting-sands/)**
+**▶ Play it in the browser: [pavelfuzzyworld.itch.io/shifting-sands](https://pavelfuzzyworld.itch.io/shifting-sands)**
 
 Version **0.8.0** (2026-11-25).
 
 💻 **Source code: [github.com/PavelFuzzyworld/shifting-sands](https://github.com/PavelFuzzyworld/shifting-sands)** (MIT).
 
-📓 **[Developer diary](https://apps.fuzzyworld.net/shifting-sands/releases/)**: every release, with pictures of what changed and why. The full list of changes: [CHANGELOG.md](CHANGELOG.md).
+📓 **[Developer diary](docs/releases/)**: every release, with pictures of what changed and why. The full list of changes: [CHANGELOG.md](CHANGELOG.md).
 
 ## What you do
 
