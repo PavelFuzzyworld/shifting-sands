@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { BATTLE_TEXT } from '../src/content/battle.ts'
 import { PLAYER_CREW_FLOOR, act, canDo, cloneFight, landNow, strikeNow, type Shot, coolOf, decodeFightState, encodeFight, endOf, foesOf, newDuel, newFight, outcomeText, pirateShip, playerShip, reasonText, reloadOf, saveDue, shipOf, sideChoice, speedMulOf, stepFight, topSpeedOf, aimChance, isHostile, type Fight, type FightEvent, type Poses } from '../src/sim/fight.ts'
+import { settleAll } from '../src/sim/fightSave.ts'
 import { fightOdds, oddsNow, ratingOf } from '../src/sim/fightOdds.ts'
 import { applyShot, hailChance, hitChance, resolveShot, targetsOf, wouldStrike } from '../src/sim/fightRules.ts'
 import { TUNING } from '../src/sim/tuning.ts'
@@ -28,7 +29,13 @@ describe('a new fight', () => {
   it('the player brings a hull and crew; the sailboat cannot fight and only a pirate hull can be fought', () => {
     const f = newDuel(1, 'pirateSmall', 'shipSmall', 4, 1)
     expect(shipOf(f, 'you:0')!.stats).toMatchObject({ hull: 4, hullMax: 9, crew: 1 }); expect(shipOf(f, 'pir:0')!.stats.sailHp).toHaveLength(1)
-    expect(() => playerShip('sailboat')).toThrow(); expect(() => pirateShip('cargoA', 0)).toThrow()
+    expect(() => playerShip('dinghy')).toThrow(); expect(() => pirateShip('cargoA', 0)).toThrow()
+  })
+  it('Q750: the sailboat has a hull of 5, no guns and 2 crew; a duel with it builds', () => {
+    const st = shipOf(newDuel(1, 'pirateLarge', 'sailboat'), 'you:0')!.stats
+    expect(st).toMatchObject({ hull: 5, hullMax: 5, crew: 2, gunsMax: { port: 0, starboard: 0 } })
+    expect(shipOf(newDuel(1, 'pirateLarge', 'sailboat', 99), 'you:0')!.stats.hull).toBe(5)
+    expect(() => newDuel(1, 'pirateLarge', 'dinghy')).toThrow()
   })
 })
 
@@ -367,14 +374,14 @@ describe('the save (v2)', () => {
     const a = run(f, 6, p, 0.1), b = run(g, 6, p, 0.1)
     expect(b).toEqual(a); expect(encodeFight(g)).toBe(encodeFight(f))
   })
-  it('rejects v1 text, garbage, another shape, an unknown or non-pirate hull, an unarmed vessel, out-of-range values and unknown ids', () => {
+  it('rejects v1 text, garbage, another shape, an unknown or non-pirate hull, a dinghy (no hull), out-of-range values and unknown ids', () => {
     const f = duel(), o = JSON.parse(encodeFight(f)) as Record<string, any>
     const bad = (m: (x: Record<string, any>) => void) => { const c = JSON.parse(JSON.stringify(o)); m(c); return decodeFightState(JSON.stringify(c)) }
     expect(decodeFightState(encodeFight(f))).toBeDefined()
     expect(bad((c) => { c.v = 1 })).toBeUndefined(); expect(decodeFightState('{"v":1,"seed":1,"turn":0}')).toBeUndefined()
     for (const junk of ['', 'nope', '{}', '[]', 'null', '42', undefined, null]) expect(decodeFightState(junk as string)).toBeUndefined()
     expect(bad((c) => { c.ships[1].who = 'cargoA' })).toBeUndefined(); expect(bad((c) => { c.ships[1].who = 'nope' })).toBeUndefined()
-    expect(bad((c) => { c.ships[0].vs = 'sailboat' })).toBeUndefined(); expect(bad((c) => { c.ships[0].vs = 'zeppelin' })).toBeUndefined()
+    expect(bad((c) => { c.ships[0].vs = 'dinghy' })).toBeUndefined(); expect(bad((c) => { c.ships[0].vs = 'zeppelin' })).toBeUndefined()
     expect(bad((c) => { c.ships[0].h = [99, 12] })).toBeUndefined(); expect(bad((c) => { c.ships[0].h = [-1, 12] })).toBeUndefined(); expect(bad((c) => { c.ships[0].st = 9 })).toBeUndefined()
     expect(bad((c) => { c.ships[1].id = 'you:0' })).toBeUndefined(); expect(bad((c) => { c.hostile = ['you:0|ghost'] })).toBeUndefined(); expect(bad((c) => { c.hostile = ['you:0|pir:0'] })).toBeUndefined() // (not sorted)
     expect(bad((c) => { c.rolls = 1.5 })).toBeUndefined(); expect(bad((c) => { c.ships = [] })).toBeUndefined(); expect(bad((c) => { c.flying = [['you:0']] })).toBeUndefined()
@@ -532,3 +539,25 @@ describe('Q608: the captain alone (the other working spots unassigned count as m
   })
 })
 
+
+describe('Q750: a pirate of the line fires on the sailboat', () => {
+  const boat = (seed = 1) => newDuel(seed, 'pirateLarge', 'sailboat')
+  it('a ship aiming at a boat with no guns always aims at the hull (crew, sails and guns would not sink it)', () => {
+    const f = boat()
+    for (let i = 0; i < 10; i++) { shipOf(f, 'pir:0')!.aiShots = i; const a = sideChoice(f, 'pir:0', side())!; expect(a).toMatchObject({ kind: 'fire', target: 'you:0', part: 'hull' }) }
+    const g = duel(); shipOf(g, 'pir:0')!.aiShots = 1; expect((sideChoice(g, 'pir:0', side()) as { part: string }).part).toBe('crew') // (an armed ship keeps the cycle)
+  })
+  it('the sailboat has no fight action of its own: nothing can be fired from it', () => {
+    expect(canDo(boat(), { ship: 'you:0', kind: 'fire', weapon: 'cannons', ammo: 'round', target: 'pir:0', part: 'hull' }, side())).toMatchObject({ ok: false })
+  })
+  it('round shots sink it (hull 5, 3 a hit, then it burns); a sunk sailboat settles as a loss (the wake)', () => {
+    const f = boat(), st = shipOf(f, 'you:0')!.stats
+    for (let i = 0; i < 6000 && !f.over; i++) stepFight(f, 0.05, side(), {})
+    expect(st.hull).toBe(0); expect(f.over).toMatchObject({ winner: 'enemy', how: 'sunk' })
+    expect(settleAll(f)).toMatchObject({ wake: true })
+  })
+  it('170 m apart the sailboat escapes (past TUNING.battle.escape)', () => {
+    const f = boat(); stepFight(f, 0.05, side(170), {})
+    expect(f.over).toMatchObject({ winner: null, how: 'escaped' }); expect(shipOf(f, 'you:0')!.status).toBe('escaped')
+  })
+})

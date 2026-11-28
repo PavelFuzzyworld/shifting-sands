@@ -14,7 +14,7 @@ export type BattleTextId =
   | 'odds' | 'oddsEasy' | 'oddsGood' | 'oddsEven' | 'oddsHard' | 'oddsDeadly'
   | 'cannons' | 'ammoRound' | 'ammoChain' | 'positionStern' | 'positionBow' | 'positionBeam'
   | 'reasonReloading'  | 'reasonOutOfRange' | 'reasonTooAhead' | 'reasonTooAstern' | 'reasonCooling' | 'reasonNoFight' | 'reasonNotIn'
-  | 'distance' | 'aimHint' | 'escaped' | 'close' | 'chanceNone' | 'onFire' | 'fireOut' | 'burnLeft' | 'aimTitle' | 'actingShip' | 'makesHostile' | 'speedDown' | 'sailsTorn' | 'shipSunk' | 'struck'
+  | 'distance' | 'aimHint' | 'escaped' | 'lineFires' | 'close' | 'chanceNone' | 'onFire' | 'fireOut' | 'burnLeft' | 'aimTitle' | 'actingShip' | 'makesHostile' | 'speedDown' | 'sailsTorn' | 'shipSunk' | 'struck'
   | 'repairRow' | 'repairNote' | 'repaired' | 'hullWhole' | 'hullNote' | 'cargoTaken' | 'cargoFull' | 'letGoToast' | 'salvageHint' | 'salvaged' | 'salvageMend' | 'wreckEmpty' | 'wakeLost' | 'wakeBare'
 
 export const BATTLE_TEXT: Record<BattleTextId, string> = {
@@ -88,6 +88,7 @@ export const BATTLE_TEXT: Record<BattleTextId, string> = {
   distance: '{n} m',
   aimHint: 'Take action',
   escaped: 'You got away',
+  lineFires: 'A pirate of the line opens fire: sail away!',
   close: 'Close',
   chanceNone: '{part} --',
   onFire: '{who}: on fire!',

@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { bookInfoRows, bookInfoStatus, BOOK_TABS, isInfoTab, type BookInfo } from '../src/sim/book.ts'
-import { decodePurse, earn, emptyPurse, encodePurse, loseCoins, purseKey, repairQuote, sellTrade, spend, splitIncome, yieldCoins, type Hire, type Purse } from '../src/sim/purse.ts'
+import { decodePurse, earn, emptyPurse, encodePurse, fullRepairCost, loseCoins, purseKey, repairQuote, sellTrade, spend, splitIncome, yieldCoins, type Hire, type Purse } from '../src/sim/purse.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 import { COIN, moneyText } from '../src/content/money.ts'
 import type { VillageInfo } from '../src/sim/villageMenu.ts'
@@ -202,5 +202,19 @@ describe("Harold's favour income (Q660 S2)", () => {
     const old = decodePurse(JSON.stringify({ v: 1, coins: 15, hires: [], ledger: [[9, 15, 15, -1]] })) // (index 9 was 'photo' and still is)
     expect(old.ledger[0]!.kind).toBe('photo'); expect(moneyText('photo')).toBe('A photo job'); expect(moneyText('harold')).toBe("Harold's favour")
     expect(decodePurse(JSON.stringify({ v: 1, coins: 1, hires: [], ledger: [[10, 25, 25, -1]] })).ledger[0]!.kind).toBe('harold')
+  })
+})
+
+describe('Q750 fullRepairCost: the price of a whole hull, pack by pack', () => {
+  it('the sailboat 0 -> 5 is two packs (30), a whole hull is free, the ships pay 60 (T3) and 90 (T4) from nothing', () => {
+    expect(fullRepairCost(0, 5, 5)).toBe(30); expect(fullRepairCost(1, 5, 5)).toBe(30); expect(fullRepairCost(5, 5, 5)).toBe(0)
+    expect(fullRepairCost(0, 12, 5)).toBe(60); expect(fullRepairCost(0, 18, 5)).toBe(90)
+  })
+  it('equals the sum of the repair quotes a dock would charge one after the other', () => {
+    for (const [now, max] of [[0, 5], [2, 9], [0, 12], [7, 18], [11, 12]] as const) {
+      let at = now, sum = 0
+      for (let i = 0; i < 20 && at < max; i++) { const q = repairQuote(at, max, 1e9, 5); sum += q.cost; at += q.points }
+      expect(fullRepairCost(now, max, 5), `${now}/${max}`).toBe(sum)
+    }
   })
 })

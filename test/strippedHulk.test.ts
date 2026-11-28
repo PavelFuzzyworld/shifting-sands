@@ -22,7 +22,7 @@ describe('the repair', () => {
     expect(repairedHull(12, 12, K.stripRepair)).toEqual({ hull: 12, healed: 0 })
     expect(repairedHull(11, 12, K.salvageRepair)).toEqual({ hull: 12, healed: 1 })
   })
-  it('a vessel with no hull (the sailboat, max 0) is never repaired and nothing breaks', () => {
+  it('a vessel with no hull (max 0) is never repaired and nothing breaks', () => {
     expect(repairedHull(0, 0, K.stripRepair)).toEqual({ hull: 0, healed: 0 })
     expect(repairedHull(3, 0, 4)).toEqual({ hull: 3, healed: 0 })
   })

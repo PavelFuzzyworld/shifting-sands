@@ -5,7 +5,7 @@ import { crewPlacement, DINGHY_CREW } from '../src/sim/crew.ts'
 import { HULLS } from '../src/sim/hulls.ts'
 import { newShip, speedOf, stepShip } from '../src/sim/shipPhysics.ts'
 import { TUNING } from '../src/sim/tuning.ts'
-import { decodeVessel, migratedFrom, vesselClass, encodeVessel, parseVessel, startVessel, vesselKey } from '../src/sim/vessel.ts'
+import { decodeVessel, hasHull, migratedFrom, vesselClass, encodeVessel, parseVessel, startVessel, vesselKey } from '../src/sim/vessel.ts'
 
 describe('the saved vessel', () => {
   const v1 = (v: string): string => JSON.stringify([1, v])
@@ -113,5 +113,13 @@ describe('the sailboat (Q403)', () => {
     const fast = newShip(0, 0, 0); fast.sailboat = true; fast.speedMul = 1.1
     for (let i = 0; i < 60 * 14; i++) stepShip(fast, { steer: 0, gearDelta: 0, brake: 0, throttle: 1 }, w, 1, 1 / 60)
     expect(speedOf(fast)).toBeGreaterThan(speedOf(b))
+  })
+})
+
+describe('hasHull (Q750)', () => {
+  it('every tier has a hull (the sailboat 5), the dinghy has none', () => {
+    expect((['sailboat', 'shipSmall', 'ship', 'shipLarge'] as const).map((v) => hasHull(v))).toEqual([true, true, true, true])
+    expect(hasHull('dinghy')).toBe(false)
+    expect(TUNING.tiers.sailboat.hull).toBe(5)
   })
 })

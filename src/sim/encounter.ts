@@ -3,12 +3,12 @@
 import { TUNING } from './tuning.ts'
 import { repairText } from '../content/battle.ts'
 import { repairQuote } from './purse.ts'
-import { isShipTier, tierOf, type Vessel } from './vessel.ts'
+import { tierOf, type Vessel } from './vessel.ts'
 
 // ---------- the player's hull ----------
 
-/** The player's full hull: its tier's `hull` (TUNING.tiers, Q497; the sand ship = T3 = 12, the default and the answer for the unarmed vessels too, so sailing the sailboat never clobbers a saved hull). */
-export const hullMax = (vessel: Vessel = 'ship'): number => tierOf(isShipTier(vessel) ? vessel : 'ship').hull
+/** The player's full hull: its tier's `hull` (TUNING.tiers, Q497; the sand ship = T3 = 12, the default; Q750: the sailboat has its own 5; only the dinghy, which has no hull, answers with the T3's 12 so a saved hull is never clobbered). */
+export const hullMax = (vessel: Vessel = 'ship'): number => tierOf(vessel === 'dinghy' ? 'ship' : vessel).hull
 /** A hull value kept inside 1..max (a saved or carried one; a missing one is whole). The hull never sits at 0 outside a fight: a ship that reaches 0 loses the fight and wakes repaired. */
 export const clampHull = (h: number | undefined, vessel: Vessel = 'ship'): number => (h === undefined || !Number.isFinite(h) ? hullMax(vessel) : Math.max(1, Math.min(hullMax(vessel), Math.round(h))))
 /** Is the hull damaged? */

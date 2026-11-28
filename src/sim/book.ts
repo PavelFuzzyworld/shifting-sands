@@ -8,7 +8,7 @@ import { moneyText } from '../content/money.ts'
 import { raceText } from '../content/races.ts'
 import type { MenuRow, Rect } from './uiKit.ts'
 import { battleText } from '../content/battle.ts'
-import { isShipTier, vesselClass, type Vessel } from './vessel.ts'
+import { hasHull, vesselClass, type Vessel } from './vessel.ts'
 import { tradeText } from '../content/trade.ts'
 import { holdSize, holdUsed, seatsOf } from './hold.ts'
 import { stepTab } from './menuList.ts'
@@ -164,7 +164,7 @@ export function bookInfoRows(tab: 'inventory' | 'personnel' | 'purse' | 'ship', 
     info('speed', bookText('speed'), bookText('speedNote', { speed: Math.round(b.topSpeed) })),
     info('work', bookText('work'), bookText('workNote', { n: workTaken(b.vessel, b.mates, b.hired), cap: vesselClass(b.vessel).work })), // Q608 / Q636: the spots taken (the captain's and the Mates'), of all of them
     info('room', bookText('room'), bookText(travellerRoom(b.vessel) ? 'roomNote' : 'roomNoSeats', { n: travellerRoom(b.vessel), cap: b.holdCap })),
-    ...(isShipTier(b.vessel) && b.hull ? [info('hull', bookText('hull'), battleText('hullNote', { n: b.hull.now, max: b.hull.max }))] : []),
+    ...(hasHull(b.vessel) && b.hull ? [info('hull', bookText('hull'), battleText('hullNote', { n: b.hull.now, max: b.hull.max }))] : []),
   ]
   for (const id of ['logo', 'vessel', 'speed', 'work']) if (rows.length > max) rows = rows.filter((r) => r.id !== id)
   if (rows.length > max) { const keep = Math.max(1, max - 1); rows = [...rows.slice(0, keep), info('more', bookText('andMoreRows', { n: rows.length - keep }))] }

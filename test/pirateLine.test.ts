@@ -303,7 +303,7 @@ describe('the pirate line: it hunts a vessel inside the cut-off region, unseen',
 })
 
 describe('the region hunter reaches a vessel deep inside the region (review 2026-11-20)', () => {
-  it.each([60, 120, 170])('a still sailboat about %i m deep is caught', (depth) => {
+  it.each([60, 120, 170])('a still sailboat about %i m deep is met by the line', (depth) => {
     const st = spawnPirates(1, w.routes)
     const sh = lineShips(1)[2]!, [cx, cz] = pointAt(sh.leg, sh.leg.length / 2)
     let me: { x: number; z: number; vx: number; vz: number } | undefined

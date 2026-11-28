@@ -30,7 +30,7 @@ export interface ShipClassSpec {
   work: number
   seats: number
   hold: number
-  /** Cannons per side (0 = it cannot fight: meeting pirates offers only Yield or outrunning them). */
+  /** Cannons per side (0 = no guns: it cannot fire back, only outrun the pirates that ignore it or are met). */
   gunsPerSide: number
   /** The highest fitting level that counts on this ship. */
   fittingCap: number
@@ -207,7 +207,7 @@ function effectText(e: FittingEffect): string {
 /** The tables of docs/upgrades.md, as Markdown (the doc keeps them between the `upgrades:tables` markers). */
 export function upgradesDocTables(): string {
   const ships = ['| Ship | Price | Sold at (restored village, size) | Working spots | Seats | Hold | Guns per side | Fitting levels that count |', '|---|---|---|---|---|---|---|---|',
-    ...SHIP_CLASS_IDS.map((id) => { const s = SHIP_CLASSES[id]; return `| ${SHIP_NAMES[id]} | ${s.price || 'given at the home village'} | ${s.soldFrom ? (s.soldFrom === 'XL' ? 'XL only' : `${s.soldFrom} and larger`) : 'never sold'} | ${s.work} | ${s.seats} | ${s.hold} | ${s.gunsPerSide || 'none (cannot fight)'} | ${s.fittingCap} |` })]
+    ...SHIP_CLASS_IDS.map((id) => { const s = SHIP_CLASSES[id]; return `| ${SHIP_NAMES[id]} | ${s.price || 'given at the home village'} | ${s.soldFrom ? (s.soldFrom === 'XL' ? 'XL only' : `${s.soldFrom} and larger`) : 'never sold'} | ${s.work} | ${s.seats} | ${s.hold} | ${s.gunsPerSide || 'none (no guns)'} | ${s.fittingCap} |` })]
   const fits = ['| Fitting | Each level adds | Prices (level 1 / 2 / 3) |', '|---|---|---|',
     ...FITTING_IDS.map((f) => { const s = FITTINGS[f]; return `| ${FITTING_TEXT[f].name} | ${effectText(s.each)} | ${s.prices.join(' / ')} |` })]
   const ones = ['| One-off | Unlocks | Price | Queue |', '|---|---|---|---|', ...ONE_OFF_IDS.map((id) => `| ${ONE_OFF_TEXT[id].name} | ${ONE_OFFS[id].unlocks} | ${ONE_OFFS[id].price} | ${ONE_OFFS[id].queue} |`)]

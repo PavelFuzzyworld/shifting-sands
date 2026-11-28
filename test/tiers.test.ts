@@ -122,12 +122,12 @@ describe('the player\'s guns and the Standoff', () => {
     }
     expect(playerGuns('sailboat')).toEqual([]); expect(playerGuns('dinghy')).toEqual([])
   })
-  it('a fight builds the player\'s ship from its tier: hull, guns, crew, sails (from its model); the sailboat cannot fight', () => {
-    for (const id of SHIPS) {
+  it('a fight builds the player\'s ship from its tier: hull, guns, crew, sails (from its model); the sailboat has a hull but no guns', () => {
+    for (const id of ['sailboat', ...SHIPS] as const) {
       const p = shipOf(newDuel(1, 'pirateMedium', id), 'you:0')!.stats, r = TUNING.tiers[id]
       expect([p.hullMax, p.gunsMax, p.crewMax, p.sailHp.length]).toEqual([r.hull, { port: r.gunsPerSide, starboard: r.gunsPerSide }, r.work, sailsOf(r.model)])
     }
-    expect(() => playerShip('sailboat')).toThrow()
+    expect(() => playerShip('dinghy')).toThrow()
     expect(shipOf(newDuel(1, 'pirateMedium'), 'you:0')!.vessel).toBe('ship')
     expect(shipOf(newDuel(1, 'pirateMedium', 'shipLarge', 99), 'you:0')!.stats.hull).toBe(18) // (the hull is clamped to the tier's maximum)
   })
@@ -177,21 +177,23 @@ describe('the Q497 test scenes', () => {
 })
 
 describe('review fixes (Q497 1T)', () => {
-  it('the fight save round-trips the vessel (vs); the sailboat and junk are rejected', () => {
-    for (const v of ['shipSmall', 'ship', 'shipLarge'] as const) {
+  it('the fight save round-trips the vessel (vs, the sailboat too); the dinghy and junk are rejected', () => {
+    for (const v of ['sailboat', 'shipSmall', 'ship', 'shipLarge'] as const) {
       const f = newDuel(3, 'pirateMedium', v), back = decodeFightState(encodeFight(f))
       expect(back?.ships[0]!.vessel).toBe(v); expect(encodeFight(back!)).toBe(encodeFight(f))
     }
     const o = JSON.parse(encodeFight(newDuel(3, 'pirateSmall'))) as { ships: { vs: unknown }[] }
-    for (const bad of ['sailboat', 'dinghy', 'raft', 7, null]) { const c = JSON.parse(JSON.stringify(o)); c.ships[0].vs = bad; expect(decodeFightState(JSON.stringify(c)), String(bad)).toBeUndefined() }
+    for (const bad of ['dinghy', 'raft', 7, null]) { const c = JSON.parse(JSON.stringify(o)); c.ships[0].vs = bad; expect(decodeFightState(JSON.stringify(c)), String(bad)).toBeUndefined() }
   })
-  it('hullMax / clampHull / needsRepair follow the tier; an unarmed vessel never clobbers a saved hull', () => {
+  it('hullMax / clampHull / needsRepair follow the tier; a saved sand-ship hull clamps to the sailboat 5', () => {
     expect([hullMax('shipSmall'), hullMax('ship'), hullMax('shipLarge')]).toEqual([9, 12, 18])
-    expect(hullMax('sailboat')).toBe(12); expect(hullMax('dinghy')).toBe(12)
-    expect(clampHull(undefined, 'sailboat')).toBe(12); expect(clampHull(12, 'sailboat')).toBe(12); expect(clampHull(15, 'shipLarge')).toBe(15); expect(clampHull(15, 'shipSmall')).toBe(9)
+    expect(hullMax('sailboat')).toBe(5); expect(hullMax('dinghy')).toBe(12)
+    expect(clampHull(undefined, 'sailboat')).toBe(5); expect(clampHull(12, 'sailboat')).toBe(5); expect(clampHull(undefined, 'dinghy')).toBe(12); expect(clampHull(15, 'shipLarge')).toBe(15); expect(clampHull(15, 'shipSmall')).toBe(9)
     expect(needsRepair(15, 'shipLarge')).toBe(true); expect(needsRepair(18, 'shipLarge')).toBe(false); expect(needsRepair(12)).toBe(false)
     const lost = newDuel(1, 'pirateLarge', 'shipLarge'); lost.over = { winner: 'enemy', how: 'sunk', fates: {} }
     expect(hullsAfter(lost)).toEqual({ 'you:0': 18 })
+    const sunk = newDuel(1, 'pirateLarge', 'sailboat'); sunk.over = { winner: 'enemy', how: 'sunk', fates: {} }
+    expect(hullsAfter(sunk)).toEqual({ 'you:0': 5 }) // (Q750: a lost sailboat is whole again, at its own 5)
     const won = newDuel(1, 'pirateSmall', 'shipLarge', 14); won.over = { winner: 'player', how: 'sunk', fates: {} }
     expect(hullsAfter(won)).toEqual({ 'you:0': 14 })
   })

@@ -127,7 +127,7 @@ export function stormStrengthAt(st: Storms, x: number, z: number): number {
   return m
 }
 
-/** Q558 S4: the stormwind at a point, for the ship's physics: `s` the strongest strength 0..1 of the MOVING storms there, (dx, dz) the unit direction they travel, weighted by their strengths (0, 0 where none blows). The perpetual region storm (Q518) is NOT part of it (Pavel's decision via review: it does not touch the ship at all: no drift, speed cut, turn cut or wobble; its fog, light, sound and lit lanterns stay). */
+/** Q558 S4: the stormwind at a point, for the ship's physics: `s` the strongest strength 0..1 of the MOVING storms there, (dx, dz) the unit direction they travel, weighted by their strengths (0, 0 where none blows). The perpetual region storm (Q518) is NOT part of it (Pavel's decision via review: it does not touch the ship at all: no drift, speed cut, turn cut or wobble; its fog, light, sound and lit lanterns stay), EXCEPT for the sailboat alone (Q750, `zoneGale`). */
 export interface Gale { s: number; dx: number; dz: number }
 export function stormGale(st: Storms, x: number, z: number, out: Gale = { s: 0, dx: 0, dz: 0 }): Gale {
   let m = 0, wx = 0, wz = 0
@@ -140,6 +140,17 @@ export function stormGale(st: Storms, x: number, z: number, out: Gale = { s: 0, 
   out.s = m
   out.dx = n > 1e-9 ? wx / n : 0
   out.dz = n > 1e-9 ? wz / n : 0
+  return out
+}
+
+/** Q750 (Pavel 2026-11-28: "Zone storm slows small boats"): inside the cut-off zone the perpetual region storm's wind acts on the SAILBOAT only (T1; the T2-T4 ships and the dinghy are untouched, as before), like a moving storm's core: top speed -35 % (15 -> 9.75 m/s, under the slowest line ship's 11) and the turn cut and wobble, with no drift (the region has no travel direction). It keeps the line unpassable for the one vessel that cannot fight it. `moving` = the moving storms' gale there (or none: the caller's exclusions); the result is the stronger of the two (its drift scaled to the moving storm's own share), or `moving` itself for any other vessel and outside the zone. Writes into `out`. */
+export function zoneGale(st: Storms, x: number, z: number, vessel: string, moving: Gale | undefined, out: Gale): Gale | undefined {
+  if (vessel !== 'sailboat' || !st.region) return moving
+  const z0 = regionStormStrength(st.region, x, z)
+  if (z0 <= 0) return moving
+  const m = moving ? moving.s : 0, dx = moving ? moving.dx : 0, dz = moving ? moving.dz : 0
+  const k = m >= z0 ? 1 : m / z0
+  out.s = Math.max(m, z0); out.dx = dx * k; out.dz = dz * k
   return out
 }
 

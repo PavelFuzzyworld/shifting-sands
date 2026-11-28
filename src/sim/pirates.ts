@@ -82,7 +82,7 @@ export interface PirateCtx {
   /** The player's ship (always avoided); `hunt` = pirates may notice it (false in the dinghy, docked, in a scene or a menu). */
   player?: { x: number; z: number; vx: number; vz: number }
   hunt: boolean
-  /** Q518: the LINE ships may notice and stalk the player in any vessel, armed or not (`hunt` says whether the other bands may: they ignore a vessel that cannot fight). Default: as `hunt`. */
+  /** Q518: the LINE ships may notice and stalk the player in any vessel with a hull, armed or not (Q750: not the dinghy; `hunt` says whether the other bands may: they ignore a vessel that cannot fight). Default: as `hunt`. */
   huntLine?: boolean
   /** The static colliders (villages and the streamed props near the player). */
   hash?: ColliderHash
@@ -391,7 +391,7 @@ export function stepPirates(st: Pirates, ctx: PirateCtx, dt: number): void {
 }
 
 /**
- * Q518 (Pavel, 2026-11-20: "if an unarmed player boat goes into the zone, it will be attacked"): while the player's vessel is INSIDE the cut-off region (any vessel; `ctx.huntLine` says the pirates may hunt at all), the nearest line ship that is stalking or free to
+ * Q518 (Pavel, 2026-11-20: "if an unarmed player boat goes into the zone, it will be attacked"): while the player's vessel is INSIDE the cut-off region (any vessel with a hull; `ctx.huntLine` says the pirates may hunt at all), the nearest line ship that is stalking or free to
  * (patrol, not on hold) is its hunter: it needs no sight and no range. Undefined outside the region, with no line, or when every line ship is a wreck, in a fight or on hold.
  */
 export function regionHunter(st: Pirates, ctx: Pick<PirateCtx, 'seed' | 'player' | 'huntLine' | 'hunt'>): Pirate | undefined {

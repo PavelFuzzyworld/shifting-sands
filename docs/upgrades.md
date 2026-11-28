@@ -68,7 +68,7 @@ Target: every ship and fitting bought in about **3 hours** of real play; with th
 
 | Ship | Price | Sold at (restored village, size) | Working spots | Seats | Hold | Guns per side | Fitting levels that count |
 |---|---|---|---|---|---|---|---|
-| Sailboat | given at the home village | never sold | 2 | 4 | 2 | none (cannot fight) | 1 |
+| Sailboat | given at the home village | never sold | 2 | 4 | 2 | none (no guns) | 1 |
 | Small ship | 300 | M and larger | 2 | 6 | 4 | 1 | 2 |
 | Medium ship | 800 | L and larger | 3 | 8 | 6 | 2 | 3 |
 | Large ship | 2000 | XL only | 4 | 12 | 8 | 3 | 3 |

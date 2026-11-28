@@ -1,5 +1,5 @@
 // Q518 screenshots: the pirate line and the perpetual storm over the cut-off south-west region (`?scene=pirate-line`): the sailboat 160 m out from a line ship with the storm wall beyond it, the
-// world map with the storm outline and the line ships in sight, the inside of the storm at the rock village. Pirate peace is switched on (the shots show the ships; they do not catch the boat), so it only prints where the line ships stand and what state they are in. Writes screenshots/q518/*.png.
+// world map with the storm outline and the line ships in sight, the inside of the storm at the rock village. Pirate peace is switched on (the shots show the ships; they do not fire on the boat), so it only prints where the line ships stand and what state they are in. Writes screenshots/q518/*.png.
 // Run: CHROME_PATH=<chrome-headless-shell> node tools/q518-shots.mjs
 import { mkdirSync } from 'node:fs'
 import { createServer } from 'vite'
@@ -14,7 +14,7 @@ const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH,
 const errors = []
 const open = async (query, viewport = { width: 1280, height: 720 }) => {
   const ctx = await browser.newContext({ viewport })
-  await ctx.addInitScript(() => { navigator.getGamepads = () => []; try { localStorage.setItem('shifting-sands:dev:piratePeace', '1') } catch {} }) // (the debug "pirates leave you alone": the shots show the ships, they do not catch the boat)
+  await ctx.addInitScript(() => { navigator.getGamepads = () => []; try { localStorage.setItem('shifting-sands:dev:piratePeace', '1') } catch {} }) // (the debug "pirates leave you alone": the shots show the ships, they do not fire on the boat)
   const page = await ctx.newPage()
   page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`))
   page.on('console', (m) => { if (m.type() === 'error') errors.push(`console: ${m.text()}`) })
@@ -38,7 +38,7 @@ for (let i = 0; i < 3; i++) { await page.keyboard.press('Minus'); await page.wai
 await page.screenshot({ path: shotPath('screenshots/q518/map.png') })
 await page.keyboard.press('KeyM') // (closes the map: the world stands still while it is open)
 await page.waitForTimeout(4000)
-// sail at the ship: the sailboat cannot fight, so it is caught
+// (Q750: sail at a line ship and it opens fire; pirate peace is on here, so the shots only show them)
 console.log('ship before', await page.evaluate(() => JSON.stringify(window.__spike.shipPos())))
 // inside: the rock village
 await page.evaluate(() => { window.__spike.teleport(-560, 560, Math.PI * 0.75, false); window.__spike.view(0, 0.25, 22) })

@@ -12,7 +12,7 @@ import { applyShot, cloneStats, gunsTotal, partPoints, hailChance, hitChance, sh
 import { HULLS, type HullKind } from './hulls.ts'
 import { hashString, mulberry32 } from './rng.ts'
 import { TUNING } from './tuning.ts'
-import { isShipTier, isVessel, tierOf, type Vessel } from './vessel.ts'
+import { hasHull, isVessel, tierOf, type Vessel } from './vessel.ts'
 import { AMMOS, ammoDef, gunsOn, weaponDef, type Ammo, type WeaponId } from './weapons.ts'
 import { rangeFactor } from './fightGeometry.ts'
 import type { DevOverrides } from './devOverrides.ts'
@@ -99,9 +99,9 @@ export function skillMuls(k: Skills): { speed: number; reload: number; cool: num
 
 /** Q608 (Pavel 2026-11-22): the player's crew never drops below the captain: a crew hit then costs morale instead (fightRules.ts applyShot). */
 export const PLAYER_CREW_FLOOR = 1
-/** The player's ship in a fight (an armed tier: shipSmall, ship or shipLarge); `hull` / `crew` = what it brings (default: whole / all). */
+/** The player's ship in a fight (any vessel with a hull, Q750: the sailboat too, with no guns; the dinghy cannot); `hull` / `crew` = what it brings (default: whole / all). */
 export function playerShip(vessel: Vessel, o: { id?: ShipId; hull?: number; crew?: number; skills?: Skills } = {}): FightShip {
-  if (!isShipTier(vessel)) throw new Error(`playerShip: ${vessel} cannot fight`)
+  if (!hasHull(vessel) || vessel === 'dinghy') throw new Error(`playerShip: ${vessel} cannot fight`)
   const P = tierOf(vessel), guns: Guns = { port: gunsOn('player', 'port', vessel), starboard: gunsOn('player', 'starboard', vessel) }
   const stats = makeStats(P.hull, B().playerMorale, guns, sailsOfHull(P.model), P.work)
   if (o.hull !== undefined) stats.hull = Math.max(1, Math.min(P.hull, Math.round(o.hull)))
@@ -280,7 +280,7 @@ export function sideChoice(f: Fight, id: ShipId, poses: Poses, fr: Frame = {}): 
   const cycle: Part[] = ['hull', 'crew', 'hull', 'sails', 'gun']
   const near = [...foes].sort((a, b) => (geoBetween(id, a.id, poses, fr)?.dist ?? Infinity) - (geoBetween(id, b.id, poses, fr)?.dist ?? Infinity))
   for (const t of near) {
-    const want = cycle[me.aiShots % cycle.length]!
+    const want = t.stats.gunsMax.port + t.stats.gunsMax.starboard === 0 ? 'hull' : cycle[me.aiShots % cycle.length]! // (Q750: a boat with no guns, the sailboat, is aimed at by the hull only: crew, sails and guns would not sink it)
     const valid = want === 'hull' || (want === 'crew' && t.stats.crew > 0) || (want === 'sails' && t.stats.sailHp.some((h) => h > 0)) || (want === 'gun' && gunsTotal(t.stats) >= 2)
     const a: FightAction = { ship: id, kind: 'fire', weapon: 'cannons', ammo: 'round', target: t.id, part: valid ? want : 'hull' }
     if (canDo(f, a, poses, fr).ok) return a
@@ -422,7 +422,7 @@ export function decodeFightState(text: string | null | undefined): Fight | undef
     const ships: FightShip[] = []
     for (const e of o.ships as Record<string, unknown>[]) {
       if (!e || !isStr(e.id) || !isStr(e.side) || typeof e.who !== 'string' || !isVessel(e.vs)) return undefined
-      if (e.who === 'player') { if (!isShipTier(e.vs)) return undefined } else if (!(e.who in HULLS) || HULLS[e.who as HullKind].role !== 'pirate') return undefined
+      if (e.who === 'player') { if (!hasHull(e.vs)) return undefined } else if (!(e.who in HULLS) || HULLS[e.who as HullKind].role !== 'pirate') return undefined
       const { h, sh, g, c, m, cd, sk } = e as { h: unknown[]; sh: unknown[]; g: unknown[]; c: unknown[]; m: unknown[]; cd: unknown[]; sk: unknown[] }
       if (!pair(h) || !Array.isArray(sh) || sh.length > 8 || !sh.every((x) => isInt(x, 0, 100)) || !pair(g, 4) || !pair(c) || !pair(m) || !pair(cd, 3) || !pair(sk, 3)) return undefined
       if (![...h, ...g, ...c, ...m].every((x) => isInt(x, 0, 1000)) || ![e.rt, ...cd, e.bl, e.rl, e.cr, e.sp, ...sk].every((x) => isNum(x, 0, 1e5)) || !isInt(e.ai, 0, 1e6) || !isInt(e.st, 0, 3) || !isInt(e.br, 0, 1) || !isInt(e.a, 0, 1)) return undefined

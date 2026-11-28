@@ -114,7 +114,7 @@ describe('Q558 S5: while carried (main.ts)', () => {
     expect(main).toMatch(/const shipPoseNow = [^\n]*=> shownPose\(ship\.pos3D\.y\)/)
     expect(main).toMatch(/const pose = shipPoseNow\(\)/)
     expect(main).toMatch(/updateShipLanterns\(shipPoseNow\(\),/)
-    expect(main).toMatch(/const dinghyItem = [^\n]*\.\.\.shownPose\(heightAt\(SEED, sim\.x, sim\.z\) - sinkNow\(\) \+ \(carry \? carryPoseNow\.lift : 0\)\)/)
+    expect(main).toMatch(/const dinghyItem = \(\): FleetItem => \{\n\s*const pose = shownPose\(heightAt\(SEED, sim\.x, sim\.z\) - sinkNow\(\) \+ \(carry \? carryPoseNow\.lift : 0\)\)[\s\S]*?\.\.\.pose, vx: sim\.vx/) // (Q750: the fight's sink is added to it)
     expect(main).toMatch(/add\('player', dinghyItem\(\)\.p/) // (the logo rides the dinghy's pose)
   })
   it('the spyglass flight also blocks a Fury (furyOk has !glassFly)', () => {
@@ -129,7 +129,7 @@ describe('Q558 S5: hull, cargo and the rest (main.ts)', () => {
   })
   it('beginCarry touches only the hull (a ship tier\'s): no cargo, coins, travellers or crew', () => {
     const body = /function beginCarry\([\s\S]*?\n}\n/.exec(main)![0]
-    expect(body).toMatch(/isShipTier\(playerVessel\)\) playerHull = stormHull\(playerHull, TUNING\.fury\.hullHit\)/)
+    expect(body).toMatch(/hasHull\(playerVessel\)\) playerHull = stormHull\(playerHull, TUNING\.fury\.hullHit\)/)
     expect(body).not.toMatch(/cargo|purse|coins|crew|stranded|travell|timber|hires/i)
     expect(body).toMatch(/f\.carried = true/) // (once per Fury)
   })

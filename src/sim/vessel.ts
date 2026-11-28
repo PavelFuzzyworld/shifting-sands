@@ -1,4 +1,4 @@
-// Q374 / Q403 / Q475: the vessel the player sails, kept with the world. Every game sails the SAILBOAT (the shipped boat-sail-a at scale 2: carries travellers, no cannons, cannot fight);
+// Q374 / Q403 / Q475: the vessel the player sails, kept with the world. Every game sails the SAILBOAT (the shipped boat-sail-a at scale 2: carries travellers, no cannons, a hull of 5, it cannot fire back);
 // a new game starts DOCKED at the home village in it (Q475 supersedes Q374 piece 1's dinghy start and Q383's start storm). A world saved with the old sand SHIP or the dinghy is moved to the sailboat
 // (migratedFrom: the ship). The dinghy and the sand ships (Q497 tiers: small, medium = the id `ship`, large) stay in the code for the scenes and `?vessel=` (a Standoff needs an armed ship).
 // Pure: no engine, no DOM. The storage calls are in src/mapStore.ts; the drawing and wiring are in src/main.ts.
@@ -21,6 +21,8 @@ export const shipTiers = (): ShipTier[] => (['sailboat', 'shipSmall', 'ship', 's
 export const tierOf = (v: TierVessel): ShipTier => ({ id: v, ...TUNING.tiers[v] })
 /** Is the vessel one of the sand ships (T2, T3 or T4: the armed ones, drawn from the ship models)? */
 export const isShipTier = (v: Vessel): v is 'shipSmall' | 'ship' | 'shipLarge' => v === 'shipSmall' || v === 'ship' || v === 'shipLarge'
+/** Q750: does the vessel have a hull to damage (T1..T4: the sailboat has 5; the dinghy has none)? Model-picking checks keep `isShipTier` (the sailboat is drawn like the dinghy). */
+export const hasHull = (v: Vessel): boolean => v !== 'dinghy' && TUNING.tiers[v].hull > 0
 export const vesselKey = (seed: number): string => `shifting-sands:vessel:v1:seed${seed}`
 /** A saved vessel: `picked` = saved since Q505 (format 2: the player may sail any tier, chosen at a dock) and kept as it is; format 1 (before Q505) is only read for the move to the sailboat. */
 export interface SavedVessel { v: Vessel; picked: boolean }

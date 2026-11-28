@@ -3,7 +3,7 @@
 import { withCoin } from './money.ts'
 export type OutcomeTextId =
   | 'sunk' | 'sunkSub' | 'surrender' | 'robbedSub' | 'robbedMendSub' | 'fullSub' | 'fullMendSub' | 'sparedSub' | 'noCargoSub' | 'drawn' | 'drawnSub' | 'yielded' | 'yieldedSub' | 'yieldedNone'
-  | 'lostOverrun' | 'lostTimber' | 'lostGoods' | 'lostBoth' | 'lostNoTimber' | 'lostScattered' | 'wake' | 'wakeSub'
+  | 'lostOverrun' | 'lostTimber' | 'lostGoods' | 'lostBoth' | 'lostCoins' | 'lostNoTimber' | 'lostScattered' | 'wake' | 'wakeSub'
   | 'foundSome' | 'foundNone' | 'lostSome' | 'lostNone' | 'nobodyAboard'
   | 'hintNext' | 'hintSkip' | 'hintKeys' | 'skip' | 'tapNext'
 
@@ -26,6 +26,7 @@ export const OUTCOME_TEXT: Record<OutcomeTextId, string> = {
   lostTimber: 'The pirates take your lumber',
   lostGoods: 'The pirates take your supplies', // Q662 slice 3
   lostBoth: 'The pirates take your lumber and supplies',
+  lostCoins: 'They take {n} {coin} from your purse', // Q750: a ship sunk by the pirate line pays the price of a full repair
   lostNoTimber: 'The pirates search the hold and find it empty',
   lostScattered: 'Your passengers are scattered across the sands', // (Q608: only travellers scatter; alone aboard, this line is left out)
   wake: 'You wake in {village}',

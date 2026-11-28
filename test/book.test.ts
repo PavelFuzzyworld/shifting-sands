@@ -164,6 +164,7 @@ describe('the Ship tab\'s hull (Q376 slice 2)', () => {
     expect(bookInfoRows('ship', { ...info(), vessel: 'dinghy', hull: { now: 9, max: 12 } }).map((r) => r.id)).not.toContain('hull')
     expect(bookInfoRows('ship', { ...info(), vessel: 'ship' }).map((r) => r.id)).not.toContain('hull')
     expect(ship.map((r) => r.note ?? '')).not.toContain('soon')
+    expect(bookInfoRows('ship', { ...info(), vessel: 'sailboat', hull: { now: 5, max: 5 } }).find((r) => r.id === 'hull')).toMatchObject({ note: '5 of 5' }) // (Q750: the sailboat has a hull too)
   })
 })
 

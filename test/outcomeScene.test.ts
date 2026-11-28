@@ -116,6 +116,8 @@ describe('the summary line', () => {
     expect(lossBeats({ ...info, at: ['A', 'B', 'C'] })[4]!.text).toMatch(/A, B and elsewhere/)
     expect(lossBeats({ ...info, pickedUp: 0, at: [] })[4]!.text).toMatch(/Nobody was picked up/)
     expect(lossBeats({ ...info, lost: 0 })[4]!.sub).toMatch(/Nobody is lost/)
+    expect(lossBeats(info)[1]!.sub).toBeUndefined(); expect(lossBeats({ ...info, coins: 0 })[1]!.sub).toBeUndefined()
+    expect(lossBeats({ ...info, coins: 30 })[1]!.sub).toMatch(/30 .*from your purse/) // (Q750: a ship sunk by the pirate line pays a full repair)
     const alone = { ...info, pickedUp: 0, lost: 0, at: [] }
     expect(lossBeats(alone).map((b) => b.text)).not.toContain(lossBeats(info)[2]!.text) // (Q608: alone aboard: no scattering line)
     expect(lossBeats(alone)).toHaveLength(4); expect(lossBeats(alone)[3]!.text).toMatch(/alone/)

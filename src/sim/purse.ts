@@ -61,6 +61,13 @@ export function repairQuote(now: number, max: number, coins: number, perPoint: n
   return { points, cost, ok: points > 0 && Math.max(0, coins) >= cost, full: points === gap }
 }
 
+/** Q750 (Pavel 2026-11-28): what a FULL repair of a hull costs at a dock: every pack from `now` to `max` at `perPoint` per point (the sailboat 0 -> 5 = two packs of 15 = 30; a whole hull = 0). What a ship sunk by a ship of the pirate line pays: the caller takes at most the purse. */
+export function fullRepairCost(now: number, max: number, perPoint: number, pack: number = TUNING.money.repairPack): number {
+  let cost = 0, at = Math.floor(now), guard = 0
+  while (at < Math.floor(max) && guard++ < 1000) { const q = repairQuote(at, max, Infinity, perPoint, pack); if (q.points <= 0) break; cost += q.cost; at += q.points }
+  return cost
+}
+
 /** What the pirates take of the coins on a yield: floor(coins x TUNING.money.yieldShare x the hand-over discount of the player's Fighter level, Q657 S2: 10 % less per level above 1). */
 export const yieldShareOf = (fighter = 1): number => TUNING.money.yieldShare * handOverMul(fighter)
 export const yieldCoins = (coins: number, fighter = 1): number => Math.floor(Math.max(0, coins) * yieldShareOf(fighter) + 1e-9)

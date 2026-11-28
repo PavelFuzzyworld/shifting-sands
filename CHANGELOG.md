@@ -4,6 +4,8 @@
 
 - The pause menu's Version row (switch between the released and the upcoming copy of the game) is gone: the game is on itch.io now (Q752).
 
+- The sailboat now has a hull (5 points, shown above the speed bar, hurt by storms, repaired at a dock). A ship of the pirate line no longer seizes it: it opens fire and tries to sink it. The sailboat cannot fight back (no aim panel or fight actions): sail away, and past 160 m you are clear. Inside the pirate line's storm zone the storm slows the sailboat (about 9.75 m/s, slower than a line ship's 11), so the line stays closed. Any ship sunk by a ship of the line also loses the coins of a full dock repair (sailboat 30, small ship 45, medium ship 60, large ship 90), never more than the purse holds. The dinghy is ignored by every pirate (Q750).
+
 - The source code is now on GitHub (github.com/PavelFuzzyworld/shifting-sands): the About tab's Source code row opens it. The itch.io version is built there too.
 
 - Debug mode (local runs only) lost four keys that are fully tested and no longer needed: build the next dock, perfect world on / off, the performance test burn cycle and the dust cycle (Q751). The `?burn=N` address option stays.

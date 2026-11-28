@@ -102,9 +102,8 @@ describe('the wiring in main.ts (free sailing only: nothing is saved in Utopia o
     const wake = src.slice(src.indexOf('function wakeUp'), src.indexOf('function repairHull'))
     expect(wake.indexOf('clearFight(')).toBeGreaterThan(-1)
     expect(wake.indexOf('clearFight(')).toBeLessThan(wake.indexOf('saveRunNow()'))
-    // Q518: a line ship's catch has no fight to keep saved: the loss itself is marked until the wake, and a reload starts it again
-    const seized = src.slice(src.indexOf('function seizedByLine'), src.indexOf('function saveFightNow'))
-    expect(seized.indexOf('saveLossPending(')).toBeGreaterThan(-1); expect(seized.indexOf('saveLossPending(')).toBeLessThan(seized.indexOf('startLoss()'))
+    // Q518 / Q750: a line ship no longer seizes the sailboat: it opens a real fight (no seizedByLine, no new pending marker); an old save's marker is still replayed
+    expect(src).not.toMatch(/seizedByLine/); expect(src).not.toMatch(/\bsaveLossPending\(/)
     expect(wake).toMatch(/clearLossPending\(/); expect(src).toMatch(/loadLossPending\(world\.seed\)[^\n]*pendingLoss = lossReplays\(/); expect(src.slice(src.indexOf('function endBattle'), src.indexOf('function canMeet'))).toMatch(/clearLossPending\(/); expect(src).toMatch(/if \(pendingLoss && .*startLoss\(\)/)
     expect(src).toMatch(/if \(r\.pirate === 'robbed'\) \{ notify\(earnCoins\('loot'/) // (Pavel 2026-11-20: the strongbox coins come aboard even with a full hold)
     expect(src).toMatch(/saveDockProgressNow\(\); savePiratesNow\(\); saveRunNow\(\); notify\(`\$\{battleText\('salvaged'/)
@@ -138,7 +137,7 @@ describe('an unarmed vessel has no cannon zone, no Aim hint and no Square (Q497,
     expect(src.slice(src.indexOf('function canFight'), src.indexOf('function canFight') + 200)).toMatch(/vesselCls\(\)\.guns/)
     expect(src.slice(src.indexOf('function drawCannonZonesNow'), src.indexOf('function drawCannonZonesNow') + 500)).toMatch(/!vesselCls\(\)\.guns/)
     expect(src).toMatch(/fightHudUp = .*fight\.on && !!vesselCls\(\)\.guns && !questsOpen/); expect(src).toMatch(/else if \(fightHudUp\) drawFightHud/); expect(src).toMatch(/aimNow && vesselCls\(\)\.guns && !touchWidgets\(\)/)
-    expect(src.slice(src.indexOf('function makeFight'), src.indexOf('function makeFight') + 200)).toMatch(/!vesselCls\(\)\.guns/)
+    expect(src.slice(src.indexOf('function makeFight'), src.indexOf('function makeFight') + 200)).toMatch(/!hasHull\(playerVessel\)/); expect(src.slice(src.indexOf('function openAim'), src.indexOf('function openAim') + 300)).toMatch(/if \(!vesselCls\(\)\.guns\) return/) // (Q750: the sailboat fights without a panel)
     expect(src).toMatch(/touch\.aimOn = !!aimNow && !glass\.on/) // (aimNow is only set while canFight(): no AIM button for a pirate either; Q678: photos are taken in the spyglass, the AIM button is only the pirate aim)
   })
 })
@@ -192,5 +191,22 @@ describe('the Supplies in a loss and a yield (Q662, main.ts wiring)', () => {
     const buy = src.slice(src.indexOf('function buySupplies'), src.indexOf('function sellSupplies')), sell = src.slice(src.indexOf('function sellSupplies'), src.indexOf('function hireHere'))
     expect(buy.indexOf('savePurseNow()')).toBeGreaterThan(-1); expect(buy.indexOf('savePurseNow()')).toBeLessThan(buy.indexOf('saveCargoNow()'))
     expect(sell.indexOf('saveCargoNow()')).toBeGreaterThan(-1); expect(sell.indexOf('saveCargoNow()')).toBeLessThan(sell.indexOf('savePurseNow()'))
+  })
+})
+
+describe('Q750: the line ship fires on the sailboat (main.ts wiring)', () => {
+  const src = readFileSync('src/main.ts', 'utf8')
+  it('the trigger opens a real fight for a hull with no guns; the line hunts only a vessel with a hull; the unarmed fight ends in the settlement with no panel', () => {
+    expect(src).toMatch(/canMeet\(\) && !canFight\(\) && hasHull\(playerVessel\) && !piratesCalm\(\)\) \{ const t = fightTrigger\(pirates, sim\)\.find\(\(q\) => isLineBand\(q\.id\)\); if \(t\) \{[^\n]*makeFight\(t, battleSeedOf\(SEED, t\)\); beginFight\(\)/)
+    expect(src).toMatch(/huntLine: otherPiratesMayHunt\(canMeet\(\) && hasHull\(playerVessel\)/)
+    const over = src.slice(src.indexOf('function fightOver'), src.indexOf('function doAimAction'))
+    expect(over).toMatch(/unarmed = !vesselCls\(\)\.guns/); expect(over).toMatch(/o\.how === 'escaped' && \(!SCENE \|\| unarmed\)/); expect(over).toMatch(/if \(unarmed\) \{ if \(shipOf\(F\.f, 'you:0'\)\?\.status === 'sunk' && battleView && !battleView\.sunkDone\('you:0'\)\) return; saveFightNow\(\); resolveBattle\(\); return \}/)
+    expect(src.slice(src.indexOf('function resumeFight'), src.indexOf('function savePiratesNow'))).toMatch(/!hasHull\(playerVessel\)[^\n]*\n[\s\S]*lineFires/)
+  })
+  it('a loss to a ship of the line takes a full repair price: counted at the sinking, taken at the wake, never more than the purse', () => {
+    expect(src).toMatch(/const lineLossCoins = \(\): number => Math\.min\(purse\.coins, fullRepairCost\(0, hullMax\(playerVessel\), repairPointNow\(\)\)\)/)
+    expect(src).toMatch(/if \(st\.wake\) \{ startLoss\(isLineBand\(p\.id\) \? lineLossCoins\(\) : 0\); return \}/)
+    const wake = src.slice(src.indexOf('function wakeUp'), src.indexOf('function repairHull'))
+    expect(wake).toMatch(/if \(sc\?\.fine\) \{ purse = loseCoins\(purse, sc\.fine\)\.purse; savePurseNow\(\) \}/)
   })
 })

@@ -10,7 +10,7 @@ export const SAIL_TIPS_TEXT: Record<SailTipsTextId, string> = {
   skills: 'Your skills are in the Logbook, on the Crew tab: you have {points} points to spend.', // Q657 (Pavel 2026-11-23: the first sail says the Logbook holds the info and that you have 6 points to spend)
   skillsDone: 'Your skills are in the Logbook, on the Crew tab.', // (the points are all spent: a game that spent them before this line was shown)
   map: '{map} opens the world map.',
-  pirates: 'Pirates leave small sailboats like this one alone. A ship with cannons is another matter.',
+  pirates: 'Pirates leave small sailboats like this one alone, but the pirate line in the south-west fires on anything. A ship with cannons is another matter.',
   reply: 'Set sail',
   // touch: the buttons' names
   touchControls: 'The ? button',
