@@ -4,10 +4,10 @@
 import { Color, drawRect, vec2 } from 'littlejsengine'
 import { menuFooter } from '../input/bindings.ts'
 import type { PadFamily } from '../input/padLayouts.ts'
-import { MENU_TABS, layoutRows, SOUND_TEXT_SLOTS, stepCount, stepIndex, stepStates, LEVEL_ROWS, isTrackItem, trackStem, aboutTextRect, menuLayout, layoutTail, menuPanel, menuRow, rowShown, menuTabRect, stripGlyphW, type MenuItem, type DeviceMode, type MenuState, type PanelMode } from '../sim/pauseMenu.ts'
+import { MENU_TABS, regionOf, layoutRows, SOUND_TEXT_SLOTS, stepCount, stepIndex, stepStates, LEVEL_ROWS, isTrackItem, trackStem, aboutTextRect, menuLayout, layoutTail, menuPanel, menuRow, rowShown, menuTabRect, stripGlyphW, type MenuItem, type DeviceMode, type MenuState, type PanelMode } from '../sim/pauseMenu.ts'
 import { CHANNEL_TEXT, DEVICE_MODE_NAMES, MENU_TAB_NAMES, PANEL_MODE_NAMES, TRAVEL_TEXT } from '../content/menu.ts'
 import { channelOf, otherChannel, type Channel } from '../sim/channel.ts'
-import { ABOUT_SECTIONS, ABOUT_TEXT, MUSIC_MENU_TEXT, MUSIC_RENDER_CREDIT, TRACKS, fillAbout } from '../content/about.ts'
+import { ABOUT_SECTIONS, ABOUT_TEXT, MUSIC_AREA_NAME, MUSIC_INSTRUMENT_MENU, MUSIC_INSTRUMENT_TEXT, MUSIC_MENU_TEXT, MUSIC_RENDER_CREDIT, TRACKS, fillAbout } from '../content/about.ts'
 import { drawGlyph } from './controlsOverlay.ts'
 import { padGlyphId } from './glyphs.ts'
 import { layoutRow, rowKind } from '../sim/pauseMenuRows.ts'
@@ -60,9 +60,9 @@ export interface MenuView {
 }
 
 // (Q615: the performance report row is local-runs only (src/main.ts reportAvail); its labels are empty in a build, so no 'performance report' text ships)
-const LABEL: Record<MenuItem, string> = { resume: 'Resume', worldMap: 'World map', travel: TRAVEL_TEXT.row, exit: 'Exit to main menu', allSound: 'All sound', musicOn: 'Music on', sound: 'Sound', music: 'Music', musicEngine: 'Music engine', musicAll: 'All pieces', strength: 'Rumble', invert: 'Invert vertical look', lanterns: 'Ship lanterns', minimap: 'Minimap', minimapNorth: 'Minimap north up', compass: 'Compass strip', ao: 'Ambient occlusion', quality: 'Quality', controlsView: 'Controls shown', controllerView: 'Controller shown', tilt: 'Tilt steering', fullscreen: 'Fullscreen', scene: 'Scene', perfReport: import.meta.env.DEV ? 'Send performance report' : '', aboutText: '', source: ABOUT_TEXT.source, diary: ABOUT_TEXT.diary, channel: CHANNEL_TEXT.label, reload: 'Reload page to pick up new changes' }
+const LABEL: Record<MenuItem, string> = { resume: 'Resume', worldMap: 'World map', travel: TRAVEL_TEXT.row, exit: 'Exit to main menu', allSound: 'All sound', musicOn: 'Music on', sound: 'Sound', music: 'Music', musicEngine: 'Music engine', musicInstrument: MUSIC_INSTRUMENT_MENU.row, musicDunes: MUSIC_AREA_NAME.dunes, musicFlats: MUSIC_AREA_NAME.flats, musicBadlands: MUSIC_AREA_NAME.badlands, musicGreen: MUSIC_AREA_NAME.green, musicForest: MUSIC_AREA_NAME.forest, musicAll: 'All pieces', strength: 'Rumble', invert: 'Invert vertical look', lanterns: 'Ship lanterns', minimap: 'Minimap', minimapNorth: 'Minimap north up', compass: 'Compass strip', ao: 'Ambient occlusion', quality: 'Quality', controlsView: 'Controls shown', controllerView: 'Controller shown', tilt: 'Tilt steering', fullscreen: 'Fullscreen', scene: 'Scene', perfReport: import.meta.env.DEV ? 'Send performance report' : '', aboutText: '', source: ABOUT_TEXT.source, diary: ABOUT_TEXT.diary, channel: CHANNEL_TEXT.label, reload: 'Reload page to pick up new changes' }
 /** Short labels for the three-column touch layout (a very short screen, e.g. 667 x 300: src/sim/pauseMenu.ts menuLayout): narrower columns, smaller font. */
-export const COMPACT_LABEL: Record<MenuItem, string> = { resume: 'Resume', worldMap: 'Map', travel: TRAVEL_TEXT.rowCompact, exit: 'Main menu', allSound: 'All sound', musicOn: 'Music on', sound: 'Sound', music: 'Music', musicEngine: 'Music engine', musicAll: 'All', strength: 'Rumble', invert: 'Invert look', lanterns: 'Lanterns', minimap: 'Minimap', minimapNorth: 'North up', compass: 'Compass', ao: 'Occlusion', quality: 'Quality', controlsView: 'Shown', controllerView: 'Controller', tilt: 'Tilt', fullscreen: 'Fullscreen', scene: 'Scene', perfReport: import.meta.env.DEV ? 'Send report' : '', aboutText: '', source: ABOUT_TEXT.source, diary: ABOUT_TEXT.diary, channel: CHANNEL_TEXT.label, reload: 'Reload page' }
+export const COMPACT_LABEL: Record<MenuItem, string> = { resume: 'Resume', worldMap: 'Map', travel: TRAVEL_TEXT.rowCompact, exit: 'Main menu', allSound: 'All sound', musicOn: 'Music on', sound: 'Sound', music: 'Music', musicEngine: 'Music engine', musicInstrument: MUSIC_INSTRUMENT_MENU.row, musicDunes: MUSIC_AREA_NAME.dunes, musicFlats: MUSIC_AREA_NAME.flats, musicBadlands: MUSIC_AREA_NAME.badlands, musicGreen: MUSIC_AREA_NAME.green, musicForest: MUSIC_AREA_NAME.forest, musicAll: 'All', strength: 'Rumble', invert: 'Invert look', lanterns: 'Lanterns', minimap: 'Minimap', minimapNorth: 'North up', compass: 'Compass', ao: 'Occlusion', quality: 'Quality', controlsView: 'Shown', controllerView: 'Controller', tilt: 'Tilt', fullscreen: 'Fullscreen', scene: 'Scene', perfReport: import.meta.env.DEV ? 'Send report' : '', aboutText: '', source: ABOUT_TEXT.source, diary: ABOUT_TEXT.diary, channel: CHANNEL_TEXT.label, reload: 'Reload page' }
 export const menuLabel = (item: MenuItem, compact = false): string => {
   if (isTrackItem(item)) { const t = TRACKS[trackStem(item)]; return t ? (compact ? t.title : `${t.title} - ${t.composer}`) : trackStem(item) } // (a piece: title - composer; the narrow touch layout: the title)
   return (compact ? COMPACT_LABEL : LABEL)[item]
@@ -87,6 +87,8 @@ export function menuValue(item: MenuItem, s: Settings, scene: string | undefined
     case 'minimapNorth': return s.minimapNorthUp ? 'On' : 'Off'
     case 'compass': return s.compass ? 'On' : 'Off'
     case 'musicEngine': return s.musicEngine === 'auto' ? 'Auto' : s.musicEngine === 'live' ? 'Live' : 'Recorded'
+    case 'musicInstrument': return s.musicInstrument === 'regions' ? (compact ? MUSIC_INSTRUMENT_MENU.regionsCompact : MUSIC_INSTRUMENT_MENU.regions) : MUSIC_INSTRUMENT_TEXT[s.musicInstrument] // (Q735)
+    case 'musicDunes': case 'musicFlats': case 'musicBadlands': case 'musicGreen': case 'musicForest': return MUSIC_INSTRUMENT_TEXT[s.musicRegions[regionOf(item)!]]
     case 'ao': return s.ambientOcclusion === 'auto' ? 'Auto' : s.ambientOcclusion === 'on' ? 'On' : 'Off'
     case 'quality': return compact ? qualityLabel(s.quality, qualityLevel).replace('medium', 'med') : qualityLabel(s.quality, qualityLevel)
     case 'perfReport': case 'source': case 'diary': case 'aboutText': return ''
@@ -196,7 +198,7 @@ export function aboutTextMetrics(v: MenuView): { box: ReturnType<typeof aboutTex
   const touch = v.touch === true, a = aboutLines(v, menuLayout(v.w, v.h, touch, v.scale ?? 1, layoutRows(touch, v.items), v.menu.scroll, layoutTail(v.items)), touch)
   return { box: a.box, max: a.max, lineH: a.lineH }
 }
-/** Q646: the About text, from line `aboutTop`, as many lines as the box shows; a scroll bar at the box's right edge when it does not all fit (like the Sound tab's, Q596); focused (the 'aboutText' row selected), the box gets the selected row's gold frame. */
+/** Q646: the About text, from line `aboutTop`, as many lines as the box shows; a scroll bar at the box's right edge when it does not all fit (like the Music tab's, Q596); focused (the 'aboutText' row selected), the box gets the selected row's gold frame. */
 function drawAboutText(v: MenuView, lay: ReturnType<typeof menuLayout>, touch: boolean, focused: boolean): void {
   const a = aboutLines(v, lay, touch), box = a.box, s = lay.s
   if (focused) { const t = Math.max(2, 3 * s), c = ABOUT_FRAME; for (const [x, y, w, h] of [[box.x, box.y, box.w, t], [box.x, box.y + box.h - t, box.w, t], [box.x, box.y, t, box.h], [box.x + box.w - t, box.y, t, box.h]] as const) drawRect(vec2(x + w / 2, y + h / 2), vec2(w, h), c, 0, false, true) }
@@ -210,7 +212,7 @@ function drawAboutText(v: MenuView, lay: ReturnType<typeof menuLayout>, touch: b
   }
 }
 
-/** The Sound tab's piece list: the selected piece's score credit and the shared sound credit, in the free row after the list (Pavel, 2026-11-18: correct attribution for every piece). */
+/** The Music tab's piece list (Q735; the Sound tab's before): the selected piece's score credit and the shared sound credit, in the free row after the list (Pavel, 2026-11-18: correct attribution for every piece). */
 function drawPieceCredit(v: MenuView, lay: ReturnType<typeof menuLayout>): void {
   const n = v.items.length, last = v.items[n - 1]
   if (!last || !isTrackItem(last)) return

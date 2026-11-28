@@ -7,7 +7,7 @@ import { isTrackItem, type MenuItem } from './pauseMenu.ts'
 /** action = a label only (Reset shows its "Press again" note at the right; Version its copy's name, then the confirm note); toggle = a check box; picker = arrows round the value; level = a picker with a slider (Sound, Rumble); a picker with `steps` (its option count, Q527) also has a stepped slider when there is room. */
 export type RowKind = 'action' | 'toggle' | 'picker' | 'level'
 export function rowKind(item: MenuItem): RowKind {
-  if (isTrackItem(item)) return 'toggle' // a piece's check box (Sound tab)
+  if (isTrackItem(item)) return 'toggle' // a piece's check box (Music tab)
   switch (item) {
     case 'resume': case 'worldMap': case 'exit': case 'perfReport': case 'source': case 'diary': case 'aboutText': case 'channel': case 'reload': case 'musicAll': return 'action'
     case 'invert': case 'minimapNorth': case 'compass': case 'tilt': case 'fullscreen': case 'allSound': case 'musicOn': return 'toggle'

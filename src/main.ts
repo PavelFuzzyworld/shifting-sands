@@ -149,7 +149,7 @@ import { fitSize, fitText, hudLayout, hullBar, speedBand, speedBar, messageSlot,
 import { hasDockProgress, clearLogs, loadLogs, saveLogs, clearEvents, loadEvents, saveEvents, clearDockProgress, loadDockProgress, saveDockProgress, clearWaypoint, loadWaypoint, saveWaypoint, loadPerfSave, savePerfSave, clearFelled, clearProgress, clearRescue, clearTrails, loadAgents, saveAgents, clearAgents, loadFelled, loadRescue, saveRescue, loadOwed, saveOwed, loadMet, saveMet, loadProgress, loadRun, loadTraffic, clearRun, clearTraffic, saveFelled, saveProgress, saveRun, saveTraffic, loadTrails, saveTrails, loadWeather, saveWeather, clearWeather, loadTrains, saveTrains, clearTrains, loadPlayerLogo, savePlayerLogo, clearPlayerLogo, loadVessel, saveVessel, clearVessel, loadStory, saveStory, clearStory, loadAlmanac, saveAlmanac, clearAlmanac } from './mapStore.ts'
 import { cameraFromSave, cameraToSave, freeSailingStart, shipFromRun, usableRun, type RideSave } from './sim/runState.ts'
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, type Settings } from './settings.ts'
-import { ABOUT_SCROLL_STEP, MENU_TABS, reportOffered, followScroll, layoutRows, layoutTail, menuSpareRect, showPieces, shownControls, shownFamily, type DeviceMode, keepSelection, CONFIRM_ROWS, menuBounds, menuHover, menuItems, menuLayout, menuPanel, menuPick, newMenu, stepMenu, type MenuInput } from './sim/pauseMenu.ts'
+import { ABOUT_SCROLL_STEP, MENU_TABS, reportOffered, followScroll, layoutRows, layoutTail, menuSpareRect, soundRows, shownControls, shownFamily, type DeviceMode, keepSelection, CONFIRM_ROWS, menuBounds, menuHover, menuItems, menuLayout, menuPanel, menuPick, newMenu, stepMenu, type MenuInput } from './sim/pauseMenu.ts'
 import { THIS_CHANNEL, aboutTextMetrics, drawPauseMenu, menuArrowAt, menuSliderAt } from './ui/pauseMenu.ts'
 import { hasSavedWorld, loadUi, saveUi } from './mapStore.ts'
 import { newTitle, resumeVillages, seenTrains, showTitle, stepResumeChoice, stepRideChoice, storyFinished, titleLayout, titleRows, titleSpec, TITLE_ORBIT, type TitleRowId } from './sim/titleMenu.ts'
@@ -159,7 +159,7 @@ import { stepMapHold, stepTravelChoice, travelPlaces, travelRows, type MapHold, 
 import { userPaused, type UiState } from './sim/uiRestore.ts'
 import { drawNowPlaying } from './ui/nowPlaying.ts'
 import { channelUrl, otherChannel } from './sim/channel.ts'
-import { ABOUT_TEXT, DIARY_URL, SOURCE_URL, MUSIC_AREA_TEXT, TRACKS, fillAbout } from './content/about.ts'
+import { ABOUT_TEXT, DIARY_URL, SOURCE_URL, MUSIC_AREA_NAME, MUSIC_INSTRUMENT_TEXT, TRACKS, fillAbout } from './content/about.ts'
 import { formatReport } from './sim/perfReport.ts'
 import type { Wind } from './sim/wind.ts'
 import { drawControlsPanel, drawGlyph } from './ui/controlsOverlay.ts'
@@ -274,7 +274,7 @@ import { directionAt, legDashes, pointAt, worldSeedFor, type Route } from './sim
 import { fovForSpeed, smoothFov } from './sim/fov.ts'
 import { crunchPulse, hitPulse, shipFeel, shipMotion } from './input/shipHaptics.ts'
 import { createAudio } from './audio/engine.ts'
-import { MUSIC_HOME, areaInstrument, newMusicAreaState, seedMusicArea, stepMusicArea } from './sim/musicArea.ts'
+import { AREA_HOME, areaKindAt, instrumentFor, newMusicAreaState, seedMusicArea, stepMusicArea } from './sim/musicArea.ts'
 import { menuSound, newUiSoundState, uiGain, uiSoundFor, type UiSound } from './audio/uiSounds.ts'
 import { audioMix, crunchFor, masterGain, musicGain, quietShip, quietWorld, stepQuiet, thumpFor, type AudioMix } from './audio/mix.ts'
 import { createHaptics, type Actuator } from './input/haptics.ts'
@@ -4852,8 +4852,8 @@ function uiRestore(): void {
   if (SCENE || !world || titleUp) return // (the main menu is up: a stale record from this tab must not open a screen under it)
   const s = loadUi(world.seed, 99)
   if (!s) return
-  menuListPrev = menuItems(touchWidgets(), reportAvail(), 0, showPieces(settings), DEBUG_OK, updateReady(), travelPlacesNow().length > 0)
-  if (s.screen === 'pause') { menu.tab = s.tab ?? 0; menu.sel = Math.min(s.sel, menuItems(touchWidgets(), reportAvail(), menu.tab, showPieces(settings), DEBUG_OK, updateReady(), travelPlacesNow().length > 0).length - 1); menuTabPrev = menu.tab; menuListPrev = menuItems(touchWidgets(), reportAvail(), menu.tab, showPieces(settings), DEBUG_OK, updateReady(), travelPlacesNow().length > 0); pause.paused = true; stopRumble() } else {
+  menuListPrev = menuItems(touchWidgets(), reportAvail(), 0, soundRows(settings), DEBUG_OK, updateReady(), travelPlacesNow().length > 0)
+  if (s.screen === 'pause') { menu.tab = s.tab ?? 0; menu.sel = Math.min(s.sel, menuItems(touchWidgets(), reportAvail(), menu.tab, soundRows(settings), DEBUG_OK, updateReady(), travelPlacesNow().length > 0).length - 1); menuTabPrev = menu.tab; menuListPrev = menuItems(touchWidgets(), reportAvail(), menu.tab, soundRows(settings), DEBUG_OK, updateReady(), travelPlacesNow().length > 0); pause.paused = true; stopRumble() } else {
     pause.paused = s.pausedBefore
     openMap()
     if (s.zoom !== undefined) mapView.zoom = s.zoom
@@ -5499,7 +5499,7 @@ function cursorFor(want: string): string {
 }
 const setCursor = (c: string): void => { if (c !== cursorNow) { cursorNow = c; try { document.body.style.cursor = c } catch { /* no DOM */ } } }
 let menuListPrev = menuItems(false, false, 0, false, DEBUG_OK, updateReady()), menuTabPrev = 0 // the row list the selection index refers to (and the tab it belongs to)
-const pauseItems = (touch = touchWidgets()): ReturnType<typeof menuItems> => menuItems(touch, reportAvail(), menu.tab, showPieces(settings), DEBUG_OK, updateReady(), travelPlacesNow().length > 0) // the rows of the open tab (Q655: the Travel row only while there is a place to go)
+const pauseItems = (touch = touchWidgets()): ReturnType<typeof menuItems> => menuItems(touch, reportAvail(), menu.tab, soundRows(settings), DEBUG_OK, updateReady(), travelPlacesNow().length > 0) // the rows of the open tab (Q655: the Travel row only while there is a place to go)
 /** Rumble strength (percent) times the tuning master gain, while the window is in front. */
 const hapticsScale = (): number => (document.hasFocus() && !document.hidden ? TUNING.haptics.master * settings.rumbleStrength / 100 : 0)
 /** Makes `next` the current settings: applies them to the game and saves them when they changed. */
@@ -5808,9 +5808,9 @@ function updateMusicArea(): void {
   const dt = musicAreaAcc
   musicAreaAcc = 0
   const live = world && !titleUp && !TERRAIN_DUNES() ? world : null
-  const target = live ? areaInstrument(SEED, sim.x, sim.z) : MUSIC_HOME
+  const target = live ? areaKindAt(SEED, sim.x, sim.z) : AREA_HOME
   if (live !== musicAreaWorld) { musicAreaWorld = live; seedMusicArea(musicAreaState, target) } // (a world has just loaded, or the title screen was left: start in the ground's own instrument, no 6 s of harp first)
-  audio.setMusicArea(stepMusicArea(musicAreaState, target, dt))
+  audio.setMusicArea(instrumentFor(stepMusicArea(musicAreaState, target, dt), settings.musicInstrument, settings.musicRegions)) // (Q735: the player's instrument for the area, or one for the whole game; a change in the menu crossfades at the next lookup)
 }
 function gameUpdateBody(): void {
   // LittleJS calls gameUpdate at a fixed 60 Hz, so one update = one sim tick.
@@ -6551,7 +6551,7 @@ function toastSlot(W: number, H: number, toast: string): MessageSlot {
   if (pause.paused) {
     if (touchWidgets() && touchDom) return { cx: W / 2, cy: Math.min(H - 20, (menuBounds(menuLay(true)).bottom + H) / 2), maxW: W, text: toast, size: 34, lines: 1 }
     const l = menuLay(false), below = Math.max(420 * l.s, l.top + l.count * l.rowH + 52 * l.s)
-    if (below + 20 > H) return messageSlot(L, 'map', toast) // (Q596: the scrolled Sound tab fills the window: no room under the panel, so the toast goes to the top)
+    if (below + 20 > H) return messageSlot(L, 'map', toast) // (Q596: a scrolled tab (the Music tab's pieces) fills the window: no room under the panel, so the toast goes to the top)
     return { cx: W / 2, cy: below, maxW: W, text: toast, size: 34, lines: 1 } // below the footer line
   }
   return messageSlot(L, anyMenu() || questsOpen ? 'hub' : 'play', toast)
@@ -6735,7 +6735,7 @@ function gameRenderPostBody(): void {
     if (box.h > 4 * l.rowH) drawControlsPanel(shownFamily(menu.device, family), padPressed, dpadDirection, DEBUG_OK && shownControls(menu.panel, controlsT) === 'debug', undefined, DEBUG_OK, box, cameraNow()) // (a window too short for the room: no picture)
   }
   { const tr = pause.paused && !pause.map ? audio.musicPlaying() : null, track = tr ? TRACKS[tr] : undefined // the piece playing, upper left of the pause screen (Pavel, 2026-11-16)
-    const inst = track ? audio.musicInstrument() : null, area = inst ? `${MUSIC_AREA_TEXT[inst].instrument} · ${MUSIC_AREA_TEXT[musicAreaState.shown].area}` : undefined // (Q730: the instrument heard and the area the music follows; the piano heard in the dunes on a fallback says so)
+    const inst = track ? audio.musicInstrument() : null, area = inst ? `${MUSIC_INSTRUMENT_TEXT[inst]} · ${MUSIC_AREA_NAME[musicAreaState.shown]}` : undefined // (Q730: the instrument heard and the area the music follows; the piano heard in the dunes on a fallback says so)
     if (track) { const touch = touchWidgets(); drawNowPlaying(W, H, menuPanel(menuLay(touch), W, touch), touch ? (touchDom?.layout().scale ?? 1) : Math.max(0.5, Math.min(W / 1280, H / 720)), track, area) } }
   if (TUNING.ship.windEnabled && !pause.map && !cine) drawWindCompass(110, H - 120)
   const touchPaused = touchWidgets() && pause.paused // the touch pause menu fills the screen: no clock or speed over its rows

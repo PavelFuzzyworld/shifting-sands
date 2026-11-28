@@ -4,22 +4,30 @@ import { STRENGTH_STEP, clampStrength, clampVolume, clampMusicVolume, DEFAULT_SE
 import { LANTERN_MODES, stepLanternMode } from './shipLanterns.ts'
 import { AO_MODES, stepAoMode } from './ambientOcclusion.ts'
 import { MUSIC_ENGINE_MODES, stepMusicEngine } from './musicEngine.ts'
+import { AREA_KINDS, INSTRUMENT_CHOICES, INSTRUMENT_ORDER, stepInstrument, stepInstrumentChoice, type AreaKind } from './musicArea.ts'
 import { MINIMAP_MODES, stepMinimapMode } from './minimapView.ts'
 import { QUALITY_MODES, stepQualityMode } from './quality.ts'
 import { stepFromFrac } from './uiKit.ts'
 import { disarm, stepMenu as stepCore, stepTab, type MenuRow, type MenuSpec } from './menuList.ts'
 import { TRACKS } from '../content/about.ts'
 
-/** A piece's check box row in the Sound tab (Pavel, 2026-11-18): `track:<file stem>`. */
+/** A piece's check box row in the Music tab (Pavel, 2026-11-18): `track:<file stem>`. */
 export type TrackItem = `track:${string}`
 export const trackItem = (stem: string): TrackItem => `track:${stem}`
 export const isTrackItem = (i: MenuItem): i is TrackItem => i.startsWith('track:')
 export const trackStem = (i: TrackItem): string => i.slice(6)
-export type MenuItem = 'resume' | 'worldMap' | 'travel' | 'exit' | 'allSound' | 'musicOn' | 'sound' | 'music' | 'musicEngine' | 'musicAll' | TrackItem | 'strength' | 'invert' | 'lanterns' | 'minimap' | 'minimapNorth' | 'compass' | 'ao' | 'quality' | 'controlsView' | 'controllerView' | 'tilt' | 'fullscreen' | 'scene' | 'perfReport' | 'aboutText' | 'source' | 'diary' | 'channel' | 'reload'
+/** Q735: one row per area kind under the Instrument row (shown while it is 'By region'): that area's instrument. */
+export type RegionItem = 'musicDunes' | 'musicFlats' | 'musicBadlands' | 'musicGreen' | 'musicForest'
+export const REGION_ITEM: Readonly<Record<AreaKind, RegionItem>> = { dunes: 'musicDunes', flats: 'musicFlats', badlands: 'musicBadlands', green: 'musicGreen', forest: 'musicForest' }
+const REGION_ITEMS: readonly RegionItem[] = AREA_KINDS.map((k) => REGION_ITEM[k])
+/** The area kind of a region row (undefined: not one). */
+export const regionOf = (item: MenuItem): AreaKind | undefined => AREA_KINDS.find((k) => REGION_ITEM[k] === item)
+export type MenuItem = 'resume' | 'worldMap' | 'travel' | 'exit' | 'allSound' | 'musicOn' | 'sound' | 'music' | 'musicEngine' | 'musicInstrument' | RegionItem | 'musicAll' | TrackItem | 'strength' | 'invert' | 'lanterns' | 'minimap' | 'minimapNorth' | 'compass' | 'ao' | 'quality' | 'controlsView' | 'controllerView' | 'tilt' | 'fullscreen' | 'scene' | 'perfReport' | 'aboutText' | 'source' | 'diary' | 'channel' | 'reload'
 
-/** Q362 (Pavel, 2026-11-16: "the pause menu is also very crowded, can we move the settings into different 'frames', and switch through the different frames using L1/R1"): the pause menu is five tabs (Game, Sound, Controls, Display, About). L1 / R1 (Q / E, Tab / Shift+Tab, a click or tap on the tab strip) switch. Tab names: src/content/menu.ts. */
-export type MenuTab = 'game' | 'sound' | 'controls' | 'display' | 'about'
-export const MENU_TABS: readonly MenuTab[] = ['game', 'sound', 'controls', 'display', 'about']
+/** Q362 (Pavel, 2026-11-16: "the pause menu is also very crowded, can we move the settings into different 'frames', and switch through the different frames using L1/R1"): the pause menu is six tabs (Game, Sound, Music (Q735), Controls, Display, About). L1 / R1 (Q / E, Tab / Shift+Tab, a click or tap on the tab strip) switch. Tab names: src/content/menu.ts. */
+export type MenuTab = 'game' | 'sound' | 'music' | 'controls' | 'display' | 'about'
+/** Q735 (Pavel 2026-11-27): the Music tab (the piece list) after Sound, so the Sound tab has room for the Instrument rows on a phone (whose menu does not scroll). */
+export const MENU_TABS: readonly MenuTab[] = ['game', 'sound', 'music', 'controls', 'display', 'about']
 /** The About tab (Pavel, 2026-11-16: "should we add an 'about' frame and just list all the info there?"): the What's new and Source code rows (they open their links), then the text (src/content/about.ts ABOUT_SECTIONS) as one more row, 'aboutText', drawn as a box ABOUT_TEXT_SLOTS row heights taller than a row.
  *  Q646 (Pavel 2026-11-23: "what about flattening the 'About' page to use the scrolling feature?"; the details "your call"): the text used to be six pages turned by a Page row; now it is one text that scrolls. With the text focused, D-pad / arrows up / down scroll it ABOUT_SCROLL_STEP lines (held = repeat, Q627); at its top / bottom they move on to the next row as usual. The mouse wheel over the text and a drag on it (mouse or finger) scroll it too. */
 export const ABOUT_TEXT_SLOTS = 3 // (the text box = its own row + 3 slots: the About tab keeps 6 rows, so the phone menu stays one column)
@@ -27,10 +35,13 @@ export const ABOUT_TEXT_SLOTS = 3 // (the text box = its own row + 3 slots: the 
 export const ABOUT_ROWS = 2
 /** Q646: lines one press of up / down scrolls the About text. */
 export const ABOUT_SCROLL_STEP = 2
+/** The Music tab (Pavel, 2026-11-18: the piece list; its own tab since Q735): Select all / Deselect all and one check box per piece (TRACKS order), built once (the list keeps its identity). Same rows for desktop and touch. */
+const MUSIC_PIECES: readonly MenuItem[] = ['musicAll', ...Object.keys(TRACKS).map(trackItem)]
 /** The rows of each tab (desktop). The touch menu adds Tilt steering (Controls) and Fullscreen (Display): they mean nothing with a pad or keys. */
 const TAB_ROWS: Record<MenuTab, readonly MenuItem[]> = {
   game: ['resume', 'worldMap', 'travel', 'exit', 'scene', 'reload', 'channel'], // travel (Q655): Travel to < village > (a value row; only while there is a place to go: `menuItems(..., travel)`; touch has it right after Resume); reload: dev only (Q490, Pavel 2026-11-20: "put the explicit 'reload page to pick up new changes' in the main menu"; the published build and touch drop it); worldMap: opens the map (Q419, 2026-11-18: every pad and device can reach it); channel: the Version row (stable / upcoming copy of the game; Q371); exit: Exit to main menu (Q379)
   sound: ['allSound', 'sound', 'musicOn', 'music', 'musicEngine'], // (Q349 S2: Music engine under the Music level)  (Q561, Pavel 2026-11-21: check boxes for all sound and for the music)
+  music: MUSIC_PIECES, // Q735 (Pavel 2026-11-27): the piece list has its own tab (it was under the Sound rows while music was on); shown whether the music is on or not
   controls: ['strength', 'invert', 'controlsView', 'controllerView'],
   display: ['lanterns', 'minimap', 'minimapNorth', 'compass', 'ao', 'quality'],
   about: ['diary', 'source', 'aboutText'], // (Q574: What's new = this version's developer-diary page; Q646: the text is the last row)
@@ -47,21 +58,25 @@ const LISTS = (rows: Record<MenuTab, readonly MenuItem[]>, report: boolean): rea
 /** Published builds have no debug mode (DEBUG_OK in main.ts), so no Controls shown row there: the panel always shows the regular controls (Pavel, 2026-11-18). */
 const PLAY_TAB_ROWS: Record<MenuTab, readonly MenuItem[]> = { ...TAB_ROWS, game: TAB_ROWS.game.filter((r) => r !== 'reload'), controls: TAB_ROWS.controls.filter((r) => r !== 'controlsView') }
 const TAB_LISTS = { desktop: LISTS(TAB_ROWS, false), desktopReport: LISTS(TAB_ROWS, true), desktopPlay: LISTS(PLAY_TAB_ROWS, false), desktopPlayReport: LISTS(PLAY_TAB_ROWS, true), touch: LISTS(TOUCH_TAB_ROWS, false), touchReport: LISTS(TOUCH_TAB_ROWS, true) }
-/** The Sound tab while music is on (Pavel, 2026-11-18): Select all / Deselect all and one check box per piece (TRACKS order), built once (the list keeps its identity). Same rows for desktop and touch. */
-const SOUND_WITH_PIECES: readonly MenuItem[] = [...TAB_ROWS.sound, 'musicAll', ...Object.keys(TRACKS).map(trackItem)]
+/** Q735: the Sound tab while music is on: the Instrument row under the engine (one instrument), or with one row per area under it ('By region'). */
+const SOUND_SINGLE: readonly MenuItem[] = [...TAB_ROWS.sound, 'musicInstrument']
+const SOUND_REGIONS: readonly MenuItem[] = [...TAB_ROWS.sound, 'musicInstrument', ...REGION_ITEMS]
+const isPieceList = (items: readonly MenuItem[]): boolean => items === MUSIC_PIECES
+/** What the Sound tab shows (the `pieces` argument of menuItems): false = music off or silent (no Instrument rows); true = one instrument; 'regions' = with the area rows. */
+export const soundRows = (s: { musicOn: boolean; musicVolume: number; musicInstrument: string }): boolean | 'regions' => (showPieces(s) ? (s.musicInstrument === 'regions' ? 'regions' : true) : false)
 /** The pieces list shows only while music is on and audible (the Music row is not Off). */
 export const showPieces = (s: { musicOn: boolean; musicVolume: number }): boolean => s.musicOn && s.musicVolume > 0
 /** Two text rows under the piece list (the selected piece's score credit) on top of the longest tab. */
 export const SOUND_TEXT_SLOTS = 2
-/** (The flat views leave out the Travel row (Q655): it shows only while there is a place to go, like the dev Reload row; `menuItems(..., travel)` adds it.) */
-const noTravel = (l: readonly MenuItem[]): MenuItem[] => l.filter((i) => i !== 'travel')
+/** (The flat views leave out the Travel row (Q655: it shows only while there is a place to go, like the dev Reload row; `menuItems(..., travel)` adds it) and the Music tab's piece list (Q735: the flat views are the settings rows, as before the pieces had a tab).) */
+const noTravel = (l: readonly MenuItem[]): MenuItem[] => l.filter((i) => i !== 'travel' && !MUSIC_PIECES.includes(i)) // (Q735: nor the Music tab's piece list, as before it had a tab: the flat views are the settings rows)
 const FLAT = { desktop: noTravel(TAB_LISTS.desktop.flat()), desktopReport: noTravel(TAB_LISTS.desktopReport.flat()), desktopPlay: noTravel(TAB_LISTS.desktopPlay.flat()), desktopPlayReport: noTravel(TAB_LISTS.desktopPlayReport.flat()), touch: noTravel(TAB_LISTS.touch.flat()), touchReport: noTravel(TAB_LISTS.touchReport.flat()) }
 /** All rows in tab order (a flat view of the desktop / touch menu; the game shows one tab at a time, see menuItems). */
 export const MENU_ITEMS: readonly MenuItem[] = FLAT.desktop
 export const TOUCH_MENU_ITEMS: readonly MenuItem[] = FLAT.touch
 /** The rows of tab number `tab` (an index into MENU_TABS; out of range = the first tab). Without `tab`: every row of every tab in tab order (a flat list for tests and tools; the game always passes the open tab). `debug` false (a published build): no Controls shown row and (Q731) no Scene row. */
-export function menuItems(touch: boolean, reportReady = false, tab?: number, pieces = false, debug = true, reload = true, travel = false): readonly MenuItem[] {
-  if (pieces && tab === MENU_TABS.indexOf('sound')) return SOUND_WITH_PIECES
+export function menuItems(touch: boolean, reportReady = false, tab?: number, pieces: boolean | 'regions' = false, debug = true, reload = true, travel = false): readonly MenuItem[] {
+  if (pieces && tab === MENU_TABS.indexOf('sound')) return pieces === 'regions' ? SOUND_REGIONS : SOUND_SINGLE
   const key = touch ? (reportReady ? 'touchReport' : 'touch') : debug ? (reportReady ? 'desktopReport' : 'desktop') : reportReady ? 'desktopPlayReport' : 'desktopPlay'
   const l = tab === undefined ? FLAT[key] : TAB_LISTS[key][tab] ?? TAB_LISTS[key][0]!
   const l2 = tab === undefined ? l : travel ? l : without(l, 'travel') // (the flat views never list Travel)
@@ -79,13 +94,14 @@ function without(l: readonly MenuItem[], item: MenuItem): readonly MenuItem[] {
   return t
 }
 /** The most rows any tab has (the layout is sized for it, so the panel keeps its size from tab to tab). */
-const tabRows = (touch: boolean, tab: MenuTab, t: number): number => menuItems(touch, true, t, false, false).length + (tab === 'about' ? ABOUT_TEXT_SLOTS : 0) // (sized for the PUBLISHED lists: the dev-only Reload page row (Q490) must not make the players' panel taller; a dev Game tab is one row longer, see layoutRows)
+const tabRows = (touch: boolean, tab: MenuTab, t: number): number => tab === 'music' ? 0 : menuItems(touch, true, t, false, false).length + // (Q735: the piece list is taller than any tab: only its own panel grows, layoutRows)
+  (tab === 'about' ? ABOUT_TEXT_SLOTS : 0) // (sized for the PUBLISHED lists: the dev-only Reload page row (Q490) must not make the players' panel taller; a dev Game tab is one row longer, see layoutRows)
 const MAX_ROWS = { desktop: Math.max(...MENU_TABS.map((tab, t) => tabRows(false, tab, t))), touch: Math.max(...MENU_TABS.map((tab, t) => tabRows(true, tab, t))) }
 export const maxTabRows = (touch: boolean): number => (touch ? MAX_ROWS.touch : MAX_ROWS.desktop) // (a constant per device: the layout asks every frame)
-/** The rows the layout is sized for while `items` are shown: the longest tab, except the Sound tab's piece list, which is taller than any tab (so only that tab's panel grows, rather than every tab's: on a short touch screen the other tabs would all fall back to two columns). */
-export const layoutRows = (touch: boolean, items: readonly MenuItem[]): number => (items === SOUND_WITH_PIECES ? Math.max(maxTabRows(touch), SOUND_WITH_PIECES.length + SOUND_TEXT_SLOTS) : Math.max(maxTabRows(touch), items.length)) // (items.length: a dev Game tab with both Reload page and Send report is 8 rows)
+/** The rows the layout is sized for while `items` are shown: the longest tab, except the Music tab's piece list (Q735; on the Sound tab before), which is taller than any tab (so only that tab's panel grows, rather than every tab's: on a short touch screen the other tabs would all fall back to two columns). */
+export const layoutRows = (touch: boolean, items: readonly MenuItem[]): number => (isPieceList(items) ? Math.max(maxTabRows(touch), items.length + SOUND_TEXT_SLOTS) : items.includes('musicEngine') ? Math.max(maxTabRows(touch), SOUND_REGIONS.length) : Math.max(maxTabRows(touch), items.length)) // (Q735 review: the Sound tab is always sized for its longest list (By region), so its layout never changes under a finger when Instrument or Music on changes; items.length: a dev Game tab with both Reload page and Send report is 8 rows)
 /** The tab a row lives on (a flat-list helper for tests and the screenshot tool). */
-export const tabOf = (item: MenuItem): number => item === 'musicAll' || isTrackItem(item) ? MENU_TABS.indexOf('sound') : Math.max(0, MENU_TABS.findIndex((t) => TAB_ROWS[t].includes(item) || TOUCH_TAB_ROWS[t].includes(item) || withReport(TOUCH_TAB_ROWS[t]).includes(item))) // (Q443 review: the desktop rows too: World map, Controls shown, Controller shown read tab 0 before)
+export const tabOf = (item: MenuItem): number => item === 'musicInstrument' || regionOf(item) !== undefined ? MENU_TABS.indexOf('sound') : item === 'musicAll' || isTrackItem(item) ? MENU_TABS.indexOf('music') : Math.max(0, MENU_TABS.findIndex((t) => TAB_ROWS[t].includes(item) || TOUCH_TAB_ROWS[t].includes(item) || withReport(TOUCH_TAB_ROWS[t]).includes(item))) // (Q443 review: the desktop rows too: World map, Controls shown, Controller shown read tab 0 before)
 
 /** The selected row's index in `to` when the list changes from `from` (the device switched while paused: the touch list has Tilt and Fullscreen rows the desktop list lacks, and the report row comes and goes): the same ITEM stays selected; a row that has no twin (Tilt, Fullscreen) moves to the next row that does. */
 export function keepSelection(sel: number, from: readonly MenuItem[], to: readonly MenuItem[]): number {
@@ -106,7 +122,7 @@ export interface MenuState {
   device: DeviceMode
   /** Q646: the About text's first shown line (0 = the top; kept while paused, like the tab; clamped by stepMenu to MenuInput.textMax). */
   aboutTop: number
-  /** Q596 (Pavel 2026-11-22: "we need scrolling asap"): the first row shown when the tab is taller than the desktop window (the Sound tab's piece list); followScroll keeps the selected row in view. 0 = from the top. */
+  /** Q596 (Pavel 2026-11-22: "we need scrolling asap"): the first row shown when the tab is taller than the desktop window (the Music tab's piece list, the Sound tab By region); followScroll keeps the selected row in view. 0 = from the top. */
   scroll?: number
 }
 export const newMenu = (): MenuState => ({ sel: 0, armed: undefined, tab: 0, panel: 'auto', device: 'connected', aboutTop: 0 }) // (no `scroll` here (Q596; tests compare newMenu()): an old value left by Object.assign is clamped by menuLayout and fixed by followScroll in the same frame)
@@ -274,6 +290,7 @@ export function stepMenu(m: MenuState, i: MenuInput, s: Settings, items: readonl
     case 'compass': r.settings.compass = !s.compass; break // (Q717)
     case 'ao': r.settings.ambientOcclusion = stepAoMode(s.ambientOcclusion, act); break
     case 'musicEngine': r.settings.musicEngine = stepMusicEngine(s.musicEngine, act); break // (Q349 S2)
+    case 'musicInstrument': r.settings.musicInstrument = stepInstrumentChoice(s.musicInstrument, act); break // (Q735)
     case 'quality': r.settings.quality = stepQualityMode(s.quality, act); break
     case 'controllerView': m.device = stepDeviceMode(m.device, act); break
     case 'controlsView': m.panel = stepPanelMode(m.panel, act); break // (not a setting: Auto again on the next pause)
@@ -283,7 +300,8 @@ export function stepMenu(m: MenuState, i: MenuInput, s: Settings, items: readonl
     case 'source': if (i.select) r.source = true; break
     case 'diary': if (i.select) r.diary = true; break
     case 'scene': r.scene = act; break
-    default: if (isTrackItem(item)) { const stem = trackStem(item); r.settings.musicOff = s.musicOff.includes(stem) ? s.musicOff.filter((t) => t !== stem) : [...s.musicOff, stem] } // a piece's check box
+    default: { const k = regionOf(item); if (k) { r.settings.musicRegions = { ...s.musicRegions, [k]: stepInstrument(s.musicRegions[k], act) }; break } } // (Q735: an area's instrument)
+      if (isTrackItem(item)) { const stem = trackStem(item); r.settings.musicOff = s.musicOff.includes(stem) ? s.musicOff.filter((t) => t !== stem) : [...s.musicOff, stem] } // a piece's check box
   }
   return r
 }
@@ -296,10 +314,11 @@ export function stepCount(item: MenuItem): number {
     case 'minimap': return MINIMAP_MODES.length
     case 'ao': return AO_MODES.length
     case 'musicEngine': return MUSIC_ENGINE_MODES.length
+    case 'musicInstrument': return INSTRUMENT_CHOICES.length
     case 'quality': return QUALITY_MODES.length
     case 'controlsView': return PANEL_MODES.length
     case 'controllerView': return DEVICE_MODES.length
-    default: return 0
+    default: return regionOf(item) ? INSTRUMENT_ORDER.length : 0
   }
 }
 /** The step a stepped row is on now. */
@@ -309,10 +328,11 @@ export function stepIndex(item: MenuItem, s: Settings, m: MenuState): number {
     case 'minimap': return MINIMAP_MODES.indexOf(s.minimap)
     case 'ao': return AO_MODES.indexOf(s.ambientOcclusion)
     case 'musicEngine': return MUSIC_ENGINE_MODES.indexOf(s.musicEngine)
+    case 'musicInstrument': return INSTRUMENT_CHOICES.indexOf(s.musicInstrument)
     case 'quality': return QUALITY_MODES.indexOf(s.quality)
     case 'controlsView': return PANEL_MODES.indexOf(m.panel)
     case 'controllerView': return DEVICE_MODES.indexOf(m.device)
-    default: return 0
+    default: { const k = regionOf(item); return k ? INSTRUMENT_ORDER.indexOf(s.musicRegions[k]) : 0 }
   }
 }
 /** Every (settings, menu) a stepped row can show, one per step (for sizing its value text: the widest decides the row's layout); a level row: none. */
@@ -331,14 +351,16 @@ function setByFrac(item: MenuItem, f: number, st: Settings, m: MenuState): void 
     case 'minimap': st.minimap = MINIMAP_MODES[step]!; break
     case 'ao': st.ambientOcclusion = AO_MODES[step]!; break
     case 'musicEngine': st.musicEngine = MUSIC_ENGINE_MODES[step]!; break
+    case 'musicInstrument': st.musicInstrument = INSTRUMENT_CHOICES[step]!; break
     case 'quality': st.quality = QUALITY_MODES[step]!; break
     case 'controlsView': m.panel = PANEL_MODES[step]!; break
     case 'controllerView': m.device = DEVICE_MODES[step]!; break
+    default: { const k = regionOf(item); if (k) st.musicRegions = { ...st.musicRegions, [k]: INSTRUMENT_ORDER[step]! } }
   }
 }
 
 /** Rows whose value has a left and a right half on a touch screen (the others are switches or actions: one tap). */
-export const VALUE_ROWS: ReadonlySet<MenuItem> = new Set<MenuItem>(['sound', 'music', 'strength', 'controlsView', 'controllerView', 'lanterns', 'minimap', 'ao', 'quality', 'scene', 'musicEngine'])
+export const VALUE_ROWS: ReadonlySet<MenuItem> = new Set<MenuItem>(['sound', 'music', 'strength', 'controlsView', 'controllerView', 'lanterns', 'minimap', 'ao', 'quality', 'scene', 'musicEngine', 'musicInstrument', ...REGION_ITEMS])
 
 export interface MenuLayout {
   /** Scale of the 1280 x 720 design (touch: from the screen's CSS scale). */
@@ -369,7 +391,7 @@ export const DESKTOP_MENU_K = 1.35
 export function menuLayout(w: number, h: number, touch = false, scale = 1, count = maxTabRows(touch), scroll = 0, tail = 0): MenuLayout {
   if (!touch) {
     const s = Math.max(0.5, Math.min(DESKTOP_MENU_K * Math.min(w / 1280, h / 720), 0.95 * Math.min(w / 600, h / 400))), rowH = 36 * s
-    // Q596 scrolling: the panel's bottom (footer included) is (132 + 36 x rows) x s; a tab with more rows than fit (the Sound tab's piece list) shows a window of them, same size and scale as always
+    // Q596 scrolling: the panel's bottom (footer included) is (132 + 36 x rows) x s; a tab with more rows than fit (the Music tab's piece list) shows a window of them, same size and scale as always
     // (`tail` = text slots at the end of `count`, the piece credit: they do not scroll, the list rows above them do. `tail` < 0 (Q606, the Controls tab): the panel fills the window's height, the rows past the tab's own are room for the controls diagram)
     const fit = Math.floor((h / s - 140) / 36)
     if (tail < 0 && fit >= count) { const shown = Math.max(count, fit); return { s, colW: 560 * s, rowH, top: 68 * s + rowH / 2 + 4 * s, cols: 1, gap: 0, count: shown, first: 0, view: count, total: count, stripY: 38 * s, stripH: 40 * s } }
@@ -450,8 +472,8 @@ export function followScroll(sel: number, l: MenuLayout): number {
   else if (sel >= f + l.view) f = sel - l.view + 1
   return Math.max(0, Math.min(f, l.total - l.view))
 }
-/** Q596: the text slots at the end of a tab's layout rows (the Sound tab's piece credit) that stay put while its list scrolls. */
-export const layoutTail = (items: readonly MenuItem[]): number => (items === SOUND_WITH_PIECES ? SOUND_TEXT_SLOTS : items.includes('controllerView') ? -1 : 0) // (-1: the Controls tab fills the window for the diagram, Q606)
+/** Q596: the text slots at the end of a tab's layout rows (the Music tab's piece credit) that stay put while its list scrolls. */
+export const layoutTail = (items: readonly MenuItem[]): number => (isPieceList(items) ? SOUND_TEXT_SLOTS : items.includes('controllerView') ? -1 : 0) // (-1: the Controls tab fills the window for the diagram, Q606)
 /** Q606 (Pavel 2026-11-22: "the control diagram can't be seen behind the menu. can we include the diagram inside the menu itself?"): the room for the controls diagram inside the desktop panel, from under the tab's `used` rows to the panel's last row slot (canvas px). */
 export function menuSpareRect(l: MenuLayout, w: number, used: number): { x: number; y: number; w: number; h: number } {
   const a = menuRow(l, w, used), b = menuRow(l, w, l.count - 1), y = a.cy - l.rowH / 2

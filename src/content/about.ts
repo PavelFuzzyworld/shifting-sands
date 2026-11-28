@@ -19,19 +19,17 @@ export const TRACKS: Record<string, { title: string; composer: string; score: st
   'gottschalk-dying-swan': { title: 'The Dying Swan', composer: 'Louis Moreau Gottschalk', score: 'Score: Mutopia Project, Public Domain' },
   'schubert-impromptu-d935-2': { title: 'Impromptu in A-flat', composer: 'Franz Schubert', score: 'Score: Ph. Raynaud, Mutopia Project, Public Domain' },
 }
-/** The credit every piece shares (the Sound tab's piece list shows it under the selected piece, with its own `score` line). */
+/** The credit every piece shares (the Music tab's piece list shows it under the selected piece, with its own `score` line). */
 export const MUSIC_RENDER_CREDIT = 'Played with the FreePats "Upright Piano KW" soundfont, CC0.'
-/** The Sound tab's piece list (Pavel, 2026-11-18): the row words. */
+/** The Music tab's piece list (Pavel, 2026-11-18; on the Sound tab before Q735): the row words. */
 export const MUSIC_MENU_TEXT = { selectAll: 'Select all', deselectAll: 'Deselect all', selectAllCompact: 'Select all', deselectAllCompact: 'Deselect all' } as const
 
-/** Q730 (Pavel, 2026-11-27): the line under the composer in "Now playing": the instrument heard and the area the music follows (src/sim/musicArea.ts), joined as '{instrument} · {area}'. Keys = the instruments; `area` = the area kind each one belongs to. */
-export const MUSIC_AREA_TEXT = {
-  harp: { instrument: 'Harp', area: 'Dunes' },
-  piano: { instrument: 'Piano', area: 'Flats' },
-  choir: { instrument: 'Choir', area: 'Badlands' },
-  flute: { instrument: 'Flute', area: 'Green land' },
-  oboe: { instrument: 'Oboe', area: 'Forest' },
-} as const
+/** Q730 (Pavel, 2026-11-27): the line under the composer in "Now playing": the instrument heard and the area the music follows (src/sim/musicArea.ts), joined as '{instrument} · {area}'. Q735: the same words name the
+ *  instruments and the areas in the Sound tab's Instrument rows. Area names as on the map legend. */
+export const MUSIC_INSTRUMENT_TEXT = { piano: 'Piano', harp: 'Harp', choir: 'Choir', flute: 'Flute', oboe: 'Oboe' } as const
+export const MUSIC_AREA_NAME = { dunes: 'Dunes', flats: 'Flats', badlands: 'Badlands', green: 'Green land', forest: 'Forest' } as const
+/** Q735: the Sound tab's Instrument row and its value 'By region' (each area below it then has its own row). */
+export const MUSIC_INSTRUMENT_MENU = { row: 'Instrument', regions: 'By region', regionsCompact: 'By region' } as const
 
 export const ABOUT_TEXT = {
   nowPlaying: 'Now playing',

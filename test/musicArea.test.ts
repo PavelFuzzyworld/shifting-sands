@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { BIOMES, biomeWeightsAt } from '../src/sim/biomes.ts'
 import { forestWeight } from '../src/sim/forests.ts'
-import { BIOME_INSTRUMENT, MUSIC_AREAS, MUSIC_HOME, areaInstrument, newMusicAreaState, seedMusicArea, stepMusicArea } from '../src/sim/musicArea.ts'
+import { AREA_HOME, AREA_KINDS, BIOME_INSTRUMENT, DEFAULT_AREA_INSTRUMENTS, INSTRUMENT_CHOICES, MUSIC_AREAS, MUSIC_HOME, areaInstrument, areaKindAt, instrumentFor, newMusicAreaState, parseAreaInstruments, parseInstrumentChoice, seedMusicArea, stepInstrument, stepInstrumentChoice, stepMusicArea } from '../src/sim/musicArea.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 
 describe('the instrument of an area', () => {
@@ -29,6 +29,25 @@ describe('the instrument of an area', () => {
   })
 })
 
+describe('Q735: the player\'s instruments', () => {
+  it('the area kind under the ship maps to the default instrument; By region uses the player\'s map, a single choice plays everywhere', () => {
+    expect(AREA_KINDS).toEqual(['dunes', 'flats', 'badlands', 'green', 'forest'])
+    expect(AREA_HOME).toBe('dunes'); expect(MUSIC_HOME).toBe('harp')
+    for (let x = -1500; x <= 1500; x += 211) for (let z = -1500; z <= 1500; z += 199) expect(areaInstrument(1, x, z)).toBe(DEFAULT_AREA_INSTRUMENTS[areaKindAt(1, x, z)])
+    const mine = { ...DEFAULT_AREA_INSTRUMENTS, dunes: 'oboe' as const }
+    expect(instrumentFor('dunes', 'regions', mine)).toBe('oboe'); expect(instrumentFor('flats', 'regions', mine)).toBe('piano')
+    for (const k of AREA_KINDS) expect(instrumentFor(k, 'choir', mine)).toBe('choir')
+  })
+  it('the pickers wrap; saved junk falls back per area', () => {
+    expect(INSTRUMENT_CHOICES).toEqual(['regions', 'piano', 'harp', 'choir', 'flute', 'oboe'])
+    expect(stepInstrumentChoice('regions', -1)).toBe('oboe'); expect(stepInstrumentChoice('oboe', 1)).toBe('regions')
+    expect(stepInstrument('oboe', 1)).toBe('piano'); expect(stepInstrument('piano', -1)).toBe('oboe')
+    expect(parseInstrumentChoice('harp')).toBe('harp'); expect(parseInstrumentChoice('dunes')).toBe('regions'); expect(parseInstrumentChoice(undefined)).toBe('regions')
+    expect(parseAreaInstruments({ green: 'harp', forest: 'dunes', x: 'piano' })).toEqual({ ...DEFAULT_AREA_INSTRUMENTS, green: 'harp' })
+    expect(parseAreaInstruments('x')).toEqual(DEFAULT_AREA_INSTRUMENTS)
+  })
+})
+
 describe('the live level per instrument', () => {
   it('every instrument has a gain, the piano is the reference (1), and none is silent or louder than the piano by a lot', () => {
     expect(Object.keys(TUNING.music.gain).sort()).toEqual([...MUSIC_AREAS].sort())
@@ -39,7 +58,8 @@ describe('the live level per instrument', () => {
 
 describe('the hysteresis between the area and the instrument', () => {
   it('a new area must hold areaHold seconds before the instrument changes', () => {
-    const s = newMusicAreaState()
+    const s = newMusicAreaState('harp')
+    expect(newMusicAreaState().shown).toBe(AREA_HOME)
     expect(s.shown).toBe('harp')
     const H = TUNING.music.areaHold
     let t = 0
@@ -65,7 +85,7 @@ describe('the hysteresis between the area and the instrument', () => {
 
 describe('seeding when a world loads', () => {
   it('seedMusicArea sets the instrument at once and clears a pending change, so the first lookup does not wait areaHold', () => {
-    const s = newMusicAreaState()
+    const s = newMusicAreaState('harp')
     stepMusicArea(s, 'oboe', 3) // (a pending change half-way)
     seedMusicArea(s, 'choir')
     expect(s).toEqual({ shown: 'choir', pending: null, held: 0 })

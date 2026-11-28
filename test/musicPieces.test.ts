@@ -1,13 +1,13 @@
-// The Sound tab's piece list (Pavel, 2026-11-18): the playlist with pieces switched off, the saved off-set, the rows, Select all / Deselect all.
+// The Music tab's piece list (Pavel, 2026-11-18; on the Sound tab before Q735): the playlist with pieces switched off, the saved off-set, the rows, Select all / Deselect all.
 import { describe, expect, it } from 'vitest'
 import { decodeMusicResume, encodeMusicResume, nextEnabledTrack } from '../src/audio/mix.ts'
 import { TRACKS } from '../src/content/about.ts'
 import { DEFAULT_SETTINGS, decodeSettings, encodeSettings } from '../src/settings.ts'
-import { MENU_TABS, layoutRows, maxTabRows, menuItems, followScroll, layoutTail, menuLayout, menuPanel, menuSpareRect, menuPick, menuRow, newMenu, showPieces, stepMenu, trackItem, type MenuInput } from '../src/sim/pauseMenu.ts'
+import { MENU_TABS, layoutRows, maxTabRows, menuItems, followScroll, layoutTail, menuBounds, menuLayout, menuPanel, menuSpareRect, menuPick, menuRow, newMenu, showPieces, stepMenu, trackItem, type MenuInput, type MenuItem } from '../src/sim/pauseMenu.ts'
 import { rowKind } from '../src/sim/pauseMenuRows.ts'
 import { menuLabel, menuValue } from '../src/ui/pauseMenu.ts'
 
-const SOUND = MENU_TABS.indexOf('sound'), none: MenuInput = { move: 0, adjust: 0, select: false, back: false }
+const SOUND = MENU_TABS.indexOf('sound'), MUSIC = MENU_TABS.indexOf('music'), none: MenuInput = { move: 0, adjust: 0, select: false, back: false }
 const stems = Object.keys(TRACKS)
 
 describe('playlist with pieces off', () => {
@@ -37,24 +37,24 @@ describe('musicOff setting', () => {
   })
 })
 
-describe('Sound tab rows', () => {
-  it('music off: Sound, Music; music on: + Select all and one check box per piece, in TRACKS order', () => {
+describe('Sound and Music tab rows (Q735: the pieces on their own Music tab)', () => {
+  it('Sound: music off: the five rows; music on: + Instrument (+ the five areas By region); Music: Select all and one check box per piece, in TRACKS order, music on or off', () => {
     for (const touch of [false, true]) {
       expect(menuItems(touch, false, SOUND)).toEqual(['allSound', 'sound', 'musicOn', 'music', 'musicEngine']) // (Q561: the two check boxes)
-      expect(menuItems(touch, false, SOUND, true)).toEqual(['allSound', 'sound', 'musicOn', 'music', 'musicEngine', 'musicAll', ...stems.map(trackItem)])
+      expect(menuItems(touch, false, SOUND, true)).toEqual(['allSound', 'sound', 'musicOn', 'music', 'musicEngine', 'musicInstrument'])
+      expect(menuItems(touch, false, SOUND, 'regions')).toEqual(['allSound', 'sound', 'musicOn', 'music', 'musicEngine', 'musicInstrument', 'musicDunes', 'musicFlats', 'musicBadlands', 'musicGreen', 'musicForest'])
+      for (const p of [false, true, 'regions'] as const) expect(menuItems(touch, false, MUSIC, p)).toEqual(['musicAll', ...stems.map(trackItem)])
       expect(menuItems(touch, false, SOUND, true)).toBe(menuItems(touch, true, SOUND, true)) // constant lists
+      expect(menuItems(touch, false, MUSIC)).toBe(menuItems(touch, false, MUSIC, true))
       expect(menuItems(touch, false, SOUND)).toBe(menuItems(touch, false, SOUND))
       expect(menuItems(touch, false, 0, true)).toBe(menuItems(touch, false, 0)) // other tabs ignore the flag
-      expect(layoutRows(touch, menuItems(touch, false, SOUND, true))).toBeGreaterThanOrEqual(2 + 1 + stems.length + 1) // room for the piece list and the credit lines
-      expect(layoutRows(touch, menuItems(touch, false, SOUND))).toBe(maxTabRows(touch)) // the other tabs keep their size
+      expect(layoutRows(touch, menuItems(touch, false, MUSIC))).toBeGreaterThanOrEqual(1 + stems.length + 1) // room for the piece list and the credit lines
+      expect(layoutRows(touch, menuItems(touch, false, 0))).toBe(maxTabRows(touch)) // the other tabs keep their size
+      for (const p of [false, true, 'regions'] as const) expect(layoutRows(touch, menuItems(touch, false, SOUND, p))).toBe(Math.max(maxTabRows(touch), 11)) // (Q735 review: the Sound tab is always laid out for By region: no rearranging under a finger)
     }
-  })
-  it('the list shows only while music is on and audible', () => {
     expect(showPieces({ musicOn: true, musicVolume: 50 })).toBe(true)
     expect(showPieces({ musicOn: false, musicVolume: 50 })).toBe(false)
     expect(showPieces({ musicOn: true, musicVolume: 0 })).toBe(false)
-  })
-  it('a piece row is a check box labelled title - composer, ticked unless it is off; every piece has a score credit', () => {
     const k = stems[0]!
     expect(rowKind(trackItem(k))).toBe('toggle')
     expect(menuLabel(trackItem(k))).toBe(`${TRACKS[k]!.title} - ${TRACKS[k]!.composer}`)
@@ -63,9 +63,27 @@ describe('Sound tab rows', () => {
   })
 })
 
+describe('Q735: the Sound and Music tabs fit a phone, and the Sound tab keeps its layout', () => {
+  it('every Sound list and the Music tab lie inside the screen with rows >= 44 at the phone sizes; switching Instrument or Music on leaves every row where it was', () => {
+    for (const [w, h] of [[667, 300], [667, 375], [800, 330], [844, 390], [740, 320], [852, 310]] as const) {
+      const lists = [menuItems(true, false, SOUND), menuItems(true, false, SOUND, true), menuItems(true, false, SOUND, 'regions'), menuItems(true, false, MUSIC)]
+      for (const items of lists) {
+        const l = menuLayout(w, h, true, 1, layoutRows(true, items))
+        expect(l.rowH, `${w}x${h}`).toBeGreaterThanOrEqual(44)
+        expect(menuBounds(l).bottom, `${w}x${h} ${items.length}`).toBeLessThanOrEqual(h)
+        expect(menuBounds(l).top, `${w}x${h} ${items.length}`).toBeGreaterThanOrEqual(0)
+        for (let i = 0; i < items.length; i++) { const r = menuRow(l, w, i); expect(r.cy + r.h / 2, `${w}x${h} row ${i}`).toBeLessThanOrEqual(h) }
+      }
+      const at = (items: readonly MenuItem[], i: number) => menuRow(menuLayout(w, h, true, 1, layoutRows(true, items)), w, i)
+      for (let i = 0; i < 6; i++) expect(at(lists[1]!, i), `${w}x${h} row ${i}`).toEqual(at(lists[2]!, i))
+      for (let i = 0; i < 5; i++) expect(at(lists[0]!, i)).toEqual(at(lists[2]!, i))
+    }
+  })
+})
+
 describe('toggling pieces', () => {
-  const rows = menuItems(false, false, SOUND, true)
-  const press = (row: string, s = DEFAULT_SETTINGS) => { const m = newMenu(); m.tab = SOUND; m.sel = rows.indexOf(row as never); return stepMenu(m, { ...none, select: true }, s, rows).settings }
+  const rows = menuItems(false, false, MUSIC)
+  const press = (row: string, s = DEFAULT_SETTINGS) => { const m = newMenu(); m.tab = MUSIC; m.sel = rows.indexOf(row as never); return stepMenu(m, { ...none, select: true }, s, rows).settings }
   it('Cross on a piece switches it off, again on', () => {
     const k = stems[1]!, off = press(trackItem(k))
     expect(off.musicOff).toEqual([k])
@@ -100,7 +118,7 @@ describe('music resumes after a reload (Q507)', () => {
 })
 
 describe('desktop scrolling (Q596: 11 pieces ran off the bottom at 1280 x 720; Pavel: no size change, scrolling, the credit always visible)', () => {
-  const SOUND_I = MENU_TABS.indexOf('sound'), base = (w: number, h: number) => Math.min(1.35 * Math.min(w / 1280, h / 720), 0.95 * Math.min(w / 600, h / 400))
+  const MUSIC_I = MENU_TABS.indexOf('music'), base = (w: number, h: number) => Math.min(1.35 * Math.min(w / 1280, h / 720), 0.95 * Math.min(w / 600, h / 400))
   const lay = (w: number, h: number, items: readonly import('../src/sim/pauseMenu.ts').MenuItem[], scroll: number) => menuLayout(w, h, false, 1, layoutRows(false, items), scroll, layoutTail(items))
   it('every tab keeps the Q527 scale and the panel ends above the window bottom', () => {
     for (const [w, h] of [[1280, 720], [1920, 1080], [1440, 900], [1366, 768], [1280, 600], [2560, 1440]] as const) {
@@ -114,7 +132,7 @@ describe('desktop scrolling (Q596: 11 pieces ran off the bottom at 1280 x 720; P
     }
   })
   it('at 1280 x 720 the piece list scrolls: the selection stays in view, going back up moves as little as possible; the credit slots stay under the shown rows', () => {
-    const items = menuItems(false, false, SOUND_I, true), at = (scroll: number) => lay(1280, 720, items, scroll)
+    const items = menuItems(false, false, MUSIC_I), at = (scroll: number) => lay(1280, 720, items, scroll)
     expect(at(0).view).toBeLessThan(items.length) // (it does not all fit)
     expect(at(0).count).toBe(at(0).view + layoutTail(items)) // the panel holds the shown rows + the credit
     let scroll = 0
@@ -125,7 +143,7 @@ describe('desktop scrolling (Q596: 11 pieces ran off the bottom at 1280 x 720; P
     expect(followScroll(0, at(scroll))).toBe(0)
   })
   it('a click hits the drawn rows only: a scrolled-away row cannot be picked, a shown one is', () => {
-    const items = menuItems(false, false, SOUND_I, true), l = lay(1280, 720, items, 99)
+    const items = menuItems(false, false, MUSIC_I), l = lay(1280, 720, items, 99)
     expect(l.first).toBeGreaterThan(0)
     const r = menuRow(l, 1280, l.first)
     expect(menuPick(l, 1280, r.cx, r.cy, false, false, items.length)).toMatchObject({ kind: 'row', row: l.first })

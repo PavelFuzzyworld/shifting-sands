@@ -5,7 +5,7 @@ import type { DeviceMode, MenuTab, PanelMode } from '../sim/pauseMenu.ts'
 /** The Game tab's Version row (Q371): its label, this copy's name, and the value while it waits for the second press ({other} = the copy it switches to). */
 export const CHANNEL_TEXT = { label: 'Version', stable: 'Stable', next: 'Upcoming', dev: 'Dev build', confirm: 'Press again: {other}', confirmCompact: 'Again: {other}' } as const
 
-export const MENU_TAB_NAMES: Record<MenuTab, string> = { game: 'Game', sound: 'Sound', controls: 'Controls', display: 'Display', about: 'About' }
+export const MENU_TAB_NAMES: Record<MenuTab, string> = { game: 'Game', sound: 'Sound', music: 'Music', controls: 'Controls', display: 'Display', about: 'About' }
 
 /** The Controls tab's "Controls shown" row values (Auto alternates every few seconds) and the big label over the controls panel (Pavel, 2026-11-16). */
 export const PANEL_MODE_NAMES: Record<PanelMode, string> = { auto: 'Auto', regular: 'Regular', debug: 'Debug' }

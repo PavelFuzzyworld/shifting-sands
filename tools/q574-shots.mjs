@@ -12,7 +12,7 @@ await server.listen()
 const base = `http://localhost:${server.httpServer.address().port}${server.config.base ?? '/'}`
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] })
 const errors = []
-const ABOUT = 4, PAGES = 5
+const ABOUT = 5, PAGES = 5 // (Q735: the Music tab moved About to 5)
 
 for (const [name, vp, touch] of [['desk', { width: 1280, height: 720 }, false], ['touch800', { width: 800, height: 330 }, true], ['touch667x300', { width: 667, height: 300 }, true]]) {
   const ctx = await browser.newContext({ viewport: vp, hasTouch: touch, isMobile: touch, deviceScaleFactor: 1 })

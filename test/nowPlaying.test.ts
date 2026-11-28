@@ -1,10 +1,10 @@
 // The "now playing" title on the pause screen (Pavel, 2026-11-16) and the About row / panel text (Pavel, 2026-11-16: "an info button ... version, and link to the repo").
 import { describe, expect, it } from 'vitest'
-import { ABOUT_SECTIONS, ABOUT_TEXT, MUSIC_AREA_TEXT, SOURCE_URL, TRACKS, fillAbout } from '../src/content/about.ts'
+import { ABOUT_SECTIONS, ABOUT_TEXT, MUSIC_AREA_NAME, MUSIC_INSTRUMENT_TEXT, SOURCE_URL, TRACKS, fillAbout } from '../src/content/about.ts'
 import { menuSound } from '../src/audio/uiSounds.ts'
 import { DEFAULT_SETTINGS } from '../src/settings.ts'
 import { nowPlayingLayout, stripLine } from '../src/sim/nowPlaying.ts'
-import { MUSIC_AREAS } from '../src/sim/musicArea.ts'
+import { AREA_KINDS, MUSIC_AREAS } from '../src/sim/musicArea.ts'
 import { ABOUT_ROWS, ABOUT_SCROLL_STEP, ABOUT_TEXT_SLOTS, MENU_TABS, aboutTextRect, menuPick, VALUE_ROWS, maxTabRows, menuItems, menuLayout, menuPanel, newMenu, stepMenu } from '../src/sim/pauseMenu.ts'
 import { rowKind } from '../src/sim/pauseMenuRows.ts'
 
@@ -38,7 +38,8 @@ describe('now playing title', () => {
       const bare = nowPlayingLayout(w, h, panel, 1, 'NOW PLAYING', t.title, t.composer, fake), withArea = nowPlayingLayout(w, h, panel, 1, 'NOW PLAYING', t.title, t.composer, fake, 'Flute · Green land')
       expect(withArea === null, `${w}x${h} ${t.title}`).toBe(bare === null)
     }
-    expect(Object.keys(MUSIC_AREA_TEXT).sort()).toEqual([...MUSIC_AREAS].sort())
+    expect(Object.keys(MUSIC_INSTRUMENT_TEXT).sort()).toEqual([...MUSIC_AREAS].sort())
+    expect(Object.keys(MUSIC_AREA_NAME).sort()).toEqual([...AREA_KINDS].sort())
   })
   it('a long title shrinks to fit the column', () => {
     const panel = menuPanel(menuLayout(1280, 720), 1280, false)
@@ -66,11 +67,11 @@ describe('About tab (Q362; it replaced the About row and the pop-up panel)', () 
       const about = menuItems(touch, false, MENU_TABS.indexOf('about'))
       expect(about).toEqual(['diary', 'source', 'aboutText'])
       for (const t of [0, 1, 2, 3]) expect(menuItems(touch, true, t) as readonly string[]).not.toContain('about')
-      const m = newMenu(); m.tab = 4; m.sel = 1
+      const m = newMenu(); m.tab = 5; m.sel = 1
       const r = stepMenu(m, { move: 0, adjust: 0, select: true, back: false }, DEFAULT_SETTINGS, about)
       expect(r.source).toBe(true)
       expect(r.diary).toBe(false)
-      const d = newMenu(); d.tab = 4; d.sel = 0 // Q574: What's new
+      const d = newMenu(); d.tab = 5; d.sel = 0 // Q574: What's new
       const rd = stepMenu(d, { move: 0, adjust: 0, select: true, back: false }, DEFAULT_SETTINGS, about)
       expect(rd.diary).toBe(true); expect(rd.source).toBe(false)
       expect(stepMenu(d, { move: 0, adjust: 1, select: false, back: false }, DEFAULT_SETTINGS, about).diary).toBe(false)
@@ -81,7 +82,7 @@ describe('About tab (Q362; it replaced the About row and the pop-up panel)', () 
     expect(VALUE_ROWS.has('aboutText')).toBe(false)
   })
   it('Q646: up / down on the focused text scroll it ABOUT_SCROLL_STEP lines; at its top / bottom they move on to the next row (wrapping as usual)', () => {
-    const rows = menuItems(false, false, 4), m = newMenu(); m.tab = 4; m.sel = 1
+    const rows = menuItems(false, false, 5), m = newMenu(); m.tab = 5; m.sel = 1
     const step = (i: object) => stepMenu(m, { move: 0, adjust: 0, select: false, back: false, textMax: 5, ...i }, DEFAULT_SETTINGS, rows)
     step({ move: 1 }); expect(m.sel).toBe(2); expect(m.aboutTop).toBe(0) // onto the text (Source code -> text)
     step({ move: 1 }); expect(m.aboutTop).toBe(ABOUT_SCROLL_STEP); expect(m.sel).toBe(2)
@@ -93,22 +94,22 @@ describe('About tab (Q362; it replaced the About row and the pop-up panel)', () 
     expect(menuSound({ sel: 2, aboutTop: 0 }, { sel: 2, aboutTop: 2 }, DEFAULT_SETTINGS, step({}), { back: false, select: false })).toBe('move')
   })
   it('Q646: the text does not scroll when it all fits (textMax 0), and a smaller textMax clamps the shown line', () => {
-    const rows = menuItems(true, false, 4), m = newMenu(); m.tab = 4; m.sel = 2
+    const rows = menuItems(true, false, 5), m = newMenu(); m.tab = 5; m.sel = 2
     stepMenu(m, { move: 1, adjust: 0, select: false, back: false, textMax: 0 }, DEFAULT_SETTINGS, rows); expect(m.sel).toBe(0); expect(m.aboutTop).toBe(0)
     m.sel = 2; m.aboutTop = 9
     stepMenu(m, { move: 0, adjust: 0, select: false, back: false, textMax: 4 }, DEFAULT_SETTINGS, rows); expect(m.aboutTop).toBe(4)
   })
   it('Q646: the wheel / a drag (textScroll) focus the text row and scroll it, clamped to 0..textMax', () => {
-    const rows = menuItems(false, false, 4), m = newMenu(); m.tab = 4; m.sel = 0
+    const rows = menuItems(false, false, 5), m = newMenu(); m.tab = 5; m.sel = 0
     const r = stepMenu(m, { move: 0, adjust: 0, select: false, back: false, textScroll: 3, textMax: 10 }, DEFAULT_SETTINGS, rows)
     expect(m.sel).toBe(2); expect(m.aboutTop).toBe(3); expect(r.diary).toBe(false)
     stepMenu(m, { move: 0, adjust: 0, select: false, back: false, textScroll: -8, textMax: 10 }, DEFAULT_SETTINGS, rows); expect(m.aboutTop).toBe(0)
     stepMenu(m, { move: 0, adjust: 0, select: false, back: false, textScroll: 40, textMax: 10 }, DEFAULT_SETTINGS, rows); expect(m.aboutTop).toBe(10)
   })
   it('Q646 review: a tap or click on any About row keeps the scrolled text where it is', () => {
-    const rows = menuItems(true, false, 4)
+    const rows = menuItems(true, false, 5)
     for (const pick of [0, 1, 2]) {
-      const m = newMenu(); m.tab = 4; m.sel = 2; m.aboutTop = 6
+      const m = newMenu(); m.tab = 5; m.sel = 2; m.aboutTop = 6
       stepMenu(m, { move: 0, adjust: 0, select: false, back: false, pick, pickSide: 1, textMax: 10 }, DEFAULT_SETTINGS, rows)
       expect(m.aboutTop, `pick ${pick}`).toBe(6)
     }

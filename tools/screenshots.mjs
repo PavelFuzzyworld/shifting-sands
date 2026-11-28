@@ -1106,7 +1106,7 @@ if (names.includes('now-playing')) { // the music's title on the pause screen an
     await page.waitForTimeout(700)
     await page.screenshot({ path: shotPath(`screenshots/now-playing-${label}${tag}.png`) })
     if (label === 'desktop' && !tag) {
-      await page.evaluate(() => { window.__spike.setTab(4); window.__spike.setMenu(2) }) // the About tab's text row (Q646; it was the Page row, Enter turned a page): Down scrolls it
+      await page.evaluate(() => { window.__spike.setTab(5); window.__spike.setMenu(2) }) // the About tab's text row (Q646; it was the Page row, Enter turned a page): Down scrolls it
       await page.keyboard.press('ArrowDown')
       await page.waitForTimeout(500)
       await page.screenshot({ path: shotPath('screenshots/about-desktop.png') })
@@ -1127,7 +1127,7 @@ if (names.includes('menu-controls')) { // Q606: the Controls tab's diagram insid
     await page.keyboard.press('KeyP')
     await page.waitForTimeout(400)
     for (const panel of ['regular', 'debug']) {
-      await page.evaluate((p) => { window.__spike.setTab(2); window.__spike.setPanel(p) }, panel)
+      await page.evaluate((p) => { window.__spike.setTab(3); window.__spike.setPanel(p) }, panel)
       await page.waitForTimeout(350)
       await page.screenshot({ path: shotPath(`screenshots/menu-controls-${label}-${panel}.png`) })
     }
@@ -1136,7 +1136,7 @@ if (names.includes('menu-controls')) { // Q606: the Controls tab's diagram insid
   console.log('menu-controls ok')
 }
 
-if (names.includes('menu-scroll')) { // Q596: the desktop Sound tab's piece list scrolls (1280x720 and 1280x600): the top, the middle (a piece mid-list selected), the bottom (the last piece + the credit): screenshots/menu-scroll-*.png only (not in the default list)
+if (names.includes('menu-scroll')) { // Q596: the desktop Music tab's piece list scrolls (the Sound tab's before Q735) (1280x720 and 1280x600): the top, the middle (a piece mid-list selected), the bottom (the last piece + the credit): screenshots/menu-scroll-*.png only (not in the default list)
   for (const [label, viewport] of [['1280x720', { width: 1280, height: 720 }], ['1280x600', { width: 1280, height: 600 }]]) {
     const page = await browser.newPage({ viewport, deviceScaleFactor: 1 })
     await page.addInitScript(() => { navigator.getGamepads = () => [] })
@@ -1145,9 +1145,9 @@ if (names.includes('menu-scroll')) { // Q596: the desktop Sound tab's piece list
     await page.evaluate(() => window.__spike.advance(1))
     await page.keyboard.press('KeyP')
     await page.waitForTimeout(400)
-    await page.evaluate(() => window.__spike.setTab(1))
-    for (const [name, sel] of [['top', 0], ['bottom', 99], ['middle', 9]]) { // (bottom before middle: going back up from the end shows the minimal scroll)
-      await page.evaluate((i) => window.__spike.setMenu(i), sel === 99 ? 16 : sel) // (16 = the last piece: 6 rows + 11 pieces; Q349 S2 added the Music engine row)
+    await page.evaluate(() => window.__spike.setTab(2)) // (Q735: the Music tab)
+    for (const [name, sel] of [['top', 0], ['bottom', 99], ['middle', 6]]) { // (bottom before middle: going back up from the end shows the minimal scroll)
+      await page.evaluate((i) => window.__spike.setMenu(i), sel === 99 ? 11 : sel) // (11 = the last piece: All + 11 pieces, Q735)
       await page.waitForTimeout(350)
       await page.screenshot({ path: shotPath(`screenshots/menu-scroll-${label}-${name}.png`) })
     }
@@ -1158,7 +1158,7 @@ if (names.includes('menu-scroll')) { // Q596: the desktop Sound tab's piece list
 
 if (names.includes('pause-tabs')) { // Q362: every tab of the pause menu, desktop 1280x720 with a pad picture (?pad=playstation) and with keys, touch 800x330 / 667x375 / 844x390; the Controls tab in both of its modes (regular / debug): screenshots/pause-tabs-<device>-<tab>[-debug].png only (not in the default list)
   const errors = []
-  const TABS = ['game', 'sound', 'controls', 'display', 'about']
+  const TABS = ['game', 'sound', 'music', 'controls', 'display', 'about']
   for (const [label, viewport, query] of [['pad-1280x720', { width: 1280, height: 720 }, '&pad=playstation'], ['keys-1280x720', { width: 1280, height: 720 }, ''], ['pad-1920x1080', { width: 1920, height: 1080 }, '&pad=playstation'], ['touch-800x330', { width: 800, height: 330 }, '&touch'], ['touch-667x375', { width: 667, height: 375 }, '&touch&perfreport'], ['touch-844x390', { width: 844, height: 390 }, '&touch'], ['xbox-1280x720', { width: 1280, height: 720 }, '&pad=xbox'], ['nintendo-1280x720', { width: 1280, height: 720 }, '&pad=nintendo'], ['short-667x300', { width: 667, height: 300 }, '&touch'], ['short-852x310', { width: 852, height: 310 }, '&touch'], ['short-740x320', { width: 740, height: 320 }, '&touch']]) {
     const page = await browser.newPage({ viewport, deviceScaleFactor: 1 })
     page.on('pageerror', (e) => errors.push(e.message))
@@ -1200,7 +1200,7 @@ if (names.includes('pause-device')) { // Q362: the Controls tab's Controller sho
   await page.keyboard.press('KeyP')
   await page.waitForTimeout(400)
   for (const dev of ['connected', 'playstation', 'xbox', 'nintendo', 'keyboard']) {
-    await page.evaluate((d) => { window.__spike.setTab(2); window.__spike.setPanel('regular'); window.__spike.setDevice(d); window.__spike.setMenu(3) }, dev)
+    await page.evaluate((d) => { window.__spike.setTab(3); window.__spike.setPanel('regular'); window.__spike.setDevice(d); window.__spike.setMenu(3) }, dev)
     await page.waitForTimeout(350)
     await page.screenshot({ path: shotPath(`screenshots/pause-device-${dev}.png`) })
   }
@@ -1217,7 +1217,7 @@ if (names.includes('menu-pause')) { // the pause menu skin (Q296 phase 6): deskt
     await page.evaluate(() => window.__spike.advance(1))
     await page.keyboard.press('KeyP')
     await page.waitForTimeout(400)
-    await page.evaluate(() => { window.__spike.setTab(3); window.__spike.setMenu(4) }) // Quality (Display tab)
+    await page.evaluate(() => { window.__spike.setTab(4); window.__spike.setMenu(4) }) // Quality (Display tab)
     await page.waitForTimeout(500)
     await page.screenshot({ path: shotPath(`screenshots/menu-pause-${label}.png`) })
     await page.evaluate(() => { window.__spike.setTab(1); window.__spike.setMenu(0) }) // Sound (Sound tab)

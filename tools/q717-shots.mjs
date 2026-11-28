@@ -77,7 +77,7 @@ if (!only || only === 'train') for (const [name, extra, vp] of [SIZES[0], SIZES[
 // 4. the touch pause menu, Display tab (the Compass strip row)
 if (!only || only === 'menu') for (const [name, extra, vp] of [...SIZES.slice(2), ['touch-800x330', '&touch', { width: 800, height: 330 }], SIZES[0]]) {
   const page = await open(`seed=1&notitle&nointro${extra}`, vp)
-  await page.evaluate(() => { const s = window.__spike; s.setPaused(true); s.setTab(3) })
+  await page.evaluate(() => { const s = window.__spike; s.setPaused(true); s.setTab(4) })
   await page.waitForTimeout(1200)
   await shot(page, `menu-display-${name}`)
   await page.context().close()

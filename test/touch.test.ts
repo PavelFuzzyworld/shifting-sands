@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { TRACKS } from '../src/content/about.ts'
 import { TOUCH, spendMenuFingers, touchHud, consumeTouch, inside, newTouch, pointerCancel, pointerDown, pointerMove, pointerUp, releaseAll, setTouchMode, touchLayout, type Insets, type Rect } from '../src/input/touch.ts'
 import { DESKTOP_MENU_K, MENU_ITEMS, MENU_TABS, aboutTextRect, maxTabRows, menuTabRect, keepSelection, menuItems, menuBounds, menuHover, menuLayout, menuPanel, menuPick, menuRow, menuRowsPerCol, newMenu, stepMenu } from '../src/sim/pauseMenu.ts'
 import { villageHover, villageMenuLayout, villageMenuPick } from '../src/sim/villageMenu.ts'
@@ -430,9 +431,9 @@ describe('pause menu taps', () => {
     expect(menuItems(false)).toHaveLength(24) // the flat list: every row of every tab (Q717: + Compass strip; Q574: + What's new; Q379: + Exit to main menu; Q419: + World map; Q490: + Reload page, dev only; Q561: + All sound, Music on; Q349: + Music engine)
     expect(menuItems(false, true)).toHaveLength(25) // with the report row
     expect(menuItems(false)).toEqual(MENU_ITEMS) // the desktop menu has no tilt or fullscreen row
-    expect([0, 1, 2, 3, 4].map((t) => menuItems(false, false, t).length)).toEqual([6, 5, 4, 6, 3])
+    expect([0, 1, 2, 3, 4, 5].map((t) => menuItems(false, false, t).length)).toEqual([6, 5, 1 + Object.keys(TRACKS).length, 4, 6, 3]) // (Q735: the Music tab = All + the pieces)
     expect(menuItems(false, false, 0, false, false)).not.toContain('reload'); expect(menuItems(true, false, 0)).not.toContain('reload') // (Q490: published builds and touch have no Reload page row)
-    expect([0, 1, 2, 3, 4].map((t) => menuItems(true, false, t).length)).toEqual([4, 5, 3, 7, 3])
+    expect([0, 1, 2, 3, 4, 5].map((t) => menuItems(true, false, t).length)).toEqual([4, 5, 1 + Object.keys(TRACKS).length, 3, 7, 3])
     expect(maxTabRows(false)).toBe(6); expect(maxTabRows(true)).toBe(7) // (Q717: the touch Display tab has 7 rows; desktop: the Game tab with World map + Send report; touch has no World map row)
   })
   it('a tap selects and activates; value rows use the half; the backdrop resumes; reset needs two taps', () => {
@@ -631,11 +632,11 @@ describe('stage 2: callouts, tilt, vibration, menu rows', () => {
     expect(vibrationMs(NaN, 200, false)).toBe(0)
   })
   it('the touch menu has Tilt steering (Controls tab) and Fullscreen (Display tab) rows; the desktop lists have neither; they fit at 800x330 with rows >= 44', () => {
-    const controls = menuItems(true, false, 2), display = menuItems(true, false, 3)
+    const controls = menuItems(true, false, 3), display = menuItems(true, false, 4)
     expect(controls).toContain('tilt'); expect(display).toContain('fullscreen')
-    for (const t of [0, 1, 2, 3]) { expect(menuItems(false, false, t)).not.toContain('tilt'); expect(menuItems(false, false, t)).not.toContain('fullscreen') }
+    for (const t of [0, 1, 2, 3, 4]) { expect(menuItems(false, false, t)).not.toContain('tilt'); expect(menuItems(false, false, t)).not.toContain('fullscreen') }
     const ml = menuLayout(800, 330, true, 1)
-    expect(ml.count).toBe(Math.max(...[0, 1, 2, 3, 4].map((t) => menuItems(true, true, t).length)))
+    expect(ml.count).toBe(Math.max(...[0, 1, 3, 4, 5].map((t) => menuItems(true, true, t).length))) // (Q735: not the Music tab's piece list, which has its own layout)
     expect(ml.rowH).toBeGreaterThanOrEqual(44)
     expect(menuBounds(ml).bottom).toBeLessThanOrEqual(330)
     const m = newMenu(), set = { ...DEFAULTS }
@@ -674,7 +675,7 @@ describe('Q255c: the pause menu keeps the selected item when the list changes', 
     }
   })
   it('Tilt and Fullscreen (touch only) move to the next shared row on the desktop list: Controls panel, or (last row) Quality', () => {
-    const dc = menuItems(false, false, 2), tc = menuItems(true, false, 2), dd = menuItems(false, false, 3), td = menuItems(true, false, 3)
+    const dc = menuItems(false, false, 3), tc = menuItems(true, false, 3), dd = menuItems(false, false, 4), td = menuItems(true, false, 4)
     expect(dc[keepSelection(tc.indexOf('tilt'), tc, dc)]).toBe('controllerView') // (tilt is the last touch row: falls to the last desktop row)
     expect(dd[keepSelection(td.indexOf('fullscreen'), td, dd)]).toBe('quality')
   })
@@ -826,10 +827,11 @@ describe('mouse in the menus (Pavel, 2026-11-15)', () => {
     expect(m).toEqual({ sel: 0, tab: 2, panel: 'auto', device: 'connected', aboutTop: 0 })
     stepMenu(m, { move: 0, adjust: 0, select: false, back: false, tab: 1 }, DEFAULTS, rows(2)); expect(m.tab).toBe(3)
     stepMenu(m, { move: 0, adjust: 0, select: false, back: false, tab: 1 }, DEFAULTS, rows(3)); expect(m.tab).toBe(4)
-    stepMenu(m, { move: 0, adjust: 0, select: false, back: false, tab: 1 }, DEFAULTS, rows(4)); expect(m.tab).toBe(0) // wraps
-    stepMenu(m, { move: 0, adjust: 0, select: false, back: false, tab: -1 }, DEFAULTS, rows(0)); expect(m.tab).toBe(4)
-    m.sel = 1; stepMenu(m, { move: 0, adjust: 0, select: false, back: false, pickTab: 4 }, DEFAULTS, rows(4)); expect(m.sel).toBe(1) // the open tab again: nothing moves
-    const r = stepMenu(m, { move: 0, adjust: 0, select: true, back: false, tab: 1 }, DEFAULTS, rows(4)); expect(r.settings).toEqual(DEFAULTS) // a tab press does not also activate the row
+    stepMenu(m, { move: 0, adjust: 0, select: false, back: false, tab: 1 }, DEFAULTS, rows(4)); expect(m.tab).toBe(5)
+    stepMenu(m, { move: 0, adjust: 0, select: false, back: false, tab: 1 }, DEFAULTS, rows(5)); expect(m.tab).toBe(0) // wraps (Q735: six tabs)
+    stepMenu(m, { move: 0, adjust: 0, select: false, back: false, tab: -1 }, DEFAULTS, rows(0)); expect(m.tab).toBe(5)
+    m.sel = 1; stepMenu(m, { move: 0, adjust: 0, select: false, back: false, pickTab: 5 }, DEFAULTS, rows(5)); expect(m.sel).toBe(1) // the open tab again: nothing moves
+    const r = stepMenu(m, { move: 0, adjust: 0, select: true, back: false, tab: 1 }, DEFAULTS, rows(5)); expect(r.settings).toEqual(DEFAULTS) // a tab press does not also activate the row
     expect(stepMenu(m, { move: 1, adjust: 0, select: false, back: false }, DEFAULTS, rows(m.tab)).resume).toBe(false)
   })
   it('village menu hover: an enabled row selects, a disabled or missing one keeps the selection', () => {

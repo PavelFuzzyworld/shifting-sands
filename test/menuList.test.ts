@@ -297,8 +297,9 @@ describe('Q591 slice 8: the pause menu steps on the core', () => {
     const game = menuItems(false, true, 0), row = (id: string) => pauseSpec(game).rows.find((r) => r.id === id)!
     expect(row('channel').confirm).toBe(true)
     expect(row('resume').value).toBeUndefined(); expect(row('scene').value).toBeDefined()
-    const sound = menuItems(false, true, 1, true), srow = (id: string) => pauseSpec(sound).rows.find((r) => r.id === id)!
-    expect(srow('music').value).toBeDefined(); expect(srow('allSound').value).toBeDefined(); expect(srow('musicAll').value).toBeDefined()
+    const sound = menuItems(false, true, 1, 'regions'), srow = (id: string) => pauseSpec(sound).rows.find((r) => r.id === id)!
+    expect(srow('music').value).toBeDefined(); expect(srow('allSound').value).toBeDefined(); expect(srow('musicInstrument').value).toBeDefined(); expect(srow('musicGreen').value).toBeDefined()
+    expect(pauseSpec(menuItems(false, true, 2)).rows.find((r) => r.id === 'musicAll')!.value).toBeDefined() // (Q735: the Music tab)
     // the steps keep their meaning: Cross on Sound toggles it (Right raises the volume), Version needs two presses, moving disarms
     const m = newPause(); m.tab = 1
     const sIdx = sound.indexOf('sound'); m.sel = sIdx

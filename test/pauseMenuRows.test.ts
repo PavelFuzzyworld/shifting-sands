@@ -62,9 +62,9 @@ describe('layoutRow (Q296 phase 6)', () => {
     }
   }
   for (const [W, H, touch] of [[1280, 720, false], [800, 330, true], [667, 375, true], [844, 390, true], [667, 300, true]] as const) it(`every real label and value fits its row, per tab, at ${W}x${H}${touch ? ' touch' : ''}`, () => {
-    const sets = [DEFAULT_SETTINGS, { ...DEFAULT_SETTINGS, quality: 'auto' as const, minimap: 'near' as const, ambientOcclusion: 'auto' as const, soundVolume: 100, musicEngine: 'recorded' as const }]
+    const sets = [DEFAULT_SETTINGS, { ...DEFAULT_SETTINGS, quality: 'auto' as const, minimap: 'near' as const, ambientOcclusion: 'auto' as const, soundVolume: 100, musicEngine: 'recorded' as const }, { ...DEFAULT_SETTINGS, musicInstrument: 'piano' as const }]
     const extra = [['auto', 'connected'], ['regular', 'playstation'], ['debug', 'nintendo'], ['auto', 'xbox'], ['auto', 'keyboard']] as const // the widest values of the Controls shown and Controller shown rows
-    MENU_TABS.flatMap((_, tab) => (tab === 1 ? [menuItems(touch, true, tab), menuItems(touch, true, tab, true)] : tab === 0 ? [menuItems(touch, true, tab), menuItems(touch, true, tab, false, true, true, true)] : [menuItems(touch, true, tab)])).forEach((list) => list.forEach((item, idx) => { // (each row at its place in ITS tab's layout; the Sound tab with its piece list too)
+    MENU_TABS.flatMap((_, tab) => (tab === 1 ? [menuItems(touch, true, tab), menuItems(touch, true, tab, true), menuItems(touch, true, tab, 'regions')] : tab === 0 ? [menuItems(touch, true, tab), menuItems(touch, true, tab, false, true, true, true)] : [menuItems(touch, true, tab)])).forEach((list) => list.forEach((item, idx) => { // (each row at its place in ITS tab's layout; the Sound tab with its piece list too)
       const lay = menuLayout(W, H, touch, 1, layoutRows(touch, list)), compact = lay.cols >= 3
       for (const st of sets) for (const audioState of ['locked', 'running'] as const) for (const [panel, device] of extra) {
         const row = menuRow(lay, W, idx), val = menuValue(item, st, longest, true, true, 11, compact, audioState, panel, device), kind = rowKind(item)
@@ -77,7 +77,7 @@ describe('layoutRow (Q296 phase 6)', () => {
       }
     }))
     expect(menuValue('controllerView', DEFAULT_SETTINGS, undefined, false, false, 0, false, 'running', 'auto', 'playstation')).toBe('PlayStation')
-    expect(Object.keys(COMPACT_LABEL)).toHaveLength(29) // (Q717: Compass strip); (Q349 S2: Music engine); (Q655: Travel to; Q574: What's new); (Q561: All sound, Music on); (Q379: Exit to main menu; Q419: World map; Pavel 2026-11-18: All pieces; Q490: Reload page, dev only)
+    expect(Object.keys(COMPACT_LABEL)).toHaveLength(35) // (Q735: Instrument + 5 areas); (Q717: Compass strip); (Q349 S2: Music engine); (Q655: Travel to; Q574: What's new); (Q561: All sound, Music on); (Q379: Exit to main menu; Q419: World map; Pavel 2026-11-18: All pieces; Q490: Reload page, dev only)
   })
 })
 const s1 = (s: number): number => s

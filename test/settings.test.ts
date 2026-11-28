@@ -2,16 +2,16 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { clearProgress } from '../src/mapStore.ts'
 import { progressKey } from '../src/sim/explored.ts'
 import { DEFAULT_SETTINGS, clampStrength, clampVolume, decodeSettings, encodeSettings, loadSettings, parseAmmo, saveSettings } from '../src/settings.ts'
-import { DEVICE_MODES, MENU_ITEMS, TOUCH_MENU_ITEMS, VALUE_ROWS, shownControls, shownFamily, menuItems, newMenu, stepMenu, type MenuInput, type MenuState } from '../src/sim/pauseMenu.ts'
-import { menuValue } from '../src/ui/pauseMenu.ts'
+import { DEVICE_MODES, MENU_ITEMS, TOUCH_MENU_ITEMS, VALUE_ROWS, shownControls, shownFamily, menuItems, newMenu, soundRows, stepCount, stepIndex, stepMenu, stepStates, tabOf, type MenuInput, type MenuItem, type MenuState } from '../src/sim/pauseMenu.ts'
+import { menuLabel, menuValue } from '../src/ui/pauseMenu.ts'
 
 describe('settings', () => {
   it('defaults: rumble at 100 %, invert look on, controls panel shown', () => {
     expect(decodeSettings(null)).toEqual(DEFAULT_SETTINGS)
-    expect(DEFAULT_SETTINGS).toEqual({ rumbleStrength: 100, invertY: true, touchHelp: false, shipLanterns: 'auto', tiltSteering: false, minimap: 'mid', minimapNorthUp: false, compass: true, ambientOcclusion: 'off', quality: 'auto', allSound: true, soundOn: true, soundVolume: 30, musicOn: true, musicVolume: 70, musicEngine: 'auto', musicOff: [], mapLegend: 'auto', cannonAmmo: 'round' })
+    expect(DEFAULT_SETTINGS).toEqual({ rumbleStrength: 100, invertY: true, touchHelp: false, shipLanterns: 'auto', tiltSteering: false, minimap: 'mid', minimapNorthUp: false, compass: true, ambientOcclusion: 'off', quality: 'auto', allSound: true, soundOn: true, soundVolume: 30, musicOn: true, musicVolume: 70, musicEngine: 'auto', musicInstrument: 'regions', musicRegions: { dunes: 'harp', flats: 'piano', badlands: 'choir', green: 'flute', forest: 'oboe' }, musicOff: [], mapLegend: 'auto', cannonAmmo: 'round' })
   })
   it('round-trips', () => {
-    const s = { rumbleStrength: 40, invertY: false, touchHelp: true, shipLanterns: 'on' as const, tiltSteering: true, minimap: 'far' as const, minimapNorthUp: true, compass: false, ambientOcclusion: 'off' as const, quality: 'medium' as const, allSound: false, soundOn: false, soundVolume: 30, musicOn: false, musicVolume: 80, musicEngine: 'recorded' as const, musicOff: ['reverie'], mapLegend: 'on' as const, cannonAmmo: 'chain' as const }
+    const s = { rumbleStrength: 40, invertY: false, touchHelp: true, shipLanterns: 'on' as const, tiltSteering: true, minimap: 'far' as const, minimapNorthUp: true, compass: false, ambientOcclusion: 'off' as const, quality: 'medium' as const, allSound: false, soundOn: false, soundVolume: 30, musicOn: false, musicVolume: 80, musicEngine: 'recorded' as const, musicInstrument: 'flute' as const, musicRegions: { dunes: 'oboe' as const, flats: 'piano' as const, badlands: 'harp' as const, green: 'choir' as const, forest: 'flute' as const }, musicOff: ['reverie'], mapLegend: 'on' as const, cannonAmmo: 'chain' as const }
     expect(decodeSettings(encodeSettings(s))).toEqual(s)
   })
   it('the cannons\' ammunition (Pavel 2026-11-20): chain survives a round trip; old data and junk give round', () => {
@@ -107,7 +107,7 @@ describe('settings', () => {
     expect(loadSettings()).toEqual(DEFAULT_SETTINGS)
     const store = new Map<string, string>()
     vi.stubGlobal('localStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, v) }, removeItem: (k: string) => { store.delete(k) } })
-    const s = { rumbleStrength: 30, invertY: false, touchHelp: true, shipLanterns: 'on' as const, tiltSteering: true, minimap: 'far' as const, minimapNorthUp: true, compass: false, ambientOcclusion: 'off' as const, quality: 'medium' as const, allSound: false, soundOn: false, soundVolume: 30, musicOn: false, musicVolume: 80, musicEngine: 'recorded' as const, musicOff: ['reverie'], mapLegend: 'on' as const, cannonAmmo: 'chain' as const }
+    const s = { rumbleStrength: 30, invertY: false, touchHelp: true, shipLanterns: 'on' as const, tiltSteering: true, minimap: 'far' as const, minimapNorthUp: true, compass: false, ambientOcclusion: 'off' as const, quality: 'medium' as const, allSound: false, soundOn: false, soundVolume: 30, musicOn: false, musicVolume: 80, musicEngine: 'recorded' as const, musicInstrument: 'flute' as const, musicRegions: { dunes: 'oboe' as const, flats: 'piano' as const, badlands: 'harp' as const, green: 'choir' as const, forest: 'flute' as const }, musicOff: ['reverie'], mapLegend: 'on' as const, cannonAmmo: 'chain' as const }
     expect(saveSettings(s)).toBe(true)
     expect(loadSettings()).toEqual(s)
     store.set(progressKey(7), 'x')
@@ -166,8 +166,8 @@ describe('pause menu', () => {
     expect(decodeSettings('{"touchHelp":true}').touchHelp).toBe(true)
   })
   it('Q362 Controls tab: the Controller shown row steps Connected -> PlayStation -> Xbox -> Nintendo -> Keyboard (wrapping, Cross = next), changes no setting; only the panel follows it', () => {
-    const m = newMenu(); m.tab = 2; m.sel = 3
-    const rows = menuItems(false, false, 2), step = (i: Partial<MenuInput>) => stepMenu(m, { ...none, ...i }, S, rows)
+    const m = newMenu(); m.tab = 3; m.sel = 3
+    const rows = menuItems(false, false, 3), step = (i: Partial<MenuInput>) => stepMenu(m, { ...none, ...i }, S, rows)
     expect(rows[3]).toBe('controllerView'); expect(VALUE_ROWS.has('controllerView')).toBe(true)
     const seen: string[] = []
     for (let k = 0; k < 5; k++) { expect(step({ adjust: 1 }).settings).toEqual(S); seen.push(m.device) }
@@ -182,9 +182,9 @@ describe('pause menu', () => {
     expect(newMenu().device).toBe('connected') // not saved: a new pause starts on the real device
   })
   it('Q362 Controls tab: the Controls shown row steps Auto -> Regular -> Debug (left / right wrap, Cross = next), changes no setting, and the panel follows the mode and (in Auto) the time', () => {
-    const m = newMenu(); m.tab = 2; m.sel = 2
-    const rows = menuItems(false, false, 2)
-    expect(rows).toEqual(['strength', 'invert', 'controlsView', 'controllerView']); expect(menuItems(true, false, 2)).toEqual(['strength', 'invert', 'tilt'])
+    const m = newMenu(); m.tab = 3; m.sel = 2
+    const rows = menuItems(false, false, 3)
+    expect(rows).toEqual(['strength', 'invert', 'controlsView', 'controllerView']); expect(menuItems(true, false, 3)).toEqual(['strength', 'invert', 'tilt'])
     const step = (i: Partial<MenuInput>) => stepMenu(m, { ...none, ...i }, S, rows)
     expect(step({ adjust: 1 }).settings).toEqual(S); expect(m.panel).toBe('regular')
     step({ select: true }); expect(m.panel).toBe('debug')
@@ -309,6 +309,37 @@ describe('sound settings (Q195)', () => {
     expect(menuValue('sound', DEFAULT_SETTINGS, undefined, false, false, 0, false, 'locked')).toBe('30% (click or tap to start)')
     expect(menuValue('sound', DEFAULT_SETTINGS, undefined, false, false, 0, true, 'locked')).toBe('30% (tap)')
     expect(menuValue('sound', { ...DEFAULT_SETTINGS, soundOn: false }, undefined, false, false, 0, false, 'locked')).toBe('Off')
+  })
+  it('Q735 instruments: old saves get By region with Pavel\'s map; junk falls back; the Instrument row and (By region) one row per area sit under the engine (the pieces: the Music tab); they step and read', () => {
+    expect(decodeSettings('{}')).toMatchObject({ musicInstrument: 'regions', musicRegions: { dunes: 'harp', flats: 'piano', badlands: 'choir', green: 'flute', forest: 'oboe' } })
+    expect(decodeSettings('{"musicInstrument":"kazoo","musicRegions":{"dunes":"choir","flats":"kazoo","forest":7}}')).toMatchObject({ musicInstrument: 'regions', musicRegions: { dunes: 'choir', flats: 'piano', badlands: 'choir', green: 'flute', forest: 'oboe' } })
+    expect(decodeSettings('{"musicRegions":null}').musicRegions).toEqual({ dunes: 'harp', flats: 'piano', badlands: 'choir', green: 'flute', forest: 'oboe' })
+    const one = { ...DEFAULT_SETTINGS, musicInstrument: 'oboe' as const }
+    expect(decodeSettings(encodeSettings(one)).musicInstrument).toBe('oboe')
+    expect(soundRows(DEFAULT_SETTINGS)).toBe('regions'); expect(soundRows(one)).toBe(true); expect(soundRows({ ...DEFAULT_SETTINGS, musicOn: false })).toBe(false)
+    for (const touch of [false, true]) {
+      const reg = menuItems(touch, false, 1, 'regions'), single = menuItems(touch, false, 1, true)
+      expect(reg.slice(0, 11)).toEqual(['allSound', 'sound', 'musicOn', 'music', 'musicEngine', 'musicInstrument', 'musicDunes', 'musicFlats', 'musicBadlands', 'musicGreen', 'musicForest'])
+      expect(reg).toHaveLength(11)
+      expect(single.slice(4)).toEqual(['musicEngine', 'musicInstrument'])
+      expect(menuItems(touch, false, 2, 'regions')[0]).toBe('musicAll') // (the pieces: the Music tab)
+      expect(menuItems(touch, false, 1, 'regions')).toBe(reg) // (lists keep their identity)
+    }
+    const items = menuItems(false, false, 1, 'regions'), at = (item: MenuItem): MenuState => ({ sel: items.indexOf(item), tab: 1, panel: 'auto', device: 'connected', aboutTop: 0 })
+    const step = (item: MenuItem, i: Partial<MenuInput>, s = DEFAULT_SETTINGS) => stepMenu(at(item), { move: 0, adjust: 0, select: false, back: false, ...i }, s, items).settings
+    expect(step('musicInstrument', { adjust: 1 }).musicInstrument).toBe('piano')
+    expect(step('musicInstrument', { adjust: -1 }).musicInstrument).toBe('oboe')
+    expect(step('musicInstrument', { select: true }).musicInstrument).toBe('piano') // (Cross = right)
+    expect(step('musicInstrument', { adjust: 1 }, one).musicInstrument).toBe('regions') // (wraps)
+    const d = step('musicDunes', { adjust: 1 })
+    expect(d.musicRegions).toEqual({ dunes: 'choir', flats: 'piano', badlands: 'choir', green: 'flute', forest: 'oboe' }) // (harp -> choir: piano, harp, choir, flute, oboe)
+    expect(DEFAULT_SETTINGS.musicRegions.dunes).toBe('harp') // (the default object is never changed in place)
+    expect(step('musicForest', { adjust: 1 }).musicRegions.forest).toBe('piano') // (wraps)
+    expect(menuValue('musicInstrument', DEFAULT_SETTINGS, undefined, false)).toBe('By region'); expect(menuValue('musicInstrument', one, undefined, false)).toBe('Oboe')
+    expect(menuValue('musicGreen', DEFAULT_SETTINGS, undefined, false)).toBe('Flute'); expect(menuLabel('musicGreen')).toBe('Green land'); expect(menuLabel('musicInstrument')).toBe('Instrument')
+    expect(stepCount('musicInstrument')).toBe(6); expect(stepCount('musicBadlands')).toBe(5); expect(stepIndex('musicBadlands', DEFAULT_SETTINGS, at('musicBadlands'))).toBe(2)
+    expect(stepStates('musicFlats', DEFAULT_SETTINGS, at('musicFlats')).map((x) => x.s.musicRegions.flats)).toEqual(['piano', 'harp', 'choir', 'flute', 'oboe'])
+    expect(tabOf('musicDunes')).toBe(1); expect(tabOf('musicInstrument')).toBe(1); expect(tabOf('musicAll')).toBe(2)
   })
   it('Music (Q333): old saved data has music on at 70 % (Q689; was 50); junk falls back; the row is right after Sound and works like it', () => {
     // Q349 S2: the music engine setting: old saves and junk give 'auto', the three words are kept, the row steps through them
