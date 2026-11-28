@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The desktop controls list (the ` key) is short and tidy: one short line per key, nothing runs into the next column, no work-item numbers (Q743).
+
 - Spyglass: dragging a finger (touch) or the mouse (desktop) now moves the landscape with it, both ways (sideways it moved the other way) (Q742).
 
 - Map and minimap: a dust storm no longer has a triangle in its middle, and a stronger storm is drawn darker and more solid (a Squall light tan, a Fury deep brown) (Q741).

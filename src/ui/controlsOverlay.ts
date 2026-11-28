@@ -156,7 +156,8 @@ function drawKeys(W: number, H: number, debug: boolean, label = true, box?: Pane
     const col = Math.floor(i / per), row = i % per
     const a = k.works ? 1 : 0.4, y = top + row * step + step / 2, gx = cx - colW + col * colW + 24 * s
     k.glyphs.forEach((g, j) => glyph(g, gx + j * 36 * s, y, 32 * s, a))
-    drawTextScreen(k.label + (k.works ? '' : ' (soon)'), vec2(gx + 3 * 36 * s + 4, y), 18 * s, new Color(1, 1, 1, a), 3, BLACK, 'left')
+    const text = k.label + (k.works ? '' : ' (soon)'), tx = gx + 3 * 36 * s + 4, room = cx - colW + (col + 1) * colW - 8 * s - tx // Q743: a label never runs into the next column: it shrinks to fit its own
+    drawTextScreen(text, vec2(tx, y), fitLabel(text, 18 * s, room), new Color(1, 1, 1, a), 3, BLACK, 'left')
   })
 }
 

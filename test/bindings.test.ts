@@ -37,7 +37,8 @@ describe('controls table', () => {
     expect(KEY_CONTROLS.some((k) => k.glyphs.includes('key_q') && /quests/i.test(k.label))).toBe(true)
     expect(TOUCH_CONTROLS.find((c) => c.action === 'openQuests')!.target).toBe('quests')
     expect(row('dpad').label).toMatch(/music \(right[;)]/i) // (Pavel, 2026-11-18: the music moved from Triangle to D-pad right)
-    expect(KEY_CONTROLS.some((k) => /rumble.*0 % = off/i.test(k.label))).toBe(true)
+    for (const l of [...PAD_CONTROLS, ...PAD_DEBUG_CONTROLS, ...PAD_MAP_CONTROLS, ...PAD_CINEMATIC_CONTROLS, ...PAD_DOCK_CONTROLS, ...PAD_BATTLE_CONTROLS, ...PAD_LOOK_CONTROLS, ...PAD_GLASS_CONTROLS, ...TOUCH_CONTROLS, ...KEY_DEBUG_CONTROLS].flatMap((c) => [c.label, (c as { short?: string }).short ?? ''])) expect(l).not.toMatch(/\bQ\d{3}\b/) // Q743: no work-item numbers anywhere a player reads
+    for (const k of KEY_CONTROLS) { expect(k.label).not.toMatch(/\bQ\d{3}\b/); expect(k.label.length).toBeLessThanOrEqual(34) } // Q743 (Pavel 2026-11-28: "very crowded and has references to queue work items"): short player words, no work-item numbers (rumble Off lives in the pause menu's Controls tab)
     expect(KEY_CONTROLS.some((k) => k.glyphs.includes('key_z') && /north up/i.test(k.label))).toBe(true)
     expect(KEY_CONTROLS.some((k) => k.glyphs.includes('key_x'))).toBe(false) // X no longer toggles rumble
     expect(PAD_CONTROLS.some((c) => /Rumble off \/ on/i.test(c.label))).toBe(false)
@@ -45,7 +46,7 @@ describe('controls table', () => {
     expect(TOUCH_CONTROLS.find((c) => c.action === 'togglePause')!.label).toMatch(/rumble/i)
     expect(row('south').works).toBe(true)
     expect(row('south').label).toMatch(/interact/i)
-    expect(row('west').works).toBe(true) // (Q497: Square aims at a pirate; the horn / flare moved to the keyboard's planned rows)
+    expect(row('west').works).toBe(true) // (Q497: Square aims at a pirate; the planned horn / flare is no longer listed, Q743)
     expect(row('west').label).toMatch(/aim at a pirate/i)
     for (const c of PAD_CONTROLS) expect(c.label, c.slot).not.toMatch(/gear|afterburner|ludicrous/i)
     for (const k of KEY_CONTROLS) expect(k.label).not.toMatch(/gear|afterburner|ludicrous/i)
@@ -92,8 +93,8 @@ describe('controls table', () => {
     for (const pd of [true, false]) { const f = mapFooter(pd).split('\n'); expect(f.length).toBe(2); expect(f.every((l) => l.length < 150)).toBe(true) }
     for (const a of ['placeWaypoint', 'clearWaypoint', 'toggleNorthUp'] as const) expect(TOUCH_CONTROLS.find((c) => c.action === a)?.works, a).toBe(true)
   })
-  it('keeps at least one planned (dimmed) control of each kind', () => {
-    expect(KEY_CONTROLS.some((c) => !c.works)).toBe(true)
+  it('the key list has no planned (dimmed) rows (Q743)', () => {
+    expect(KEY_CONTROLS.every((c) => c.works)).toBe(true) // Q743: the desktop list shows only what works (the planned horn row is gone)
   })
   it('has a layout (every control placed inside the picture, L2/R2 just above it) for every family', () => {
     for (const l of Object.values(PAD_LAYOUTS)) {
@@ -150,7 +151,7 @@ describe('auto-dock rows (Q302)', () => {
     expect(row(PAD_DOCK_CONTROLS, 'east').label).toMatch(/set sail/i)
     expect(row(PAD_DOCK_CONTROLS, 'east').label).toMatch(/undock/i)
     expect(row(PAD_CONTROLS, 'south').label).toMatch(/hold.*dock/i)
-    expect(KEY_CONTROLS.some((k) => k.glyphs.includes('key_e') && /hold.*dock/i.test(k.label))).toBe(true)
+    expect(KEY_CONTROLS.some((k) => k.glyphs.includes('key_e') && /hold/i.test(k.label))).toBe(true)
     expect(cinematicFooter()).toMatch(/Backspace: skip/)
     expect(dockFooter()).toMatch(/Undock/)
     const held = listKeyFooter({ choose: 'hold', circle: 'none' }) // (Q591: the village list's and the train menu's: no Backspace / Esc back since Pavel 2026-11-22, the held Back row goes up a level)
@@ -244,7 +245,7 @@ describe('Q678 the photo shows only with a camera', () => {
   })
   it('the key rows: F and the spyglass row name the photo only with a camera', () => {
     const text = (cam: boolean) => keyControls(cam).filter((k) => k.glyphs.includes('key_y') || k.glyphs.includes('key_f')).map((k) => k.label).join(' | ')
-    expect(text(false)).not.toMatch(/photo/i); expect(text(true)).toMatch(/F takes a photo/)
+    expect(text(false)).not.toMatch(/photo/i); expect(text(true)).toMatch(/F there: photo/)
     expect(glassFooter(false)).not.toMatch(/photo/i); expect(glassFooter(true)).toMatch(/F: photo/)
   })
   it('the spyglass button reads by pad family', () => {
