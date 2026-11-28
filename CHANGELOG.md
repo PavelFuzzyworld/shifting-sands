@@ -4,6 +4,8 @@
 
 - The source code is now on GitHub (github.com/PavelFuzzyworld/shifting-sands): the About tab's Source code row opens it. The itch.io version is built there too.
 
+- Debug mode (local runs only) lost four keys that are fully tested and no longer needed: build the next dock, perfect world on / off, the performance test burn cycle and the dust cycle (Q751). The `?burn=N` address option stays.
+
 - Storms bring in the drums (Q589): when a dust storm is on its way to you, drums join the music, far off a slow single beat, then louder, busier and a little faster as it nears. At the storm's wall they fade out and the singing bowls take over. Music off silences them too.
 
 - Phones and tablets: every village screen now has room for five rows, like the top screen and like desktop, so the village panel keeps one size and one column from screen to screen. The line under the village name (for example your purse at the Store) now sits beside the name (Q746).

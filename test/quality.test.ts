@@ -1,6 +1,6 @@
 // The quality ladder (Q294, src/sim/quality.ts): level 0 is today's values, every level is cumulative and no more expensive than the one before.
 import { describe, expect, it } from 'vitest'
-import { BURN_STEPS, CAPS, LADDER, PRESET_LEVEL, capsDiffer, capsFor, effectiveCaps, levelBand, levelReduces, modeSwitch, nextBurn, parseQualityMode, qualityHud, qualityLabel, savedQuality, stepQualityMode } from '../src/sim/quality.ts'
+import { CAPS, LADDER, PRESET_LEVEL, capsDiffer, capsFor, effectiveCaps, levelBand, levelReduces, modeSwitch, parseQualityMode, qualityHud, qualityLabel, savedQuality, stepQualityMode } from '../src/sim/quality.ts'
 import type { QualityCaps } from '../src/sim/quality.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 
@@ -94,11 +94,6 @@ describe('mode switching and saving (the pure parts of applyQualityMode)', () =>
     expect(savedQuality('low', 'low', 'auto')).toBe('auto')
     expect(savedQuality('low', 'medium', 'auto')).toBe('medium') // the player picks a mode: that is stored
     expect(savedQuality('medium', 'medium', 'medium')).toBe('medium')
-  })
-  it('the test burn cycles 0, 8, 16, 32 and back; anything else goes to 0', () => {
-    expect(BURN_STEPS).toEqual([0, 8, 16, 32])
-    expect([0, 8, 16, 32].map(nextBurn)).toEqual([8, 16, 32, 0])
-    expect(nextBurn(5)).toBe(0)
   })
 })
 

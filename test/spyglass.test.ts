@@ -147,7 +147,7 @@ describe('Q677 the wiring in main.ts (source pins, like Q630)', () => {
     expect(src).toMatch(/\(touchOut\.lookDx !== 0 \|\| touchOut\.lookDy !== 0\) && !glass\.on\) cam\.turn/) // touch drag
     expect(src).toMatch(/\(mouseDeltaScreen\.x !== 0 \|\| mouseDeltaScreen\.y !== 0\) && !glass\.on\) \{ const t = mouseLookTurn/) // mouse drag
     expect(src).toMatch(/cam\.autoSwing = !kin && !lookS\.on && !glass\.on/)
-    expect(src).toMatch(/dpadZoom = act\.mode !== 'debug' && !glass\.on/)
+    expect(src).toMatch(/dpadZoom = !glass\.on/)
     expect(src).toMatch(/else if \(!lookS\.on && !glass\.on\) cam\.distance =/)
     expect(src).toMatch(/!trainKinematic\(trainDock\) && !glass\.on && !fight\?\.aim/) // the ship stands still
   })

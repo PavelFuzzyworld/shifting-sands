@@ -153,9 +153,9 @@ describe('control mode "title"', () => {
     for (const c of ['circle', 'mapClose', 'escape'] as const) expect(decide(frame([c])).title.back).toBe(true)
   })
   it('it owns every control: nothing from play, pause, the map, quests or debug works behind it', () => {
-    const a = decide(frame(['pause', 'map', 'quests', 'triangle', 'controls', 'interact', 'resetCamera', 'lanterns', 'minimap', 'northUp', 'buildDock'], { held: new Set<Ctl>(['debug', 'interactHold']), throttle: 1, brake: 1, quests: true, paused: true, mapOpen: true }))
+    const a = decide(frame(['pause', 'map', 'quests', 'triangle', 'controls', 'interact', 'resetCamera', 'lanterns', 'minimap', 'northUp', 'peace'], { held: new Set<Ctl>(['debug', 'interactHold']), throttle: 1, brake: 1, quests: true, paused: true, mapOpen: true }))
     expect(a.mode).toBe('title')
-    expect(a).toMatchObject({ togglePause: false, openMap: false, closeMap: false, openQuests: false, toggleControls: false, interact: false, dockHold: false, resetCamera: false, cycleLanterns: false, cycleMinimap: false, toggleNorthUp: false, buildDock: false, throttle: 0, brake: 0, boost: 0 })
+    expect(a).toMatchObject({ togglePause: false, openMap: false, closeMap: false, openQuests: false, toggleControls: false, interact: false, dockHold: false, resetCamera: false, cycleLanterns: false, cycleMinimap: false, toggleNorthUp: false, togglePirates: false, throttle: 0, brake: 0, boost: 0 })
   })
   it('the title field is empty in every other mode', () => {
     expect(decide({ ...frame(['menuDown']), title: false }).title).toEqual({ move: 0, select: false, back: false })

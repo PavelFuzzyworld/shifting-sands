@@ -303,7 +303,7 @@ export const SCENES: readonly Scene[] = [
     seed: 1, world: true, props: true, biome: 'dunes', wind: BEAM, start: 'biome', gear: 2, speed: 8, time: { at: 'noon' }, script: () => none, seconds: 30 },
   { name: 'dusk', description: 'Sunset: a red-orange sun low over the dunes, a purple sky, the first lanterns would be lit. With &auto the script holds gear 2 straight ahead.',
     seed: 1, world: true, props: true, biome: 'dunes', wind: BEAM, start: 'biome', gear: 2, speed: 8, time: { at: 'sunset', plus: -14 }, script: () => none, seconds: 30 },
-  { name: 'dust-thick', description: 'Q235: the noon scene in thick dust (1): fog from 20 m past the camera pole, everything hidden by about 170 m, sky and horizon the same tan, motes drifting past. The ship is never fogged. Debug D-pad down / H cycles the dust.',
+  { name: 'dust-thick', description: 'Q235: the noon scene in thick dust (1): fog from 20 m past the camera pole, everything hidden by about 170 m, sky and horizon the same tan, motes drifting past. The ship is never fogged.',
     seed: 1, world: true, props: true, biome: 'dunes', wind: BEAM, start: 'biome', gear: 2, speed: 8, time: { at: 'noon' }, dust: 1, script: () => none, seconds: 30 },
   { name: 'dust-half', description: 'Q235: the noon scene in medium dust (0.5): compare with noon (clear) and dust-thick.',
     seed: 1, world: true, props: true, biome: 'dunes', wind: BEAM, start: 'biome', gear: 2, speed: 8, time: { at: 'noon' }, dust: 0.5, script: () => none, seconds: 30 },

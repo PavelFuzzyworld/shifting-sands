@@ -65,7 +65,7 @@ import { drawDustMotes, dustMoteCount, updateDustMotes } from './render/dustMote
 import { newWeather, stepWeather, type Weather } from './sim/dust.ts'
 import { setupPostFx, updatePostFx } from './render/postFx.ts'
 import { aoActive } from './sim/ambientOcclusion.ts'
-import { CAPS, LADDER, PRESET_LEVEL, capsDiffer, capsFor, levelReduces, modeSwitch, nextBurn, pixelRatioFor, qualityHud, qualityLabel, qualityToast, savedQuality, type QualityMode } from './sim/quality.ts'
+import { CAPS, LADDER, PRESET_LEVEL, capsDiffer, capsFor, levelReduces, modeSwitch, pixelRatioFor, qualityHud, qualityLabel, qualityToast, savedQuality, type QualityMode } from './sim/quality.ts'
 import { feed, likelyCause, newPerf, noteDiscontinuity, setMode, snapshot, windowStats, type FrameCtx, type FrameSample, type PerfEvent, type PerfState } from './sim/perf.ts'
 import { burn, deviceInfo, hasGpuTimer, installProbeEnd, installProbeStart, lap, lapSkip, probe, probeAfter3D, updateBegin, updateEnd } from './render/perfProbe.ts'
 import { torchesOn } from './render/torches.ts'
@@ -118,7 +118,7 @@ import { exploredForestPosts, folkCtxOf, folkPose, settleForest, stepForest, typ
 import { marinaFolkCtxs, marinaPose, settleMarina, stepMarina, type MarinaFolkCtx } from './sim/marinaFolk.ts'
 import { exploredOutcrops, inhCtxOf, inhabitantPose, settleOutcrop, stepOutcrop, walkGraphOf, type InhCtx } from './sim/inhabitants.ts'
 import { activeVillages, buildWorld, getWorld, resetWorldCache, setDockLevels, type World } from './sim/world.ts'
-import { acceptTimberTask, buildDock, deliverTimber, dockLevelOf, encodeDockProgress, loadTimber, markVisited, migrateVisited, flagLegacyVisited, savesFreeSailing, newDockProgress, type DockProgress } from './sim/dockProgress.ts'
+import { acceptTimberTask, deliverTimber, dockLevelOf, encodeDockProgress, loadTimber, markVisited, migrateVisited, flagLegacyVisited, savesFreeSailing, newDockProgress, type DockProgress } from './sim/dockProgress.ts'
 import { SHOUT_RANGE, shoutFrame, shoutOffer, type ShoutOffer } from './sim/shout.ts'
 import { shoutText } from './content/shout.ts'
 import { discover, newDiscovery, type Discovery } from './sim/discovery.ts'
@@ -811,7 +811,7 @@ const defenceNow = (vi: number): number => {
 /** Fog of war for the world map. Free sailing saves and restores it (with `discovery`) in localStorage per world seed (src/mapStore.ts); test scenes start fresh and never save. */
 let explored: Explored = newExplored()
 let weather: Weather = newWeather(1) // the dust weather (Q235): saved per seed in free sailing; a scene uses its own fixed `dust` (default 0)
-let dustOverride: number | undefined // debug (L1 + D-pad down / ` + H): undefined = live; else 0 / 0.5 / 1, not saved
+let dustOverride: number | undefined // test hook (__spike.setDust): undefined = live; else a fixed level, not saved
 /** The waypoint (src/sim/waypoint.ts; null = none) and the highlight list it feeds (src/sim/highlights.ts; the light column is src/render/highlights.ts). The map cursor lives only while the map is open. */
 let waypoint: Waypoint | null = null
 let highlightList: Highlight[] = []
@@ -874,21 +874,12 @@ let dockProg: DockProgress = newDockProgress()
 /** Writes the dock progression (never in Utopia, Q378: its progress lives in memory only). True when written or nothing to write. */
 const saveDockProgressNow = (): boolean => !savesFreeSailing(!!SCENE, UTOPIA) || saveDockProgress(BASE_SEED, dockProg) // (a scene's in-memory progression is never written over the real save)
 let dockProgLoaded: number | undefined
-/** Q338 dev route (debug mode): build the next dock of the village nearest the ship, or switch the perfect world on / off; the world is rebuilt round the ship (it stays where it is). */
-function devDocks(kind: 'build' | 'perfect'): void {
+/** Q338 dev route (screenshot tools via __spike.perfectDocks, local runs only): the perfect world on / off; the world is rebuilt round the ship (it stays where it is). */
+function devPerfectDocks(): void {
   if (SCENE || !world) { notify('Docks: free sailing only', 2); return }
-  if (kind === 'perfect') dockProg.perfect = !dockProg.perfect
-  else {
-    let vi = 0, best = Infinity
-    world.villages.forEach((w, i) => { const d = Math.hypot(w.village.cx - sim.x, w.village.cz - sim.z); if (d < best) { best = d; vi = i } })
-    const w = world.villages[vi]!
-    if (dockProg.perfect) { notify('Perfect world is on (R3 / J switches it off)', 2.5); return }
-    if (!buildDock(dockProg, vi, w.village.dockMax)) { notify(`${w.name} has all its docks (${w.village.dockMax})`, 2.5); return }
-    dockProg.tasks = dockProg.tasks.filter((k) => k !== vi) // (a village waiting for timber has its dock now: the job is over)
-    notify(`${w.name}: dock ${dockProg.built[vi]} of ${w.village.dockMax} built (debug)`, 2.5)
-  }
+  dockProg.perfect = !dockProg.perfect
   if (!saveDockProgressNow()) notify('Docks changed for now, but could not be saved', 2.5)
-  else if (kind === 'perfect') notify(dockProg.perfect ? 'Perfect world: every dock built (debug)' : 'Docks: story progress (debug)', 2.5)
+  else notify(dockProg.perfect ? 'Perfect world: every dock built (debug)' : 'Docks: story progress (debug)', 2.5)
   setVillage(undefined)
 }
 function setVillage(sc: Scene | undefined, buildSets = true): void {
@@ -4700,7 +4691,6 @@ const windNow = (): Wind => sceneWindFixed ?? windField(SEED, sim.x, sim.z, simT
 /** Time of day in seconds since the day clock began: free sailing runs it from TUNING.day.startTime; a test scene freezes it at its own time (default noon). Scrubbed in debug mode only (L1 + Square / Circle, or ` + `,` / `.`). */
 let dayTime = SCENE ? sceneTime(SCENE) : savedRun?.dayTime ?? freshStart().dayTime
 let daylight: Daylight = daylightAt(dayTime)
-const DUST_CYCLE: readonly (number | undefined)[] = [undefined, 0, 0.5, 1]
 /** The dust level now: the debug override, else the scene's, else the weather's. */
 const currentDust = (): number => dustOverride ?? (SCENE ? SCENE.dust ?? 0 : weather.dust)
 /** Q438: how fast the furrows at (x, z) fade (calm = 1). */
@@ -5208,7 +5198,7 @@ async function gameInit(): Promise<void> {
     /** Q655, for screenshots: where village `vi` is on the screen while the map is open (canvas px), and open the Logbook on tab `i`. */
     mapScreen: (vi: number) => { const v = world?.villages[vi], lay = mapLayoutNow(); if (!v) return undefined; const [x, y] = worldToMap(mapView, lay.map.w, lay.map.h, v.village.cx, v.village.cz); return { x: lay.map.x + x, y: lay.map.y + y, wx: v.village.cx, wz: v.village.cz } },
     closeBook: () => closeQuests(),
-    perfectDocks: () => { if (DEBUG_OK) devDocks('perfect') }, // (review: the debug perfect world only in a local run)
+    perfectDocks: () => { if (DEBUG_OK) devPerfectDocks() }, // (review: the debug perfect world only in a local run)
     /** Q655: how far the Logbook's held row has got (0..1). */
     bookHold: () => holdShare(bookList, TUNING.holdList.hold),
     setPaused: (on: boolean) => { if (pause.paused !== on) togglePause(pause) },
@@ -5941,14 +5931,10 @@ function gameUpdateBody(): void {
   if (l1Raw && (act.mode === 'play' || act.mode === 'debug')) { l1T += 1 / 60; for (const c of pressed) if (c !== 'tabPrev') l1Used = true } // (L1 itself is also the menus' 'tabPrev': not another button)
   else { if (l1T > 0 && l1T <= TUNING.input.l1Tap && !l1Used) { padOverlay = !padOverlay } l1T = 0; l1Used = false } // (no toast on the toggle: Pavel 2026-11-18, the overlay itself shows it)
   if (act.mode === 'debug') debugSeen = true
-  if (act.cycleBurn) { TUNING.perf.burnMs = nextBurn(TUNING.perf.burnMs); notify(TUNING.perf.burnMs > 0 ? `Perf test burn: ${TUNING.perf.burnMs} ms a frame` : 'Perf test burn: off', 2) } // D-pad up / U in debug mode (Q294)
-  if (act.buildDock) devDocks('build')
-  if (act.togglePerfectDocks) devDocks('perfect')
   if (act.toggleMapReveal) toggleMapReveal() // Q565
   if (act.debugStorm) { stormKeyT += 1 / 60; if (!stormKeyFired && stormKeyT >= TUNING.storms.debugHold) { stormKeyFired = true; if (stormsOn) { spawnStormOnTop(storms, sim.x, sim.z, windNow(), debugTier); notify(stormText('debugHere', { tier: debugTier }), 2) } else notify(stormText('debugOff'), 2) } } // Q439: L1 + L3 / ` + G held 1 s: a storm on top of you
   else { if (stormKeyT > 0 && !stormKeyFired) { if (stormsOn) { spawnStormComing(storms, sim, windNow(), debugTier); notify(stormText('debugComing', { tier: debugTier }), 2) } else notify(stormText('debugOff'), 2) } stormKeyT = 0; stormKeyFired = false } // a press: one coming
   if (act.cycleStormTier) { debugTier = TIER_ORDER[(TIER_ORDER.indexOf(debugTier) + 1) % TIER_ORDER.length]!; notify(stormText('debugTier', { tier: debugTier }), 2) } // Q558 S5: L1 + L2 / ` + I
-  if (act.cycleDust) { dustOverride = DUST_CYCLE[(DUST_CYCLE.indexOf(dustOverride) + 1) % DUST_CYCLE.length]; notify(dustOverride === undefined ? `Dust: live (${(SCENE ? SCENE.dust ?? 0 : weather.dust).toFixed(2)})` : `Dust: ${dustOverride} (debug)`, 2) } // D-pad down / H in debug mode (Q235)
   // Debug (L1 / ` held): time scrub (Square / Circle, `,` `.`), scene stepping (D-pad left / right, `[` `]`).
   if (act.scrub !== 0) { dayTime += act.scrub * TUNING.day.scrubSpeed / 60; advanceTrails(trails, Math.max(0, act.scrub) * TUNING.day.scrubSpeed / 60); advanceSand(Math.max(0, act.scrub) * TUNING.day.scrubSpeed / 60); /* (Q681: a forward scrub drifts the dunes; backward leaves them) */ if (!SCENE) dayTime = Math.max(0, dayTime) }
   if (act.stepScene !== 0) stepScene(act.stepScene)
@@ -6330,7 +6316,7 @@ function gameUpdateBody(): void {
   fovShownNow = fovShown
   render3D.camera.fov = fovShown * Math.PI / 180
   // Zoom: D-pad down / '-' / wheel down = out, D-pad up / '=' / wheel up = in (multiplicative, so it feels even).
-  const dpadZoom = act.mode !== 'debug' && !glass.on // in debug mode the D-pad up / down are the burn and dust cycles, not zoom (the spyglass zooms itself)
+  const dpadZoom = !glass.on // the D-pad up / down zoom in play and in debug mode alike (the spyglass zooms itself)
   const zoomOut = ((dpadZoom && gamepadIsDown(PAD_BUTTON.dpadDown)) || keyIsDown('Minus') ? 1 : 0) - ((dpadZoom && gamepadIsDown(PAD_BUTTON.dpadUp)) || keyIsDown('Equal') ? 1 : 0)
   const factor = Math.exp(zoomOut * TUNING.camera.zoomSpeed / 60 + mouseWheel * TUNING.camera.wheelZoom) / touchOut.zoom // fingers apart = closer (the spyglass zooms itself: its own pinch and wheel)
   if (ownCut) { ownCut = false; if (!kin) cutCamera({ yaw: sim.heading, pitch: cam.pitch, distance: cam.distance }) } // (Q436: an undocking cut short: straight behind the ship)

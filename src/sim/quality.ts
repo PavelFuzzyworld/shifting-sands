@@ -126,10 +126,6 @@ export const qualityLabel = (mode: QualityMode, level: number): string => (mode 
 /** The HUD label under the clock: only in auto mode with something EFFECTIVELY lowered (`reduced`: levelReduces(level, base)), else null. Lower case: 'Quality: auto (medium)'. */
 export const qualityHud = (mode: QualityMode, level: number, reduced = level > 0): string | null => (mode === 'auto' && level > 0 && reduced ? `Quality: auto (${levelBand(level)})` : null)
 
-/** The performance test burn steps (ms a frame; debug mode D-pad up / U cycles them): 0 -> 8 -> 16 -> 32 -> 0. Any other value (a ?burn=N) goes to 0. */
-export const BURN_STEPS: readonly number[] = [0, 8, 16, 32]
-export const nextBurn = (ms: number): number => BURN_STEPS[(BURN_STEPS.indexOf(ms) + 1) % BURN_STEPS.length]!
-
 /** What the Quality setting does to the monitor's level (pure; main.ts applies it): `autoLevel` = the level auto resumes at. Leaving auto remembers its level; a fixed mode sits at its preset; auto resumes the remembered one. */
 export function modeSwitch(prev: { mode: QualityMode; level: number }, autoLevel: number, next: QualityMode): { autoLevel: number; level: number } {
   const resume = prev.mode === 'auto' ? prev.level : autoLevel

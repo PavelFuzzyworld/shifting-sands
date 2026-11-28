@@ -5,8 +5,7 @@
 //           Q346 (Pavel 2026-11-16): R1 opens the Quests menu, reset camera moved from R1 to R3, and the pad no longer sets the minimap (D-pad right and R3 used to): range and north up are pause-menu rows; the keys V and Z still do it.
 //           Triangle (C) show / hide the controls panel, touchpad map, Options pause, Cross (E / Enter) interact (take a stranded traveller aboard). Square: planned, no function.
 //   debug : L1 (or the ` key) held. Cross = freeze / unfreeze time (a press toggle), Triangle = ludicrous speed, D-pad left / right = previous / next scene,
-//           R1 (K) = build the next dock of the nearest village, R3 (J) = the perfect world on / off (Q338),
-//           Square / Circle = time of day back / forward, D-pad up (U) = cycle the performance test burn 0 / 8 / 16 / 32 ms a frame (Q294), D-pad down (H) = cycle the dust live / 0 / 0.5 / 1 (Q235; the D-pad does not zoom in debug mode), Share = (local runs) send a picture to Claude (Q614, src/main.ts; was the debug info text). The debug buttons have no function without L1 (the pause menu's Scene row is the one other way to step scenes).
+//           Square / Circle = time of day back / forward, the D-pad up / down zoom as in play, Share = (local runs) send a picture to Claude (Q614, src/main.ts; was the debug info text). The debug buttons have no function without L1 (the pause menu's Scene row is the one other way to step scenes).
 //   Esc (Pavel, 2026-11-15) is the second pause key and the 'step back' key: play / debug / the docking scene it pauses (like P), in the pause menu it resumes, on the map it closes the map, in the village menu it goes to Undock (like Backspace; P / Options still pause there). It never skips a docking scene (Backspace / Circle do).
 //   menu  : the pause menu (Options / P / Esc, map closed): D-pad up / down (Up / Down, W / S) select a row, D-pad left / right (Left / Right, A / D) change its value,
 //           Cross (Enter, Space) activates, Circle or Options (P) resumes (Circle first cancels a pending Version confirm; Options / P always resume).
@@ -37,11 +36,7 @@ export type Ctl =
   | 'freeze'        // pressed: Cross / B, toggles the time freeze (debug only)
   | 'scrubBack' | 'scrubFwd' // held: Square / `,`, Circle / `.` (debug only)
   | 'sceneBack' | 'sceneFwd' // pressed: D-pad left / right, `[` `]` (debug only)
-  | 'burn'         // pressed: D-pad up, U (debug only): cycles the performance test burn 0 / 8 / 16 / 32 ms a frame
-  | 'dust'         // pressed: D-pad down, H (debug only): cycles the dust live / 0 / 0.5 / 1 (Q235)
-  | 'buildDock'    // pressed: R1, K (debug only): build the next dock of the nearest village (Q338)
   | 'mapReveal'    // pressed: touchpad, M (debug only, Q565): the maps fully revealed / as discovered
-  | 'perfectDocks' // pressed: R3, J (debug only): the perfect world (every dock built) on / off (Q338)
   | 'peace'        // pressed: Options, O (debug only, so L1 + Options does not pause): pirates leave you alone on / off (Q441)
   | 'stormTier'    // pressed: L2, I (debug only, Q558 S5): the tier the storm key makes, Squall / Dust storm / Haboob / Fury (src/main.ts; L2 is also the brake: a press brakes for a moment)
   | 'storm'        // held: L3, G (debug only): a press = a dust storm coming, a hold of TUNING.storms.debugHold s = one on top of you (Q439; src/main.ts times it)
@@ -62,10 +57,10 @@ export type Ctl =
   | 'lanterns'     // pressed: D-pad left, N (the ship's lanterns auto -> on -> off; play mode only: with L1 held D-pad left steps the scene)
   | 'minimap'      // pressed: Triangle, V, a tap on the touch minimap (the minimap's range near -> mid -> far -> off; play mode only; Triangle since 2026-11-18)
   | 'resetCamera'  // pressed: R (play mode only; Q677: the pad's R3 is the spyglass now)
-  | 'glass'        // pressed: R3, Y, the touch GLASS button (Q677: opens the spyglass in play, closes it in glass mode; with L1 held R3 is the perfect world)
+  | 'glass'        // pressed: R3, Y, the touch GLASS button (Q677: opens the spyglass in play, closes it in glass mode)
   | 'glassIn' | 'glassOut' // pressed: D-pad up / down, = / - (the spyglass's zoom steps; Q677)
   | 'lookReset'    // pressed: R3 (look-around only: back to the view's start; Q630. In play R3 is the spyglass, Q677)
-  | 'quests'       // pressed: R1, Q, the touch QUEST button (play and dock: open the ship's book; in it: Q and the touch button close it, R1 is next tab, Q384; with L1 held R1 builds a dock)
+  | 'quests'       // pressed: R1, Q, the touch QUEST button (play and dock: open the ship's book; in it: Q and the touch button close it, R1 is next tab, Q384)
   | 'menuUp' | 'menuDown' | 'menuLeft' | 'menuRight' // pressed: D-pad, Up / W, Down / S, Left / A, Right / D (the pause menu, the main menu's Ride a train row)
   | 'tabPrev' | 'tabNext' // pressed: Q / Shift+Tab, E / Tab / R1 (the pause menu's tabs; Q362). L1 is the debug key in play, but in the pause menu it is only 'previous tab' (Pavel, 2026-11-16)
   | 'menuSelect'   // pressed: Cross, Enter, Space (the pause menu only)
@@ -158,20 +153,12 @@ export interface Actions {
   /** The village screen's input (only filled in 'dock' mode): `move` (up / down) and `hold` (Cross / Enter / Space held) for the village list (Q583; Circle / Backspace / Esc do nothing there since Q591, Pavel 2026-11-22: the held Back row goes up a level); the train menu is a hold list too (Q584, `move` + `hold`; Circle does nothing there); the sail logo screen is one of the village list's (Q591 slice 3: `adjust` = Left / Right on its value rows). Q591 slice 3 removed `select` and `back` (no village or train screen chooses by a press or backs out with Circle any more). */
   dockMenu: { move: -1 | 0 | 1; /** Q380: left / right on a row with a value (the logo's Emblem and Colour): -1 / +1. */ adjust?: -1 | 0 | 1
     /** Q583: Cross / Enter / Space is held now (the village list and, Q584, the train menu: held 0.6 s it chooses the focused row; since Q591 the sail logo screen too). */ hold?: boolean }
-  /** Cycle the performance test burn 0 / 8 / 16 / 32 ms a frame (D-pad up / U, debug mode only; Q294). */
-  cycleBurn: boolean
-  /** Cycle the dust live / 0 / 0.5 / 1 (D-pad down / H, debug mode only; Q235). */
-  cycleDust: boolean
   /** Q439 debug: the dust storm key (L1 + L3, ` + G) is held; src/main.ts times a press (one coming) against a hold (one on top of you). */
   debugStorm: boolean
   /** Q558 S5 debug: L2 / I cycles the tier the storm key makes (Squall, Dust storm, Haboob, Fury). */
   cycleStormTier: boolean
   /** Q441 debug: pirates leave the player alone on / off (L1 + Options, ` + O). */
   togglePirates: boolean
-  /** Build the next dock of the nearest village (R1 / K, debug mode only; Q338 dev route until tasks build them). */
-  buildDock: boolean
-  /** The perfect world (every dock built) on / off (R3 / J, debug mode only; Q338). */
-  togglePerfectDocks: boolean
   /** -1 previous scene, +1 next scene, 0 none. */
   stepScene: -1 | 0 | 1
   /** -1 time back, +1 forward, 0 none (both held = 0). */
@@ -232,13 +219,9 @@ export const PHYSICAL: { held: Partial<Record<Ctl, { pad?: keyof typeof PAD_BUTT
     sceneBack: { pad: 'dpadLeft', keys: ['BracketLeft'] },
     sceneFwd: { pad: 'dpadRight', keys: ['BracketRight'] },
     freeze: { pad: 'cross', keys: ['KeyB'] },
-    burn: { pad: 'dpadUp', keys: ['KeyU'] },
-    dust: { pad: 'dpadDown', keys: ['KeyH'] },
     stormTier: { pad: 'l2', keys: ['KeyI'] },
     peace: { pad: 'options', keys: ['KeyO'] },
-    buildDock: { pad: 'r1', keys: ['KeyK'] },
-    perfectDocks: { pad: 'r3', keys: ['KeyJ'] },
-    glass: { pad: 'r3', keys: ['KeyY'] }, // (Q677: L1 + R3 stays the perfect world)
+    glass: { pad: 'r3', keys: ['KeyY'] },
     glassIn: { pad: 'dpadUp', keys: ['Equal'] },
     glassOut: { pad: 'dpadDown', keys: ['Minus'] },
     lookReset: { pad: 'r3', keys: [] },
@@ -284,7 +267,7 @@ export const PHYSICAL: { held: Partial<Record<Ctl, { pad?: keyof typeof PAD_BUTT
 }
 
 export function decide(f: Frame): Actions {
-  const off: Actions = { mode: 'play', toggleMapReveal: false, openQuests: false, quests: { move: 0, select: false, back: false, pause: false, tab: 0 }, title: { move: 0, select: false, back: false }, toggleNorthUp: false, placeWaypoint: false, clearWaypoint: false, cycleLegend: false, cycleLanterns: false, nextMusic: false, musicHeld: false, cycleMinimap: false, openMap: false, closeMap: false, togglePause: f.pressed.has('pause'), toggleControls: false, resetCamera: false, interact: false, dockHold: false, skipCinematic: false, dockMenu: { move: 0 }, cycleBurn: false, cycleDust: false, debugStorm: false, cycleStormTier: false, togglePirates: false, buildDock: false, togglePerfectDocks: false, toggleFreeze: false, stepScene: 0, scrub: 0, boost: 0, throttle: 0, brake: 0, menu: { move: 0, adjust: 0, tab: 0, select: false, back: false, circle: false, escape: false }, battle: { target: undefined, act: undefined, select: false, hold: false, skip: false }, openAim: false, talk: { confirm: false, skip: false }, look: { hold: false, step: 0, reset: false, toggle: false }, openGlass: false, glass: { close: false, zoom: 0, photo: false, choice: { move: 0, hold: false } } }
+  const off: Actions = { mode: 'play', toggleMapReveal: false, openQuests: false, quests: { move: 0, select: false, back: false, pause: false, tab: 0 }, title: { move: 0, select: false, back: false }, toggleNorthUp: false, placeWaypoint: false, clearWaypoint: false, cycleLegend: false, cycleLanterns: false, nextMusic: false, musicHeld: false, cycleMinimap: false, openMap: false, closeMap: false, togglePause: f.pressed.has('pause'), toggleControls: false, resetCamera: false, interact: false, dockHold: false, skipCinematic: false, dockMenu: { move: 0 }, debugStorm: false, cycleStormTier: false, togglePirates: false, toggleFreeze: false, stepScene: 0, scrub: 0, boost: 0, throttle: 0, brake: 0, menu: { move: 0, adjust: 0, tab: 0, select: false, back: false, circle: false, escape: false }, battle: { target: undefined, act: undefined, select: false, hold: false, skip: false }, openAim: false, talk: { confirm: false, skip: false }, look: { hold: false, step: 0, reset: false, toggle: false }, openGlass: false, glass: { close: false, zoom: 0, photo: false, choice: { move: 0, hold: false } } }
   if (f.title) { const q = (c: Ctl): boolean => f.pressed.has(c); return { ...off, mode: 'title', togglePause: false, title: { move: ((q('menuDown') ? 1 : 0) - (q('menuUp') ? 1 : 0)) as -1 | 0 | 1, select: q('menuSelect'), hold: f.held.has('doHold'), adjust: ((q('menuRight') ? 1 : 0) - (q('menuLeft') ? 1 : 0)) as -1 | 0 | 1, back: q('circle') || q('mapClose') || q('escape') } } } // the main menu (Q373): its own controls, nothing else (not even Options / P or L1)
   if (f.mapOpen) return { ...off, mode: 'map', toggleMapReveal: f.held.has('debug') && f.pressed.has('mapReveal'), closeMap: f.pressed.has('mapClose') || (f.pressed.has('map') && !f.held.has('debug')) || f.pressed.has('mapAlt') || f.pressed.has('escape'), placeWaypoint: f.pressed.has('waypoint'), clearWaypoint: f.pressed.has('waypointClear'), cycleLegend: f.pressed.has('legend') } // the map's own controls: nothing else
   if (f.quests) { // the ship's book (Q346, tabs Q384): its own controls, nothing else (not even L1)
@@ -334,13 +317,9 @@ export function decide(f: Frame): Actions {
     dockHold: !debug && h('interactHold'),
     skipCinematic: false,
     dockMenu: off.dockMenu,
-    cycleBurn: debug && p('burn'),
-    cycleDust: debug && p('dust'),
     debugStorm: debug && h('storm'),
     cycleStormTier: debug && p('stormTier'),
     togglePirates: debug && p('peace'),
-    buildDock: debug && p('buildDock'),
-    togglePerfectDocks: debug && p('perfectDocks'),
     toggleMapReveal: debug && p('mapReveal'),
     toggleFreeze: debug && p('freeze'),
     stepScene: debug ? ((p('sceneFwd') ? 1 : 0) - (p('sceneBack') ? 1 : 0)) as -1 | 0 | 1 : 0,

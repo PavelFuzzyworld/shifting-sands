@@ -71,22 +71,15 @@ describe('control modes', () => {
     expect(decide(frame({ paused: true, held: ['debug', 'storm'] })).debugStorm).toBe(false)
     expect(decide(frame({ map: true, held: ['debug', 'storm'] })).debugStorm).toBe(false)
   })
-  it('debug (L1 / `): D-pad down / H cycles the dust; it does nothing in play, on the map or in the menu', () => {
-    expect(decide(frame({ held: ['debug'], pressed: ['dust'] }))).toMatchObject({ mode: 'debug', cycleDust: true })
+  it('debug (L1 / `): Options / O toggles the pirates; the storm tier key; they do nothing in play, on the map or in the menu', () => {
+    expect(decide(frame({ held: ['debug'], pressed: ['peace'] }))).toMatchObject({ mode: 'debug', togglePirates: true })
     expect(decide(frame({ held: ['debug'], pressed: ['stormTier'] }))).toMatchObject({ mode: 'debug', cycleStormTier: true }) // (Q558 S5: L1 + L2 / ` + I picks the storm key's tier)
     expect(decide(frame({ pressed: ['stormTier'] })).cycleStormTier).toBe(false)
     expect(decide(frame({ paused: true, held: ['debug'], pressed: ['stormTier'] })).cycleStormTier).toBe(false)
     expect(PHYSICAL.pressed.stormTier).toEqual({ pad: 'l2', keys: ['KeyI'] })
-    expect(decide(frame({ pressed: ['dust'] })).cycleDust).toBe(false)
-    expect(decide(frame({ map: true, held: ['debug'], pressed: ['dust'] })).cycleDust).toBe(false)
-    expect(decide(frame({ paused: true, pressed: ['dust'] })).cycleDust).toBe(false)
-  })
-  it('debug (L1 / `): D-pad up / U cycles the perf test burn; it does nothing in play, on the map or in the menu', () => {
-    expect(decide(frame({ held: ['debug'], pressed: ['burn'] }))).toMatchObject({ mode: 'debug', cycleBurn: true })
-    expect(decide(frame({ pressed: ['burn'] })).cycleBurn).toBe(false)
-    expect(decide(frame({ map: true, held: ['debug'], pressed: ['burn'] })).cycleBurn).toBe(false)
-    expect(decide(frame({ paused: true, pressed: ['burn'] })).cycleBurn).toBe(false)
-    expect(PHYSICAL.pressed.burn).toEqual({ pad: 'dpadUp', keys: ['KeyU'] })
+    expect(decide(frame({ pressed: ['peace'] })).togglePirates).toBe(false)
+    expect(decide(frame({ map: true, held: ['debug'], pressed: ['peace'] })).togglePirates).toBe(false)
+    expect(decide(frame({ paused: true, pressed: ['peace'] })).togglePirates).toBe(false)
   })
   it('map: Circle / Backspace / M / touchpad close it; play and debug buttons are inert; Options still pauses', () => {
     expect(decide(frame({ map: true, pressed: ['mapClose'] }))).toMatchObject({ mode: 'map', closeMap: true })
@@ -145,7 +138,7 @@ describe('pause menu controls', () => {
       expect(a.menu).toEqual({ move: 0, adjust: 0, tab: 0, select: false, back: false, circle: false, escape: false })
     }
     const d = decide(frame({ paused: true, held: ['debug'], pressed: ['sceneFwd', 'menuRight', 'menuSelect'] })) // Pavel, 2026-11-16: "l1 is a debug button during play, not during menus"
-    expect(d).toMatchObject({ mode: 'menu', stepScene: 0, buildDock: false })
+    expect(d).toMatchObject({ mode: 'menu', stepScene: 0, togglePirates: false })
     expect(d.menu).toMatchObject({ adjust: 1, select: true })
   })
   it('Q362 tabs: R1 / E / Tab = next, L1 / Q / Shift+Tab = previous (a plain press, also with the debug key held), only in the pause menu', () => {
@@ -245,7 +238,6 @@ describe('analog triggers and the physical button table', () => {
     expect(P.pressed.controls?.pad).toBeUndefined()
     expect(P.pressed.resetCamera).toEqual({ keys: ['KeyR'] }) // (Q677: the pad's R3 is the spyglass; the key R still resets the camera)
     expect(P.pressed.glass).toEqual({ pad: 'r3', keys: ['KeyY'] })
-    expect(P.pressed.perfectDocks).toEqual({ pad: 'r3', keys: ['KeyJ'] })
     expect(P.pressed.glassIn).toEqual({ pad: 'dpadUp', keys: ['Equal'] }); expect(P.pressed.glassOut).toEqual({ pad: 'dpadDown', keys: ['Minus'] })
     expect(P.pressed.lookReset).toEqual({ pad: 'r3', keys: [] })
     for (const [c, e] of [...Object.entries(P.held), ...Object.entries(P.pressed)]) if (c !== 'storm') expect(e!.pad).not.toBe('l3')
@@ -322,10 +314,10 @@ describe('Esc (Pavel, 2026-11-15)', () => {
 
 describe('Quests menu mode (Q346)', () => {
   const q = (o: Parameters<typeof frame>[0]): Frame => ({ ...frame(o), quests: true })
-  it('R1 / Q opens it from play and from the village menu, never with L1 held (R1 builds a dock there) nor on the map or paused', () => {
+  it('R1 / Q opens it from play and from the village menu, never with L1 held (debug mode owns L1) nor on the map or paused', () => {
     expect(decide(frame({ pressed: ['quests'] })).openQuests).toBe(true)
     expect(decide(frame({ dock: 'menu', pressed: ['quests'] })).openQuests).toBe(true)
-    expect(decide(frame({ held: ['debug'], pressed: ['quests', 'buildDock'] }))).toMatchObject({ openQuests: false, buildDock: true })
+    expect(decide(frame({ held: ['debug'], pressed: ['quests', 'peace'] }))).toMatchObject({ openQuests: false, togglePirates: true })
     expect(decide(frame({ map: true, pressed: ['quests'] })).openQuests).toBe(false)
     expect(decide(frame({ paused: true, pressed: ['quests'] })).openQuests).toBe(false)
     expect(decide(frame({ dock: 'cinematic', pressed: ['quests'] })).openQuests).toBe(false)
@@ -390,8 +382,8 @@ describe('targeting panel mode (Q497)', () => {
     expect(decide(sh({ pressed: ['pause'] })).togglePause).toBe(true); expect(decide(sh({})).mode).toBe('battle')
   })
   it('aim: nothing else works (steering, the map, Quests, L1 and the debug buttons are off)', () => {
-    const a = decide(b({ held: ['debug', 'boost2', 'interactHold'], pressed: ['map', 'quests', 'triangle', 'resetCamera', 'lanterns', 'freeze', 'buildDock', 'minimap', 'controls', 'sceneFwd'], throttle: 1, brake: 1 }))
-    expect(a).toMatchObject({ mode: 'battle', openMap: false, openQuests: false, toggleControls: false, resetCamera: false, cycleLanterns: false, toggleFreeze: false, buildDock: false, cycleMinimap: false, stepScene: 0, boost: 0, dockHold: false, interact: false, throttle: 0, brake: 0, openAim: false })
+    const a = decide(b({ held: ['debug', 'boost2', 'interactHold'], pressed: ['map', 'quests', 'triangle', 'resetCamera', 'lanterns', 'freeze', 'peace', 'minimap', 'controls', 'sceneFwd'], throttle: 1, brake: 1 }))
+    expect(a).toMatchObject({ mode: 'battle', openMap: false, openQuests: false, toggleControls: false, resetCamera: false, cycleLanterns: false, toggleFreeze: false, togglePirates: false, cycleMinimap: false, stepScene: 0, boost: 0, dockHold: false, interact: false, throttle: 0, brake: 0, openAim: false })
   })
   it('the order: title, map, quests and the pause menu win over the panel; the panel wins over the dock', () => {
     expect(decide(frame({ battle: 'aim', title: true })).mode).toBe('title')
@@ -444,17 +436,17 @@ describe('Q630: look around while riding a train', () => {
     expect(decide(frame({ look: true, pressed: ['mapAlt'] })).openMap).toBe(true)
     expect(decide(frame({ look: true, pressed: ['quests'] })).openQuests).toBe(true)
   })
-  it('Q677 the spyglass: R3 / Y opens it in play (not with L1: that is the perfect world), in glass mode R3 / Circle / Esc close it, the D-pad zooms, Options pauses, everything else does nothing', () => {
+  it('Q677 the spyglass: R3 / Y opens it in play (not with L1: that is debug mode), in glass mode R3 / Circle / Esc close it, the D-pad zooms, Options pauses, everything else does nothing', () => {
     expect(decide(frame({ pressed: ['glass'] }))).toMatchObject({ mode: 'play', openGlass: true, resetCamera: false })
-    const dbg = decide(frame({ held: ['debug'], pressed: ['glass', 'perfectDocks'] }))
-    expect(dbg).toMatchObject({ mode: 'debug', openGlass: false, togglePerfectDocks: true })
+    const dbg = decide(frame({ held: ['debug'], pressed: ['glass', 'peace'] }))
+    expect(dbg).toMatchObject({ mode: 'debug', openGlass: false, togglePirates: true })
     const g = (pressed: Ctl[] = [], held: Ctl[] = []) => decide(frame({ glass: true, pressed, held, throttle: 1, brake: 1 }))
     expect(g()).toMatchObject({ mode: 'glass', openGlass: false, glass: { close: false, zoom: 0 }, throttle: 0, brake: 0 })
     for (const c of ['glass', 'mapClose', 'escape'] as const) expect(g([c]).glass.close, c).toBe(true)
     expect(g(['glassIn']).glass.zoom).toBe(1); expect(g(['glassOut']).glass.zoom).toBe(-1); expect(g(['glassIn', 'glassOut']).glass.zoom).toBe(0)
     expect(g(['pause']).togglePause).toBe(true)
     expect(g(['escape']).togglePause).toBe(false)
-    expect(g(['map', 'mapAlt', 'quests', 'interact', 'aim', 'resetCamera', 'lanterns', 'minimap', 'freeze', 'buildDock', 'perfectDocks', 'northUp'], ['interactHold', 'debug', 'boost2'])).toMatchObject({ mode: 'glass', openMap: false, openQuests: false, interact: false, openAim: false, resetCamera: false, cycleLanterns: false, cycleMinimap: false, toggleFreeze: false, buildDock: false, togglePerfectDocks: false, dockHold: false, boost: 0, toggleNorthUp: false })
+    expect(g(['map', 'mapAlt', 'quests', 'interact', 'aim', 'resetCamera', 'lanterns', 'minimap', 'freeze', 'peace', 'northUp'], ['interactHold', 'debug', 'boost2'])).toMatchObject({ mode: 'glass', openMap: false, openQuests: false, interact: false, openAim: false, resetCamera: false, cycleLanterns: false, cycleMinimap: false, toggleFreeze: false, togglePirates: false, dockHold: false, boost: 0, toggleNorthUp: false })
     expect(decide(frame({ glass: true, paused: true, pressed: ['pause'] })).mode).toBe('menu') // (the pause menu is above the glass; it stays up after)
     expect(decide(frame({ glass: true, battle: 'aim', pressed: ['glass'] })).mode).toBe('battle')
   })
