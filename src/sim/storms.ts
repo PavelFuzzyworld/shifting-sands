@@ -295,8 +295,10 @@ export function stormMarks(st: Storms, px: number, pz: number, dust: number): re
   return markOut
 }
 
-export interface Puff { x: number; y: number; z: number; size: number; alpha: number; /** 0..1: dark (the foot of the wall) to light (its top), boiling with the storm's age (src/sim/stormLook.ts wallRgb). */ shade: number }
+export interface Puff { x: number; y: number; z: number; size: number; alpha: number; /** Q736: the wall's horizontal direction at this puff (unit x, z): the puff is a FIXED upright quad along the wall, not a camera-facing billboard. */ tx: number; tz: number; /** Q736: +1 or -1: the storm's inside is on the side inward x (-tz, tx) (the renderer's across-the-edge quad reaches only inward). */ inward: number; /** 0..1: dark (the foot of the wall) to light (its top), boiling with the storm's age (src/sim/stormLook.ts wallRgb). */ shade: number }
 /** Where the camera is, for the wall: `camY` and `shell` (m): a puff farther than `shell` from the camera is put on the sphere of that radius in the same direction, with the same angular size (src/sim/stormLook.ts projectToShell; Q580: the fog hid a wall 600 m away, as it hides nothing nearer than its end). */
+/** A fixed height, or the ground's height at (x, z). */
+export type GroundY = number | ((x: number, z: number) => number)
 export interface WallView { camY: number; shell: number }
 const lp0: [number, number] = [0, 0], lp1: [number, number] = [0, 0], lp2: [number, number] = [0, 0] // (scratch for regionPuffs)
 const hash01 = (j: number): number => ((j * 2654435761) >>> 0) / 4294967296
@@ -309,10 +311,15 @@ function wallPuff(p: Puff, j: number, rows: number, th: number, age: number): nu
   return th + roll
 }
 
-/** Billboards on the edge of every storm the camera is outside of and within wallRange of: `count` per storm, in `wallRows` rows (a column of puffs from the ground up, taller than the ground's dunes) spread over the arc that faces the camera, rolling slowly with the
- *  storm's age (Q558 S1) and each with its own shade. With a `view` those farther than `view.shell` m are put on that sphere (Q580). Fills `out` in place (objects reused), returns it trimmed to the used length. */
-export function stormWallPuffs(st: Storms, camX: number, camZ: number, groundY: number, count: number, out: Puff[], view?: WallView): Puff[] {
-  const K = TUNING.storms, rows = Math.max(1, Math.round(K.wallRows)), cols = Math.max(1, Math.ceil(count / rows))
+/** Q736 (Pavel, 2026-11-27: the "brown planes change orientation when the camera moves"): the wall's puffs are upright quads at FIXED places on the edge of every storm the camera is outside of and within wallRange of, each lying
+ *  along the edge (tx, tz), so moving or turning the camera never turns or slides them. The edge is cut into fixed slots (columns of `wallRows` rows, a column from the ground up, taller than the dunes); the columns drawn are the
+ *  ones on the arc facing the camera (0.9 pi wide, at most count / rows of them), fading in and out at the arc's ends so none pops. They roll slowly with the storm's SIMULATED age (Q558 S1), each with its own shade.
+ *  `groundY` is a height or the ground's height at a point: each column stands on the ground at its own slot (Q736 review: not at the ship's, which moved the wall up and down while sailing).
+ *  With a `view` those farther than `view.shell` m are put on that sphere (Q580). Fills `out` in place (objects reused), returns it trimmed to the used length. */
+export function stormWallPuffs(st: Storms, camX: number, camZ: number, groundY: GroundY, count: number, out: Puff[], view?: WallView): Puff[] {
+  const K = TUNING.storms, rows = Math.max(1, Math.round(K.wallRows)), cols = Math.floor(count / rows)
+  if (cols < 1) { out.length = 0; return out } // (fewer puffs than one column: no wall)
+  const half = Math.PI * 0.45, ends = Math.PI * 0.1, slots = Math.max(cols, Math.floor(cols * Math.PI / half)), step = TAU / slots // (at most `cols` slots fit in the arc)
   let used = 0
   for (let i = 0; i < st.list.length; i++) {
     const s = st.list[i]!
@@ -322,45 +329,72 @@ export function stormWallPuffs(st: Storms, camX: number, camZ: number, groundY: 
     const ax = camX - s.x, az = camZ - s.z
     const thc = Math.atan2((-ax * s.dz + az * s.dx) / R, (ax * s.dx + az * s.dz) / (R * K.elong))
     const fade = 1 - d / K.wallRange
-    for (let j = 0; j < count; j++) {
-      const col = Math.floor(j / rows), row = j % rows
-      let p = out[used]
-      if (!p) { p = { x: 0, y: 0, z: 0, size: 0, alpha: 0, shade: 0 }; out[used] = p }
-      const th = wallPuff(p, j, rows, thc + ((col + 0.5) / cols - 0.5) * Math.PI * 0.9, s.age), e = edge(s, th)
-      const u = Math.cos(th) * e * R * K.elong, v = Math.sin(th) * e * R
-      p.x = s.x + s.dx * u - s.dz * v
-      p.z = s.z + s.dz * u + s.dx * v
-      p.y = groundY + p.size * (0.05 + 0.34 * row)
-      p.alpha = K.wallAlpha * k * Math.min(1, fade * 2)
-      if (view) projectToShell(p, camX, view.camY, camZ, view.shell)
-      used++
+    const k0 = Math.ceil((thc - half) / step)
+    for (let c = 0; c < cols; c++) {
+      const th0 = (k0 + c) * step, off = Math.abs(th0 - thc)
+      if (off > half) break
+      const slot = (((k0 + c) % slots) + slots) % slots, endFade = Math.min(1, (half - off) / ends)
+      edgePoint(s, th0, R, ep0)
+      const gy = typeof groundY === 'number' ? groundY : groundY(ep0[0], ep0[1])
+      for (let row = 0; row < rows; row++) {
+        let p = out[used]
+        if (!p) { p = { x: 0, y: 0, z: 0, size: 0, alpha: 0, shade: 0, tx: 1, tz: 0, inward: 1 }; out[used] = p }
+        const j = slot * rows + row
+        const th = wallPuff(p, j, rows, th0, s.age)
+        edgePoint(s, th, R, ep0); edgePoint(s, th + 0.01, R, ep1)
+        p.x = ep0[0]; p.z = ep0[1]
+        const tl = Math.hypot(ep1[0] - ep0[0], ep1[1] - ep0[1]) || 1
+        p.tx = (ep1[0] - ep0[0]) / tl; p.tz = (ep1[1] - ep0[1]) / tl
+        p.inward = -p.tz * (s.x - p.x) + p.tx * (s.z - p.z) >= 0 ? 1 : -1
+        p.y = gy + p.size * (0.05 + 0.34 * row)
+        p.alpha = K.wallAlpha * k * Math.min(1, fade * 2) * endFade
+        if (view) projectToShell(p, camX, view.camY, camZ, view.shell)
+        used++
+      }
     }
   }
   if (st.region) used = regionPuffs(st.region, camX, camZ, groundY, count, out, used, st.regionAge ?? 0, view)
   out.length = used
   return out
 }
+const ep0: [number, number] = [0, 0], ep1: [number, number] = [0, 0]
+/** The world point (x, z) of storm `s`'s wobbling edge at the edge angle `th` (R = its radius now). */
+function edgePoint(s: Storm, th: number, R: number, out: [number, number]): void {
+  const e = edge(s, th), u = Math.cos(th) * e * R * TUNING.storms.elong, v = Math.sin(th) * e * R
+  out[0] = s.x + s.dx * u - s.dz * v; out[1] = s.z + s.dz * u + s.dx * v
+}
 
-/** Q518: the perpetual storm's wall seen from outside: `count` puffs (a normal storm's number: the same frame cost) spread over the stretch of the line nearest the camera, pushed `wallSize` / 3 m into the region, in the same rows and rolling with the region's own age counter (`Storms.regionAge`). */
-function regionPuffs(r: Region, camX: number, camZ: number, groundY: number, count: number, out: Puff[], from: number, age: number, view?: WallView): number {
-  const K = TUNING.storms, near = nearestOnLine(r, camX, camZ), rows = Math.max(1, Math.round(K.wallRows)), cols = Math.max(1, Math.ceil(count / rows))
+/** Q518: the perpetual storm's wall seen from outside: up to `count` puffs (a normal storm's number: the same frame cost) in columns at FIXED places along the line (every 60 m, Q736), the ones on the stretch nearest the camera, fading
+ *  in and out at the stretch's ends, each lying along the line, pushed `wallSize` / 3 m into the region, in the same rows and rolling with the region's own age counter (`Storms.regionAge`). */
+function regionPuffs(r: Region, camX: number, camZ: number, groundY: GroundY, count: number, out: Puff[], from: number, age: number, view?: WallView): number {
+  const K = TUNING.storms, near = nearestOnLine(r, camX, camZ), rows = Math.max(1, Math.round(K.wallRows)), cols = Math.max(1, Math.floor(count / rows))
   if (inRegion(r, camX, camZ) || near.d > K.wallRange) return from
-  const span = Math.min(r.length, cols * 60), fade = 1 - near.d / K.wallRange
+  const gap = 60, span = cols * gap, fade = 1 - near.d / K.wallRange, ends = gap * 1.5
+  const c0 = Math.ceil((near.s - span / 2) / gap)
   let used = from
-  for (let j = 0; j < count; j++) {
-    const col = Math.floor(j / rows), row = j % rows
-    const s = Math.max(0, Math.min(r.length, near.s + ((col + 0.5) / cols - 0.5) * span))
-    linePointInto(r, s, lp0); linePointInto(r, Math.max(0, s - 6), lp1); linePointInto(r, Math.min(r.length, s + 6), lp2)
-    const lx = lp0[0], lz = lp0[1], ax = lp1[0], az = lp1[1], bx = lp2[0], bz = lp2[1]
-    const tl = Math.hypot(bx - ax, bz - az) || 1, nx = -(bz - az) / tl, nz = (bx - ax) / tl, inward = inRegion(r, lx + nx * 8, lz + nz * 8) ? 1 : -1
-    let p = out[used]
-    if (!p) { p = { x: 0, y: 0, z: 0, size: 0, alpha: 0, shade: 0 }; out[used] = p }
-    const roll = wallPuff(p, j, rows, 0, age) * K.wallSize * 3 // (the edge angle of a storm becomes a slide along the line here: metres)
-    p.x = lx + nx * inward * K.wallSize / 3 + (bx - ax) / tl * roll; p.z = lz + nz * inward * K.wallSize / 3 + (bz - az) / tl * roll
-    p.y = groundY + p.size * (0.05 + 0.34 * row)
-    p.alpha = K.wallAlpha * Math.min(1, fade * 2)
-    if (view) projectToShell(p, camX, view.camY, camZ, view.shell)
-    used++
+  for (let c = 0; c < cols; c++) {
+    const s0 = (c0 + c) * gap, off = Math.abs(s0 - near.s)
+    if (off > span / 2) break
+    if (s0 < 0 || s0 > r.length) continue
+    const endFade = Math.min(1, (span / 2 - off) / ends)
+    linePointInto(r, s0, lp0)
+    const gy = typeof groundY === 'number' ? groundY : groundY(lp0[0], lp0[1])
+    for (let row = 0; row < rows; row++) {
+      let p = out[used]
+      if (!p) { p = { x: 0, y: 0, z: 0, size: 0, alpha: 0, shade: 0, tx: 1, tz: 0, inward: 1 }; out[used] = p }
+      const j = (c0 + c) * rows + row
+      const roll = wallPuff(p, j, rows, 0, age) * K.wallSize * 3 // (the edge angle of a storm becomes a slide along the line here: metres)
+      const s = Math.max(0, Math.min(r.length, s0 + roll))
+      linePointInto(r, s, lp0); linePointInto(r, Math.max(0, s - 6), lp1); linePointInto(r, Math.min(r.length, s + 6), lp2)
+      const lx = lp0[0], lz = lp0[1], ax = lp1[0], az = lp1[1], bx = lp2[0], bz = lp2[1]
+      const tl = Math.hypot(bx - ax, bz - az) || 1, tx = (bx - ax) / tl, tz = (bz - az) / tl, nx = -tz, nz = tx, inward = inRegion(r, lx + nx * 8, lz + nz * 8) ? 1 : -1
+      p.x = lx + nx * inward * K.wallSize / 3; p.z = lz + nz * inward * K.wallSize / 3
+      p.tx = tx; p.tz = tz; p.inward = inward
+      p.y = gy + p.size * (0.05 + 0.34 * row)
+      p.alpha = K.wallAlpha * Math.min(1, fade * 2) * endFade
+      if (view) projectToShell(p, camX, view.camY, camZ, view.shell)
+      used++
+    }
   }
   return used
 }

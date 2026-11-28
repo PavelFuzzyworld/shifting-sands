@@ -487,6 +487,7 @@ let stormsPending: 'coming' | 'inside' | 'region' | 'wall' | undefined
 let stormHere = 0, stormWarnT = 0, stormKeyT = 0, stormKeyFired = false
 const stormPuffs: Puff[] = []
 const wallView = { camY: 0, shell: 0 } // (reused every frame)
+const wallGround = (x: number, z: number): number => heightAt(SEED, x, z) // Q736 review: each wall column stands on the ground at its own slot
 let stormShadowsOff = false
 /** Q440: the half-buried finds (src/sim/finds.ts): the seed's fixed scatter plus what storms uncovered, minus the taken. findList is rebuilt (and findsVersion bumped) whenever that changes; findCols = their colliders (rebuilt with the list). digRun = the dig / search scene playing. */
 let finds: FindsState = emptyFinds()
@@ -5848,7 +5849,7 @@ function gameUpdateBody(): void {
   if (act.scrub !== 0) { dayTime += act.scrub * TUNING.day.scrubSpeed / 60; advanceTrails(trails, Math.max(0, act.scrub) * TUNING.day.scrubSpeed / 60); advanceSand(Math.max(0, act.scrub) * TUNING.day.scrubSpeed / 60); /* (Q681: a forward scrub drifts the dunes; backward leaves them) */ if (!SCENE) dayTime = Math.max(0, dayTime) }
   if (act.stepScene !== 0) stepScene(act.stepScene)
   daylight = applyDaylight(dayTime, false, localDust(), camDistNow())
-  if (stormsOn && (storms.list.length || storms.region)) { const c = render3D.camera.pos; wallView.camY = c.y; wallView.shell = TUNING.stormLook.shell; setStormWall(stormWallPuffs(storms, c.x, c.z, heightAt(SEED, sim.x, sim.z), Math.round(TUNING.storms.wallPuffs * CAPS.particleScale), stormPuffs, wallView), wallBright(baseDaylight()), 1 - stormHere) } else setStormWall(stormPuffs, 1, 0) // Q439: the storm seen from outside
+  if (stormsOn && (storms.list.length || storms.region)) { const c = render3D.camera.pos; wallView.camY = c.y; wallView.shell = TUNING.stormLook.shell; setStormWall(stormWallPuffs(storms, c.x, c.z, wallGround, Math.round(TUNING.storms.wallPuffs * CAPS.particleScale), stormPuffs, wallView), wallBright(baseDaylight()), 1 - stormHere) } else setStormWall(stormPuffs, 1, 0) // Q439: the storm seen from outside
   const worldShown = !(pause.paused || questsOpen || titleUp) // Q632: the world behind the pause menu, the Logbook and the main menu stands still: every timer drawn as world time (the motes' drift, the lighthouse beam) stops with it
   { const w = windNow(); updateDustMotes(worldShown ? worldDt(freeze, 1 / 60) : 0, render3D.camera.pos.x, render3D.camera.pos.y, render3D.camera.pos.z, w.dx, w.dz, w.speed * (1 + TUNING.storms.moteWind * stormHere), localDust(), daylight.fog, Math.min(1, Math.max(daylight.fog[0], daylight.fog[1], daylight.fog[2]))) }
   updatePostFx(aoActive(settings.ambientOcclusion, touchShown(devices)) && CAPS.ao)

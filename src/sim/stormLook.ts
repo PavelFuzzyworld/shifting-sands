@@ -53,7 +53,7 @@ export function wallRgb(shade: number, bright: number, out: [number, number, num
 /** The day's brightness 0..1 for the wall's colour: the daylight's fog over the dust tint, capped at 1. */
 export const wallBright = (dl: Pick<Daylight, 'fog'>): number => clamp01(lum(dl.fog) / (lum(TUNING.dust.tint) || 1))
 
-/** Moves a billboard (x, y, z, size) that is farther than `radius` from the camera onto the sphere of `radius` m round it, in the same direction, and scales its size by radius / distance (the same angular size). One already inside the sphere is left alone. */
+/** Moves a wall puff (x, y, z, size) that is farther than `radius` from the camera onto the sphere of `radius` m round it, in the same direction, and scales its size by radius / distance (the same angular size). One already inside the sphere is left alone. */
 export function projectToShell(p: { x: number; y: number; z: number; size: number }, camX: number, camY: number, camZ: number, radius: number): void {
   const dx = p.x - camX, dy = p.y - camY, dz = p.z - camZ, d = Math.hypot(dx, dy, dz)
   if (!(d > radius) || !(radius > 0)) return

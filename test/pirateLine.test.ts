@@ -190,7 +190,7 @@ describe('the perpetual storm over the region', () => {
     expect(stormMarks(st, rv.x, rv.z, 0).length).toBe(1) // (inside counts)
     const puffs: Puff[] = []
     const n = Math.round(TUNING.storms.wallPuffs)
-    expect(stormWallPuffs(st, lx + 100, lz - 100, 0, n, puffs).length).toBe(n)
+    expect(stormWallPuffs(st, lx + 100, lz - 100, 0, n, puffs).length).toBeGreaterThanOrEqual(n - Math.round(TUNING.storms.wallRows)) // (whole columns, Q736)
     expect(stormWallPuffs(st, rv.x, rv.z, 0, n, puffs).length).toBe(0) // (inside: no wall)
     expect(stormWallPuffs(st, 700, -700, 0, n, puffs).length).toBe(0) // (too far)
   })

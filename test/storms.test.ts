@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { decodeStorms, encodeStorms, newStorms, sceneStorms, withRegion, spawnStormComing, spawnStormOnTop, stepStorms, stormArrival, stormGrowth, stormInSight, stormMarks, stormRadius, stormStrengthAt, stormToWarn, stormWallPuffs, warnSeconds, type Puff, type Storm, type Storms } from '../src/sim/storms.ts'
 import { TUNING } from '../src/sim/tuning.ts'
+import { inRegion, linePointInto } from '../src/sim/pirateLine.ts'
 
 const K = TUNING.storms
 const WIND = { dx: 1, dz: 0 }
@@ -223,13 +224,60 @@ describe('storms: the wall', () => {
     const cam = -(s.radius * K.elong + 300)
     const r = stormWallPuffs(st, cam, 0, 10, K.wallPuffs, out)
     expect(r).toBe(out)
-    expect(r.length).toBe(K.wallPuffs)
+    expect(r.length).toBeLessThanOrEqual(K.wallPuffs); expect(r.length).toBeGreaterThanOrEqual(K.wallPuffs - Math.round(K.wallRows)) // (whole columns in the arc)
     for (const p of r) { expect(p.x).toBeGreaterThan(cam - 40); expect(p.x).toBeLessThan(0.1); expect(p.y).toBeGreaterThan(10); expect(p.alpha).toBeGreaterThan(0) }
     const first = r[0]
     stormWallPuffs(st, cam, 0, 10, K.wallPuffs, out)
     expect(out[0]).toBe(first)
     expect(stormWallPuffs(st, 0, 0, 0, K.wallPuffs, out).length).toBe(0)
     expect(stormWallPuffs(st, -(K.wallRange + s.radius * 3), 0, 0, K.wallPuffs, out).length).toBe(0)
+  })
+})
+
+describe('storms: the wall is FIXED in the world (Q736: the planes turned with the camera)', () => {
+  const key = (p: Puff): string => `${p.x.toFixed(6)},${p.y.toFixed(6)},${p.z.toFixed(6)},${p.size.toFixed(6)},${p.tx.toFixed(6)},${p.tz.toFixed(6)}`
+  it('moving the camera neither moves nor turns a puff: the puffs seen from both places are the same quads (only which ones, and their fade, change)', () => {
+    const s = mk({ age: 150 }), st = withStorm(s), R = s.radius * K.elong
+    const a = stormWallPuffs(st, -(R + 200), 0, 10, K.wallPuffs, []).map(key)
+    const b = new Set(stormWallPuffs(st, -(R + 200) + 30, 40, 10, K.wallPuffs, []).map(key))
+    const shared = a.filter((k) => b.has(k)).length
+    expect(shared).toBeGreaterThan(a.length * 0.6)
+  })
+  it('across the wrap (camera on the +x side, facing angle near pi) the set stays stable too; each column stands on the ground at its own slot; fewer puffs than a column = no wall', () => {
+    const s = mk({ age: 150 }), st = withStorm(s), R = s.radius * K.elong
+    const a = stormWallPuffs(st, R + 200, 0, 10, K.wallPuffs, []).map(key)
+    expect(a.length).toBeGreaterThan(0)
+    const b = new Set(stormWallPuffs(st, R + 200 - 20, 30, 10, K.wallPuffs, []).map(key))
+    expect(a.filter((k) => b.has(k)).length).toBeGreaterThan(a.length * 0.6)
+    const ground = (x: number, z: number): number => 0.05 * x + 0.02 * z
+    const flat = stormWallPuffs(st, -(R + 200), 0, 0, K.wallPuffs, []).map((p) => ({ ...p }))
+    const hilly = stormWallPuffs(st, -(R + 200), 0, ground, K.wallPuffs, [])
+    const rows = Math.round(K.wallRows)
+    for (let i = 0; i < hilly.length; i += rows) { // the base of each column: the ground at its slot, not at the camera (the same for every row of it)
+      for (let r = 1; r < rows; r++) expect(hilly[i + r]!.y - flat[i + r]!.y).toBeCloseTo(hilly[i]!.y - flat[i]!.y, 9)
+      expect(hilly[i]!.y - flat[i]!.y).not.toBeCloseTo(ground(-(R + 200), 0), 3)
+    }
+    expect(stormWallPuffs(st, -(R + 200), 0, 10, rows - 1, []).length).toBe(0)
+  })
+  it('each puff lies along the edge: its direction is horizontal, unit, and at right angles to the way out from the centre (within the wobble)', () => {
+    const s = mk({ age: 150 }), st = withStorm(s)
+    for (const p of stormWallPuffs(st, -(s.radius * K.elong + 200), 0, 10, K.wallPuffs, [])) {
+      expect(Math.hypot(p.tx, p.tz)).toBeCloseTo(1, 9)
+      const ox = p.x - s.x, oz = p.z - s.z, dot = (ox * p.tx + oz * p.tz) / Math.hypot(ox, oz)
+      expect(Math.abs(dot)).toBeLessThan(0.6)
+    }
+  })
+  it('the perpetual storm wall: fixed too (columns at fixed places along its line)', () => {
+    const st = withRegion(none(), 1), r = st.region!
+    const mid: [number, number] = [0, 0], nxt: [number, number] = [0, 0]
+    linePointInto(r, r.length / 2, mid); linePointInto(r, r.length / 2 + 5, nxt)
+    let nx = -(nxt[1] - mid[1]), nz = nxt[0] - mid[0]; const l = Math.hypot(nx, nz); nx /= l; nz /= l
+    if (inRegion(r, mid[0] + nx * 50, mid[1] + nz * 50)) { nx = -nx; nz = -nz } // (outside the region)
+    const camA = [mid[0] + nx * 200, mid[1] + nz * 200] as const, camB = [camA[0] + (nxt[0] - mid[0]) * 4, camA[1] + (nxt[1] - mid[1]) * 4] as const
+    const a = stormWallPuffs(st, camA[0], camA[1], 10, K.wallPuffs, []).map(key)
+    expect(a.length).toBeGreaterThan(0)
+    const b = new Set(stormWallPuffs(st, camB[0], camB[1], 10, K.wallPuffs, []).map(key))
+    expect(a.filter((k) => b.has(k)).length).toBeGreaterThan(a.length * 0.6)
   })
 })
 
@@ -295,7 +343,7 @@ describe('storms: the wall seen from outside (Q558 S1 / Q580)', () => {
     expect(s.x).toBeLessThan(-150); expect(Math.abs(s.z)).toBeLessThan(1); expect(s.dx).toBeCloseTo(1, 9)
     expect(stormStrengthAt(st, 0, 0)).toBe(0)
     expect(stormInSight(s, 0, 0, 0)).toBe(true)
-    expect(stormWallPuffs(st, 0, 0, 0, K.wallPuffs, []).length).toBe(K.wallPuffs)
+    expect(stormWallPuffs(st, 0, 0, 0, K.wallPuffs, []).length).toBeGreaterThanOrEqual(K.wallPuffs - Math.round(K.wallRows))
     // the near edge is 200 m off (exactly: strength 0 at 180 m upwind, a little at 220 m) whatever the wobble of this seed's edge
     expect(stormStrengthAt(st, -180, 0)).toBe(0)
     expect(stormStrengthAt(st, -220, 0)).toBeGreaterThan(0)
