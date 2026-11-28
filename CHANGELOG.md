@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Storms bring in the drums (Q589): when a dust storm is on its way to you, drums join the music, far off a slow single beat, then louder, busier and a little faster as it nears. At the storm's wall they fade out and the singing bowls take over. Music off silences them too.
+
 - Phones and tablets: every village screen now has room for five rows, like the top screen and like desktop, so the village panel keeps one size and one column from screen to screen. The line under the village name (for example your purse at the Store) now sits beside the name (Q746).
 
 - Touch help (the ? button): shorter callouts, e.g. "Interact: tap or hold" and "Drag elsewhere: camera" (Q744).

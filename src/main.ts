@@ -239,6 +239,7 @@ import { stormText } from './content/storms.ts'
 import { newLightning, stepLightning, lightningRand, stormHull } from './sim/lightning.ts'
 import { carryPose, dropCheck, pickChance, startCarry, stepCarry, type Carry, type CarryPose } from './sim/furyCarry.ts'
 import { strikeLevel } from './audio/lightningSound.ts'
+import { stormApproach } from './audio/stormDrums.ts'
 import { isClear, layoutTile, type PropTile } from './sim/props.ts'
 import { describeAt } from './sim/mapDescribe.ts'
 import { describeText } from './content/mapDescribe.ts'
@@ -492,7 +493,7 @@ let storms: Storms = newStorms(0)
 let stormsOn = false
 let stormsPending: 'coming' | 'inside' | 'region' | 'wall' | undefined
 const galeNow: Gale = { s: 0, dx: 0, dz: 0 } // Q558 S4: the stormwind at the ship (reused)
-let stormHere = 0, stormWarnT = 0, stormKeyT = 0, stormKeyFired = false
+let stormHere = 0, stormNear = 0, stormNearT = 0, stormWarnT = 0, stormKeyT = 0, stormKeyFired = false
 let stormsPendingTier: StormTier = 'dust' // Q558 S5: the tier a scene's storm has
 let debugTier: StormTier = 'dust' // Q558 S5: the tier the debug storm key makes (L1 + L2 / ` + I cycles it)
 /** Q558 S5 / Q452 the Fury: the lightning schedule (src/sim/lightning.ts; not saved), the bolts falling (drawn for BOLT_LIFE s), the screen flash (0..1, fades over TUNING.fury.flash s) and the pick-up in progress (src/sim/furyCarry.ts; the ship is carried to its drop spot, a save mid-carry keeps the drop spot). */
@@ -977,7 +978,7 @@ function setVillage(sc: Scene | undefined, buildSets = true): void {
   stormsOn = !!world && TUNING.storms.enabled && (sc ? !!sc.storm : true)
   storms = !world ? newStorms(0) : sc ? newStorms(world.seed) : (persistent ? loadStorms(world.seed) : undefined) ?? newStorms(world.seed) // free sailing carries on from the save; Utopia and scenes start fresh and are never saved
   if (world && stormsOn && !sc) withRegion(storms, world.seed) // Q518: the perpetual storm over the pirate line's cut-off region (free sailing and Utopia; a scene asks for it with storm.at 'region')
-  stormsPending = sc?.storm?.at; stormsPendingTier = sc?.storm?.tier ?? 'dust'; stormHere = 0; setStormLight(0); stormWarnT = 0
+  stormsPending = sc?.storm?.at; stormsPendingTier = sc?.storm?.tier ?? 'dust'; stormHere = 0; stormNear = 0; setStormLight(0); stormWarnT = 0
   lightning = newLightning(); carry = undefined; bolts.length = 0; ringViews.length = 0; flashK = 0 // (Q558 S5)
   findsOn = !!world && TUNING.finds.enabled && (sc ? !!sc.finds : true)
   finds = persistent && world && !sc ? loadFinds(world.seed) : emptyFinds(); findsPending = sc?.finds
@@ -1687,11 +1688,13 @@ const queueTicks = (): number => lapseTicks(false, queueFreeNow, Math.max(0, Mat
 /** Q439: one tick of the dust storms: born upwind, carried by the wind, grown and died (src/sim/storms.ts); `dt` 0 = time frozen. Also during sleep and the dock time-lapse (worldTick). */
 function stepDustStorms(dt: number, live = true): void {
   if (findsPending && world) { finds = sceneFinds(world.seed, findsPending, { x: sim.x, z: sim.z, heading: sim.heading }); findsPending = undefined; refreshFinds() }
-  if (!stormsOn || !world) { stormHere = 0; setStormLight(0); return }
+  if (!stormsOn || !world) { stormHere = 0; stormNear = 0; setStormLight(0); return }
   if (stormsPending) { storms = sceneStorms(world.seed, stormsPending, sim, windNow(), stormsPendingTier); stormsPending = undefined }
   if (dt > 0) { const ev = stepStorms(storms, { wind: windNow(), player: sim, spawn: !SCENE }, dt); if (ev.died) onStormDied(ev.died) }
   if (dt > 0) stepFuryLightning(dt, live)
   stormHere = stormStrengthAt(storms, sim.x, sim.z)
+  if (!live) { stormNear = 0; stormNearT = 0 } // (Q589: no drums in a sleep or a dock / train time-lapse: a storm sweeps through the minute in a fraction of a second there)
+  else if ((stormNearT -= dt) <= 0) { stormNearT = 0.25; stormNear = stormApproach(stormArrival(storms, sim.x, sim.z, TUNING.stormLook.drumLead)) } // (Q589: how near a moving storm on its way is, for the drums; four times a game second at normal speed, the look-ahead walks the storms' paths)
   setStormLight(stormHere) // Q558 S1: the storm's own light and fog (src/sim/stormLook.ts), on top of the dust
 }
 /** Q558 S5: may a Fury lift or strike the player's ship now? The stormwind's exclusions (docked, in line, in a vignette, building a dock, in a fight, on a train, in a race, the debug time-freeze) and every scene, menu, map and blackout. */
@@ -6069,7 +6072,7 @@ function gameUpdateBody(): void {
   audio.setMusicEngine(settings.musicEngine) // (Q349 S2: switches at the same piece and position when the Music engine row changes)
   updateMusicArea()
   audio.setMusic(musicGain(settings, document.hidden)) // (Q333: also while paused and on the map)
-  audio.setStorm(titleUp ? 0 : stormHere, 1 / 60) // (Q558 S3: the storm music + the playlist's duck, every tick like the rest of the music: pause, map and Quests keep them; the title has none)
+  audio.setStorm(titleUp ? 0 : stormHere, 1 / 60, titleUp ? 0 : stormNear) // (Q558 S3: the storm music + the playlist's duck, every tick like the rest of the music: pause, map and Quests keep them; the title has none)
   audio.setMaster(audioMasterNow = masterGain(settings, pause.paused || questsOpen || titleUp, pause.map, document.hidden)) // (also while paused: the master ramps to 0)
   if (!soundToasted && feelT > 1 && (settings.soundOn || settings.musicOn) && audio.state() === 'locked' && devices.last === 'pad') { soundToasted = true; notify('Sound: click, tap or press a key to start', 4) } // a pad press is no user gesture: say how to start it, once
   if (pause.paused || questsOpen || titleUp) { lookH.armed = false; lookH.t = 0; /* (Q630: the Circle that resumes must be let go before it counts) */ listsOff(); photoFlash = -1; if (fight?.aim) { const u = fight.aim.ui; holdOff(u); if (u.ask) holdOff(u.ask); if (u.out) holdOff(u.out) } /* (Q585 review: Cross pressed on Resume and kept down must not fill a fight row) */ updateShipLanternsNow(0); shipGuns?.update(shipPoseNow(), isShipTier(playerVessel) && !fight && !ownBoatHidden(), playerVessel); updateRaceGatesNow(); updateGardens(); updateCharacters(0); updateAnimals(); updateTrains(); haptics.update(); return } // (the characters keep animating while paused: the sword must keep following its hand) // the watchdog keeps running (a menu test pulse may be playing)
