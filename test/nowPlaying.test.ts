@@ -1,9 +1,10 @@
 // The "now playing" title on the pause screen (Pavel, 2026-11-16) and the About row / panel text (Pavel, 2026-11-16: "an info button ... version, and link to the repo").
 import { describe, expect, it } from 'vitest'
-import { ABOUT_SECTIONS, ABOUT_TEXT, SOURCE_URL, TRACKS, fillAbout } from '../src/content/about.ts'
+import { ABOUT_SECTIONS, ABOUT_TEXT, MUSIC_AREA_TEXT, SOURCE_URL, TRACKS, fillAbout } from '../src/content/about.ts'
 import { menuSound } from '../src/audio/uiSounds.ts'
 import { DEFAULT_SETTINGS } from '../src/settings.ts'
-import { nowPlayingLayout } from '../src/sim/nowPlaying.ts'
+import { nowPlayingLayout, stripLine } from '../src/sim/nowPlaying.ts'
+import { MUSIC_AREAS } from '../src/sim/musicArea.ts'
 import { ABOUT_ROWS, ABOUT_SCROLL_STEP, ABOUT_TEXT_SLOTS, MENU_TABS, aboutTextRect, menuPick, VALUE_ROWS, maxTabRows, menuItems, menuLayout, menuPanel, newMenu, stepMenu } from '../src/sim/pauseMenu.ts'
 import { rowKind } from '../src/sim/pauseMenuRows.ts'
 
@@ -23,6 +24,21 @@ describe('now playing title', () => {
     for (const [t, size, w] of [[track.title, l.titleSize, 'title'], [track.composer, l.composerSize, 'composer'], ['NOW PLAYING', l.labelSize, 'label']] as const)
       expect(l.x + fake(t, w) * size, t).toBeLessThanOrEqual(panel.x)
     expect(l.composerY + l.composerSize / 2).toBeLessThan(200)
+  })
+  it('Q730: the instrument and area line goes under the composer, inside the column; the phone strip carries it at the end of its one line', () => {
+    const panel = menuPanel(menuLayout(1280, 720), 1280, false)
+    const l = nowPlayingLayout(1280, 720, panel, 1, 'NOW PLAYING', track.title, track.composer, fake, 'Harp · Dunes')!
+    expect(l.areaSize).toBeGreaterThan(11); expect(l.areaY - l.areaSize / 2).toBeGreaterThan(l.composerY + l.composerSize / 2)
+    expect(l.x + fake('Harp · Dunes', 'composer') * l.areaSize).toBeLessThanOrEqual(panel.x)
+    expect(nowPlayingLayout(1280, 720, panel, 1, 'NOW PLAYING', track.title, track.composer, fake)!.areaSize).toBe(0)
+    expect(stripLine('Rêverie', 'Claude Debussy', 'Harp · Dunes')).toBe('Rêverie — Claude Debussy · Harp · Dunes')
+    expect(stripLine('Rêverie', 'Claude Debussy')).toBe('Rêverie — Claude Debussy')
+    for (const [w, h] of [[375, 667], [568, 320], [667, 375], [844, 390], [800, 330]] as const) for (const t of Object.values(TRACKS)) { // adding the area never turns a drawn title into nothing: it is dropped first
+      const panel = menuPanel(menuLayout(w, h, true, 1), w, true)
+      const bare = nowPlayingLayout(w, h, panel, 1, 'NOW PLAYING', t.title, t.composer, fake), withArea = nowPlayingLayout(w, h, panel, 1, 'NOW PLAYING', t.title, t.composer, fake, 'Flute · Green land')
+      expect(withArea === null, `${w}x${h} ${t.title}`).toBe(bare === null)
+    }
+    expect(Object.keys(MUSIC_AREA_TEXT).sort()).toEqual([...MUSIC_AREAS].sort())
   })
   it('a long title shrinks to fit the column', () => {
     const panel = menuPanel(menuLayout(1280, 720), 1280, false)

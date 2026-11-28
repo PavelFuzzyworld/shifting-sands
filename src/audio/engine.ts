@@ -26,6 +26,8 @@ export interface AudioOut {
   setMusic(g: number): void
   /** The file stem of the music being heard now (e.g. 'reverie'), or null (Music off, not started, locked, or the tab hidden). */
   musicPlaying(): string | null
+  /** Q730: the instrument heard now (src/sim/musicArea.ts; the piano wherever no area version can play: .m4a, a missing file, the live bank not loaded), or null when `musicPlaying()` is null. */
+  musicInstrument(): MusicArea | null
   /** Pavel, 2026-11-16 ("change music" on C / Triangle): skips to the next piece of the playlist now. Returns its file stem, or null when there is no music element yet (sound never started). */
   nextMusic(): string | null
   /** Q349 S2 (src/settings.ts musicEngine): the music engine setting. The engine is chosen when the music starts and again when this changes (the piece goes on at the same position); `auto` is live on a desktop, recorded on a phone or tablet (src/audio/mix.ts chooseMusicEngine). Cheap to call every frame. */
@@ -75,6 +77,8 @@ interface MusicBackend {
   pause(): void
   /** Q350: the instrument for the area under the ship, crossfaded over `fadeS` s (0 = at once); the piece and its position stay. A later load starts in it. */
   setArea(id: MusicArea, fadeS: number): void
+  /** Q730: the instrument heard now (once a crossfade has begun: the one fading in). */
+  instrument(): MusicArea
   /** Q350: called on every user gesture (`unlock()`): the recorded backend uses it to try a refused second element again. Optional. */
   gesture?(): void
   /** Releases it for good. */
@@ -159,6 +163,8 @@ export function createAudio(base = './', playlist: readonly string[] = ['reverie
   let engineSetting: MusicEngineMode = 'auto', liveFailed = false
   let area: MusicArea = 'harp' // (Q350: the instrument asked for; the dunes of home until the game says otherwise, src/sim/musicArea.ts MUSIC_HOME)
     const allOff = (): boolean => playlist.every((t) => musicOff.includes(t))
+  /** The piece really heard now (`musicPlaying`), or null. */
+  const heardStem = (): string | null => (!music || allOff() || !music.heard() || wantMusic <= 0 || ctx?.state !== 'running' ? null : music.stem())
   const playMusic = (): void => {
     if (!music || allOff() || !music.paused() || music.busy() || document.hidden) return // (busy: a play() is in flight; or the piece ended and the 'ended' handler loads the next one: a play() now would restart the old one)
     music.play()
@@ -298,6 +304,7 @@ export function createAudio(base = './', playlist: readonly string[] = ['reverie
       time: () => main().el.currentTime,
       paused: () => main().el.paused,
       heard: () => !main().el.paused,
+      instrument: () => (fade?.started ? fade.to : ver),
       busy: () => pending || main().el.ended,
       load(stem, t = 0) {
         abortFade()
@@ -440,10 +447,8 @@ export function createAudio(base = './', playlist: readonly string[] = ['reverie
       area = id
       music?.setArea(id, TUNING.music.areaFade)
     },
-    musicPlaying() {
-      if (!music || allOff() || !music.heard() || wantMusic <= 0 || ctx?.state !== 'running') return null
-      return music.stem()
-    },
+    musicPlaying: heardStem,
+    musicInstrument() { return heardStem() !== null ? music!.instrument() : null },
     setUi(g) {
       wantUi = g
       if (ctx && uiBus) uiBus.gain.setTargetAtTime(g, ctx.currentTime, 0.02)

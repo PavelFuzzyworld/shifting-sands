@@ -156,7 +156,7 @@ import { stepMapHold, stepTravelChoice, travelPlaces, travelRows, type MapHold, 
 import { userPaused, type UiState } from './sim/uiRestore.ts'
 import { drawNowPlaying } from './ui/nowPlaying.ts'
 import { channelUrl, otherChannel } from './sim/channel.ts'
-import { ABOUT_TEXT, DIARY_URL, SOURCE_URL, TRACKS, fillAbout } from './content/about.ts'
+import { ABOUT_TEXT, DIARY_URL, SOURCE_URL, MUSIC_AREA_TEXT, TRACKS, fillAbout } from './content/about.ts'
 import { formatReport } from './sim/perfReport.ts'
 import type { Wind } from './sim/wind.ts'
 import { drawControlsPanel, drawGlyph } from './ui/controlsOverlay.ts'
@@ -6678,7 +6678,8 @@ function gameRenderPostBody(): void {
     if (box.h > 4 * l.rowH) drawControlsPanel(shownFamily(menu.device, family), padPressed, dpadDirection, DEBUG_OK && shownControls(menu.panel, controlsT) === 'debug', undefined, DEBUG_OK, box, cameraNow()) // (a window too short for the room: no picture)
   }
   { const tr = pause.paused && !pause.map ? audio.musicPlaying() : null, track = tr ? TRACKS[tr] : undefined // the piece playing, upper left of the pause screen (Pavel, 2026-11-16)
-    if (track) { const touch = touchWidgets(); drawNowPlaying(W, H, menuPanel(menuLay(touch), W, touch), touch ? (touchDom?.layout().scale ?? 1) : Math.max(0.5, Math.min(W / 1280, H / 720)), track) } }
+    const inst = track ? audio.musicInstrument() : null, area = inst ? `${MUSIC_AREA_TEXT[inst].instrument} · ${MUSIC_AREA_TEXT[musicAreaState.shown].area}` : undefined // (Q730: the instrument heard and the area the music follows; the piano heard in the dunes on a fallback says so)
+    if (track) { const touch = touchWidgets(); drawNowPlaying(W, H, menuPanel(menuLay(touch), W, touch), touch ? (touchDom?.layout().scale ?? 1) : Math.max(0.5, Math.min(W / 1280, H / 720)), track, area) } }
   if (TUNING.ship.windEnabled && !pause.map && !cine) drawWindCompass(110, H - 120)
   const touchPaused = touchWidgets() && pause.paused // the touch pause menu fills the screen: no clock or speed over its rows
   if (!pause.map && !touchPaused && !cine && !fight?.aim && !glass.on && !(docked && touchWidgets())) { drawSpeed(); drawClock() }

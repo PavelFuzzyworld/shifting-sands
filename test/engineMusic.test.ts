@@ -9,7 +9,7 @@ vi.mock('../src/audio/liveMusic.ts', () => ({
     const f: FakeLive & Record<string, unknown> = { kind: 'live', hooks, stemNow: null, at: 0, want: false, isHeard: false, disposed: false, loads: [], areas: [] }
     Object.assign(f, {
       setArea: (id: string, fadeS: number) => { f.areas.push([id, fadeS]) },
-      busy: () => false, stem: () => f.stemNow, time: () => f.at, paused: () => !f.want, heard: () => f.isHeard,
+      busy: () => false, stem: () => f.stemNow, time: () => f.at, paused: () => !f.want, heard: () => f.isHeard, instrument: () => f.areas.at(-1)?.[0] ?? 'piano',
       load: (s: string, t = 0) => { f.stemNow = s; f.at = t; f.loads.push([s, t]) },
       play: () => { f.want = true }, pause: () => { f.want = false }, dispose: () => { f.disposed = true },
     })
@@ -85,8 +85,10 @@ describe('the music hand-over (Q349 S2)', () => {
   it('musicPlaying() is the stem only once the live synth is really playing', () => {
     const a = mk(); a.setMusic(0.5); a.unlock()
     expect(a.musicPlaying()).toBeNull() // (loading)
+    expect(a.musicInstrument()).toBeNull()
     lives()[0]!.isHeard = true
     expect(a.musicPlaying()).toBe('a')
+    a.setMusicArea('oboe'); expect(a.musicInstrument()).toBe('oboe') // (Q730: the live backend's instrument is passed through)
   })
   it('changing the setting hands the piece over at the same stem and position, and the live synth is destroyed', () => {
     const a = mk(); a.setMusic(0.5); a.unlock()
@@ -178,11 +180,14 @@ describe('regional music: the engine (Q350)', () => {
   it('recorded: a change crossfades to the area version at the same spot; one element is left playing, the old one released', async () => {
     const { a, main, spare } = await recorded('piano')
     main.currentTime = 33.5
+    expect(a.musicInstrument()).toBe('piano')
     a.setMusicArea('flute')
     expect(spare.src).toMatch(/\/a\.flute\.ogg$/)
     spare.fire('loadedmetadata'); await advance(0) // (loaded: it starts at the main one's spot)
     expect(spare.paused).toBe(false); expect(spare.currentTime).toBe(33.5)
+    expect(a.musicInstrument()).toBe('piano') // (Q730: Now playing names the instrument heard: still the piano until the fade starts)
     spare.fire('seeked') // (in place: the fade starts)
+    expect(a.musicInstrument()).toBe('flute')
     expect(main.paused).toBe(false) // (both play during the fade)
     expect(a.musicPlaying()).toBe('a')
     await advance(TUNING.music.areaFade * 1000 + 500)
@@ -197,6 +202,7 @@ describe('regional music: the engine (Q350)', () => {
   it('recorded: when the music is paused the version is swapped in place, the position kept; play goes on in it', async () => {
     const { a, main, spare } = await recorded('piano')
     main.currentTime = 12; a.setMusic(0) // (Music off pauses where it is)
+    expect(a.musicInstrument()).toBeNull() // (Q730: nothing heard, nothing named)
     expect(main.paused).toBe(true)
     a.setMusicArea('choir')
     expect(main.src).toMatch(/\/a\.choir\.ogg$/); expect(spare.src).not.toMatch(/choir/) // (no second element needed)
@@ -230,6 +236,7 @@ describe('regional music: the engine (Q350)', () => {
     expect(main.src).toMatch(/\/b\.choir\.ogg$/)
     main.fire('error')
     expect(main.src).toMatch(/\/b\.ogg$/); main.fire('loadedmetadata'); expect(main.currentTime).toBe(42.5)
+    await advance(0); expect(a.musicInstrument()).toBe('piano') // (Q730: Now playing says what is heard)
   })
   it('recorded: a refused play() of the second element (iOS outside a gesture) keeps the current version', async () => {
     h.refuse = true
@@ -245,6 +252,7 @@ describe('regional music: the engine (Q350)', () => {
     expect(main.src).toMatch(/\/a\.m4a$/)
     a.setMusicArea('flute'); a.setMusicArea('oboe')
     expect(main.src).toMatch(/\/a\.m4a$/); expect(spare.src).toBe(''); expect(a.nextMusic()).toBe('b'); expect(main.src).toMatch(/\/b\.m4a$/)
+    expect(a.musicInstrument()).toBe('piano') // (Q730)
   })
   it('recorded: an .ogg failure of the piano version is still the playlist\'s .m4a fallback (older iOS)', async () => {
     const { main } = await recorded('piano')

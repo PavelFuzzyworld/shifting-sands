@@ -24,6 +24,15 @@ export const MUSIC_RENDER_CREDIT = 'Played with the FreePats "Upright Piano KW" 
 /** The Sound tab's piece list (Pavel, 2026-11-18): the row words. */
 export const MUSIC_MENU_TEXT = { selectAll: 'Select all', deselectAll: 'Deselect all', selectAllCompact: 'Select all', deselectAllCompact: 'Deselect all' } as const
 
+/** Q730 (Pavel, 2026-11-27): the line under the composer in "Now playing": the instrument heard and the area the music follows (src/sim/musicArea.ts), joined as '{instrument} · {area}'. Keys = the instruments; `area` = the area kind each one belongs to. */
+export const MUSIC_AREA_TEXT = {
+  harp: { instrument: 'Harp', area: 'Dunes' },
+  piano: { instrument: 'Piano', area: 'Flats' },
+  choir: { instrument: 'Choir', area: 'Badlands' },
+  flute: { instrument: 'Flute', area: 'Green land' },
+  oboe: { instrument: 'Oboe', area: 'Forest' },
+} as const
+
 export const ABOUT_TEXT = {
   nowPlaying: 'Now playing',
   heading: 'Shifting Sands',

@@ -245,8 +245,10 @@ describe('regional music: the instrument by area (Q350)', () => {
     m.load('a'); m.play(); await vi.advanceTimersByTimeAsync(50)
     const s = seq(), loads = s.loadNewSongList.mock.calls.length, plays = s.play.mock.calls.length, at = s.currentTime
     const from = h.sys.length
+    expect(m.instrument()).toBe('piano')
     m.setArea('flute', 4)
     expect(last(1, 'program')).toBe(73); expect(last(1, 'isMuted')).toBe(false) // (the other layer: the new instrument, switched on)
+    expect(m.instrument()).toBe('flute') // (Q730: Now playing names the instrument fading in)
     await vi.advanceTimersByTimeAsync(2000) // (halfway: both audible, equal power)
     const g0 = last(0, 'gain') as number, g1 = last(1, 'gain') as number
     expect(g0).toBeGreaterThan(0.5); expect(g0).toBeLessThan(0.8); expect(g1).toBeGreaterThan(0.5); expect(g1).toBeLessThan(0.8)
@@ -314,6 +316,7 @@ describe('regional music: the instrument by area (Q350)', () => {
     expect(last(0, 'program')).toBe(0)
     m.setArea('choir', 4); await flush()
     expect(h.sys.some((e) => e[1] === 'program' && e[2] !== 0)).toBe(false)
+    expect(m.instrument()).toBe('piano') // (Q730: Now playing says piano, the instrument heard)
     expect(hooks.onFail).not.toHaveBeenCalled(); expect(m.heard()).toBe(true)
     m.dispose()
   })
