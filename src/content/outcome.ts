@@ -22,12 +22,12 @@ export const OUTCOME_TEXT: Record<OutcomeTextId, string> = {
   yielded: 'You strike your colours',
   yieldedSub: 'The pirates take your cargo and {n} {coin}, and let you sail on',
   yieldedNone: 'The pirates take your cargo and let you sail on',
-  lostOverrun: 'Your ship is overrun',
-  lostTimber: 'The pirates take your lumber',
-  lostGoods: 'The pirates take your supplies', // Q662 slice 3
-  lostBoth: 'The pirates take your lumber and supplies',
-  lostCoins: 'They take {n} {coin} from your purse', // Q750: a ship sunk by the pirate line pays the price of a full repair
-  lostNoTimber: 'The pirates search the hold and find it empty',
+  lostOverrun: 'Your ship sinks', // (Pavel 2026-11-28: a loss is a sinking, "just that the boat sunk"; the id is older)
+  lostTimber: 'Your lumber goes down with her',
+  lostGoods: 'Your supplies go down with her', // Q662 slice 3
+  lostBoth: 'Your lumber and supplies go down with her',
+  lostCoins: 'It costs you {n} {coin}', // Q750: a ship sunk by the pirate line pays the price of a full repair
+  lostNoTimber: 'Your hold was empty', // (shown only when coins are lost: an empty hold has no beat of its own)
   lostScattered: 'Your passengers are scattered across the sands', // (Q608: only travellers scatter; alone aboard, this line is left out)
   wake: 'You wake in {village}',
   wakeSub: 'Your ship is lost. A sailboat waits at the dock',

@@ -45,7 +45,7 @@ describe('a loss scene (black, then the village)', () => {
   const beats = lossBeats(info)
   it('has 3 lines over the black, then 2 at the village', () => {
     expect(beats.length).toBe(5); expect(LOSS_DARK_BEATS).toBe(3)
-    expect(beats[0]!.text).toMatch(/overrun/i); expect(beats[1]!.text).toMatch(/lumber/i); expect(beats[2]!.text).toMatch(/scattered/i)
+    expect(beats[0]!.text).toMatch(/sinks/i); expect(beats.map((b) => b.text).join(' ')).not.toMatch(/overrun|pirates/i); expect(beats[1]!.text).toMatch(/lumber/i); expect(beats[2]!.text).toMatch(/scattered/i)
     expect(beats[3]!.text).toMatch(/Dune/); expect(beats[3]!.sub).toMatch(/ship is lost/)
     expect(beats[4]!.text).toMatch(/2 of your people.*Dune and Reed/); expect(beats[4]!.sub).toMatch(/3 are lost in the desert/)
   })
@@ -117,14 +117,24 @@ describe('the summary line', () => {
     expect(lossBeats({ ...info, pickedUp: 0, at: [] })[4]!.text).toMatch(/Nobody was picked up/)
     expect(lossBeats({ ...info, lost: 0 })[4]!.sub).toMatch(/Nobody is lost/)
     expect(lossBeats(info)[1]!.sub).toBeUndefined(); expect(lossBeats({ ...info, coins: 0 })[1]!.sub).toBeUndefined()
-    expect(lossBeats({ ...info, coins: 30 })[1]!.sub).toMatch(/30 .*from your purse/) // (Q750: a ship sunk by the pirate line pays a full repair)
+    expect(lossBeats({ ...info, coins: 30 })[1]!.sub).toMatch(/costs you 30/) // (Q750: a ship sunk by the pirate line pays a full repair)
     const alone = { ...info, pickedUp: 0, lost: 0, at: [] }
     expect(lossBeats(alone).map((b) => b.text)).not.toContain(lossBeats(info)[2]!.text) // (Q608: alone aboard: no scattering line)
     expect(lossBeats(alone)).toHaveLength(4); expect(lossBeats(alone)[3]!.text).toMatch(/alone/)
     expect([lossDarkBeats(alone), lossDarkBeats(info)]).toEqual([2, LOSS_DARK_BEATS])
     expect(lossBeats(info)[2]!.text).toMatch(/passengers/); expect(lossBeats(info)[2]!.text).not.toMatch(/crew/)
-    expect(lossBeats({ ...info, hadTimber: false })[1]!.text).toMatch(/empty/)
+    expect(lossBeats({ ...info, hadTimber: false })[1]!.text).toMatch(/scattered/); expect(lossBeats({ ...info, hadTimber: false, coins: 30 })[1]!.text).toMatch(/empty/) // (Pavel 2026-11-28: an empty hold and no fine has no beat)
+    expect(lossDarkBeats({ ...info, hadTimber: false })).toBe(2); expect(lossDarkBeats({ ...info, pickedUp: 0, lost: 0, hadTimber: false })).toBe(1); expect(lossDarkBeats({ ...info, hadTimber: false, coins: 30 })).toBe(3)
     expect(lossBeats({ ...info, hadGoods: true })[1]!.text).toBe(outcomeText('lostBoth')); expect(lossBeats({ ...info, hadTimber: false, hadGoods: true })[1]!.text).toBe(outcomeText('lostGoods')); expect(lossBeats(info)[1]!.text).toBe(outcomeText('lostTimber')) // (Q662 slice 3: what was aboard)
+  })
+})
+
+describe('the dark beats of a loss scene (Q754)', () => {
+  it('end exactly at the wake in every combination of travellers, cargo and fine', () => {
+    for (const alone of [false, true]) for (const hadTimber of [false, true]) for (const coins of [0, 30]) {
+      const i = { ...info, hadTimber, coins, ...(alone ? { pickedUp: 0, lost: 0, at: [] } : {}) }
+      expect(lossBeats(i).findIndex((b) => /You wake/.test(b.text)), JSON.stringify({ alone, hadTimber, coins })).toBe(lossDarkBeats(i))
+    }
   })
 })
 

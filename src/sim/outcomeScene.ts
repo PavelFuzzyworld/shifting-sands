@@ -101,7 +101,7 @@ export function winBeats(kind: SceneKind, n = 0, mend?: { a: number; b: number; 
 /** What the loss's summary line says: `at` = the names of the villages people wait at (the first two are named), `pickedUp` / `lost` as in scatter.ts. */
 export interface LossInfo { /** Q750: coins a ship of the pirate line took (the price of a full repair of the sunk hull; 0 or none = nothing). */ coins?: number; hadTimber: boolean; /** Q662 slice 3: supplies were aboard. */ hadGoods?: boolean; village: string; pickedUp: number; lost: number; at: readonly string[] }
 
-/** The beats of a loss: over the black the overrun, the timber and (Q608: only with travellers aboard) the scattering, then at the village (the wake, where everyone is). The beats over the black are `dark` (`lossDarkBeats`). */
+/** The beats of a loss: over the black the sinking, the cargo (only with cargo or a fine) and (Q608: only with travellers aboard) the scattering, then at the village (the wake, where everyone is). The beats over the black are `dark` (`lossDarkBeats`). */
 export function lossBeats(i: LossInfo): OutBeat[] {
   const villages = i.at.length > 2 ? `${i.at[0]}, ${i.at[1]} and elsewhere` : i.at.join(' and ')
   const summary: OutBeat = alone(i)
@@ -109,14 +109,16 @@ export function lossBeats(i: LossInfo): OutBeat[] {
     : { text: i.pickedUp ? outcomeText('foundSome', { n: i.pickedUp, villages }) : outcomeText('foundNone'), sub: i.lost ? outcomeText('lostSome', { m: i.lost }) : outcomeText('lostNone') }
   return [
     { text: outcomeText('lostOverrun') },
-    { text: outcomeText(i.hadTimber && i.hadGoods ? 'lostBoth' : i.hadGoods ? 'lostGoods' : i.hadTimber ? 'lostTimber' : 'lostNoTimber'), ...(i.coins ? { sub: outcomeText('lostCoins', { n: i.coins }) } : {}) },
+    ...(cargoBeat(i) ? [{ text: outcomeText(i.hadTimber && i.hadGoods ? 'lostBoth' : i.hadGoods ? 'lostGoods' : i.hadTimber ? 'lostTimber' : 'lostNoTimber'), ...(i.coins ? { sub: outcomeText('lostCoins', { n: i.coins }) } : {}) }] : []),
     ...(alone(i) ? [] : [{ text: outcomeText('lostScattered') }]),
     { text: outcomeText('wake', { village: i.village }), sub: outcomeText('wakeSub') },
     summary,
   ]
 }
-/** The dark beats of a loss with travellers aboard (overrun, the timber, scattered). */
+/** The most dark beats a loss has (the sinking, the cargo, the scattering). */
 export const LOSS_DARK_BEATS = 3
 const alone = (i: Pick<LossInfo, 'pickedUp' | 'lost'>): boolean => i.pickedUp + i.lost === 0
-/** Q608: how many beats of `lossBeats(i)` are over the black: 2 when the captain was alone aboard (nobody to scatter), else 3. */
-export const lossDarkBeats = (i: Pick<LossInfo, 'pickedUp' | 'lost'>): number => (alone(i) ? LOSS_DARK_BEATS - 1 : LOSS_DARK_BEATS)
+/** Pavel 2026-11-28 ("just that the boat sunk"): the cargo beat shows only when something went down with the ship or coins were lost; an empty hold and no fine says nothing. */
+const cargoBeat = (i: Pick<LossInfo, 'hadTimber' | 'hadGoods' | 'coins'>): boolean => i.hadTimber || !!i.hadGoods || !!i.coins
+/** Q608: how many beats of `lossBeats(i)` are over the black: the sinking, the cargo (only with cargo or a fine) and the scattering (only with travellers aboard): 1..3. */
+export const lossDarkBeats = (i: Pick<LossInfo, 'pickedUp' | 'lost' | 'hadTimber' | 'hadGoods' | 'coins'>): number => LOSS_DARK_BEATS - (alone(i) ? 1 : 0) - (cargoBeat(i) ? 0 : 1)
