@@ -1,5 +1,5 @@
 // Q558 S1 / Q580 screenshots: the dust storm's LOOK and FEEL. The wall seen from outside (scene storm-wall: thin weather dust, a grown storm 350 m ahead; and closer), the inside (scene storm-inside: very strong, about 50 m of sight, brown light,
-// no sun, blown sand streaks), a storm coming in clear air (scene storm-coming) and the Q518 region storm's wall. Desktop 1280x720 and touch 844x390 -> screenshots/q558/<date>-*.png.
+// no sun), a storm coming in clear air (scene storm-coming) and the Q518 region storm's wall. Desktop 1280x720 and touch 844x390 -> screenshots/q558/<date>-*.png.
 // Run: CHROME_PATH=<chrome-headless-shell> nice -n 15 node tools/q558-shots.mjs [wall|inside|coming|region]
 import { mkdirSync } from 'node:fs'
 import { createServer } from 'vite'

@@ -45,7 +45,6 @@ import { newPortrait, portraitFrame, react, reactionFor } from './sim/portraitAn
 import { marinaKeeper, personName, speakerName, speakerOf, speakerTitle, type Speaker, type SpeakerRole } from './sim/speakers.ts'
 import { type Job } from './sim/speakerTag.ts'
 import { drawStormWallSky, setStormWall } from './render/stormWall.ts'
-import { drawStormSheets, stormSheetCount, advanceStormSheets } from './render/stormSheets.ts'
 import { shadowsOffFor, wallBright } from './sim/stormLook.ts'
 import { drawRiftFog } from './render/riftFog.ts'
 import { newArrivalTour, introPhase, introPose, introTitleAlpha, stepIntro, villageReach, type ArrivalTour, type ShowOff, type ShowPose } from './sim/arrivalTour.ts'
@@ -4951,7 +4950,7 @@ async function gameInit(): Promise<void> {
   new Render3DPlugin()
   daylight = applyDaylight(dayTime, true, localDust(), camDistNow()) // sky, fog, sun / moon and ambient for the time of day (src/render/sky.ts)
   if (!skyHooked) { skyHooked = true; const drawDome = render3D.drawSky.bind(render3D); render3D.drawSky = () => { drawDome(); if (!render3D.capturingCube) drawStormWallSky() } } // Q558 S1 / Q580: the storm wall is a sky layer, drawn right after the dome and before the opaque scene (src/render/stormWall.ts)
-  render3D.onRenderTransparent = () => { drawCannonZonesNow(); drawSky(); drawDustMotes(); drawStormSheets(); drawRiftFog(SEED, simTime, daylight); drawFireworks(fireworks, daylight.night); drawHighlights(); drawLighthouses(); drawLanterns(simTime); drawTrainGlows(); if (!glass.on && !glassFly) drawShipLanterns(playerVessel === 'dinghy' ? TUNING.dinghy.lantern.glow : playerVessel === 'sailboat' ? TUNING.sailboat.lantern.glow : 1); vesselLights?.draw(simTime); battleView?.draw(); if (showControlsDebug && !claudeShotWanted()) drawCollisionCircles(SEED, colliders, sim, traffic.ships) }
+  render3D.onRenderTransparent = () => { drawCannonZonesNow(); drawSky(); drawDustMotes(); drawRiftFog(SEED, simTime, daylight); drawFireworks(fireworks, daylight.night); drawHighlights(); drawLighthouses(); drawLanterns(simTime); drawTrainGlows(); if (!glass.on && !glassFly) drawShipLanterns(playerVessel === 'dinghy' ? TUNING.dinghy.lantern.glow : playerVessel === 'sailboat' ? TUNING.sailboat.lantern.glow : 1); vesselLights?.draw(simTime); battleView?.draw(); if (showControlsDebug && !claudeShotWanted()) drawCollisionCircles(SEED, colliders, sim, traffic.ships) }
   render3D.shadows = true
   render3D.shadowRange = TUNING.render.shadowRange
   render3D.shadowBias = TUNING.render.shadowBias
@@ -5846,7 +5845,6 @@ function gameUpdateBody(): void {
   if (stormsOn && (storms.list.length || storms.region)) { const c = render3D.camera.pos; wallView.camY = c.y; wallView.shell = TUNING.stormLook.shell; setStormWall(stormWallPuffs(storms, c.x, c.z, heightAt(SEED, sim.x, sim.z), Math.round(TUNING.storms.wallPuffs * CAPS.particleScale), stormPuffs, wallView), wallBright(baseDaylight()), 1 - stormHere) } else setStormWall(stormPuffs, 1, 0) // Q439: the storm seen from outside
   const worldShown = !(pause.paused || questsOpen || titleUp) // Q632: the world behind the pause menu, the Logbook and the main menu stands still: every timer drawn as world time (the motes' drift, the lighthouse beam) stops with it
   { const w = windNow(); updateDustMotes(worldShown ? worldDt(freeze, 1 / 60) : 0, render3D.camera.pos.x, render3D.camera.pos.y, render3D.camera.pos.z, w.dx, w.dz, w.speed * (1 + TUNING.storms.moteWind * stormHere), localDust(), daylight.fog, Math.min(1, Math.max(daylight.fog[0], daylight.fog[1], daylight.fog[2]))) }
-  { const w = windNow(); advanceStormSheets(worldShown ? worldDt(freeze, 1 / 60) : 0, render3D.camera.pos.x, render3D.camera.pos.y, render3D.camera.pos.z, w.dx, w.dz, stormHere, wallBright(baseDaylight())) } // Q558 S1: the blown sand streaks
   updatePostFx(aoActive(settings.ambientOcclusion, touchShown(devices)) && CAPS.ao)
   lapSkip() // (the input and menu work above belongs to no phase)
   fireGlows.length = 0
@@ -6820,7 +6818,7 @@ function debugLines(): string[] {
     `chunks ${chunks.size}   camera ${cam.distance.toFixed(0)} m   ${TERRAIN_DUNES() ? 'dunes (scene)' : dominantBiome(SEED, sim.x, sim.z)}   villages alive ${villageSets.size}/${world?.villages.length ?? 0}, found ${discovery.found.length}   islands ${world?.islands.length ?? 0}   prop tiles ${propStream?.tiles.size ?? 0}   felled palms ${felled.size}`,
     `time ${formatClock(dayTime)} (${wrapDay(dayTime).toFixed(0)} s)   lights ${lightsOn()}/${LIGHT_SLOTS_VILLAGE} village, ${shipLightsOn()}/${LIGHT_SLOTS_SHIP} ship, ${lighthouseLightOn()}/${LIGHT_SLOTS_LIGHTHOUSE} lighthouse, ${trainLightOn()}/1 train (${lighthouseBeams()} beams)   speed ${speedOf(sim).toFixed(1)} m/s   throttle ${lastIn.thr.toFixed(2)}${TUNING.ship.windEnabled ? `   wind ${w.speed.toFixed(0)} m/s, ${(Math.abs(rel) * 180 / Math.PI).toFixed(0)}° off the stern${Math.abs(rel) > Math.PI - TUNING.ship.irons ? ' (head-on: in irons)' : ''}` : '   powered (wind off)'}`,
     `sand ${sandTime().toFixed(0)} s   drift ${sandDriftAt(sandTime()).toFixed(1)} m   remesh ${perfCtx.remesh}   riders ${riders.size} tiles`, // (Q681)
-    `dust ${currentDust().toFixed(2)}${dustOverride !== undefined ? ' (debug override)' : SCENE ? ' (scene)' : ` -> ${weather.target.toFixed(2)} (hold ${weather.hold.toFixed(0)} s)`}   fog ${daylight.fogStart.toFixed(0)}-${daylight.fogEnd.toFixed(0)} m   sky r ${daylight.skyRadius.toFixed(0)}   motes ${dustMoteCount()}   sheets ${stormSheetCount()}   storm ${stormHere.toFixed(2)}`,
+    `dust ${currentDust().toFixed(2)}${dustOverride !== undefined ? ' (debug override)' : SCENE ? ' (scene)' : ` -> ${weather.target.toFixed(2)} (hold ${weather.hold.toFixed(0)} s)`}   fog ${daylight.fogStart.toFixed(0)}-${daylight.fogEnd.toFixed(0)} m   sky r ${daylight.skyRadius.toFixed(0)}   motes ${dustMoteCount()}   storm ${stormHere.toFixed(2)}`,
     `camera pole ${cam.distance.toFixed(0)} m   pull-in ${occlusion.occl.toFixed(2)} (min ${TUNING.camera.occlusionMinDistance} m)   collision circles drawn while L1 / \` is held`,
     perfDebug,
     `jumps ${jumpWatch.counts().total} (in view ${jumpWatch.counts().inView})${jumpWatch.log().length ? `   last: ${jumpWatch.log()[jumpWatch.log().length - 1]!.id} ${jumpWatch.log()[jumpWatch.log().length - 1]!.dist.toFixed(0)} m` : ''}`,

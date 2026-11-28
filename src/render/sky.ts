@@ -66,7 +66,7 @@ export function applyDaylight(tod: number, force = false, dust = 0, camDist: num
 }
 
 export const currentDaylight = (): Daylight => current
-/** The daylight with the weather's dust but WITHOUT the storm layer: what a storm's wall and streaks are coloured by, so a storm's own darkening is not counted twice (Q558 S1 review). */
+/** The daylight with the weather's dust but WITHOUT the storm layer: what a storm's wall is coloured by, so a storm's own darkening is not counted twice (Q558 S1 review). */
 export const baseDaylight = (): Daylight => base
 /** The dust level the current daylight was made with (0..1). */
 export const currentDustLevel = (): number => currentDust
