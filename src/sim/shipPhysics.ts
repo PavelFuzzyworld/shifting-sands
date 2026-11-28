@@ -6,6 +6,7 @@ import { heightAt, plainDunes } from './terrain.ts'
 import { resolveShip, type Collider, type ColliderHash } from './collision.ts'
 import { applyRim } from './rim.ts'
 import type { Wind } from './wind.ts'
+import type { Gale } from './storms.ts'
 
 export interface ShipState {
   /** Q681 slice 4 (src/sim/collision.ts ignoreBuried): the colliders the hull overlapped while the sand buried them, ignored until it is clear of them. Not saved. */
@@ -48,6 +49,8 @@ export interface ShipState {
   speedMul?: number
   /** Q657 S2: the crew's Pilot skill: multiplies the turn rate (1 = none). */
   turnMul?: number
+  /** Q558 S4: seconds spent in a storm (the wobble's phase; not saved). */
+  galeT?: number
 }
 
 /** The small vessel's tuning block (speed, accel, turn), or undefined for the sand ship. */
@@ -127,8 +130,11 @@ export function throttleTop(s: Pick<ShipState, 'dinghy' | 'sailboat' | 'tier' | 
 }
 
 /** Advance one fixed tick of `dt` seconds. Mutates and returns `s`. With a collider `hash` the hull is pushed out of whatever it hits. */
-export function stepShip(s: ShipState, input: ShipInput, wind: Wind, seed: number, dt: number, hash?: ColliderHash): ShipState {
+export function stepShip(s: ShipState, input: ShipInput, wind: Wind, seed: number, dt: number, hash?: ColliderHash, gale?: Gale): ShipState {
   const T = TUNING.ship
+  // Q558 S4: in a storm of strength k the top speed and the turn rate are cut, the stormwind drifts the ship downwind and wobbles its heading (TUNING.storms gale*); absent or k 0 = the old physics exactly.
+  const K = TUNING.storms, k = gale ? Math.max(0, Math.min(1, gale.s)) : 0
+  const topMul = 1 - K.galeTopLoss * k
   // A gear change is a slow job: one at a time, taking T.shiftTime seconds, and the sails lose drive while it happens.
   if (s.shiftT <= 0 && input.gearDelta !== 0) {
     const next = Math.max(0, Math.min(T.gearPower.length - 1, s.gear + Math.sign(input.gearDelta)))
@@ -155,9 +161,9 @@ export function stepShip(s: ShipState, input: ShipInput, wind: Wind, seed: numbe
   const dip = s.shiftT > 0 ? 1 - T.shiftDip * Math.sin(Math.PI * p) : 1
   const boost = !T.windEnabled && input.boost === 2 ? T.ludicrous : undefined
   const open = 1 - Math.max(0, Math.min(1, input.brake)) // the brake cuts the engine too
-  const target = T.windEnabled ? sailPolar(off) * wind.speed * power
-    : thr !== undefined ? Math.max(thr * topThrottle, boost ? boost.speed : 0) * open
-    : Math.max(atGear(T.motorSpeed, eg) * dip, boost ? boost.speed : 0) * open
+  const target = T.windEnabled ? sailPolar(off) * wind.speed * power * topMul
+    : thr !== undefined ? Math.max(thr * topThrottle * topMul, boost ? boost.speed : 0) * open
+    : Math.max(atGear(T.motorSpeed, eg) * dip * topMul, boost ? boost.speed : 0) * open
   let vf = s.vx * fx + s.vz * fz
   let vl = s.vx * rx + s.vz * rz
   const accel = Math.max(thr !== undefined ? ((V ? V.accel : T.throttleAccel) * mul) : atGear(T.accel, eg), boost ? boost.accel : 0)
@@ -184,7 +190,7 @@ export function stepShip(s: ShipState, input: ShipInput, wind: Wind, seed: numbe
   vf = Math.max(-2, vf)
   // Over the gear's top speed (after a downshift, or sliding): shed the excess at maxDecel instead of snapping to it.
   if (boost) s.boosted = true
-  const top = Math.max(V ? Math.min(atGear(T.vMax, eg), V.speed * mul * 1.1) : atGear(T.vMax, eg), boost ? boost.speed : 0)
+  const top = Math.max((V ? Math.min(atGear(T.vMax, eg), V.speed * mul * 1.1) : atGear(T.vMax, eg)) * topMul, boost ? boost.speed : 0)
   const total = Math.hypot(vf, vl)
   if (total > top) {
     const decel = s.boosted ? Math.max(T.maxDecel, T.boostDecel) : T.maxDecel // after a boost the excess goes quickly
@@ -205,11 +211,18 @@ export function stepShip(s: ShipState, input: ShipInput, wind: Wind, seed: numbe
 
   // Steering is weak at rest (so a ship in irons can still be pointed away) and loses authority in high gears.
   const speed = Math.hypot(vf, vl)
-  const turn = (V ? V.turn : T.turnRate) * (s.turnMul ?? 1) * (1 / (1 + T.turnGearPenalty * eg)) * Math.max(T.turnAtRest, Math.min(1, speed / T.turnFullSpeed))
+  const turn = (V ? V.turn : T.turnRate) * (s.turnMul ?? 1) * (1 / (1 + T.turnGearPenalty * eg)) * Math.max(T.turnAtRest, Math.min(1, speed / T.turnFullSpeed)) * (1 - K.galeTurnLoss * k)
   s.heading -= input.steer * turn * dt
+  let wx = 0, wz = 0 // the stormwind's drift (m/s): not through the engine, caps or grip; the brake digs in against it
+  if (k > 0) {
+    s.galeT = (s.galeT ?? 0) + dt
+    s.heading += k * K.galeWobble * (Math.sin(K.galeWobbleRate * s.galeT) + 0.6 * Math.sin(1.83 * K.galeWobbleRate * s.galeT + 1)) * Math.min(1, speed / T.turnFullSpeed) * dt // (gentle, deterministic, zero mean; none at rest)
+    const hold = 1 - K.galeBrake * Math.max(0, Math.min(1, input.brake))
+    if (gale) { wx = gale.dx * K.galeDrift * k * hold; wz = gale.dz * K.galeDrift * k * hold }
+  }
 
-  s.x += s.vx * dt
-  s.z += s.vz * dt
+  s.x += (s.vx + wx) * dt
+  s.z += (s.vz + wz) * dt
   s.impact = hash ? resolveShip(hash, s, dt, (x, z) => heightAt(seed, x, z)) : 0
   if (!hash) s.broken = undefined
   if (!plainDunes()) s.impact = Math.max(s.impact, applyRim(s, dt)) // the world's edge: a soft push back, then a hard stop (a plain-dunes scene has no rim terrain, so no push)

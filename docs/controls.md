@@ -18,7 +18,7 @@ Every control in the current build, for the DualSense, the keyboard and touch, w
 | | DualSense | Keyboard | Touch (phone) |
 |---|---|---|---|
 | Steer | left stick | arrows (left / right) | drag in the left 40 % of the screen (floating stick; the first finger there owns it) |
-| Throttle (analog: speed = trigger x the ship's top speed, Q497: 17 / 15 / 10 m/s for the small / medium / large ship, the sailboat 15; let go to coast) | R2 | Up / W | lever on the right edge, above the notch: sticky (stays where you leave it) |
+| Throttle (analog: speed = trigger x the ship's top speed, Q497: 17 / 15 / 10 m/s for the small / medium / large ship, the sailboat 15; let go to coast; in a dust storm the top speed is cut by about a third and the stormwind drifts the ship downwind, Q558 S4: docs/world.md "Dust storms") | R2 | Up / W | lever on the right edge, above the notch: sticky (stays where you leave it) |
 | Brake / slow down (analog) | L2 | Down / S / Space | lever below the notch (springs back to 0) |
 | Camera (swings back behind the ship after 2 s; the view widens with speed) | right stick | drag with the mouse (left button) | drag on a free area |
 | Reset the camera behind the ship | - (R3 is the spyglass since Q677; it was R1 until Q346, then R3) | R | - (no touch button since 2026-11-21: it did nothing a drag does not) |

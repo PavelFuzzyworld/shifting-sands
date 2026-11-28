@@ -22,9 +22,9 @@ import { TUNING } from './tuning.ts'
 import { faceOf } from './villageSpots.ts'
 import type { VillagerPose } from './villagers.ts'
 
-export type InhGoal = 'idle' | 'look' | 'chat' | 'patrol'
+export type InhGoal = 'idle' | 'look' | 'chat' | 'patrol' | 'shelter'
 /** The goals in the order their index is saved (append new ones at the end). */
-const GOALS: readonly InhGoal[] = ['idle', 'look', 'chat', 'patrol']
+const GOALS: readonly InhGoal[] = ['idle', 'look', 'chat', 'patrol', 'shelter'] // (Q558 S4: shelter, at the door from a dust storm; the guard keeps his post)
 export type InhRole = 'guard' | 'resident'
 export type NodeKind = 'lookout' | 'plaza' | 'stair' | 'door'
 
@@ -270,6 +270,13 @@ const hashStr = (s: string): number => {
   return h >>> 0
 }
 
+/** Q558 S4: a resident goes in from a dust storm: she walks to the free node nearest the outcrop's door (the foot of the stairs) and stays until the storm has passed and `shelterStay` + 0..`shelterStaySpread` s more. The guard (the knight) keeps his post and is never sent (rock villages have no indoors to draw). */
+function goShelter(agents: Inh[], i: number, g: WalkGraph): void {
+  const a = agents[i]!, taken = takenBy(agents, i), door = g.nodes.find((nd) => nd.kind === 'door') ?? g.nodes[0]!, K = TUNING.storms
+  const free = g.nodes.filter((nd) => !taken.has(nd.id)).sort((p, q) => Math.hypot(p.x - door.x, p.z - door.z) - Math.hypot(q.x - door.x, q.z - door.z) || p.id - q.id)
+  a.goal = 'shelter'; a.to = (free[0] ?? door).id; a.along = 0; a.t = 0; a.dur = K.shelterStay + next(a) * K.shelterStaySpread
+}
+
 /** What the inhabitants need of the world at a step. */
 export interface InhCtx { o: Outcrop; people: readonly Inhabitant[]; graph: WalkGraph }
 export const inhCtxOf = (o: Outcrop): InhCtx => ({ o, people: inhabitantsOf(o), graph: walkGraphOf(o) })
@@ -288,7 +295,7 @@ export function settleOutcrop(ctx: InhCtx, t: number): OutcropSim {
   return { oi: ctx.o.index, agents, lastT: t, acc: 0 }
 }
 
-function tickInh(agents: Inh[], i: number, ctx: InhCtx, dt: number): void {
+function tickInh(agents: Inh[], i: number, ctx: InhCtx, dt: number, shelter: boolean): void {
   const a = agents[i]!, g = ctx.graph
   if (a.from !== a.to) { // walking
     const path = pathOf(g, a.from, a.to)
@@ -296,14 +303,17 @@ function tickInh(agents: Inh[], i: number, ctx: InhCtx, dt: number): void {
     if (a.along >= path.length) { a.from = a.to; a.along = 0; a.t = 0 }
     return
   }
+  const resident = ctx.people[i]!.role === 'resident'
+  if (shelter && resident && a.goal !== 'shelter') { goShelter(agents, i, g); return } // (Q558 S4)
   a.t += dt
+  if (a.goal === 'shelter' && shelter) { a.t = 0; return } // (stays until the storm has passed: the stay `dur` counts from its end)
   if (a.t >= a.dur) pickNext(agents, i, g, ctx.people[i]!.role)
 }
 
 const valid = (s: OutcropSim, ctx: InhCtx): boolean => s.agents.length === ctx.people.length && s.agents.every((a) => Number.isInteger(a.from) && Number.isInteger(a.to) && a.from >= 0 && a.to >= 0 && a.from < ctx.graph.nodes.length && a.to < ctx.graph.nodes.length)
 
 /** Brings the outcrop up to the clock time `now` (see the header). Mutates and returns `s`. */
-export function stepOutcrop(s: OutcropSim, ctx: InhCtx, now: number): OutcropSim {
+export function stepOutcrop(s: OutcropSim, ctx: InhCtx, now: number, shelter = false): OutcropSim {
   const A = TUNING.agents
   if (!valid(s, ctx) || now - s.lastT > A.catchUpMax) {
     const fresh = settleOutcrop(ctx, now)
@@ -315,7 +325,7 @@ export function stepOutcrop(s: OutcropSim, ctx: InhCtx, now: number): OutcropSim
   s.lastT = now
   while (s.acc >= A.tick - 1e-9) {
     s.acc -= A.tick
-    for (let i = 0; i < s.agents.length; i++) tickInh(s.agents, i, ctx, A.tick)
+    for (let i = 0; i < s.agents.length; i++) tickInh(s.agents, i, ctx, A.tick, shelter)
   }
   if (s.acc < 0) s.acc = 0
   return s

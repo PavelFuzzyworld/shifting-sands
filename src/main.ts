@@ -45,7 +45,7 @@ import { newPortrait, portraitFrame, react, reactionFor } from './sim/portraitAn
 import { marinaKeeper, personName, speakerName, speakerOf, speakerTitle, type Speaker, type SpeakerRole } from './sim/speakers.ts'
 import { type Job } from './sim/speakerTag.ts'
 import { drawStormWall, setStormWall } from './render/stormWall.ts'
-import { shadowsOffFor, wallBright } from './sim/stormLook.ts'
+import { lanternNight, shadowsOffFor, wallBright } from './sim/stormLook.ts'
 import { drawRiftFog } from './render/riftFog.ts'
 import { newArrivalTour, introPhase, introPose, introTitleAlpha, stepIntro, villageReach, type ArrivalTour, type ShowOff, type ShowPose } from './sim/arrivalTour.ts'
 import { newSightScene, type SightKind, type SightScene } from './sim/sightScene.ts'
@@ -231,8 +231,8 @@ import { buildEdithView, type EdithView } from './render/edith.ts'
 import { edithShown, edithSite, nextPeak, swellPeriod, firstPeak, type EdithSite } from './sim/edith.ts'
 import { isLineBand } from './sim/pirateLine.ts'
 import { WRECK_R, wreckLie, lineOfSight, canSee, battleSeedOf, beginEngage, endEngage, pirateColliders, pirateMarks, pirateHull, salvageWreck, stripHulk, repairedHull, spawnPirates, syncLargeBand, stepPirates, updateSight, inSight, wreckNear, type Pirate, type PirateCtx, type Pirates } from './sim/pirates.ts'
-import type { StormView } from './sim/stormShelter.ts'
-import { newStorms, sceneStorms, stormsInSight, withRegion, spawnStormComing, spawnStormOnTop, stepStorms, stormMarks, stormArrival, stormStrengthAt, stormToWarn, stormWallPuffs, type Puff, type Storm, type Storms } from './sim/storms.ts'
+import { stormEta, type StormView } from './sim/stormShelter.ts'
+import { newStorms, sceneStorms, stormsInSight, withRegion, spawnStormComing, spawnStormOnTop, stepStorms, stormMarks, stormArrival, stormGale, stormStrengthAt, stormToWarn, stormWallPuffs, type Gale, type Puff, type Storm, type Storms } from './sim/storms.ts'
 import { stormText } from './content/storms.ts'
 import { describeAt } from './sim/mapDescribe.ts'
 import { describeText } from './content/mapDescribe.ts'
@@ -485,6 +485,7 @@ let piratesOn = false
 let storms: Storms = newStorms(0)
 let stormsOn = false
 let stormsPending: 'coming' | 'inside' | 'region' | 'wall' | undefined
+const galeNow: Gale = { s: 0, dx: 0, dz: 0 } // Q558 S4: the stormwind at the ship (reused)
 let stormHere = 0, stormWarnT = 0, stormKeyT = 0, stormKeyFired = false
 const stormPuffs: Puff[] = []
 const wallView = { camY: 0, shell: 0 } // (reused every frame)
@@ -4173,7 +4174,7 @@ function ensureTrainViews(): void {
 /** Draws the trains this frame: the cars' poses and the night glows. */
 function updateTrains(): void {
   if (trainsState && trainCtx) trainView?.update(trainsState, trainCtx.seed)
-  updateTrainGlows(trainsState, trainCtx?.seed, daylight.night, trainRiding(trainDock) ? trainDock.train : undefined) // (Q641: the ridden train's headlamp pool)
+  updateTrainGlows(trainsState, trainCtx?.seed, lanternNight(daylight.night, stormHere), trainRiding(trainDock) ? trainDock.train : undefined) // (Q641: the ridden train's headlamp pool)
 }
 /** The broadcast schedules of the explored trains (faint dots) and the trains whose cell is explored, for the maps. */
 const railMarks = (): { dots: [number, number][] } | undefined => (trainsState ? { dots: planDots(trainsState, mapEx()) } : undefined)
@@ -4236,7 +4237,7 @@ function stepAgents(now: number): void {
     const people = agentPeople[vi]!, sv = agents.villages[vi]
     const clock = villageClock(vi), night = villageHere(vi) ? () => nightOf(dayTime) : nightOf // (Q540: the docked village's people live on their own clock, but the night they keep is the frozen sky's)
     if (!sv) agents.villages[vi] = settleVillage(world.seed, vi, v, people, clock, night)
-    else stepVillage(sv, { seed: world.seed, v, people, night, alarm: false, berthed: world.routes ? berthedAt(traffic, world.routes, vi) : false, trading: tradesAt(strandedList, world.seed, vi, { home: homeList }) }, clock)
+    else stepVillage(sv, { seed: world.seed, v, people, night, alarm: false, berthed: world.routes ? berthedAt(traffic, world.routes, vi) : false, trading: tradesAt(strandedList, world.seed, vi, { home: homeList }), shelter: stormShelterAt(v.cx, v.cz) }, clock)
   }
   stepOutcropFolk(now)
   stepForestFolk(now)
@@ -4250,7 +4251,7 @@ function stepOutcropFolk(now: number): void {
     if (Math.hypot(ctx.o.x - sim.x, ctx.o.z - sim.z) > TUNING.agents.simRange) return
     const sv = list[oi]
     if (!sv) list[oi] = settleOutcrop(ctx, now)
-    else stepOutcrop(sv, ctx, now)
+    else stepOutcrop(sv, ctx, now, stormShelterAt(ctx.o.x, ctx.o.z))
   })
 }
 /** Steps the people of the houseboat villages near the player (Q238 slice 3: the same fixed ticks and catch-up as the villagers, the same darkness rule; a village first seen settles at the clock). */
@@ -4262,7 +4263,7 @@ function stepMarinaFolk(): void {
     const vi = marinaVi(ctx.m.index), clock = villageClock(vi), night = villageHere(vi) ? () => nightOf(dayTime) : nightOf // (docked, its people live on their own clock like a village's, Q540)
     const sv = list[mi]
     if (!sv) list[mi] = settleMarina(ctx, clock, night)
-    else stepMarina(sv, ctx, clock, night)
+    else stepMarina(sv, ctx, clock, night, stormShelterAt(ctx.m.cx, ctx.m.cz))
   })
 }
 /** Steps the people on the forests' posts near the player (Q289 slice C: the same fixed ticks and catch-up as the villagers; a forest first seen settles at `now`). */
@@ -4625,6 +4626,14 @@ const trailWear = (x: number, z: number): number => trailErosion(currentDust(), 
 /** Q439: the dust where the ship is: the weather's, or thicker inside a storm. The fog, tint, light, motes, wind sound and sight follow it; currentDust() stays the weather's. */
 const localDust = (): number => Math.max(currentDust(), stormHere)
 /** Q558 S2: the storms as the traders and the skiffs see them (src/sim/stormShelter.ts); none while the storms are off or none is alive (the ships then behave as before; the Q518 region storm of a world with a pirate line, seed 1 among them, always counts as alive). */
+/** Q558 S4: is a MOVING storm at (x, z) or reaching it within TUNING.storms.shelterHorizon s? Then the people there go indoors. The perpetual region storm (Q518) does not count: the people there live in it. */
+let shelterDebug = false // (the test hook `setShelter`: people shelter as if a storm were at every village)
+const stormShelterAt = (x: number, z: number): boolean => {
+  if (shelterDebug) return true
+  if (!stormsOn || storms.list.length === 0) return false
+  const own: Storms = storms.region ? { ...storms, region: undefined } : storms
+  return stormEta({ strengthAt: (px, pz) => stormStrengthAt(own, px, pz), arrival: (px, pz, h) => stormArrival(own, px, pz, h) }, x, z, TUNING.storms.shelterHorizon) < Infinity
+}
 const stormView = (): StormView | undefined => (stormsOn && (storms.list.length || storms.region) ? { strengthAt: (x, z) => stormStrengthAt(storms, x, z), arrival: (x, z, h) => stormArrival(storms, x, z, h) } : undefined)
 /** The camera pole length (m) the fog is measured from (the camera does not exist yet before the first frame). */
 const camDistNow = (): number => (cam as ThirdPersonCamera3D | undefined)?.distance ?? TUNING.camera.distance
@@ -5092,6 +5101,7 @@ async function gameInit(): Promise<void> {
     trails: () => ({ chunks: trails.chunks.size, at: (x: number, z: number) => trailAt(trails, x, z) }),
     scrubTrails: (s: number) => advanceTrails(trails, s),
     /** For screenshots (tools/screenshots.mjs `beds`): the home village's beds (house index, position). */
+    setShelter: (on: boolean) => { shelterDebug = on },
     beds: () => world ? { beds: world.villages[0]!.village.beds.map((b) => ({ house: b.house, x: b.x, y: b.y, z: b.z })), lying: (agents.villages[0]?.agents ?? []).filter((q) => q.goal === 'sleep' && q.from === q.to).length } : undefined,
     /** For screenshots (tools/screenshots.mjs `garden`): the home village's garden (world positions of cells and the gate), its growth state and what the agents there are doing; `gardenSet` sets the growth of every cell (a debug hook). */
     garden: () => { const g = world?.villages[0]?.village.garden, gs = agents.villages[0]?.garden; return g ? { x: g.x, y: g.y, z: g.z, gate: g.gate, cells: g.cells.map((c) => ({ x: c.x, z: c.z, crop: c.crop })), growth: gs?.growth, tended: gs?.tended, goods: gs?.goods, shipped: gs?.shipped, goals: (agents.villages[0]?.agents ?? []).map((q) => `${q.goal}${q.carry ? '+' + q.carry : ''}`), people: (agents.villages[0]?.agents ?? []).map((q, i) => { const w = agentPose(q, agentPeople[0]![i]!, world!.villages[0]!.village, ghostClock(), 0); return { goal: q.goal, carry: q.carry, clip: w.clip.name, x: w.x, y: w.y, z: w.z } }) } : undefined },
@@ -5795,7 +5805,7 @@ let showControlsDebug = false // debug mode held (L1 / `, in play): the collisio
 
 /** The ship's three lanterns (posts, lights, glow) follows the ship; `dt` 0 while paused (no fade: the brightness jumps to its target, so a menu change or time scrub shows at once). */
 function updateShipLanternsNow(dt: number): void {
-  updateShipLanterns({ x: sim.x, z: sim.z, heading: sim.heading, pitch: sim.pitch, roll: sim.roll, y: ship.pos3D.y }, settings.shipLanterns, daylight.night, dt, playerVessel === 'dinghy' ? TUNING.dinghy.lantern : playerVessel === 'sailboat' ? TUNING.sailboat.lantern : undefined, shipLanternMounts(playerVessel))
+  updateShipLanterns({ x: sim.x, z: sim.z, heading: sim.heading, pitch: sim.pitch, roll: sim.roll, y: ship.pos3D.y }, settings.shipLanterns, lanternNight(daylight.night, stormHere), dt, playerVessel === 'dinghy' ? TUNING.dinghy.lantern : playerVessel === 'sailboat' ? TUNING.sailboat.lantern : undefined, shipLanternMounts(playerVessel))
 }
 
 /** One tick, timed for the performance monitor (the update time counts toward the frame's CPU time). */
@@ -5860,9 +5870,10 @@ function gameUpdateBody(): void {
   fireGlows.length = 0
   for (const s of campList) if (!rescuedSet.has(s.id) && s.camp[0] && Math.hypot(s.x - sim.x, s.z - sim.z) < 600) { const f = s.camp[0]; fireGlows.push({ x: f.x, y: s.y + 0.3, z: f.z }) } // an unrescued camp's fire is a night signal; a rescued one stays cold
   for (const ctx of marinaFolk) if (Math.hypot(ctx.m.cx - sim.x, ctx.m.cz - sim.z) < 600) for (const l of ctx.m.lanterns) fireGlows.push(l) // the houseboat villages' spear torches burn at night (Q238 slice 3: the village flames and glows, no light slot of their own)
-  updateLanterns(lampsNow(), lanternVillages, sim.x, sim.z, daylight.night)
-  setNightLevel(lanternLevel(daylight.night)) // the fleet's lit windows
-  vesselLights?.update(lightVessels(), sim.x, sim.z, daylight.night)
+  const lampNight = lanternNight(daylight.night, stormHere) // (Q558 S4: lanterns come on in a storm too)
+  updateLanterns(lampsNow(), lanternVillages, sim.x, sim.z, lampNight)
+  setNightLevel(lanternLevel(lampNight)) // the fleet's lit windows
+  vesselLights?.update(lightVessels(), sim.x, sim.z, lampNight)
   updateHighlights(highlightList, (x, z) => heightAt(SEED, x, z), 1 / 60, SEED, colliders) // the waypoint's light column (its far beacon hides behind the ground, walls and rocks: a line of sight on the colliders, as the lighthouses do) (constant glow; its shimmer runs on its own timer)
   updateLighthouses(lighthouseList, sim.x, sim.z, daylight.night, worldShown ? worldDt(freeze, 1 / 60) : 0, SEED, colliders) // the beam turns on its own spin timer (world seconds: stops while frozen; not the day clock)
   lap('lights')
@@ -6085,7 +6096,7 @@ function gameUpdateBody(): void {
     const racePrev = { x: sim.x, z: sim.z } // (Q239: the race follows the segment the ship sails this tick)
     if (dr.pose) applyDockPose(dr.pose)
     else if (tr.pose) { applyDockPose(tr.pose); if (trainLapse > 0 || tr.events.some((e) => e.type === 'aborted')) jumpWatch.respawn('player') } // (Q639: the catch-up's ship was carried tick by tick; the lapse's end is a declared relocation all the same)
-    else if (!trainKinematic(trainDock) && !glass.on && !fight?.aim && !fight?.show && !freeze.scene) { const mine = fight ? shipOf(fight.f, 'you:0') : undefined, pm = skillMuls(mine ? mine.skills : crewNow()).speed; sim.speedMul = pm; sim.turnMul = pm; stepShip(sim, vig || dockBuild || dock.phase === 'waiting' ? { steer: 0, gearDelta: 0, brake: 1, boost: 0, throttle: 0 } : fight?.on ? { ...input, throttle: (input.throttle ?? 0) * (shipOf(fight.f, 'you:0') ? sailMulOf(shipOf(fight.f, 'you:0')!) : 1) } : input, windNow(), SEED, 1 / 60, colliders) } // (Q347: during a scene the controls are off and the ship brakes to a stop; Q657 S2: the Pilot sets speedMul / turnMul: the crew's, or in a fight the fight's saved skills, the one source gunnery reads too)
+    else if (!trainKinematic(trainDock) && !glass.on && !fight?.aim && !fight?.show && !freeze.scene) { const mine = fight ? shipOf(fight.f, 'you:0') : undefined, pm = skillMuls(mine ? mine.skills : crewNow()).speed; sim.speedMul = pm; sim.turnMul = pm; stepShip(sim, vig || dockBuild || dock.phase === 'waiting' ? { steer: 0, gearDelta: 0, brake: 1, boost: 0, throttle: 0 } : fight?.on ? { ...input, throttle: (input.throttle ?? 0) * (shipOf(fight.f, 'you:0') ? sailMulOf(shipOf(fight.f, 'you:0')!) : 1) } : input, windNow(), SEED, 1 / 60, colliders, !stormsOn || vig || dockBuild || dock.phase === 'waiting' || fight?.on || race || freeze.frozen ? undefined : stormGale(storms, sim.x, sim.z, galeNow)) } // (Q347: during a scene the controls are off and the ship brakes to a stop; Q657 S2: the Pilot sets speedMul / turnMul: the crew's, or in a fight the fight's saved skills, the one source gunnery reads too)
     stepRaceNow(racePrev, input.boost ?? 0, wdt > 0 ? 1 / 60 : 0)
     for (const e of dr.events) onDockEvent(e)
     if (world) { const h = takeHail(traffic, world.routes, dock.phase === 'waiting', anyCine() || anyMenu()); if (h) notify(dockText('hail', { village: world.villages[originOf(world.routes[h.route]!, h.leg)]?.name }), 4) } // Q455: a leaving ship the parked boat holds hails once (nothing moves the boat)

@@ -63,3 +63,15 @@ export function projectToShell(p: { x: number; y: number; z: number; size: numbe
 
 /** Q558 S1 review: whether the sun's shadows are switched off: from strength 0.7 up (the sun is gone, the light half as bright and brown), back on below 0.6 (a hysteresis, so a strength on the line does not flicker). */
 export const shadowsOffFor = (s: number, wasOff: boolean): boolean => (wasOff ? s >= 0.6 : s >= 0.7)
+
+/** Q558 S4: how lit the lanterns are by the storm alone, 0..1: nothing below `lanternAt` strength, fully lit from `lanternFull`, smooth between. */
+export function stormLanternLevel(s: number): number {
+  const K = TUNING.stormLook, t = clamp01((s - K.lanternAt) / Math.max(1e-6, K.lanternFull - K.lanternAt))
+  return t * t * (3 - 2 * t)
+}
+
+/** Q558 S4: the night factor the lanterns are lit by: the night's own (0 day .. 1 night), or, in a storm of strength `s`, the night that would light them as much (so `lanternLevel(lanternNight(night, s))` = max(night's level, the storm's)). No storm returns `night` itself. */
+export function lanternNight(night: number, s: number): number {
+  const lv = stormLanternLevel(s)
+  return lv <= 0 ? night : Math.max(night, TUNING.lantern.litAt + 0.2 * lv)
+}

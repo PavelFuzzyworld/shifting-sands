@@ -30,9 +30,9 @@ import { pathBetween } from './villagePaths.ts'
 import { FALLBACK, groundAt, ofKind, poolOf, standsOf, type Role, type Villager, type VillagerPose } from './villagers.ts'
 import { faceOf, type Spot, type SpotKind } from './villageSpots.ts'
 
-export type Goal = 'sleep' | 'idle' | 'work' | 'trade' | 'sit' | 'fish' | 'stroll' | 'wait' | 'tend' | 'harvest' | 'carry' | 'load' | 'greet'
+export type Goal = 'sleep' | 'idle' | 'work' | 'trade' | 'sit' | 'fish' | 'stroll' | 'wait' | 'tend' | 'harvest' | 'carry' | 'load' | 'greet' | 'shelter'
 /** The goals in the order their index is saved (append new ones at the end). */
-const GOALS: readonly Goal[] = ['sleep', 'idle', 'work', 'trade', 'sit', 'fish', 'stroll', 'wait', 'tend', 'harvest', 'carry', 'load', 'greet']
+const GOALS: readonly Goal[] = ['sleep', 'idle', 'work', 'trade', 'sit', 'fish', 'stroll', 'wait', 'tend', 'harvest', 'carry', 'load', 'greet', 'shelter'] // (Q558 S4: shelter, indoors from a dust storm)
 
 export interface Agent {
   goal: Goal
@@ -71,7 +71,7 @@ export interface WorldAgents { v: 2; villages: (VillageSim | undefined)[]; ghost
 export const newWorldAgents = (villageCount: number): WorldAgents => ({ v: 2, villages: new Array<VillageSim | undefined>(villageCount).fill(undefined), ghost: newGhostState() })
 
 /** What the agents need of the world at a step. `night(t)` is the darkness (daylight.night) at clock time t; `alarm`: everybody goes to the gate (no UI trigger yet: the hook for Q281); `berthed`: a trade ship lies at the village's berth (the docker then loads the garden's goods onto it, but only while `trading`: the village has all its lost people home again, Q280; absent means true). */
-export interface AgentCtx { seed: number; v: Village; people: Villager[]; night: (t: number) => number; alarm: boolean; berthed: boolean; trading?: boolean }
+export interface AgentCtx { seed: number; v: Village; people: Villager[]; night: (t: number) => number; alarm: boolean; berthed: boolean; trading?: boolean; /** Q558 S4: a moving dust storm is at the village or reaches it soon (main.ts, TUNING.storms.shelterHorizon): everybody not in bed goes indoors (goal 'shelter') and stays until it has passed. Absent = false: nothing changes. */ shelter?: boolean }
 export const nightOf = (t: number): number => daylightAt(t).night
 
 /** What a role does when it has nothing else to do: a weighted pick of goal, the kind of spot it happens at, and how long (s, [min, max]). Replaces the old clock schedules. */
@@ -167,7 +167,7 @@ function go(agents: Agent[], i: number, people: Villager[], v: Village, goal: Go
 export function callOut(s: VillageSim, ctx: Pick<AgentCtx, 'v' | 'people'>, kind: SpotKind, n: number, dur: number): number {
   const place = ofKind(ctx.v, kind)[0]
   if (!place) return 0
-  const free = s.agents.map((a, i) => ({ a, i })).filter(({ a }) => a.from === a.to && a.goal !== 'sleep' && a.goal !== 'greet' && !a.carry)
+  const free = s.agents.map((a, i) => ({ a, i })).filter(({ a }) => a.from === a.to && a.goal !== 'sleep' && a.goal !== 'shelter' && a.goal !== 'greet' && !a.carry)
   n = Math.min(n, standsOf(ctx.v, place).length) // (no more than its standing places: the rest would cheer at their own doors)
   const at = (id: number): number => { const st = standById(ctx.v, id); return st ? Math.hypot(st.x - place.x, st.z - place.z) : Infinity }
   free.sort((p, q) => at(p.a.to) - at(q.a.to))
@@ -180,6 +180,14 @@ export function callOut(s: VillageSim, ctx: Pick<AgentCtx, 'v' | 'people'>, kind
 function goSleep(agents: Agent[], i: number, people: Villager[], v: Village): void {
   const a = agents[i]!, st = sleepStand(v, people[i]!, takenBy(agents, i))
   a.goal = 'sleep'; a.to = st.id; a.along = 0; a.t = 0; a.dur = 1
+}
+
+/** Q558 S4: sends agent `i` indoors from a storm: to her bed's door (a house: she then walks in, `agentPose`) or the standing place of her floor mat, like going to bed. `a.t` counts the seconds since she got there; she stays until the storm has passed and then `shelterStay` + 0..`shelterStaySpread` s more. */
+function goShelter(agents: Agent[], i: number, people: Villager[], v: Village, gs?: GardenState): void {
+  const a = agents[i]!, st = sleepStand(v, people[i]!, takenBy(agents, i)), K = TUNING.storms
+  if (a.carry === 'crate' && gs) gs.goods++ // (a docker's crate already off the store goes back on it; a crop in the hand is lost, as in an alarm)
+  delete a.carry
+  a.goal = 'shelter'; a.to = st.id; a.along = 0; a.t = 0; a.dur = TUNING.beds.enterSeconds + K.shelterStay + next(a) * K.shelterStaySpread
 }
 
 /** The weighted pick of the agent's next goal from its role's list (plus the garden's: tend only when there is a garden; harvest when a ripe cell is free; load for the docker while a trade ship lies at the berth and goods wait). */
@@ -242,8 +250,14 @@ function tickAgent(agents: Agent[], i: number, ctx: AgentCtx, dt: number, night:
   }
   if (ctx.alarm) { if (!alarmed) { delete a.carry; go(agents, i, ctx.people, v, 'wait', 'gate', ALARM_DUR) }; return }
   if (alarmed) a.dur = 0 // the alarm is over: on to the next goal
-  if (asleep) { a.t = Math.min(a.t + dt, 1e4); if (a.tired < A.wakeAt && night < A.nightWake) { a.tired = next(a) * A.wakeAt; pickNext(agents, i, ctx.people, v, gs, ctx.berthed, ctx.trading ?? true) } return } // (each wakes a little differently rested, so the next bedtimes spread out)
+  if (asleep) { a.t = Math.min(a.t + dt, 1e4); if (a.tired < A.wakeAt && night < A.nightWake) { a.tired = next(a) * A.wakeAt; if (ctx.shelter) goShelter(agents, i, ctx.people, v, gs); else pickNext(agents, i, ctx.people, v, gs, ctx.berthed, ctx.trading ?? true) } return } // (each wakes a little differently rested, so the next bedtimes spread out)
+  if (ctx.shelter && a.goal !== 'shelter') { goShelter(agents, i, ctx.people, v, gs); return } // (Q558 S4: a storm is here or coming: drop what she is doing and go in; not those in bed)
   a.t += dt
+  if (a.goal === 'shelter') { // indoors until the storm has passed; then `a.dur` - enterSeconds more (a few seconds, each her own: the clock is held at enterSeconds while it blows, so the stay counts from the storm's end); then to bed when it is bedtime, else on with the day
+    if (ctx.shelter) a.t = Math.min(a.t, TUNING.beds.enterSeconds)
+    else if (a.t >= a.dur) { if ((a.tired > A.sleepAt && night > A.nightSleep) || a.tired >= 1) goSleep(agents, i, ctx.people, v); else pickNext(agents, i, ctx.people, v, gs, ctx.berthed, ctx.trading ?? true) }
+    return
+  }
   if (a.goal === 'tend' && gs) { const c = cellOfStand(v, a.to); if (c >= 0) gs.tended[c] = Math.min(1, (gs.tended[c] ?? 0) + dt / TUNING.gardens.tendSeconds) } // her hands are in the soil
   if (!a.carry && ((a.tired > A.sleepAt && night > A.nightSleep) || a.tired >= 1)) goSleep(agents, i, ctx.people, v)
   else if (a.t >= a.dur) finishGoal(agents, i, ctx, gs)
@@ -324,6 +338,8 @@ export function agentPose(a: Agent, p: Villager, v: Village, clipT: number, lead
   let goal = a.goal
   const bed = a.goal === 'sleep' && a.from === a.to ? v.beds[p.bed] : undefined
   if (bed) return sleeperPose(a, p, bed, to)
+  const sheltered = a.goal === 'shelter' && a.from === a.to ? v.beds[p.bed] : undefined
+  if (sheltered && sheltered.house >= 0) return shelterPose(a, p, sheltered, to)
   if (a.from !== a.to && to !== from) {
     const path = pathBetween(v, from, to), dist = a.along + TUNING.villagers.walkSpeed * Math.max(0, lead)
     if (dist < path.length) {
@@ -364,6 +380,14 @@ function sleeperPose(a: Agent, p: Villager, bed: Bed, door: Spot): VillagerPose 
   const sn = Math.sin(bed.face), cs = Math.cos(bed.face) // the bed's across axis is (cs, -sn), its long axis (sn, cs)
   const x = bed.x + B.lieDx * cs + B.lieDy * sn, z = bed.z - B.lieDx * sn + B.lieDy * cs
   return { key: p.key, model: p.model, x, y: bed.y + bedTop(bed), z, rotY: bed.face + B.lieRot, clip: { name: 'die', loop: false }, visible: true, lying: true, ...(bed.house >= 0 ? { house: bed.house } : {}) }
+}
+/** Q558 S4: a person sheltering in her house: she has reached the door (a.t = seconds since), walks in to the floor beside her bed over TUNING.beds.enterSeconds and stands there (inside: `house`). On a floor mat she just stands at her place (the default pose). */
+function shelterPose(a: Agent, p: Villager, bed: Bed, door: Spot): VillagerPose {
+  const f = Math.min(1, a.t / TUNING.beds.enterSeconds)
+  const sn = Math.sin(bed.face), cs = Math.cos(bed.face), side = ((MODEL_FOOTPRINTS[bed.model]?.size[0] ?? 0) * TUNING.characters.scale) / 2 + 0.3 // (beside the bed, on its across axis (cs, -sn): clear of the mattress)
+  const bx = bed.x + side * cs, bz = bed.z - side * sn
+  const x = door.x + (bx - door.x) * f, z = door.z + (bz - door.z) * f, y = door.y + (bed.y - door.y) * f
+  return { key: p.key, model: p.model, x, y, z, rotY: f < 1 ? faceOf(bx - door.x, bz - door.z) : bed.face, clip: f < 1 ? { name: 'walk', loop: true } : { name: 'idle', loop: true }, visible: true, ...(f > INSIDE_AT ? { house: bed.house } : {}) }
 }
 /** How high (m) the sleeper's back rests above the bed's base: the bed model's top at the characters' scale. */
 const bedTop = (bed: Bed): number => (MODEL_FOOTPRINTS[bed.model]?.size[1] ?? 0) * TUNING.characters.scale

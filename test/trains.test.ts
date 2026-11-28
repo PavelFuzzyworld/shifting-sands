@@ -378,7 +378,7 @@ describe('Q641: the pool fades and is wired to the ridden train', () => {
     expect(on).toBeGreaterThan(0.4); expect(on).toBeLessThan(0.6)
     for (let i = 0; i < 120; i++) on = poolStep(on, true, 1 / 60); expect(on).toBe(1)
     for (let i = 0; i < 120; i++) on = poolStep(on, false, 1 / 60); expect(on).toBe(0)
-    expect(readFileSync('src/main.ts', 'utf8')).toMatch(/updateTrainGlows\(trainsState, trainCtx\?\.seed, daylight\.night, trainRiding\(trainDock\) \? trainDock\.train : undefined\)/)
+    expect(readFileSync('src/main.ts', 'utf8')).toMatch(/updateTrainGlows\(trainsState, trainCtx\?\.seed, lanternNight\(daylight\.night, stormHere\), trainRiding\(trainDock\) \? trainDock\.train : undefined\)/)
     expect(readFileSync('src/render/trains.ts', 'utf8')).toMatch(/CAPS\.lighthouseLight \? headPool\(t, seed\)/)
     expect(readFileSync('src/sim/quality.ts', 'utf8')).toMatch(/lighthouse \/ train lamps off/)
   })

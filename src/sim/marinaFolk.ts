@@ -20,9 +20,9 @@ import { TUNING } from './tuning.ts'
 import { faceOf } from './villageSpots.ts'
 import type { VillagerPose } from './villagers.ts'
 
-export type FolkGoal = 'idle' | 'stroll' | 'sit' | 'fish' | 'sleep'
+export type FolkGoal = 'idle' | 'stroll' | 'sit' | 'fish' | 'sleep' | 'shelter'
 /** The goals in the order their index is saved (append new ones at the end). */
-const GOALS: readonly FolkGoal[] = ['idle', 'stroll', 'sit', 'fish', 'sleep']
+const GOALS: readonly FolkGoal[] = ['idle', 'stroll', 'sit', 'fish', 'sleep', 'shelter'] // (Q558 S4: shelter, inside her houseboat from a dust storm)
 export type FolkRole = 'keeper' | 'fisher' | 'resident'
 /** What a node is: a houseboat's door (the foot of its gangplank), the keeper's post and the fishing places on the quay, the quay's other places, the walkway's and its far end. */
 export type NodeKind = 'door' | 'post' | 'fishing' | 'quay' | 'walk' | 'end'
@@ -230,6 +230,12 @@ function goSleep(agents: Folk[], i: number, ctx: MarinaFolkCtx): void {
   a.goal = 'sleep'; a.to = ctx.graph.doors[ctx.people[i]!.house] ?? a.to; a.along = 0; a.t = 0; a.dur = 1
 }
 
+/** Q558 S4: a person goes inside from a dust storm: she walks to her door and into the hull like going to bed (`marinaPose`), and stays until the storm has passed and `shelterStay` + 0..`shelterStaySpread` s more. */
+function goShelter(agents: Folk[], i: number, ctx: MarinaFolkCtx): void {
+  const a = agents[i]!, K = TUNING.storms
+  a.goal = 'shelter'; a.to = ctx.graph.doors[ctx.people[i]!.house] ?? a.to; a.along = 0; a.t = 0; a.dur = ENTER_S + K.shelterStay + next(a) * K.shelterStaySpread
+}
+
 export const marinaFolkCtxOf = (m: Marina): MarinaFolkCtx => ({ m, people: folkOf(m), graph: walkGraphOf(m) })
 /** The contexts of the seed's marinas (empty when there are none or they are not drawn: `getMarinas`). */
 export const marinaFolkCtxs = (seed: number): MarinaFolkCtx[] => getMarinas(seed).map(marinaFolkCtxOf)
@@ -255,19 +261,26 @@ export function settleMarina(ctx: MarinaFolkCtx, t: number, night: (t: number) =
   return { mi: ctx.m.index, agents, lastT: t, acc: 0 }
 }
 
-function tickFolk(agents: Folk[], i: number, ctx: MarinaFolkCtx, dt: number, night: number): void {
+function tickFolk(agents: Folk[], i: number, ctx: MarinaFolkCtx, dt: number, night: number, shelter: boolean): void {
   const a = agents[i]!, g = ctx.graph, A = TUNING.agents
   const asleep = a.goal === 'sleep' && a.from === a.to
   a.tired = clamp01(a.tired + (asleep ? -A.sleepRate : A.awakeRate * (1 + A.nightBoost * night)) * dt)
   if (asleep) {
     a.t = Math.min(a.t + dt, 1e4)
-    if (a.tired < A.wakeAt && night < A.nightWake) { a.tired = next(a) * A.wakeAt; pickNext(agents, i, ctx) } // (she comes out at her door and goes about her day; each wakes a little differently)
+    if (a.tired < A.wakeAt && night < A.nightWake) { a.tired = next(a) * A.wakeAt; if (shelter) goShelter(agents, i, ctx); else pickNext(agents, i, ctx) } // (she comes out at her door and goes about her day; each wakes a little differently)
     return
   }
   if (a.from !== a.to) { // walking
     const path = pathOf(g, a.from, a.to)
     a.along += TUNING.villagers.walkSpeed * dt
     if (a.along >= path.length) { a.from = a.to; a.along = 0; a.t = 0 }
+    return
+  }
+  if (shelter && a.goal !== 'shelter') { goShelter(agents, i, ctx); return } // (Q558 S4: a storm is here or coming: she goes in)
+  if (a.goal === 'shelter') { // inside until the storm has passed; the clock is held at ENTER_S while it blows, so the stay counts from the storm's end (each her own); then to bed when it is bedtime (she is at her door already: the goal just changes, no second walk in), else on with the day
+    a.t += dt
+    if (shelter) a.t = Math.min(a.t, ENTER_S)
+    else if (a.t >= a.dur) { if (a.tired > A.sleepAt && night > A.nightSleep) { a.goal = 'sleep'; a.dur = 1 } else pickNext(agents, i, ctx) }
     return
   }
   if (a.goal !== 'sleep' && a.tired > A.sleepAt && night > A.nightSleep) { goSleep(agents, i, ctx); return } // (only the dark sends her home: unlike a villager she does not nap by day when exhausted)
@@ -278,7 +291,7 @@ function tickFolk(agents: Folk[], i: number, ctx: MarinaFolkCtx, dt: number, nig
 const valid = (s: MarinaSim, ctx: MarinaFolkCtx): boolean => s.mi === ctx.m.index && s.agents.length === ctx.people.length && s.agents.every((a) => Number.isInteger(a.from) && Number.isInteger(a.to) && a.from >= 0 && a.to >= 0 && a.from < ctx.graph.nodes.length && a.to < ctx.graph.nodes.length)
 
 /** Brings the village's people up to the clock time `now` (see the header); `night(t)` is the darkness at clock time t. Mutates and returns `s`. */
-export function stepMarina(s: MarinaSim, ctx: MarinaFolkCtx, now: number, night: (t: number) => number): MarinaSim {
+export function stepMarina(s: MarinaSim, ctx: MarinaFolkCtx, now: number, night: (t: number) => number, shelter = false): MarinaSim {
   const A = TUNING.agents
   if (!valid(s, ctx) || now - s.lastT > A.catchUpMax) {
     const fresh = settleMarina(ctx, now, night)
@@ -293,7 +306,7 @@ export function stepMarina(s: MarinaSim, ctx: MarinaFolkCtx, now: number, night:
     s.acc -= A.tick
     t += A.tick
     const dark = night(t)
-    for (let i = 0; i < s.agents.length; i++) tickFolk(s.agents, i, ctx, A.tick, dark)
+    for (let i = 0; i < s.agents.length; i++) tickFolk(s.agents, i, ctx, A.tick, dark, shelter)
   }
   if (s.acc < 0) s.acc = 0
   return s
@@ -316,7 +329,7 @@ export function marinaPose(a: Folk, p: MarinaPerson, ctx: MarinaFolkCtx, clipT: 
       }
     }
   }
-  if (a.goal === 'sleep') { // at her door: she walks into the hull (the house's side is local +v or -v), then is inside
+  if (a.goal === 'sleep' || a.goal === 'shelter') { // at her door: she walks into the hull (the house's side is local +v or -v), then is inside
     const f = Math.min(1, Math.max(0, a.t) / ENTER_S), side = m.houses[p.house]?.side ?? 1
     if (f >= 1) return { key: p.key, model: p.model, x: to.x, y: to.y, z: to.z, rotY: to.face, clip: { name: 'idle', loop: true }, visible: false }
     const [x, z] = toWorld(m, to.u, to.v + side * ENTER_M * f)

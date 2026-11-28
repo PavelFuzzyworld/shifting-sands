@@ -118,6 +118,22 @@ export function stormStrengthAt(st: Storms, x: number, z: number): number {
   return m
 }
 
+/** Q558 S4: the stormwind at a point, for the ship's physics: `s` the strongest strength 0..1 of the MOVING storms there, (dx, dz) the unit direction they travel, weighted by their strengths (0, 0 where none blows). The perpetual region storm (Q518) is NOT part of it (Pavel's decision via review: it does not touch the ship at all: no drift, speed cut, turn cut or wobble; its fog, light, sound and lit lanterns stay). */
+export interface Gale { s: number; dx: number; dz: number }
+export function stormGale(st: Storms, x: number, z: number, out: Gale = { s: 0, dx: 0, dz: 0 }): Gale {
+  let m = 0, wx = 0, wz = 0
+  for (let i = 0; i < st.list.length; i++) {
+    const q = st.list[i]!, v = strengthOf(q, growthAt(q, q.age), q.x, q.z, x, z)
+    if (v > m) m = v
+    wx += q.dx * v; wz += q.dz * v
+  }
+  const n = Math.hypot(wx, wz)
+  out.s = m
+  out.dx = n > 1e-9 ? wx / n : 0
+  out.dz = n > 1e-9 ? wz / n : 0
+  return out
+}
+
 export interface StormCtx { wind: { dx: number; dz: number }; player: { x: number; z: number }; spawn: boolean }
 export interface StormEvents { born: Storm | undefined; died: Storm | undefined }
 const events: StormEvents = { born: undefined, died: undefined }
