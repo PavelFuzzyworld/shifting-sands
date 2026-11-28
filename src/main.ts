@@ -1625,8 +1625,8 @@ const planUndockingNow = (f: DockFrame) => planUndocking(f, staticColliders, SEE
 /** What the game does with the state machine's events (toasts, the camera, the jump watch, the village menu's rows). */
 /** Undocking may start jumped along the lane (TUNING.cine.last) only where no ship lies. */
 const undockClear = (p: { x: number; z: number; heading: number }): boolean => poseClearOfShips(p, shipsNear(p.x, p.z))
-/** Q365, getting in line: the camera from before the line (restored after the undocking), and Skip pressed while waiting (the world then runs as fast as the frame allows). */
-let queueCam: CamPose | undefined, queueRush = false, wasWaiting = false
+/** Q365, getting in line: the camera from before the line (restored after the undocking) (Q737: no Skip while waiting). */
+let queueCam: CamPose | undefined, wasWaiting = false
 /** Q639: the hidden lapse of a catch-up (the world runs under a black screen): was it running last frame (the perf monitor ignores those frames), and the black's alpha now (0..1; it fades in over TUNING.trainDock.catchFade s before the lapse and out after the cut). */
 let wasLapsing = false, catchBlack = 0
 /** Q365: is the dock the player waits for free? No trader berthed in its blocking berths, leaving them or coming in (the ones out at the hold point wait for the player: it holds the dock, see updateTraffic's playerDock; the ones already inside go first). */
@@ -1636,7 +1636,7 @@ function queueFreeNow(): boolean {
   const c = berthClaims(traffic, world.routes, dock.vi)
   return !blockingBerths(v.village, dock.slot).some((j) => c.has(j))
 }
-/** Q365: the time-lapse while in line: extra world ticks this update (queueSpeed x in all, but stopping after queueBudgetMs once one has run; after Skip at least as many, then on until queueSkipMs or the dock is free). Returns the world seconds they advanced. Q639: the same loop runs the hidden lapse of a catch-up with a busy train (`rush` always, `min` 0, `done` = the train is free). */
+/** Q365: the time-lapse while in line: extra world ticks this update (queueSpeed x in all, but stopping after queueBudgetMs once one has run; `rush`: at least `min`, then on until queueSkipMs or `done`; Q737: waiting in line never rushes). Returns the world seconds they advanced. Q639: the same loop runs the hidden lapse of a catch-up with a busy train (`rush` always, `min` 0, `done` = the train is free). */
 function lapseTicks(rush: boolean, done: () => boolean, min: number): number {
   const D = TUNING.dock, t0 = performance.now(), max = rush ? 60 * 60 : min
   let n = 0, secs = 0
@@ -1665,7 +1665,7 @@ function catchLapseTicks(): number {
   let ticks = 0
   return lapseTicks(true, () => { carryCatchShip(); return trainCatchLapseDone(trainDock, trainsState!, ticks++ / 60) }, 0)
 }
-const queueTicks = (): number => lapseTicks(queueRush, queueFreeNow, Math.max(0, Math.round(TUNING.dock.queueSpeed) - 1))
+const queueTicks = (): number => lapseTicks(false, queueFreeNow, Math.max(0, Math.round(TUNING.dock.queueSpeed) - 1))
 /** One extra world tick of `dt` s beyond the frame's own (Q365's time-lapse in line, Q400's night of sleep): the clock and the dust weather (free sailing), the traders, skiffs and pirates, the villagers and animals, the trains, the ghost, the jump watch, the regrowth. The player's ship is not stepped (it waits in line or lies docked). */
 /** Q439: one tick of the dust storms: born upwind, carried by the wind, grown and died (src/sim/storms.ts); `dt` 0 = time frozen. Also during sleep and the dock time-lapse (worldTick). */
 function stepDustStorms(dt: number): void {
@@ -5753,7 +5753,7 @@ function readControls(): Frame {
   if (padActive(padWatch, pad && gp ? gp.id : null, gp?.axes ?? [], gp?.buttons.map((b) => b.pressed) ?? [])) useDevice(devices, 'pad', touch)
   touch.minimapOn = settings.minimap !== 'off'
   const lineNow = interactNow?.kind === 'dock' && !freeze.frozen && canQueue(dockOfferNow, speedOf(sim)) // Q365: hold the button to get in line
-  touch.skipOn = !talk || canShowAll(talk) // Q488: the conversation's SKIP button only while show all is offered
+  touch.skipOn = talk ? canShowAll(talk) : dock.phase !== 'waiting' // Q488: the conversation's SKIP button only while show all is offered; Q737 (Pavel: Skip did nothing in line): none while waiting in line
   touch.interactOn = ((interactNow?.state === 'ok' || lineNow || catchNow()) && !shipKin()) || trainRiding(trainDock) // (Q597: riding, the button leaves the train) a stranded traveller beats a dock beats bringing one home (src/sim/dockFlow.ts interactOffer)
   touch.interactLabel = trainRiding(trainDock) ? TOUCH_LABEL.leave : lineNow ? TOUCH_LABEL.line : catchNow() ? TOUCH_LABEL.catch : touchLabel(interactNow?.kind)
   touch.viewOn = lookAllowed() // Q630: riding a train: the VIEW button (where AIM sits) goes into look-around
@@ -6002,7 +6002,7 @@ function gameUpdateBody(): void {
   watchJumps(wdt)
   lap('traffic')
   { // Auto-dock (Q302): offer a dock, run the state machine; from docking until the undocking ends the ship is KINEMATIC (the pose below, no physics)
-    if (dock.phase !== 'waiting') { if (queueCam) { cam.distance = queueCam.distance; cam.pitch = queueCam.pitch; queueCam = undefined } queueRush = false } else if (act.skipCinematic || takeSkip()) queueRush = true // (a line aborted (scene change, teleport) gives the camera back too)
+    if (dock.phase !== 'waiting') { if (queueCam) { cam.distance = queueCam.distance; cam.pitch = queueCam.pitch; queueCam = undefined } } // (Q737: Skip does nothing in line: the world must really run until the dock is free, and the frame budget already runs it as fast as it can) (a line aborted (scene change, teleport) gives the camera back too)
     if ((dock.phase === 'waiting') !== wasWaiting) { wasWaiting = dock.phase === 'waiting'; if (perf) noteDiscontinuity(perf, performance.now() / 1000) } // (the time-lapse frames decide nothing for the performance monitor)
     const queued = dock.phase === 'waiting' ? queueTicks() : 0 // Q365: the time-lapse, world seconds beyond the normal tick above
     const trainLapse = trainsState && trainLapsing(trainDock) && !freeze.frozen ? catchLapseTicks() : 0 // Q639: the catch-up's hidden lapse: the world really runs until the train is free (the ship carried along)
@@ -6754,7 +6754,7 @@ function gameRenderPostBody(): void {
   }
   if (!pause.map && !pause.paused && !cine && !docked && !fight?.aim && !glass.on && settings.minimap === 'off') drawPosition(hudNow().minimap, sim.x, sim.z, false, hudNow().safe) // Q275: the position stays when the minimap is off (Q434: bottom-left corner)
   const touchUi = (): void => {
-  if (touchWidgets() && touchDom) drawTouchOverlay(touchDom.layout(), touchView(touch), touch.mode, touchOut.throttle, touchOut.brake, { tilt: settings.tiltSteering, minimapOn: settings.minimap !== 'off', interactOn: touch.interactOn, glassOn: touch.glassOn, aimOn: touch.aimOn, photoOn: touch.photoOn, viewOn: touch.viewOn, interactLabel: touch.interactLabel, holdProgress: touch.holdProgress, talkSkip: touch.skipOn, avoid: fightHudUp ? fightHudRect({ k: battleScale(), touch: true, ...fightHudBox() }) : undefined }, showControls && touch.mode === 'play')
+  if (touchWidgets() && touchDom) drawTouchOverlay(touchDom.layout(), touchView(touch), touch.mode, touchOut.throttle, touchOut.brake, { skipOn: touch.skipOn, tilt: settings.tiltSteering, minimapOn: settings.minimap !== 'off', interactOn: touch.interactOn, glassOn: touch.glassOn, aimOn: touch.aimOn, photoOn: touch.photoOn, viewOn: touch.viewOn, interactLabel: touch.interactLabel, holdProgress: touch.holdProgress, talkSkip: touch.skipOn, avoid: fightHudUp ? fightHudRect({ k: battleScale(), touch: true, ...fightHudBox() }) : undefined }, showControls && touch.mode === 'play')
   }
   if (questsUp) drawQuests(family)
   else if (trainDock.phase === 'locked' && !pause.paused && !pause.map) { const info = trainInfoNow(); if (info) { const tv = menuView(trainList, trainSpec(trainRowsNow())); drawTrainMenu({ info, rows: tv.rows, focus: tv.focus, ...(tv.marks ? { scroll: tv.marks } : {}), progress: holdShare(trainList, TUNING.holdList.hold), hideCard: msgs.list.length > 0, family, w: W, h: H, touch: touchWidgets(), scale: touchDom?.layout().scale, safe: touchWidgets() && touchDom ? menuSafe(touchDom.layout()) : undefined, avoid: touchWidgets() && touchDom ? menuButtons(touchDom.layout()) : undefined }) } }
@@ -6803,7 +6803,7 @@ function gameRenderPostBody(): void {
         drawTextScreen(title.name, vec2(W / 2, top + head * 1.5 + size * 0.75), size, new Color(1, 1, 1, a), size * 0.06, new Color(0, 0, 0, 0.55 * a), 'center', titleFont())
       }
     }
-    if (!touchWidgets() && (anyCine() || fight?.show)) drawSkipHint(family, W, H, bars) // (Q586: an action's show can be skipped in every phase; Q620 review: not while the bars only fade out after a scene)
+    if (!touchWidgets() && ((anyCine() && dock.phase !== 'waiting') || fight?.show)) drawSkipHint(family, W, H, bars) // (Q586: an action's show can be skipped in every phase; Q620 review: not while the bars only fade out after a scene)
   }
   if (barsNow() <= 0.001 && lookBars > 0.001 && !pause.map && !pause.paused && !questsOpen) { // Q630: look-around's thin letterbox (not part of barsNow: the scenes' captions and Skip hint read that); its hint in the bottom bar
     drawLetterbox(W, H, lookBars, TUNING.lookAround.bars)

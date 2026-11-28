@@ -176,7 +176,7 @@ export interface TouchState {
   photoOn: boolean
   /** A pirate is in reach of Square (the game sets it every frame): only then is the AIM button drawn and does it take taps (Q497). */
   aimOn: boolean
-  /** A conversation's SKIP (show all) button is there to tap (Q488: only while show all is offered; otherwise a tap on its corner is a plain tap = confirm, like anywhere else). The game sets it every frame. */
+  /** A conversation's SKIP (show all) button is there to tap (Q488: only while show all is offered; otherwise a tap on its corner is a plain tap = confirm, like anywhere else); in a cinematic the SKIP button is there (Q737: not while waiting in line). The game sets it every frame. */
   skipOn: boolean
   /** What the interact button says (the game sets it every frame): ABOARD (take a traveller), DOCK (hold to dock) or HOME (bring one home). */
   interactLabel: string
@@ -189,7 +189,7 @@ export const newTouch = (): TouchState => ({ mode: 'play', fingers: new Map(), s
 const clamp01 = (v: number): number => Math.max(0, Math.min(1, v))
 const BUTTON_CTL: Record<ButtonId, Ctl> = { pause: 'pause', map: 'map', mapClose: 'mapClose', waypoint: 'waypoint', legend: 'legend', quests: 'quests', help: 'controls', minimap: 'minimap', interact: 'interact', aim: 'aim', skip: 'skip', view: 'lookToggle', viewPrev: 'lookPrev', viewNext: 'lookNext', glass: 'glass', glassBack: 'glass', photo: 'aim' }
 const buttonsFor = (s: TouchState, l: TouchLayout): [ButtonId, Rect][] => {
-  if (s.mode === 'cinematic') return [['pause', l.buttons.pause], ['skip', l.buttons.map]]
+  if (s.mode === 'cinematic') return s.skipOn ? [['pause', l.buttons.pause], ['skip', l.buttons.map]] : [['pause', l.buttons.pause]] // (Q737: no SKIP while waiting in line)
   if (s.mode === 'talk') return s.skipOn ? [['pause', l.buttons.pause], ['skip', l.buttons.map], ['help', l.buttons.help]] : [['pause', l.buttons.pause], ['help', l.buttons.help]]
   if (s.mode === 'dock') return [['pause', l.buttons.pause], ['map', l.buttons.map], ['quests', l.buttons.quests], ['help', l.buttons.help]]
   if (s.mode === 'quests') return [['pause', l.buttons.pause], ['quests', l.buttons.quests]]

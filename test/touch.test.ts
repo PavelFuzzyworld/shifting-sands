@@ -750,6 +750,12 @@ describe('auto-dock touch routes (Q302)', () => {
     pointerDown(s, 3, l.buttons.quests.x + 3, l.buttons.quests.y + 3, l); pointerDown(s, 4, 100, 200, l); pointerDown(s, 5, l.interact.x + 3, l.interact.y + 3, l)
     expect(s.fingers.size).toBe(0)
   })
+  it('cinematic mode while waiting in line (Q737: skipOn false): Pause only, the SKIP corner takes no finger', () => {
+    const s = newTouch(); setTouchMode(s, 'cinematic'); s.skipOn = false
+    pointerDown(s, 1, l.buttons.map.x + 3, l.buttons.map.y + 3, l); pointerUp(s, 1, l.buttons.map.x + 3, l.buttons.map.y + 3, l)
+    pointerDown(s, 2, l.buttons.pause.x + 3, l.buttons.pause.y + 3, l); pointerUp(s, 2, l.buttons.pause.x + 3, l.buttons.pause.y + 3, l)
+    expect(consumeTouch(s).pressed).toEqual(['pause'])
+  })
   it('dock mode: Pause, Map and Help are buttons, any other finger is a menu tap', () => {
     const s = newTouch(); setTouchMode(s, 'dock')
     pointerDown(s, 1, l.buttons.pause.x + 3, l.buttons.pause.y + 3, l); pointerUp(s, 1, l.buttons.pause.x + 3, l.buttons.pause.y + 3, l)

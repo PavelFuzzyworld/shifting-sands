@@ -39,7 +39,6 @@ while (Date.now() - t0 < 180000) {
   const d = await page.evaluate(() => ({ phase: window.__spike.dock().phase, tod: window.__spike.time().tod }))
   if (d.phase !== phase) { console.log(((Date.now() - t0) / 1000).toFixed(1), 's', d.phase, 'tod', d.tod.toFixed(0)); phase = d.phase }
   if (d.phase === 'waiting' && !shot && Date.now() - t0 > 3000) { await page.screenshot({ path: shotPath('screenshots/line-3-waiting.png') }); shot = true }
-  if (d.phase === 'waiting' && process.env.LINE_SKIP && shot) await page.evaluate(() => window.__spike.skipDock()) // LINE_SKIP=1: Skip while in line (the world then runs as fast as the frame allows)
   if (d.phase === 'docked' || d.phase === 'prompt' || d.phase === 'idle') break
   await page.waitForTimeout(250)
 }

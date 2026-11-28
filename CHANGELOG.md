@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Waiting in line at a village dock no longer shows a Skip button that did nothing.
 - A dust storm's wall now shows only when you are near it (within about 500 m, full from 250 m), not from far across the desert. Land behind a storm no longer shows through its wall. The wall's clouds stay put as you sail or turn the camera (they used to turn with it). The white streaks of blown sand inside a storm are gone for now.
 - Dust storms are now truly fierce (Q558 slice 1, Pavel 2026-11-27): inside one you see only about 50 m, the sun and the stars are gone, the light is brown and about half as bright and a roaring wind fills the air (on top of the everyday dust, which is unchanged). Seen from outside a storm is now a real wall: a dark brown mass of rolling clouds with lighter tops (it was the colour of the haze and did not show). Storms are slower (5-9 m/s) and last longer (5-8 minutes), so a ship sitting still is inside within a minute or two and stays there.
 - The pause menu no longer shows the developer's Scene row in the published game (Q731).
