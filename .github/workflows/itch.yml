@@ -6,7 +6,10 @@
 #  - A version TAG (v0.9.0, ...): the zip is attached to that tag's GitHub Release (made if missing) and kept as a run artifact (unwrapped, 30 days).
 #  - On demand (Actions tab -> "itch zip" -> Run workflow, any branch or tag): the zip is a run artifact, kept 30 days, downloaded as the zip
 #    itself (not wrapped), ready for itch.
-# Pavel downloads it and uploads it to the itch project (later butler push, which needs an itch API key: Pavel's call).
+# Upload to itch (Q756, Pavel 2026-11-28: "let's push from main until december 1st, and tagged after"): butler pushes the zip to the itch page's
+# html5 channel (pavelfuzzyworld/shifting-sands:html5) with the BUTLER_API_KEY secret. A push to main uploads while the UTC date is before
+# ITCH_MAIN_UNTIL (2026-12-01), and only while that commit is still main's newest (an older run finishing late never overwrites a newer build);
+# from then on only a version tag uploads. Run workflow never uploads.
 # No tests here: fw CI on the fuzzyworld server (dh) runs them on every push (.fw-ci.yml); this workflow only makes the zip. npm ci fetches the
 # fuzzyworld-tools dev dependency from code.fuzzyworld.net (public), so the build needs that server up.
 name: itch zip
@@ -17,11 +20,15 @@ on:
     tags: ['v*']
   workflow_dispatch:
 
+env:
+  ITCH_TARGET: pavelfuzzyworld/shifting-sands:html5
+  ITCH_MAIN_UNTIL: '2026-12-01' # (UTC date; pushes to main upload before it, tags always)
+
 permissions:
   contents: write # (attach the zip to the Release)
 
 concurrency:
-  group: itch-${{ github.ref }}-${{ github.sha }} # (per commit: a later push to main never cancels or skips an earlier commit's zip; a manual run of the same commit while it builds cancels that build and makes the zip itself)
+  group: itch-${{ github.event_name }}-${{ github.ref }}-${{ github.sha }} # (per commit and per kind of run: a later push to main never cancels or skips an earlier commit's zip, and a manual run of the same commit never cancels the push run, which may upload to itch)
   cancel-in-progress: true
 
 jobs:
@@ -52,3 +59,28 @@ jobs:
         run: |
           gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "Shifting Sands $GITHUB_REF_NAME" --notes "See CHANGELOG.md. The itch.io HTML5 upload is attached."
           gh release upload "$GITHUB_REF_NAME" "${{ steps.zip.outputs.path }}" --clobber
+      - name: Upload to itch?
+        id: itch
+        run: |
+          up=no; ver=""
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then up=yes; ver="${GITHUB_REF_NAME#v}"
+          elif [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/main ]]; then
+            if [[ "$(date -u +%F)" < "$ITCH_MAIN_UNTIL" ]]; then
+              tip=$(git ls-remote origin refs/heads/main | cut -f1)
+              if [[ "$tip" == "$GITHUB_SHA" ]]; then up=yes; ver="$(node -p "require('./package.json').version")+${GITHUB_SHA::7}"
+              else echo "main has moved on ($tip): a newer run uploads"; fi
+            else echo "after $ITCH_MAIN_UNTIL only tags upload"; fi
+          fi
+          echo "up=$up" >> "$GITHUB_OUTPUT"; echo "ver=$ver" >> "$GITHUB_OUTPUT"; echo "upload: $up $ver"
+      # butler pushes the built folder (the zip's contents, already checked against itch's limits by itch:zip), so it sends only what changed
+      - name: Push to itch (butler)
+        if: steps.itch.outputs.up == 'yes'
+        env:
+          BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+          VER: ${{ steps.itch.outputs.ver }}
+        run: |
+          test -n "$BUTLER_API_KEY" || { echo "BUTLER_API_KEY secret missing"; exit 1; } # (an empty key would start butler's interactive login and hang)
+          curl -sSfL -o butler.zip https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default
+          mkdir -p .butler && unzip -q butler.zip -d .butler && chmod +x .butler/butler
+          .butler/butler -V
+          .butler/butler push dist-itch "$ITCH_TARGET" --userversion "$VER"
