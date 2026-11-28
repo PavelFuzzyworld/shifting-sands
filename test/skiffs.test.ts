@@ -190,3 +190,36 @@ describe('skiffs', () => {
   })
 })
 
+
+describe('Q729: a skiff backing out (recovering) looks astern first', () => {
+  /** One skiff at the parked player's open-water spot, backing out, with a stopped trade ship astern of it whose nearest hull circles are `gap` m apart (or none when gap is undefined). Returns the smallest hull gap seen over 1 s and whether the skiff was still backing at the end. */
+  function back(gap: number | undefined): { minGap: number; moved: number; still: boolean } {
+    const c = ctxFor(1), st = fillSkiffs(1, c), k = st.skiffs[0]!
+    st.skiffs = [k]
+    k.x = c.player.x; k.z = c.player.z; k.heading = 0.4; k.behaviour = 'recovering'; k.timer = 3; k.speed = 0; k.vx = k.vz = 0
+    c.player = { x: k.x + 400, z: k.z, vx: 0, vz: 0 } // (out of the way, still within the despawn range)
+    const [fx, fz] = forward(k.heading), hull = spawnTraffic(1, getWorld(1).routes).ships[0]!.hull
+    const gapOf = (ship: BigShip): number => Math.min(...hullColliders(k, k.hull).flatMap((a) => hullColliders(ship, ship.hull).map((b) => Math.hypot(a.x - b.x, a.z - b.z) - a.r - b.r)))
+    const ships: BigShip[] = []
+    if (gap !== undefined) {
+      const ship: BigShip = { id: 999, hull, x: k.x - fx * 40, z: k.z - fz * 40, heading: k.heading, vx: 0, vz: 0 }
+      const g0 = gapOf(ship); ship.x += fx * (g0 - gap); ship.z += fz * (g0 - gap)
+      ships.push(ship)
+    }
+    c.bigShips = ships
+    const x0 = k.x, z0 = k.z
+    let minGap = Infinity
+    run(st, c, 1, () => { if (ships[0]) minGap = Math.min(minGap, gapOf(ships[0])) })
+    return { minGap, moved: Math.hypot(k.x - x0, k.z - z0), still: k.behaviour === 'recovering' }
+  }
+  it('with a stopped ship 1 m astern it never backs to within 0.5 m of it and leaves recovering at once', () => {
+    const r = back(1)
+    expect(r.minGap).toBeGreaterThanOrEqual(0.5)
+    expect(r.still).toBe(false)
+  })
+  it('with nothing astern it backs as before (about 1.5 m in a second, still recovering)', () => {
+    const r = back(undefined)
+    expect(r.still).toBe(true)
+    expect(r.moved).toBeGreaterThan(1.2)
+  })
+})

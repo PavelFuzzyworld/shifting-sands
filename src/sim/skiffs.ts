@@ -428,6 +428,23 @@ function pushOut(s: Skiff, ctx: SkiffCtx): void {
   }
 }
 
+/** Q729: true when backing out (recovering) would bring the skiff's hull within 0.5 m of a big ship's or a runner's hull circle it is not already further into (other skiffs: `separate` keeps them apart): the boat checks astern before it backs. */
+function sternBlocked(s: Skiff, ctx: SkiffCtx, fx: number, fz: number): boolean {
+  const back = 1.5 * 0.25 // (a quarter second of backing at 1.5 m/s)
+  const others: Collider[] = []
+  for (const b of ctx.bigShips) if (Math.hypot(b.x - s.x, b.z - s.z) < 40) others.push(...hullColliders(b, b.hull))
+  for (const o of ctx.runners ?? []) if (Math.hypot(o.x - s.x, o.z - s.z) < 40) others.push(...hullColliders(o, o.hull))
+  if (!others.length) return false
+  for (const oc of HULLS[s.hull].circles) {
+    const cx = s.x + fx * oc.off, cz = s.z + fz * oc.off, nx = cx - fx * back, nz = cz - fz * back
+    for (const c of others) {
+      const now = Math.hypot(cx - c.x, cz - c.z), next = Math.hypot(nx - c.x, nz - c.z)
+      if (next < oc.r + c.r + 0.5 && next < now) return true
+    }
+  }
+  return false
+}
+
 /** Two skiffs never overlap: touching hull circles are pushed apart (a moored one stays put). */
 function separate(skiffs: readonly Skiff[]): void {
   for (let i = 0; i < skiffs.length; i++)
@@ -518,8 +535,9 @@ function stepOne(s: Skiff, st: Skiffs, ctx: SkiffCtx, dt: number): void {
     return
   }
   if (s.behaviour === 'recovering') {
-    s.speed = -1.5
     const [fx, fz] = forward(s.heading)
+    if (sternBlocked(s, ctx, fx, fz)) { s.speed = 0; s.vx = s.vz = 0; s.target = { kind: 'sea', x: s.x, z: s.z }; s.stuckT = 0; replan(s, st, ctx); return } // (Q729: backing blind put a fishing skiff 0.9 m into a stopped trader beside a pier, seed 2: a vessel astern ends the backing at once)
+    s.speed = -1.5
     s.x += fx * s.speed * dt; s.z += fz * s.speed * dt; s.vx = fx * s.speed; s.vz = fz * s.speed
     pushOut(s, ctx)
     s.timer -= dt

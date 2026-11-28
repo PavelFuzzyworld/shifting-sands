@@ -636,9 +636,9 @@ export const TUNING = {
     armedLeave: 900,
     quitHold: 1.2,
     requestPay: [10, 20, 35] as readonly number[],
-    /** The medals (rule 'par'): a medal's time = the course's ideal time for the BASE vessel at Pilot 1 (sailed length / its top speed + the corners' total turn x its `turnSec`, s per rad: calibrated by test/racePar.test.ts, which sails real stepShip with a bot at full throttle that steers at the next mark: it lands at 0.90-0.98 of Gold on every vessel. The ships barely slow in a turn (the throttle keeps the speed) and the bot's line cuts the corners, so the turn costs are small) times `medalK` (Bronze, Silver, Gold). */
+    /** The medals (rule 'par'): a medal's time = the course's ideal time for the BASE vessel at Pilot 1 (sailed length / its top speed + the corners' total turn x its `turnSec`, s per rad: calibrated by test/racePar.test.ts, which sails real stepShip with a bot at full throttle that steers at the next mark: it lands at 0.90-0.98 of Gold on every vessel. The ships barely slow in a turn (the throttle keeps the speed) and the bot's line cuts the corners, so the turn costs are small) times `medalK` (Bronze, Silver, Gold). Re-fitted 2026-11-27 (Q729: the soak's seeds 2 and 5, village 4, eight-mark twisty courses, had the sailboat, small ship and ship at 0.98-0.997): sailboat 0.15 -> 0.275, small ship 0.2 -> 0.325, ship 0.1 -> 0.205, each the value with the widest margin inside 0.90-0.98 over seeds 1-10. */
     medalK: [1.55, 1.3, 1.1] as readonly [number, number, number],
-    turnSec: { dinghy: 0.05, sailboat: 0.15, shipSmall: 0.2, ship: 0.1, shipLarge: 0.05 } as Record<'dinghy' | 'sailboat' | 'shipSmall' | 'ship' | 'shipLarge', number>,
+    turnSec: { dinghy: 0.05, sailboat: 0.275, shipSmall: 0.325, ship: 0.205, shipLarge: 0.05 } as Record<'dinghy' | 'sailboat' | 'shipSmall' | 'ship' | 'shipLarge', number>,
     /** Throws of a course per village (the strict pass) and the relaxed passes after it, each laying its values over the ones above (the keep-outs are in metres). The camps, finds, pastures and Edith keep-outs are measured from the course's corridor edge. */
     tries: 600,
     laneClear: 4,
