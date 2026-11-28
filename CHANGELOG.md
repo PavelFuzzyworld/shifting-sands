@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Spyglass on touch: dragging a finger now moves the landscape with the finger sideways too (it moved the other way) (Q742).
+
 - Map and minimap: a dust storm no longer has a triangle in its middle, and a stronger storm is drawn darker and more solid (a Squall light tan, a Fury deep brown) (Q741).
 
 - Four kinds of storm, a Fury that can carry your ship away, and lightning (Q558 slice 5 = Q452, Pavel 2026-11-27): each dust storm is now a Squall (45 %: small, short and mild), a Dust storm (35 %: as before), a Haboob (15 %: bigger, longer) or, rarely, a Fury (5 %, never among a new game's first three storms and at most one in three game days: the biggest and the worst); the warning names it ("A haboob is coming from the north-east"). A ship caught in a Fury's core is, once per Fury, lifted into the air, carried 150-300 m downwind over about six seconds, wobbling a little, and set down on open sand (not in rocks, villages or off the world): the hull loses 2 points but never goes below 1; your cargo, coins and people are untouched. A Fury also throws lightning: every 4-8 s a glowing ring appears on the sand with a crackle, two seconds later the bolt falls with a flash and thunder, and a ship inside the ring loses 1 hull point (never below 1; no fire; other ships are only tossed about, never hurt). The Almanac's storms entry mentions the kinds. Debug (local runs): L1 + L2 / ` + I picks the kind the storm key makes (docs/controls.md); the test scene `storm-fury` shows a Fury. The storms save is now version 2 (an older save reads as Dust storms).
