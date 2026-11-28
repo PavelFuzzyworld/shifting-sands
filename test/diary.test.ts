@@ -61,6 +61,6 @@ describe('diary', () => {
   })
   it('docs/releases/README.md lists every release page with its date and title (Pavel 2026-11-28)', () => {
     const readme = readFileSync(join(DIR, 'README.md'), 'utf8')
-    for (const e of loadEntries(DIR)) expect(readme).toContain(`| [${e.version}](${e.version}.md) | ${e.date} | ${e.title} |`)
+    for (const e of loadEntries(DIR)) expect(readme).toContain(`- **[${e.version}](${e.version}.md)** · ${e.date} · ${e.title}\n`)
   })
 })
