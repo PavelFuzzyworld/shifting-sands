@@ -215,8 +215,8 @@ export function spawnStormComing(st: Storms, player: { x: number; z: number }, w
   return s
 }
 
-/** Q558 S1 / Q580 (the wall scene and the Almanac picture): replaces any storm with a grown one upwind of `player` whose near edge is `ahead` m (350) away; it is coming at them. */
-export function spawnStormWall(st: Storms, player: { x: number; z: number }, wind: { dx: number; dz: number }, ahead = 350): Storm {
+/** Q558 S1 / Q580 (the wall scene and the Almanac picture): replaces any storm with a grown one upwind of `player` whose near edge is `ahead` m (200; Q733) away; it is coming at them. */
+export function spawnStormWall(st: Storms, player: { x: number; z: number }, wind: { dx: number; dz: number }, ahead = 200): Storm {
   const K = TUNING.storms
   unit(wind)
   const speed = (K.speedMin + K.speedMax) / 2, radius = (K.radiusMin + K.radiusMax) / 2, life = (K.lifeMin + K.lifeMax) / 2

@@ -1,4 +1,4 @@
-// Q558 S1 / Q580 screenshots: the dust storm's LOOK and FEEL. The wall seen from outside (scene storm-wall: thin weather dust, a grown storm 350 m ahead; and closer), the inside (scene storm-inside: very strong, about 50 m of sight, brown light,
+// Q558 S1 / Q580 screenshots: the dust storm's LOOK and FEEL. The wall seen from outside (scene storm-wall: thin weather dust, a grown storm 200 m ahead; and closer), the inside (scene storm-inside: very strong, about 50 m of sight, brown light,
 // no sun), a storm coming in clear air (scene storm-coming) and the Q518 region storm's wall. Desktop 1280x720 and touch 844x390 -> screenshots/q558/<date>-*.png.
 // Run: CHROME_PATH=<chrome-headless-shell> nice -n 15 node tools/q558-shots.mjs [wall|inside|coming|region]
 import { mkdirSync } from 'node:fs'
@@ -30,7 +30,7 @@ const info = (page) => page.evaluate(() => { const s = window.__spike; return JS
 /** Faces the camera at the first storm. */
 const faceStorm = (page, pitch, dist) => page.evaluate(({ pitch, dist }) => { const s = window.__spike, q = s.sim(), t = s.storms().list[0]; if (t) { const h = Math.atan2(-(t.x - q.x), -(t.z - q.z)); s.teleport(q.x, q.z, h, false) } s.view(0, pitch, dist) }, { pitch, dist })
 
-// 1. the wall from outside: 350 m ahead (the scene), then pulled closer (the ship moved up to 170 m from the edge)
+// 1. the wall from outside: 200 m ahead (the scene), then pulled closer
 if (!only || only === 'wall') for (const [name, extra, vp] of SIZES) {
   const page = await open(`scene=storm-wall&nointro${extra}`, vp)
   await page.waitForTimeout(2500)

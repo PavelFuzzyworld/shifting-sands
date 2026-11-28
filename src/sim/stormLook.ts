@@ -1,7 +1,7 @@
 // Q558 S1 (Pavel, 2026-11-27: "VERY strong inside: at the core you see about 40-60 m, the sun is gone, the light is brown and about half as bright"): the LOOK of a dust storm, pure (no engine, no DOM).
 // `stormDaylight` is a second layer on top of the weather's dust (src/sim/dust.ts dustedDaylight): the everyday dust is not thinned, the storm only adds to it. It is a function of the
 // strength 0..1 at the camera (src/sim/storms.ts), which is a simulated agent's, never of the clock (decisions.md Q293). Strength 0 returns the daylight itself (the old look, exactly).
-// Q580: the wall seen from outside is a sky layer drawn before the opaque scene with no fog (src/render/stormWall.ts), its far puffs put on a sphere inside the camera's far plane (`projectToShell`: the stars' trick) with per-puff shades (`wallShade`, `wallRgb`),
+// Q580: the wall seen from outside is drawn with no fog (since Q734 in the transparent pass, depth tested; it was a sky layer before the opaque scene) (src/render/stormWall.ts), its far puffs put on a sphere inside the camera's far plane (`projectToShell`: the stars' trick) with per-puff shades (`wallShade`, `wallRgb`),
 // because a puff 600 m away is past the fog's end and used to come out exactly the fog's colour: invisible.
 import type { Daylight, RGB } from './daylight.ts'
 import { TUNING } from './tuning.ts'

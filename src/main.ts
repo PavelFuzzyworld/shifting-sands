@@ -44,7 +44,7 @@ import { eventPageText } from './content/events.ts'
 import { newPortrait, portraitFrame, react, reactionFor } from './sim/portraitAnim.ts'
 import { marinaKeeper, personName, speakerName, speakerOf, speakerTitle, type Speaker, type SpeakerRole } from './sim/speakers.ts'
 import { type Job } from './sim/speakerTag.ts'
-import { drawStormWallSky, setStormWall } from './render/stormWall.ts'
+import { drawStormWall, setStormWall } from './render/stormWall.ts'
 import { shadowsOffFor, wallBright } from './sim/stormLook.ts'
 import { drawRiftFog } from './render/riftFog.ts'
 import { newArrivalTour, introPhase, introPose, introTitleAlpha, stepIntro, villageReach, type ArrivalTour, type ShowOff, type ShowPose } from './sim/arrivalTour.ts'
@@ -487,7 +487,7 @@ let stormsPending: 'coming' | 'inside' | 'region' | 'wall' | undefined
 let stormHere = 0, stormWarnT = 0, stormKeyT = 0, stormKeyFired = false
 const stormPuffs: Puff[] = []
 const wallView = { camY: 0, shell: 0 } // (reused every frame)
-let stormShadowsOff = false, skyHooked = false
+let stormShadowsOff = false
 /** Q440: the half-buried finds (src/sim/finds.ts): the seed's fixed scatter plus what storms uncovered, minus the taken. findList is rebuilt (and findsVersion bumped) whenever that changes; findCols = their colliders (rebuilt with the list). digRun = the dig / search scene playing. */
 let finds: FindsState = emptyFinds()
 let findsOn = false
@@ -4949,8 +4949,14 @@ async function gameInit(): Promise<void> {
   installProbeStart() // frame start mark: must come before the 3D pass plugin (src/render/perfProbe.ts)
   new Render3DPlugin()
   daylight = applyDaylight(dayTime, true, localDust(), camDistNow()) // sky, fog, sun / moon and ambient for the time of day (src/render/sky.ts)
-  if (!skyHooked) { skyHooked = true; const drawDome = render3D.drawSky.bind(render3D); render3D.drawSky = () => { drawDome(); if (!render3D.capturingCube) drawStormWallSky() } } // Q558 S1 / Q580: the storm wall is a sky layer, drawn right after the dome and before the opaque scene (src/render/stormWall.ts)
-  render3D.onRenderTransparent = () => { drawCannonZonesNow(); drawSky(); drawDustMotes(); drawRiftFog(SEED, simTime, daylight); drawFireworks(fireworks, daylight.night); drawHighlights(); drawLighthouses(); drawLanterns(simTime); drawTrainGlows(); if (!glass.on && !glassFly) drawShipLanterns(playerVessel === 'dinghy' ? TUNING.dinghy.lantern.glow : playerVessel === 'sailboat' ? TUNING.sailboat.lantern.glow : 1); vesselLights?.draw(simTime); battleView?.draw(); if (showControlsDebug && !claudeShotWanted()) drawCollisionCircles(SEED, colliders, sim, traffic.ships) }
+  /** Q734: the sun, moon and stars drawn AT ONCE (not queued: a queued draw is replayed after the wall and, additive on the 120 m sky sphere with the wall writing no depth, would glow through it), then the storm wall over them. */
+  const drawSkyThenWall = (): void => {
+    const q = render3D.transparentQueue
+    render3D.transparentQueue = undefined
+    try { drawSky(); render3D.flush() } finally { render3D.transparentQueue = q }
+    drawStormWall()
+  }
+  render3D.onRenderTransparent = () => { drawCannonZonesNow(); drawSkyThenWall(); drawDustMotes(); drawRiftFog(SEED, simTime, daylight); drawFireworks(fireworks, daylight.night); drawHighlights(); drawLighthouses(); drawLanterns(simTime); drawTrainGlows(); if (!glass.on && !glassFly) drawShipLanterns(playerVessel === 'dinghy' ? TUNING.dinghy.lantern.glow : playerVessel === 'sailboat' ? TUNING.sailboat.lantern.glow : 1); vesselLights?.draw(simTime); battleView?.draw(); if (showControlsDebug && !claudeShotWanted()) drawCollisionCircles(SEED, colliders, sim, traffic.ships) }
   render3D.shadows = true
   render3D.shadowRange = TUNING.render.shadowRange
   render3D.shadowBias = TUNING.render.shadowBias

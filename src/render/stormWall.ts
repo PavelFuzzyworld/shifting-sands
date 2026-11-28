@@ -1,7 +1,9 @@
-// Q439: the wall of a dust storm seen from outside (src/sim/storms.ts says where the puffs are): big soft cloud billboards, NOT additive (dust, not light). Q558 S1 / Q580 (Pavel, 2026-11-27): the wall is a SKY LAYER: drawn right after the
-// sky dome and BEFORE the opaque scene (main.ts wraps render3D.drawSky), with no fog, no depth test and no depth write, far puffs first, so the fog cannot turn it into the fog's own colour (the Q580 bug: a puff 600 m away was past the fog's end)
-// and everything real that stands in front of it (ships, trains, villages, hills, the ground) is drawn over it. Each puff has its own shade of brown (dark at the foot, light on top, boiling with the storm's age) at the day's brightness
-// and a lumpy cloud texture of its own. The sim keeps the puffs inside the camera's far plane (src/sim/stormLook.ts projectToShell). No allocation per frame: the puffs are copied into preallocated arrays.
+// Q734 (Pavel, 2026-11-27: "the terrain shows up clearly through the storm"): no longer a sky layer. Drawn in the transparent pass with the depth TEST on, so land behind the wall is covered by it and land in front covers it;
+// this works because the wall is only drawn within TUNING.storms.wallRange (500 m, Q733), inside the camera's far plane. The history below is kept for the colour and fog reasons.
+// Q439: the wall of a dust storm seen from outside (src/sim/storms.ts says where the puffs are): big soft cloud billboards, NOT additive (dust, not light). Q558 S1 / Q580 (Pavel, 2026-11-27): it USED TO BE a sky layer drawn before
+// the opaque scene with no depth test (replaced by Q734 above); it is still drawn with no fog, so the fog cannot turn it into the fog's own colour (the Q580 bug: a puff 600 m away was past the fog's end). Each puff has its own shade of
+// brown (dark at the foot, light on top, boiling with the storm's age) at the day's brightness and a lumpy cloud texture of its own. Far puffs are kept inside the camera's far plane (src/sim/stormLook.ts projectToShell).
+// No allocation per frame: the puffs are copied into preallocated arrays.
 import { Color, TextureInfo, render3D, vec2, vec3 } from 'littlejsengine'
 import { CAPS } from '../sim/quality.ts'
 import { TUNING } from '../sim/tuning.ts'
@@ -48,9 +50,9 @@ function cloudTexture(): TextureInfo | undefined {
   return cloud
 }
 
-/** Draws the wall as a sky layer: call right after the sky dome is drawn (before the opaque scene). Far puffs first (no depth test: the order is the picture). */
-export function drawStormWallSky(): void {
-  if (strength <= 0.01 || count === 0) return
+/** Draws the wall in the transparent pass (Q734): depth TESTED against the opaque scene, so nearer land and ships cover it and land BEHIND it is hidden by it; no depth write, no fog (its own shade is the haze). Far puffs first. */
+export function drawStormWall(): void {
+  if (strength <= 0.01 || count === 0 || render3D.capturingCube) return
   const tex = cloudTexture()
   if (!tex) return
   const cam = render3D.camera.pos
@@ -60,8 +62,10 @@ export function drawStormWallSky(): void {
     while (j > 0 && dist[order[j - 1]!]! < dist[i]!) { order[j] = order[j - 1]!; j-- } // insertion sort, far first
     order[j] = i
   }
-  const r = render3D, saved = { blend: r.blend, additive: r.additive, depthTest: r.depthTest, depthWrite: r.depthWrite, fogEnd: r.fogEnd, lighting: r.lighting }
-  r.blend = true; r.additive = false; r.depthTest = false; r.depthWrite = false; r.fogEnd = 0; r.lighting = false
+  // drawn at once, not through the transparent queue: a queued draw keeps blend / depth state but NOT fogEnd, so it would be replayed in the fog's own colour (the Q580 bug again)
+  const r = render3D, saved = { blend: r.blend, additive: r.additive, depthTest: r.depthTest, depthWrite: r.depthWrite, fogEnd: r.fogEnd, lighting: r.lighting, transparentQueue: r.transparentQueue }
+  r.transparentQueue = undefined
+  r.blend = true; r.additive = false; r.depthTest = true; r.depthWrite = false; r.fogEnd = 0; r.lighting = false
   try {
     for (let k = 0; k < count; k++) {
       const i = order[k]!

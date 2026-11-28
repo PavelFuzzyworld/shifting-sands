@@ -234,7 +234,7 @@ describe('storms: the wall', () => {
 })
 
 describe('storms: the wall seen from outside (Q558 S1 / Q580)', () => {
-  const base = (): { st: Storms; s: Storm; cam: number } => { const s = mk({ age: 150, life: 400 }); return { st: withStorm(s), s, cam: -(s.radius * K.elong + 600) } }
+  const base = (): { st: Storms; s: Storm; cam: number } => { const s = mk({ age: 150, life: 400 }); return { st: withStorm(s), s, cam: -(s.radius * K.elong + 300) } }
   const keep = (a: readonly Puff[]): Puff[] => a.map((p) => ({ ...p }))
   it('more, taller rows than before: wallRows rows, the heights climb with the row, shades differ (dark foot, light top)', () => {
     const { st, cam } = base()
@@ -288,18 +288,18 @@ describe('storms: the wall seen from outside (Q558 S1 / Q580)', () => {
     expect(st.regionAge).toBeCloseTo(5, 9)
     expect(decodeStorms(encodeStorms(st))!.regionAge).toBeUndefined() // (not saved: a fixed fact of the seed)
   })
-  it('the wall scene: a grown storm dead ahead with its near edge about 350 m away, coming at the player', () => {
+  it('the wall scene: a grown storm dead ahead with its near edge about 200 m away (Q733), coming at the player', () => {
     const st = sceneStorms(1, 'wall', P, { dx: 1, dz: 0 }) // wind toward +x: the storm is upwind, at -x
     const s = st.list[0]!
     expect(stormGrowth(s)).toBeCloseTo(1, 6)
-    expect(s.x).toBeLessThan(-300); expect(Math.abs(s.z)).toBeLessThan(1); expect(s.dx).toBeCloseTo(1, 9)
+    expect(s.x).toBeLessThan(-150); expect(Math.abs(s.z)).toBeLessThan(1); expect(s.dx).toBeCloseTo(1, 9)
     expect(stormStrengthAt(st, 0, 0)).toBe(0)
     expect(stormInSight(s, 0, 0, 0)).toBe(true)
     expect(stormWallPuffs(st, 0, 0, 0, K.wallPuffs, []).length).toBe(K.wallPuffs)
-    // the near edge is 350 m off (exactly: strength 0 at 330 m upwind, a little at 370 m) whatever the wobble of this seed's edge
-    expect(stormStrengthAt(st, -330, 0)).toBe(0)
-    expect(stormStrengthAt(st, -370, 0)).toBeGreaterThan(0)
-    for (const seed of [2, 3, 4, 5, 6]) { const q = sceneStorms(seed, 'wall', P, { dx: 1, dz: 0 }); expect(stormStrengthAt(q, -345, 0), `seed ${seed}`).toBe(0); expect(stormStrengthAt(q, -355, 0), `seed ${seed}`).toBeGreaterThan(0) }
+    // the near edge is 200 m off (exactly: strength 0 at 180 m upwind, a little at 220 m) whatever the wobble of this seed's edge
+    expect(stormStrengthAt(st, -180, 0)).toBe(0)
+    expect(stormStrengthAt(st, -220, 0)).toBeGreaterThan(0)
+    for (const seed of [2, 3, 4, 5, 6]) { const q = sceneStorms(seed, 'wall', P, { dx: 1, dz: 0 }); expect(stormStrengthAt(q, -195, 0), `seed ${seed}`).toBe(0); expect(stormStrengthAt(q, -205, 0), `seed ${seed}`).toBeGreaterThan(0) }
   })
 })
 
