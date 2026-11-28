@@ -10,7 +10,7 @@ import { TUNING } from './tuning.ts'
 import { hashString } from './rng.ts'
 import { compass8 } from './waypoint.ts'
 import { projectToShell, wallShade } from './stormLook.ts'
-import { TIER_ORDER, furyAllowed, rollTier, tierSpec, type StormTier } from './stormTiers.ts'
+import { TIER_ORDER, furyAllowed, rollTier, tierIndex, tierSpec, type StormTier } from './stormTiers.ts'
 import { cutOffRegion, inRegion, linePointInto, nearestOnLine, regionDepth, regionStormStrength, type Region } from './pirateLine.ts'
 
 export interface Storm {
@@ -299,7 +299,7 @@ export const regionInSight = (r: Region, px: number, pz: number, dust: number): 
 /** The storms IN SIGHT only, as a `Storms` (the map cursor reads the ground's strength from it: a storm out of sight is not named). */
 export const stormsInSight = (st: Storms, px: number, pz: number, dust: number): Storms => ({ ...st, list: st.list.filter((s) => stormInSight(s, px, pz, dust)), region: st.region && regionInSight(st.region, px, pz, dust) ? st.region : undefined })
 
-export interface StormMark { x: number; z: number; dx: number; dz: number; pts: number[] }
+export interface StormMark { x: number; z: number; dx: number; dz: number; pts: number[]; /** Q741: how severe, 0 (Squall) .. 3 (Fury; the Q518 perpetual storm is 2): the maps draw a stronger storm darker and less see-through (src/sim/mapLegend.ts stormMarkStyle). */ sev: number }
 const markPool: StormMark[] = []
 const markOut: StormMark[] = []
 /** The storms in sight, with their outline (`pts` = world x, z of `TUNING.storms.outline` points on the edge). The arrays are reused: do not keep them. A storm out of sight is gone at once. */
@@ -310,8 +310,8 @@ export function stormMarks(st: Storms, px: number, pz: number, dust: number): re
     const s = st.list[i]!
     if (!stormInSight(s, px, pz, dust)) continue
     let m = markPool[used]
-    if (!m) { m = { x: 0, z: 0, dx: 0, dz: 0, pts: [] }; markPool[used] = m }
-    m.x = s.x; m.z = s.z; m.dx = s.dx; m.dz = s.dz
+    if (!m) { m = { x: 0, z: 0, dx: 0, dz: 0, pts: [], sev: 0 }; markPool[used] = m }
+    m.x = s.x; m.z = s.z; m.dx = s.dx; m.dz = s.dz; m.sev = tierIndex(s.tier)
     if (m.pts.length !== 2 * n) m.pts.length = 2 * n
     const R = stormRadius(s)
     for (let j = 0; j < n; j++) {
@@ -325,7 +325,8 @@ export function stormMarks(st: Storms, px: number, pz: number, dust: number): re
   if (st.region && regionInSight(st.region, px, pz, dust)) { // Q518: the perpetual storm's outline is the region's: the line and the world's corner
     const poly = st.region.polygon
     let m = markPool[used]
-    if (!m) { m = { x: 0, z: 0, dx: 0, dz: 0, pts: [] }; markPool[used] = m }
+    if (!m) { m = { x: 0, z: 0, dx: 0, dz: 0, pts: [], sev: 0 }; markPool[used] = m }
+    m.sev = 2 // Q741: full strength inside, but it never moves and covers a corner of the world for good: a Haboob's brown, so the map under it still shows through
     m.x = (st.region.box.x0 + st.region.box.x1) / 2; m.z = (st.region.box.z0 + st.region.box.z1) / 2; m.dx = 1; m.dz = 0
     if (m.pts.length !== 2 * poly.length) m.pts.length = 2 * poly.length
     for (let j = 0; j < poly.length; j++) { m.pts[2 * j] = poly[j]![0]; m.pts[2 * j + 1] = poly[j]![1] }

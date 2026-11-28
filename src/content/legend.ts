@@ -11,7 +11,7 @@ export const LEGEND_TEXT: Record<MarkKind | GroundKind, string> = {
   route: 'Trade route (villages found)',
   trader: 'Trade ship',
   pirate: 'Pirate ship in sight (it fades when you lose sight of it)',
-  storm: 'Dust storm (only while in sight)',
+  storm: 'Dust storm, darker = stronger (only while in sight)',
   pirateRoute: 'Route where pirates were seen',
   trainPassenger: 'Passenger train',
   trainCargo: 'Cargo train',

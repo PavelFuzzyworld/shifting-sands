@@ -8,9 +8,8 @@ import { cellColors, exploredFade, scaleOf, worldToMap, type MapView } from '../
 import type { MapLayout, Rect } from '../sim/mapLayout.ts'
 import { ghostMarkStrength } from '../sim/minimapView.ts'
 import { LEGEND_HEADING } from '../content/legend.ts'
-import { MARK_RGB, rgbHex, wrapLabel, type LegendPage, type LegendPanel } from '../sim/mapLegend.ts'
+import { stormMarkStyle, wrapLabel, type LegendPage, type LegendPanel } from '../sim/mapLegend.ts'
 import { drawAboardMark, drawAnimalMark, drawCursorMark, drawFindMark, drawStatueMark, drawForestPostMark, drawGhostMark, drawGroundSwatch, drawLighthouseMark, drawMarinaMark, drawMarkSymbol, drawNorthArrow, drawOutcropMark, drawPirateMark, drawWarnBand, drawWarnMark, drawRaceDash, drawRaceGate, drawRailDot, drawRouteSample, drawShipArrow, drawStrandedMark, drawTraderMark, drawTrainMark, drawVillageIcon, drawWaypointMark, drawWindMark } from './mapSymbols.ts'
-import { tradeArrow } from './minimap.ts'
 import { exploredCount, type Explored } from '../sim/explored.ts'
 import { TUNING } from '../sim/tuning.ts'
 import { mapIconScale, type SizeClass } from '../sim/villageSpec.ts'
@@ -23,7 +22,6 @@ import type { CursorReadout, MapCursor } from '../sim/mapCursor.ts'
 import type { Waypoint } from '../sim/waypoint.ts'
 import type { RaceLineView } from '../sim/raceLine.ts'
 
-const CSS_STORM = rgbHex(MARK_RGB.storm), CSS_STORM_FILL = rgbHex(MARK_RGB.storm, 0.18)
 /** `rescue` (Q280): how many of the people the village lost are home (`home` of `lost`; the label then reads `Name 1/2`) and whether one of its travellers is aboard the player's ship (`aboard`: a small person mark by the house). */
 export interface MapVillage { name: string; cx: number; cz: number; /** Size class (Q300): the house icon grows with it. */ size?: SizeClass; known: boolean; rescue?: { home: number; lost: number; aboard: boolean }; /** Q366: the village's logo (icon tile + tint), drawn on a sail-coloured disc left of the house. */ logo?: { tile: TileInfo; color: Color } }
 /** A trade route to dot on the map (only given once both its villages are found): dashes in world metres, [ax, az, bx, bz]. */
@@ -75,7 +73,7 @@ export interface MapArgs {
   /** Pirate ships in sight now or just lost from sight (Q376 slice 2): red arrows, fading out. */
   pirates?: readonly { x: number; z: number; heading: number; alpha: number }[]
   /** Q439: dust storms IN SIGHT only (the caller drops the rest, they vanish at once): centre, heading, outline as flat world x,z pairs. */
-  storms?: readonly { x: number; z: number; dx: number; dz: number; pts: readonly number[] }[]
+  storms?: readonly { x: number; z: number; dx: number; dz: number; pts: readonly number[]; /** Q741: severity 0..3 (stormMarkStyle) */ sev: number }[]
   /** Q440: the finds in the sand the player has SEEN (and not taken yet): a gold diamond. */
   finds?: readonly { x: number; z: number }[]
   /** Q715: Edith's place once Harold has told her story (stage 4 on): a pale stone pawn. */
@@ -127,6 +125,17 @@ export function drawWorldMap(a: MapArgs): void {
       drawRect(vec2(x0 + (i + 0.5) * px, y0 + (j + 0.5) * px), vec2(px + 0.8, px + 0.8), c, 0, false, true)
     }
   // (No line round the world's edge any more: Pavel, 2026-11-18, "remove the brown borders around the map"; the parchment fades out where nothing is drawn, and the rim's cliffs are inked as ground.)
+  for (const st of a.storms ?? []) { // dust storms in sight: filled outline (tan to deep brown by severity, Q741), dashed edge; drawn UNDER every mark (a Fury is mostly solid)
+    const pts = st.pts, n = pts.length >> 1
+    if (n < 3) continue
+    const c = mainContext
+    c.beginPath()
+    for (let i = 0; i < n; i++) { const [px, py] = worldToMap(view, mw, mh, pts[2 * i]!, pts[2 * i + 1]!); if (i) c.lineTo(px, py); else c.moveTo(px, py) }
+    c.closePath()
+    const look = stormMarkStyle(st.sev) // Q741: darker and less see-through the stronger it is; no heading arrow in the middle any more (Pavel: "remove the triangle in the center of the storm")
+    c.fillStyle = look.fill; c.fill()
+    c.setLineDash([8, 6]); c.lineWidth = 2; c.strokeStyle = look.edge; c.stroke(); c.setLineDash([])
+  }
   // Trade routes between two found villages: dashes 12 m long, 12 m apart (src/sim/routes.ts legDashes).
   for (const r of a.routes ?? [])
     for (const [ax, az, bx, bz] of r.dashes) {
@@ -206,18 +215,6 @@ export function drawWorldMap(a: MapArgs): void {
     const [sx, sy] = worldToMap(view, mw, mh, p.x, p.z)
     if (sx < -20 || sy < -20 || sx > mw + 20 || sy > mh + 20) continue
     drawAnimalMark(sx, sy, p.kind)
-  }
-  for (const st of a.storms ?? []) { // dust storms in sight: tan filled outline, dashed edge, an arrow along the heading
-    const pts = st.pts, n = pts.length >> 1
-    if (n < 3) continue
-    const c = mainContext
-    c.beginPath()
-    for (let i = 0; i < n; i++) { const [px, py] = worldToMap(view, mw, mh, pts[2 * i]!, pts[2 * i + 1]!); if (i) c.lineTo(px, py); else c.moveTo(px, py) }
-    c.closePath()
-    c.fillStyle = CSS_STORM_FILL; c.fill()
-    c.setLineDash([8, 6]); c.lineWidth = 2; c.strokeStyle = CSS_STORM; c.stroke(); c.setLineDash([])
-    const [sx, sy] = worldToMap(view, mw, mh, st.x, st.z), m = Math.hypot(st.dx, st.dz)
-    if (m > 0.01) tradeArrow(c, sx, sy, st.dx / m, st.dz / m, 9, CSS_STORM)
   }
   for (const t of a.traders ?? []) {
     const [sx, sy] = worldToMap(view, mw, mh, t.x, t.z)

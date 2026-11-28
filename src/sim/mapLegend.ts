@@ -39,6 +39,13 @@ export const rgbHex = (c: Rgb, alpha = 1): string => {
   return alpha >= 1 ? `rgb(${b(c[0])},${b(c[1])},${b(c[2])})` : `rgba(${b(c[0])},${b(c[1])},${b(c[2])},${alpha})`
 }
 
+/** Q741 (Pavel 2026-11-28: "make the storm darker depending on the severity, so a more powerful one looks like a deep brown and isn't very transparent"): a storm's fill and dashed edge on both maps by its severity 0 (Squall) .. 3 (Fury, and the perpetual Q518 storm): the tan of MARK_RGB.storm toward STORM_DEEP_RGB, the fill from nearly see-through to mostly solid. Built once (no strings per frame). */
+export const STORM_DEEP_RGB: Rgb = [0.3, 0.16, 0.06]
+export const STORM_FILL_ALPHA = [0.18, 0.36, 0.58, 0.8] as const
+const stormRgbAt = (k: number): Rgb => [0, 1, 2].map((i) => MARK_RGB.storm[i]! + (STORM_DEEP_RGB[i]! - MARK_RGB.storm[i]!) * k) as unknown as Rgb
+const STORM_STYLES = STORM_FILL_ALPHA.map((a, i) => ({ fill: rgbHex(stormRgbAt(i / 3), a), edge: rgbHex(stormRgbAt(i / 3)) }))
+export const stormMarkStyle = (sev: number): { fill: string; edge: string } => STORM_STYLES[Math.max(0, Math.min(3, Math.round(sev)))]!
+
 export interface LegendEntry {
   id: MarkKind | GroundKind
   page: 'marks' | 'ground'

@@ -2,7 +2,7 @@
 // and a trailing scale `k` (1 on the map, smaller in the legend). The pictures (house, person, rock village, lighthouse, forest post, ship, waypoint, cursor, north,
 // warning) are Kenney icons (Q433, src/ui/icons.ts); dots, dashes, the train's bar, swatches and the ghost's glow stay plain geometry. Colours come from MARK_RGB (src/sim/mapLegend.ts), built once here.
 import { Color, drawEllipse, drawLine, drawRect, drawTextScreen, mainContext, vec2 } from 'littlejsengine'
-import { MARK_RGB, rgbHex, type MarkKind } from '../sim/mapLegend.ts'
+import { MARK_RGB, rgbHex, stormMarkStyle, type MarkKind } from '../sim/mapLegend.ts'
 import { BIOME_RGB, type Rgb } from '../sim/mapView.ts'
 import { animalDot, ghostGlow, marinaMark, tradeArrow, windArrow } from './minimap.ts'
 import { angleTo, drawIcon } from './icons.ts'
@@ -107,14 +107,15 @@ export function drawWarnMark(sx: number, sy: number, k = 1): void { drawIcon('wa
 export function drawFindMark(sx: number, sy: number, k = 1): void { drawIcon('gem', sx, sy, 22 * k, C.find, { outline: '#000' }) }
 /** Edith's place (Q715), once Harold has told her story: the Kenney chess queen icon (Q724: her own, not the stranded traveller's pawn) in pale stone with a dark outline. */
 export function drawStatueMark(sx: number, sy: number, k = 1): void { drawIcon('statue', sx, sy, 22 * k, C.statue, { outline: '#000' }) }
-/** A dust storm (legend sample): a small tan blob with a dashed outline and an arrow along its heading (+x). */
-export function drawStormSymbol(sx: number, sy: number, k = 1): void {
+/** A dust storm. Q741: with `sev` (0 Squall .. 3 Fury) one blob in that storm's colour (the compass strip uses a middle tone); without it the legend sample, two overlapping blobs, a light Squall and a deep-brown Fury (a stronger storm is drawn darker and less see-through). No heading arrow. */
+export function drawStormSymbol(sx: number, sy: number, k = 1, sev?: number): void {
   mini(sx, sy, k, (c) => {
-    const col = rgbHex(MARK_RGB.storm)
-    c.beginPath(); c.ellipse(-3, 0, 9, 7, 0, 0, Math.PI * 2)
-    c.fillStyle = rgbHex(MARK_RGB.storm, 0.25); c.fill()
-    c.setLineDash([3, 2]); c.lineWidth = 2; c.strokeStyle = col; c.stroke(); c.setLineDash([])
-    tradeArrow(c, 6, 0, 1, 0, 5, col)
+    for (const [x, v] of sev === undefined ? ([[-4, 0], [4, 3]] as const) : ([[0, sev]] as const)) {
+      const look = stormMarkStyle(v)
+      c.beginPath(); c.ellipse(x, 0, 7, 6, 0, 0, Math.PI * 2)
+      c.fillStyle = look.fill; c.fill()
+      c.setLineDash([3, 2]); c.lineWidth = 2; c.strokeStyle = look.edge; c.stroke(); c.setLineDash([])
+    }
   })
 }
 /** The ghost ship's pulsing white glow; `strength` 0..1 (ghostMarkStrength), `now` in seconds. */

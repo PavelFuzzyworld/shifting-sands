@@ -1,6 +1,6 @@
 // Q558 S1 / Q580 screenshots: the dust storm's LOOK and FEEL. The wall seen from outside (scene storm-wall: thin weather dust, a grown storm 200 m ahead; and closer), the inside (scene storm-inside: very strong, about 50 m of sight, brown light,
 // no sun), a storm coming in clear air (scene storm-coming) and the Q518 region storm's wall. Desktop 1280x720 and touch 844x390 -> screenshots/q558/<date>-*.png.
-// Run: CHROME_PATH=<chrome-headless-shell> nice -n 15 node tools/q558-shots.mjs [wall|inside|coming|region|fury]
+// Run: CHROME_PATH=<chrome-headless-shell> nice -n 15 node tools/q558-shots.mjs [wall|inside|coming|region|fury|map]
 import { mkdirSync } from 'node:fs'
 import { createServer } from 'vite'
 import { chromium } from 'playwright'
@@ -108,6 +108,14 @@ if (!only || only === 'fury') for (const [name, extra, vp] of SIZES.slice(0, 1))
   console.log('fury carry sailboat', name, await boat.evaluate(() => JSON.stringify(window.__spike.fury())))
   await shot(boat, `fury-carry-sailboat-${name}`)
   await boat.context().close()
+}
+// 6. Q741 the storms on the world map: a Squall and a Fury side by side would need two storms; one shot per tier instead (scene storm-wall = a Dust storm 200 m ahead, storm-fury = a Fury), the map opened with M
+if (!only || only === 'map') for (const [scene, tag] of [['storm-wall', 'dust'], ['storm-fury', 'fury']]) {
+  const page = await open(`scene=${scene}&nointro`, { width: 1280, height: 720 })
+  await page.waitForTimeout(1500)
+  await page.keyboard.press('KeyM'); await page.waitForTimeout(1200)
+  await shot(page, `map-${tag}-desktop-1280x720`)
+  await page.context().close()
 }
 console.log(errors.length ? errors.join('\n') : 'no errors')
 await browser.close(); await server.close()

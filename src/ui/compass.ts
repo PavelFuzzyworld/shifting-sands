@@ -7,7 +7,7 @@ import { compassTicks, edgeAlpha, stripX, type StripMark, type StripRect } from 
 import { MARK_RGB } from '../sim/mapLegend.ts'
 import { TUNING } from '../sim/tuning.ts'
 import { drawIcon } from './icons.ts'
-import { drawGhostMark, drawMarkSymbol, drawPirateMark, drawTraderMark } from './mapSymbols.ts'
+import { drawGhostMark, drawMarkSymbol, drawPirateMark, drawStormSymbol, drawTraderMark } from './mapSymbols.ts'
 
 const BORDER = new Color(1, 1, 1, 0.85)
 const SHADE_A = 0.55 // (a soft dark edge under the ticks: they stay readable on bright sand without any backing)
@@ -30,6 +30,7 @@ function drawMark(m: StripMark, x: number, y: number, k: number, now: number): v
     case 'trader': drawTraderMark(x, y, 0, k); break // (arrows point up: the strip shows where a ship IS, not where it heads)
     case 'pirate': drawPirateMark(x, y, 0, m.alpha, k); break
     case 'ghost': drawGhostMark(x, y, now, 1, k); break
+    case 'storm': drawStormSymbol(x, y, k, 1); break // (Q741: one blob; the legend's sample shows two)
     case 'waypoint': drawIcon('flag', x + 2 * k, y, 30 * k, FLAG, { outline: '#000' }); break
     case 'raceGate': drawIcon('flag', x + 2 * k, y, 30 * k, GATE, { outline: '#000' }); break
     default: drawMarkSymbol(m.kind, x, y, k, now)
