@@ -19,8 +19,8 @@ Steam's version of the same data: `marketing/steam/store-page.md`.
 | 6 | Cover image | Pavel (photo editor) | not started | Q344 |
 | 7 | Screenshots | Claude (spec file + tool) | done 2026-11-26: `npm run shots -- --store itch` writes 8 at 1920x1080 into `marketing/itch/screenshots/` (made on demand, not committed: today they equal the Steam set), spec `marketing/shots.json` | Q430 |
 | 8 | Gameplay video / trailer | Claude (scripted) | not started | Q345 |
-| 9 | Upload (HTML5 zip) | Claude (CI build, code.fw link) | local zip done 2026-11-26: `npm run itch:zip` -> `dist-itch-zip/shifting-sands-<version>-html5.zip` (0.8.0: 513 files, 102 MB, 93 MB zipped); CI-built download waits on fw CI artifacts (fuzzyworld-tools) | Q431, Q390 |
-| 10 | Genre, tags, custom noun | Pavel decides (suggestions in section 2) | open | Q429 |
+| 9 | Upload (HTML5 zip) | Claude (CI build, code.fw link) | local zip done 2026-11-26: `npm run itch:zip` -> `dist-itch-zip/shifting-sands-<version>-html5.zip` (main 2026-11-28: 582 files, 274 MB unpacked, 263 MB zipped; about 259 MB of it is music, mostly the Q350 area-instrument recordings; inside itch's limits of 1000 files / 500 MB unpacked / 200 MB a file / 1 GB upload); CI-built download waits on fw CI artifacts (fuzzyworld-tools) | Q431, Q390 |
+| 10 | Genre, tags, custom noun, release status, pricing | Pavel decided 2026-11-28 (section 2) | done | Q429 |
 
 ## 2. Form fields
 
@@ -30,14 +30,14 @@ Steam's version of the same data: `marketing/steam/store-page.md`.
 | Short description / tagline | (Pavel writes) | Shown under the title in listings. |
 | Classification | Games | |
 | Kind of project | HTML | Played in the browser; the zip from CI (section 6). |
-| Release status | (Pavel decides) | "In development" fits the jam build. |
-| Pricing | Free (or "No payments") | Free edition = demo of the full edition (decisions.md "Editions"). |
-| Custom noun | suggestion: leave "game" | The word itch uses instead of "game", e.g. "Download this game". "demo" if the free-edition-as-demo plan also applies on itch. |
-| Genre | suggestion: Adventure | itch lets you pick one. Steam uses Adventure, Indie, Simulation. Check the exact list on the form. |
-| Tags | suggestion: sailing, open-world, exploration, desert, 3d, relaxing, pirates, low-poly, atmospheric, controller | itch allows a limited number (check the form's limit); taken from the Steam tag list. |
+| Release status | **In development** | Pavel, 2026-11-28. |
+| Pricing | **No payments** | Pavel, 2026-11-28. Free edition = demo of the full edition (decisions.md "Editions"). |
+| Custom noun | **game** (Pavel, 2026-11-28) | The word itch uses instead of "game", e.g. "Download this game". "demo" if the free-edition-as-demo plan also applies on itch. |
+| Genre | **Adventure** (Pavel, 2026-11-28) | itch lets you pick one. Steam uses Adventure, Indie, Simulation. Check the exact list on the form. |
+| Tags | **sailing, open-world, exploration, desert, 3d, relaxing, pirates, low-poly, atmospheric, controller** (Pavel, 2026-11-28) | itch allows a limited number (check the form's limit); taken from the Steam tag list. |
 | AI generation disclosure | Yes, **Code only** (after Q432 + Q433 are done) | Section 4. |
 | Inputs / accessibility | Keyboard, mouse, gamepad (DualSense, Xbox, Switch), touchscreen | |
-| Embed size / fullscreen button | (decide with Q390) | The itch iframe test checks size, fullscreen, gamepad and rumble. |
+| Embed options | Viewport 1280 x 720; Fullscreen button ON; Mobile friendly ON, orientation Landscape; Automatically start on page load OFF (click to launch); Enable scrollbars OFF; SharedArrayBuffer OFF | Claude's suggestion from Q390 (section 8). Click to launch means nobody downloads a 3D game just by opening the page; whether that click also lets sound start without a second click inside the game is untested (8b item 2). |
 
 ## 3. Description: facts for Pavel to write from
 
@@ -128,7 +128,48 @@ an AI wrote that tool or code. Only content an AI itself produced (text, drawn i
 
 ## 7. Open decisions (Pavel)
 
-1. Genre, tags, custom noun (section 2).
-2. Release status and pricing (section 2).
-3. The final sail-logo set (5b).
+1. The final sail-logo set (5b).
+(Settled 2026-11-28: genre Adventure, the 10 tags, noun "game", In development, No payments; section 2.)
 (Settled 2026-11-18: portraits and procedural visuals / sounds are not AI content; see 5b.)
+
+## 8. The iframe test (Q390)
+
+itch plays an HTML5 game in an `<iframe>` served from a shared origin (`html-classic.itch.zone`), with a permission list
+(`allow="autoplay; fullscreen *; ...; gamepad; gyroscope; accelerometer; ..."` and `allowfullscreen`).
+
+### 8a. Local check (Claude, 2026-11-28): passed
+
+`npm run build:itch && node tools/itch-frame-check.mjs` serves `dist-itch/` on one origin inside a page on another, with itch's iframe
+attributes (1280 x 720 frame), in Chromium, Firefox and WebKit (Safari's engine), headless; it prints PASS / FAIL per browser and exits 1 on a failure. All three PASS:
+
+| Check | Result |
+|---|---|
+| Boots inside the cross-origin frame, no errors | yes (2.4-3.7 s to the main menu) |
+| Fullscreen allowed in the frame / the request works | yes / yes |
+| Gamepad API allowed in the frame | yes (a real test only in Chromium: Firefox and WebKit do not enforce the gamepad permission). Chromium also survives an embed WITHOUT the gamepad permission. |
+| Sound: suspended before the first click (browser rule on), running after it | yes |
+| Saves survive a reload (coins 77 -> 77) | yes |
+| Boots with the frame's storage BLOCKED (simulated by a script that makes localStorage, sessionStorage and indexedDB throw, as Chrome does with third-party cookies off; checked to be in effect) | yes, no errors (the game then just does not remember anything) |
+| localStorage use at the start of a new game | 3 keys, about 220 characters, all prefixed `shifting-sands` (a long game saves more: traffic, map, trees; still far below the 5 MB) |
+
+Facts that matter for the page (itch forum, staff + players, 2026): every itch HTML game shares the SAME origin, so localStorage
+(about 5 MB per origin) is shared with every other itch game the player has played; a game that fills it breaks saves for all. Our
+keys are all prefixed `shifting-sands` (no collisions). In Chrome with third-party cookies blocked, itch games get no storage at all (the
+game still runs, see above); Safari and Firefox mostly PARTITION the frame's storage instead (saves work, kept per site), and Safari
+may delete it after about 7 days without a visit (a "my save vanished" risk the local test cannot show). itch also offers the `html.itch.zone` domain as an opt-in; it is still one shared origin.
+
+### 8b. On itch itself (Pavel): to do
+
+Upload the zip (`npm run itch:zip`, file in `dist-itch-zip/`) to the draft project as "played in the browser", with the embed options
+of section 2, keep the project as a Draft (only you can see it), then check:
+
+1. DualSense in Chrome, Safari and Firefox: steering, buttons, and that rumble works (and stops).
+2. Sound starts after the first click or key; music plays. Does itch's "Run game" click already start the sound, or does it need a second click inside the game?
+3. The fullscreen button (itch's) and the game's own Fullscreen row both work; Esc leaves fullscreen.
+4. Play a minute, reload the page, Resume: the ship, coins and map are as you left them (also in Safari).
+5. On a phone (landscape): the touch controls, and that the page is not scrolled or zoomed.
+6. How long the first load takes on your connection (the 3D models and the first music piece).
+
+Tell Claude what fails; the results go into decisions.md (the S1 line).
+
+Note: the published builds keep the test hooks (`window.__spike`), so anyone can, for example, give themselves coins from the browser console. Harmless for a free single-player game; it can be closed later if it matters.

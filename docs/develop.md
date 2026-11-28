@@ -24,6 +24,7 @@ SOAK=1 npm test     # the slow tier (same as `npm run test:soak`): exactly the f
 npm run build       # fuzzyworld build (base /shifting-sands/)
 npm run build:itch  # dist-itch/: relative base, for itch.io
 npm run itch:zip    # Q431: build:itch, then dist-itch-zip/shifting-sands-<version>-html5.zip (index.html at the root; checks itch's limits: 1000 files, 500 MB unpacked, 200 MB a file; leaves out macOS .DS_Store files)
+node tools/itch-frame-check.mjs [chromium|firefox|webkit]   # Q390: after build:itch, plays dist-itch in a cross-origin iframe with itch's permission list and checks boot, fullscreen, gamepad API, sound unlock, saves across a reload, blocked storage (marketing/itch/itchio.md section 8)
 node --experimental-strip-types --no-warnings tools/measure-models.mjs  # regenerates src/sim/modelFootprints.ts (sizes and node transforms of every model, fitted collision circles of the solid kit models, the sand patch outline) after `npm run assets`; about 40 s
 node tools/screenshots.mjs  # a PNG per test scene in screenshots/scenes/ (needs CHROME_PATH, see below)
 # Screenshots are LOCAL ONLY (Pavel 2026-11-20, Q522): `screenshots/` is git-ignored and not backed up. Group new ones in

@@ -13,7 +13,7 @@
 | 5 | Post-processing on 3D | Bloom works. DoF/tilt-shift/outline: not yet tried. |
 | 6 | DualSense stick + rumble | Code in place (`gamepadStick`, `gamepadVibrate`); **needs Pavel's DualSense**. |
 Also: production bundle is ~224 kB (82 kB gzip) with the 3D plugin; `build:itch` gives a relative-base `dist-itch/`.
-Pending: S1, the itch iframe test.
+Pending: S1, the itch iframe test. **Local part done 2026-11-28 (Q390):** `tools/itch-frame-check.mjs` (dist-itch in a cross-origin frame with itch's `allow` list) passes in Chromium, Firefox and WebKit: boots, fullscreen and the gamepad API allowed, sound unlocks on the first click, saves survive a reload, and the game boots with the frame's storage blocked (simulated: a script makes the storage throw, as Chrome does with third-party cookies off). Still open: the real itch page with Pavel's DualSense (rumble) and phone (marketing/itch/itchio.md section 8b).
 
 ## 2026-11-09 — M1 first slice (sailing)
 - Gear 4 (the kite gear) is available from the start for now; the upgrade gate comes with shops (M6).
