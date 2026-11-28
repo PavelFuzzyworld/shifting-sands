@@ -36,7 +36,7 @@ vi.mock('spessasynth_lib', () => {
 vi.mock('spessasynth_lib/dist/spessasynth_processor.min.js?url', () => ({ default: 'processor.js' }))
 
 import { TUNING } from '../src/sim/tuning.ts'
-import { AREA_PROGRAM, BANK_LIMIT_MS, createLiveMusic, FADE_STEP_MS, LOAD_LIMIT_MS, START_LIMIT_MS } from '../src/audio/liveMusic.ts'
+import { AREA_PROGRAM, BANK_LIMIT_MS, BANK_WAIT_MS, createLiveMusic, FADE_STEP_MS, LOAD_LIMIT_MS, START_LIMIT_MS } from '../src/audio/liveMusic.ts'
 
 const flush = async (n = 8): Promise<void> => { for (let i = 0; i < n; i++) await new Promise((r) => setTimeout(r, 0)) }
 const mk = (state: 'running' | 'suspended' = 'running') => {
@@ -329,25 +329,58 @@ describe('regional music: the instrument by area (Q350)', () => {
     expect(last(0, 'program')).toBe(0)
     m.dispose()
   })
-  it('a HANGING instruments.sf3 neither delays the first note nor fails the engine: the piano plays, and after the bank\'s own timeout it stays piano', async () => {
+  it('a HANGING instruments.sf3 delays the first note only BANK_WAIT_MS (Q765), never fails the engine: then the piano plays, and after the bank\'s own timeout it stays piano', async () => {
     vi.useFakeTimers()
     vi.stubGlobal('fetch', vi.fn((url: string) => (url.endsWith('instruments.sf3') ? new Promise(() => {}) : Promise.resolve({ ok: true, arrayBuffer: async () => (url.endsWith('.mid') ? oneNote() : new ArrayBuffer(4)) }))))
     const { m, hooks, seq } = mk()
     m.setArea('harp', 0)
     m.load('a'); m.play(); await vi.advanceTimersByTimeAsync(50)
-    expect(m.heard()).toBe(true); expect(seq().play).toHaveBeenCalledTimes(1) // (playing at once, on the piano)
+    expect(m.heard()).toBe(false); expect(seq().play).not.toHaveBeenCalled() // (waiting for the harp, not starting on the piano)
+    await vi.advanceTimersByTimeAsync(BANK_WAIT_MS + 1100)
+    expect(m.heard()).toBe(true); expect(seq().play).toHaveBeenCalledTimes(1) // (the wait is over: on the piano)
     expect(last(0, 'program')).toBe(0)
     await vi.advanceTimersByTimeAsync(START_LIMIT_MS + BANK_LIMIT_MS)
     expect(hooks.onFail).not.toHaveBeenCalled(); expect(m.heard()).toBe(true); expect(last(0, 'program')).toBe(0)
     m.dispose()
   })
-  it('a bank that arrives late crossfades the current area in on the playing piece; a bank that fails never fails the engine', async () => {
+  it('Q765: a bank that arrives within the wait starts the piece in the area\'s instrument, never on the piano first', async () => {
+    vi.useFakeTimers()
+    let arrive!: () => void
+    vi.stubGlobal('fetch', vi.fn((url: string) => (url.endsWith('instruments.sf3') ? new Promise((res) => { arrive = () => res({ ok: true, arrayBuffer: async () => new ArrayBuffer(4) }) }) : Promise.resolve({ ok: true, arrayBuffer: async () => (url.endsWith('.mid') ? oneNote() : new ArrayBuffer(4)) }))))
+    const { m, seq } = mk()
+    m.setArea('flute', 0)
+    m.load('a'); m.play(); await vi.advanceTimersByTimeAsync(2000)
+    expect(seq().play).not.toHaveBeenCalled()
+    arrive(); await vi.advanceTimersByTimeAsync(50)
+    expect(seq().play).toHaveBeenCalledTimes(1); expect(last(0, 'program')).toBe(73); expect(m.instrument()).toBe('flute')
+    m.dispose()
+  })
+  it('Q765: a dispose or a newer load during the wait: the old piece never plays; an area turning to the piano ends the wait; after one wait ran out the next piece starts at once', async () => {
+    vi.useFakeTimers()
+    vi.stubGlobal('fetch', vi.fn((url: string) => (url.endsWith('instruments.sf3') ? new Promise(() => {}) : Promise.resolve({ ok: true, arrayBuffer: async () => (url.endsWith('.mid') ? oneNote() : new ArrayBuffer(4)) }))))
+    const d = mk()
+    d.m.setArea('harp', 0); d.m.load('a'); d.m.play(); await vi.advanceTimersByTimeAsync(1000)
+    d.m.dispose(); await vi.advanceTimersByTimeAsync(BANK_WAIT_MS + 2000)
+    expect(d.seq().play).not.toHaveBeenCalled(); expect(d.hooks.onFail).not.toHaveBeenCalled()
+    const p = mk()
+    p.m.setArea('harp', 0); p.m.load('a'); p.m.play(); await vi.advanceTimersByTimeAsync(1000)
+    p.m.setArea('piano', 0); await vi.advanceTimersByTimeAsync(50)
+    expect(p.seq().play).toHaveBeenCalledTimes(1); expect(last(0, 'program')).toBe(0) // (the piano needs no bank: no more waiting)
+    p.m.dispose()
+    const n = mk()
+    n.m.setArea('harp', 0); n.m.load('a'); n.m.play(); await vi.advanceTimersByTimeAsync(BANK_WAIT_MS + 1100)
+    expect(n.seq().play).toHaveBeenCalledTimes(1)
+    n.m.load('b'); n.m.play(); await vi.advanceTimersByTimeAsync(50)
+    expect(n.seq().play).toHaveBeenCalledTimes(2) // (the wait ran out once: the next piece does not wait again)
+    n.m.dispose()
+  })
+  it('a bank that arrives after the wait crossfades the current area in on the playing piece; a bank that fails never fails the engine', async () => {
     vi.useFakeTimers()
     let arrive!: () => void
     vi.stubGlobal('fetch', vi.fn((url: string) => (url.endsWith('instruments.sf3') ? new Promise((res) => { arrive = () => res({ ok: true, arrayBuffer: async () => new ArrayBuffer(4) }) }) : Promise.resolve({ ok: true, arrayBuffer: async () => (url.endsWith('.mid') ? oneNote() : new ArrayBuffer(4)) }))))
     const { m, hooks, seq } = mk()
     m.setArea('flute', 0)
-    m.load('a'); m.play(); await vi.advanceTimersByTimeAsync(50)
+    m.load('a'); m.play(); await vi.advanceTimersByTimeAsync(BANK_WAIT_MS + 1100)
     expect(last(0, 'program')).toBe(0)
     const plays = seq().play.mock.calls.length
     arrive(); await vi.advanceTimersByTimeAsync(50)

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The music no longer starts on the piano before switching to the instrument of where you are: on a computer the first piece waits a moment (8 s at most) for the area instruments to load.
 - Pressing a skill on the Skills screen (Logbook, Crew tab) opens that skill's own page on every platform: who works and at what level, the bonuses, what the level does with this ship's numbers, and, while you have a point to spend, what the next level would do (or why your point would not raise the crew, when a Mate is already as good). Add a point is a held button on that page; More turns the page when the text runs long.
 - The Skills screen (Logbook, Crew tab, Captain row) now shows the crew's level of each skill and who it comes from (you, a Mate, a hired hand, a character's bonus), and explains what the skill does at that level with this ship's real numbers (top speed, reload seconds, repair price ...). The Captain row shows the crew's skills on one line once your points are spent (Q747).
 

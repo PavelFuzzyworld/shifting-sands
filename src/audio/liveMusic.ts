@@ -56,6 +56,8 @@ export const START_LIMIT_MS = 120_000
 export const LOAD_LIMIT_MS = 30_000
 /** How long instruments.sf3 may take (counted like START_LIMIT_MS) before the piano is kept for the session: the area instruments are an extra, never worth the live engine. */
 export const BANK_LIMIT_MS = 30_000
+/** Q765 (Pavel 2026-11-28: "when a game starts, the music starts playing with a piano, then changes to the actual instrument of the current location. can we avoid starting with the wrong instrument?"): a piece whose area wants an instrument from instruments.sf3 waits for that bank up to this long before it starts; only a slower (or failed) bank starts it on the piano, which then crossfades as before. */
+export const BANK_WAIT_MS = 8_000
 const TICK_MS = 2000
 
 /** The time (s) of a piece's first note: the recordings start there. */
@@ -66,6 +68,10 @@ export function createLiveMusic(ctx: AudioContext, bus: AudioNode, base: string,
   let want = false, playing = false, ready = false, dead = false, failed = false, destroyed = false
   let cur: string | null = null, at = 0, token = 0, timer = 0, first = 0
   let hasBank = false // (instruments.sf3 loaded)
+  let bankSettled: () => void = () => {}
+  const bankDone = new Promise<void>((res) => { bankSettled = res }) // (Q765: resolves when instruments.sf3 has loaded, failed or timed out)
+  let waitedOut = false // (Q765: a wait ran out once: later pieces start at once, on the piano until the bank arrives, so a hanging bank never silences every piece for BANK_WAIT_MS)
+  let wakeWait: (() => void) | undefined // (Q765: ends a running wait early: the area turned to the piano, which needs no bank)
   let wantArea: MusicArea = 'piano', shown: MusicArea = 'piano', fadeTo: MusicArea | null = null, fadeTimer = 0
   let layers: { a: number[]; b: number[] } = { a: [], b: [] }, front = 0 // (front: which layer sounds, 0 = a, 1 = b)
   let onChange: ((name: string | undefined, firstNote: number) => void) | undefined // (the load that waits for the sequencer's `songChange`: it takes only its own piece's announcement)
@@ -160,9 +166,9 @@ export function createLiveMusic(ctx: AudioContext, bus: AudioNode, base: string,
     })
     q.eventHandler.addEvent('midiError', 'shift-music', () => { fail() }) // (a MIDI file the sequencer cannot parse: the live engine is given up)
     seq = q
-    void loadBank(s) // (Q350: not awaited: the music starts on the piano at once)
+    void loadBank(s) // (Q350: not awaited; Q765: a piece whose area wants a bank instrument waits for it up to BANK_WAIT_MS in load(), the piano area never waits)
   }
-  /** Q350: the four area instruments (1.1 MB), loaded AFTER the synth is ready, with their own timeout: the piano plays until they arrive (then the current area crossfades in), and a failure, a hang or a timeout only leaves the piano everywhere: never a failure of the live engine, never a delay of the first note. */
+  /** Q350: the four area instruments (1.1 MB), loaded AFTER the synth is ready, with their own timeout: the piano plays until they arrive (then the current area crossfades in), and a failure, a hang or a timeout only leaves the piano everywhere: never a failure of the live engine, never a delay of the first note beyond BANK_WAIT_MS (Q765). */
   const loadBank = async (s: WorkletSynthesizer): Promise<void> => {
     const g = runningGuard(BANK_LIMIT_MS, 'instruments.sf3 timed out')
     try {
@@ -174,7 +180,7 @@ export function createLiveMusic(ctx: AudioContext, bus: AudioNode, base: string,
       if (dead) return
       hasBank = true
       retarget(TUNING.music.areaFade)
-    } catch { /* piano only */ } finally { g.stop() }
+    } catch { /* piano only */ } finally { g.stop(); bankSettled() }
   }
   const guard = runningGuard(START_LIMIT_MS, 'live music start timed out')
   const started = Promise.race([init(), guard.limit])
@@ -215,6 +221,11 @@ export function createLiveMusic(ctx: AudioContext, bus: AudioNode, base: string,
         // the resume position is in recording seconds: the MIDI's own time is that plus the first note's (the recording starts at the first note), known once the sequencer has announced the song
         const firstNote = await changed.finally(() => { wait.stop(); if (onChange === mark) onChange = undefined })
         if (dead || mine !== token || !seq) return
+        if (wantArea !== 'piano' && !hasBank && !waitedOut) { // (Q765: the area's instrument is not here yet: wait for it a little rather than start on the piano)
+          const w = runningGuard(BANK_WAIT_MS, 'bank wait')
+          await Promise.race([bankDone, w.limit.catch(() => { waitedOut = true }), new Promise<void>((res) => { wakeWait = res })]).finally(() => { w.stop(); wakeWait = undefined })
+          if (dead || mine !== token || !seq) return
+        }
         stopFade(); front = 0 // (the channels of the new piece: the file's own note channels, else every melodic channel)
         layers = lay.a.length ? { a: lay.a, b: lay.b } : { a: [0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15], b: [] }
         snap(eff(wantArea)) // (the piece starts in the current area's instrument)
@@ -231,6 +242,7 @@ export function createLiveMusic(ctx: AudioContext, bus: AudioNode, base: string,
     },
     setArea(id, fadeS) {
       wantArea = id
+      if (id === 'piano') wakeWait?.()
       retarget(fadeS)
     },
     dispose() {
