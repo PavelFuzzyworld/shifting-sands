@@ -1,0 +1,23 @@
+// Q350 (Pavel, 2026-11-27): the area instruments of the live music (public/assets/music/instruments.sf3, played by spessasynth_lib next to piano.sf3): ONLY the melodic presets (bank 0) whose GM program numbers are listed,
+// cut out of FluidR3_GM, with the samples compressed to Ogg Vorbis like the piano (make-sf3.mjs). The game's: programs 46 (Orchestral Harp), 52 (Ahh Choir), 73 (Flute), 68 (Oboe) at quality 2 -> about 1 MB.
+// Usage: node tools/music/make-instruments.mjs FluidR3_GM.sf2 out.sf3 quality 46,52,73,68
+// The source: FluidR3_GM (MIT licence, Frank Wen 2000-2002, Toby Smithe 2008; credit only), the Debian package fluid-soundfont-gm 3.1-6 (usr/share/sounds/sf2/FluidR3_GM.sf2, 148 MB, never committed; its licence text is
+// public/assets/licenses/fluidr3.txt). The same SF2 renders the recorded area versions (tools/music/render-area.sh).
+// Needs spessasynth_core (comes with spessasynth_lib) and wasm-media-encoders (MIT, a devDependency).
+import { readFileSync, writeFileSync } from 'node:fs';
+import { SoundBankLoader } from 'spessasynth_core';
+import { createOggEncoder } from 'wasm-media-encoders';
+const [, , inp, out, q, progs] = process.argv;
+if (!inp || !out || q === undefined || !progs) { console.error('usage: node tools/music/make-instruments.mjs FluidR3_GM.sf2 out.sf3 quality 46,52,73,68'); process.exit(1); }
+const keep = new Set(progs.split(',').map(Number));
+const bank = SoundBankLoader.fromArrayBuffer(readFileSync(inp).buffer);
+// only the listed programs of bank 0 stay (no drum kit, no variation banks); the bank has no program 0, so the piano of piano.sf3 is never shadowed
+for (const p of [...bank.presets]) if (p.isGMGSDrum || p.bankMSB !== 0 || p.bankLSB > 0 || !keep.has(p.program)) bank.deletePreset(p);
+bank.removeUnusedElements();
+console.log('kept', bank.presets.map((p) => p.program + ' ' + p.name).join(' | '), 'samples', bank.samples.length);
+const enc = await createOggEncoder();
+const encode = async (pcm, rate) => { enc.configure({ channels: 1, sampleRate: rate, vbrQuality: Number(q) }); const a = enc.encode([pcm]).slice(); const b = enc.finalize().slice(); const o = new Uint8Array(a.length + b.length); o.set(a); o.set(b, a.length); return o; };
+await bank.setSampleFormat({ format: 'compressed', compressionFunction: encode });
+const buf = bank.writeSF2({});
+writeFileSync(out, new Uint8Array(buf));
+console.log(out, (buf.byteLength / 1e6).toFixed(2), 'MB');

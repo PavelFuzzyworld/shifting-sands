@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { audioMix, crunchFor, quietShip, quietWorld, stepQuiet, masterGain, musicGain, chooseMusicEngine, nextTrack, thumpFor, type AudioIn } from '../src/audio/mix.ts'
+import { audioMix, crunchFor, quietShip, quietWorld, stepQuiet, masterGain, musicGain, chooseMusicEngine, musicFile, nextTrack, thumpFor, type AudioIn } from '../src/audio/mix.ts'
 import { existsSync } from 'node:fs'
 import { TRACKS } from '../src/content/about.ts'
 import { buildHash, resolveShip } from '../src/sim/collision.ts'
@@ -124,6 +124,19 @@ describe('music playlist (Q350 first step)', () => {
     for (const s of stems) expect(existsSync(`public/assets/music/${s}.mid`), `${s}.mid`).toBe(true)
     expect(existsSync('public/assets/music/piano.sf3')).toBe(true)
     expect(existsSync('public/assets/licenses/spessasynth.txt')).toBe(true)
+    // Q350 regional music: each piece also exists on harp, choir, flute and oboe (Ogg only: no .m4a), one soundfont holds those four instruments, and FluidR3's licence text ships
+    for (const s of stems) for (const i of ['harp', 'choir', 'flute', 'oboe']) {
+      expect(existsSync(`public/assets/music/${s}.${i}.ogg`), `${s}.${i}.ogg`).toBe(true)
+      expect(existsSync(`public/assets/music/${s}.${i}.m4a`), `${s}.${i}.m4a (there is none on purpose)`).toBe(false)
+    }
+    expect(existsSync('public/assets/music/instruments.sf3')).toBe(true)
+    expect(existsSync('public/assets/licenses/fluidr3.txt')).toBe(true)
+  })
+  it('musicFile (Q350): the piano is the plain file, the area versions are .ogg only, the m4a path is piano everywhere', () => {
+    expect(musicFile('reverie', 'piano', 'ogg')).toBe('reverie.ogg')
+    expect(musicFile('reverie', 'piano', 'm4a')).toBe('reverie.m4a')
+    expect(musicFile('reverie', 'harp', 'ogg')).toBe('reverie.harp.ogg')
+    expect(musicFile('reverie', 'oboe', 'm4a')).toBe('reverie.m4a')
   })
 })
 

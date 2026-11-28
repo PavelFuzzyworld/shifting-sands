@@ -271,6 +271,7 @@ import { directionAt, legDashes, pointAt, worldSeedFor, type Route } from './sim
 import { fovForSpeed, smoothFov } from './sim/fov.ts'
 import { crunchPulse, hitPulse, shipFeel, shipMotion } from './input/shipHaptics.ts'
 import { createAudio } from './audio/engine.ts'
+import { MUSIC_HOME, areaInstrument, newMusicAreaState, seedMusicArea, stepMusicArea } from './sim/musicArea.ts'
 import { menuSound, newUiSoundState, uiGain, uiSoundFor, type UiSound } from './audio/uiSounds.ts'
 import { audioMix, crunchFor, masterGain, musicGain, quietShip, quietWorld, stepQuiet, thumpFor, type AudioMix } from './audio/mix.ts'
 import { createHaptics, type Actuator } from './input/haptics.ts'
@@ -5781,6 +5782,21 @@ function updateShipLanternsNow(dt: number): void {
 
 /** One tick, timed for the performance monitor (the update time counts toward the frame's CPU time). */
 function gameUpdate(): void { updateBegin(); cursorWant = ''; setPointerHold(false) /* (Q680: set again by a menu whose row a finger / the mouse holds) */; gameUpdateBody(); setCursor(cursorFor(cursorWant)); uiSync(); updateEnd() }
+/** Q350 regional music (Pavel, 2026-11-27): the instrument of the area under the ship, with the hold that keeps a border from flickering (src/sim/musicArea.ts). The area is looked up twice a second at most (a wall clock, so it runs while the game is paused too); the title screen and a world without terrain are the dunes of home. */
+const musicAreaState = newMusicAreaState()
+let musicAreaAt = performance.now() / 1000, musicAreaAcc = 0
+let musicAreaWorld: World | null = null // (the world the area state follows: null = the title screen / no terrain = home)
+function updateMusicArea(): void {
+  const now = performance.now() / 1000
+  musicAreaAcc += Math.min(1, Math.max(0, now - musicAreaAt)); musicAreaAt = now // (a long stall counts as one second at most)
+  if (musicAreaAcc < 0.5) return
+  const dt = musicAreaAcc
+  musicAreaAcc = 0
+  const live = world && !titleUp && !TERRAIN_DUNES() ? world : null
+  const target = live ? areaInstrument(SEED, sim.x, sim.z) : MUSIC_HOME
+  if (live !== musicAreaWorld) { musicAreaWorld = live; seedMusicArea(musicAreaState, target) } // (a world has just loaded, or the title screen was left: start in the ground's own instrument, no 6 s of harp first)
+  audio.setMusicArea(stepMusicArea(musicAreaState, target, dt))
+}
 function gameUpdateBody(): void {
   // LittleJS calls gameUpdate at a fixed 60 Hz, so one update = one sim tick.
   uiRestore()
@@ -5924,6 +5940,7 @@ function gameUpdateBody(): void {
   audio.setUi(uiGain(settings, document.hidden))
   audio.setMusicOff(settings.musicOff)
   audio.setMusicEngine(settings.musicEngine) // (Q349 S2: switches at the same piece and position when the Music engine row changes)
+  updateMusicArea()
   audio.setMusic(musicGain(settings, document.hidden)) // (Q333: also while paused and on the map)
   audio.setMaster(audioMasterNow = masterGain(settings, pause.paused || questsOpen || titleUp, pause.map, document.hidden)) // (also while paused: the master ramps to 0)
   if (!soundToasted && feelT > 1 && (settings.soundOn || settings.musicOn) && audio.state() === 'locked' && devices.last === 'pad') { soundToasted = true; notify('Sound: click, tap or press a key to start', 4) } // a pad press is no user gesture: say how to start it, once

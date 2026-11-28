@@ -117,3 +117,8 @@ export function chooseMusicEngine(setting: MusicEngineMode, device: { mobile: bo
   if (setting === 'auto') return device.mobile ? 'recorded' : 'live'
   return setting
 }
+
+/** Q350 (Pavel, 2026-11-27): the file name of a recorded piece in an instrument's version: the piano is the plain <stem>.ogg / .m4a; the area instruments exist as <stem>.<instrument>.ogg only (no .m4a: an Ogg-less browser plays the piano everywhere). */
+export function musicFile(stem: string, area: string, ext: 'ogg' | 'm4a'): string {
+  return area === 'piano' || ext === 'm4a' ? `${stem}.${ext}` : `${stem}.${area}.ogg`
+}

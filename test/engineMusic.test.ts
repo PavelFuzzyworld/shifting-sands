@@ -2,12 +2,13 @@
 // the choice at start, the hand-over at the same piece and position, a live failure handing over for good (liveFailed sticks), and unlock() starting again when a failed hand-over left no backend.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-interface FakeLive { kind: 'live'; hooks: { onEnded(): void; onTick(): void; onFail(): void }; stemNow: string | null; at: number; want: boolean; isHeard: boolean; disposed: boolean; loads: [string, number][] }
-const h = vi.hoisted(() => ({ lives: [] as unknown[], audios: [] as unknown[], audioThrows: false }))
+interface FakeLive { kind: 'live'; hooks: { onEnded(): void; onTick(): void; onFail(): void }; stemNow: string | null; at: number; want: boolean; isHeard: boolean; disposed: boolean; loads: [string, number][]; areas: [string, number][] }
+const h = vi.hoisted(() => ({ lives: [] as unknown[], audios: [] as unknown[], audioThrows: false, noOgg: false, refuse: false }))
 vi.mock('../src/audio/liveMusic.ts', () => ({
   createLiveMusic: (_c: unknown, _b: unknown, _base: string, hooks: FakeLive['hooks']) => {
-    const f: FakeLive & Record<string, unknown> = { kind: 'live', hooks, stemNow: null, at: 0, want: false, isHeard: false, disposed: false, loads: [] }
+    const f: FakeLive & Record<string, unknown> = { kind: 'live', hooks, stemNow: null, at: 0, want: false, isHeard: false, disposed: false, loads: [], areas: [] }
     Object.assign(f, {
+      setArea: (id: string, fadeS: number) => { f.areas.push([id, fadeS]) },
       busy: () => false, stem: () => f.stemNow, time: () => f.at, paused: () => !f.want, heard: () => f.isHeard,
       load: (s: string, t = 0) => { f.stemNow = s; f.at = t; f.loads.push([s, t]) },
       play: () => { f.want = true }, pause: () => { f.want = false }, dispose: () => { f.disposed = true },
@@ -18,20 +19,25 @@ vi.mock('../src/audio/liveMusic.ts', () => ({
 }))
 import { createAudio } from '../src/audio/engine.ts'
 import { encodeMusicResume } from '../src/audio/mix.ts'
+import { TUNING } from '../src/sim/tuning.ts'
 
 class FakeAudio {
-  src = ''; paused = true; ended = false; currentTime = 0; duration = 100; preload = ''
+  src = ''; paused = true; ended = false; currentTime = 0; duration = 100; preload = ''; muted = false
   private ls: Record<string, ((...a: unknown[]) => void)[]> = {}
   constructor() { if (h.audioThrows) throw new Error('no audio'); h.audios.push(this) }
-  canPlayType() { return 'probably' }
-  addEventListener(t: string, f: (...a: unknown[]) => void) { (this.ls[t] ??= []).push(f) }
+  canPlayType() { return h.noOgg ? '' : 'probably' }
+  addEventListener(t: string, f: (...a: unknown[]) => void, o?: { signal?: AbortSignal }) {
+    (this.ls[t] ??= []).push(f)
+    o?.signal?.addEventListener('abort', () => { this.ls[t] = (this.ls[t] ?? []).filter((x) => x !== f) }) // (an aborted signal removes the listener, like a browser)
+  }
+  count(t: string): number { return (this.ls[t] ?? []).length }
   fire(t: string) { for (const f of [...(this.ls[t] ?? [])]) f() }
-  async play() { this.paused = false }
+  async play() { if (h.refuse && this.src.includes('.flute.')) throw new Error('refused'); this.paused = false }
   pause() { this.paused = true }
   removeAttribute() { this.src = '' }
   load() {}
 }
-const param = () => ({ value: 0, setTargetAtTime() {}, setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {} })
+const param = () => ({ value: 0, cancelScheduledValues() {}, setTargetAtTime() {}, setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {} })
 const node = () => ({ gain: param(), frequency: param(), Q: param(), playbackRate: param(), type: '', buffer: null, loop: false, connect() {}, disconnect() {}, start() {}, stop() {}, onended: null })
 class FakeCtx {
   state = 'running'; sampleRate = 48000; destination = node(); currentTime = 0
@@ -45,7 +51,7 @@ const lives = (): FakeLive[] => h.lives as FakeLive[]
 const audios = (): FakeAudio[] => h.audios as FakeAudio[]
 
 beforeEach(() => {
-  h.lives.length = 0; h.audios.length = 0; h.audioThrows = false; store.clear()
+  h.lives.length = 0; h.audios.length = 0; h.audioThrows = false; h.noOgg = false; h.refuse = false; store.clear()
   vi.stubGlobal('AudioContext', FakeCtx); vi.stubGlobal('AudioWorkletNode', class {}); vi.stubGlobal('Audio', FakeAudio)
   vi.stubGlobal('document', { hidden: false })
   vi.stubGlobal('sessionStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, v) } })
@@ -54,7 +60,7 @@ beforeEach(() => {
 })
 afterEach(() => { vi.unstubAllGlobals() })
 
-const mk = (mobile = false) => createAudio('./', ['a', 'b', 'c'], mobile)
+const mk = (mobile = false) => { const a = createAudio('./', ['a', 'b', 'c'], mobile); a.setMusicArea('piano'); return a } // (these tests are about the engines: the plain piano files; the areas have their own describe below)
 
 describe('the music hand-over (Q349 S2)', () => {
   it('Auto starts the live engine on a desktop and the recordings on a phone; Recorded and an insecure page never go live', () => {
@@ -62,14 +68,14 @@ describe('the music hand-over (Q349 S2)', () => {
     expect(lives()).toHaveLength(1); expect(audios()).toHaveLength(0); expect(lives()[0]!.loads).toEqual([['a', 0]]); expect(lives()[0]!.want).toBe(true)
     lives().length = 0
     const p = mk(true); p.setMusic(0.5); p.unlock()
-    expect(lives()).toHaveLength(0); expect(audios()).toHaveLength(1)
+    expect(lives()).toHaveLength(0); expect(audios()).toHaveLength(2)
     audios().length = 0
     const r = mk(); r.setMusicEngine('recorded'); r.setMusic(0.5); r.unlock()
-    expect(lives()).toHaveLength(0); expect(audios()).toHaveLength(1)
+    expect(lives()).toHaveLength(0); expect(audios()).toHaveLength(2)
     audios().length = 0
     ;(globalThis as { isSecureContext?: boolean }).isSecureContext = false
     const i = mk(); i.setMusicEngine('live'); i.setMusic(0.5); i.unlock()
-    expect(lives()).toHaveLength(0); expect(audios()).toHaveLength(1)
+    expect(lives()).toHaveLength(0); expect(audios()).toHaveLength(2)
   })
   it('a reload resumes the saved piece and position (recording seconds) on the live engine', () => {
     store.set('shifting-sands:music:v1', encodeMusicResume('b', 42.5))
@@ -105,7 +111,7 @@ describe('the music hand-over (Q349 S2)', () => {
     expect(el.src).toMatch(/c\.ogg$/); el.fire('loadedmetadata'); expect(el.currentTime).toBe(33)
     a.setMusicEngine('recorded'); a.setMusicEngine('live')
     expect(lives()).toHaveLength(1) // (no second synth)
-    expect(audios()).toHaveLength(1)
+    expect(audios()).toHaveLength(2) // (one recorded backend: its elements A and B)
   })
   it('a late message of a handed-over live backend does not touch the playlist', () => {
     const a = mk(); a.setMusic(0.5); a.unlock()
@@ -126,8 +132,214 @@ describe('the music hand-over (Q349 S2)', () => {
     store.set('shifting-sands:music:v1', encodeMusicResume('b', 7))
     h.audioThrows = false
     a.unlock()
-    expect(audios()).toHaveLength(1); expect(audios()[0]!.src).toMatch(/b\.ogg$/)
+    expect(audios()).toHaveLength(2); expect(audios()[0]!.src).toMatch(/b\.ogg$/)
     audios()[0]!.fire('loadedmetadata'); expect(audios()[0]!.currentTime).toBe(7)
     expect(lives()).toHaveLength(1) // (liveFailed stuck: recorded, not a new synth)
+  })
+})
+
+// Q350 regional music: the engine passes the area to the backend; the recorded backend crossfades two <audio> elements.
+const mkArea = (mobile = true) => createAudio('./', ['a', 'b', 'c'], mobile) // (no setMusicArea: the default area is the dunes of home, the harp)
+/** Starts a recorded engine playing piece 'a' and lets the first play() finish. */
+async function recorded(area?: 'piano' | 'harp' | 'choir' | 'flute' | 'oboe'): Promise<{ a: ReturnType<typeof mkArea>; main: FakeAudio; spare: FakeAudio }> {
+  const a = mkArea()
+  if (area) a.setMusicArea(area)
+  a.setMusic(0.5); a.unlock()
+  await vi.advanceTimersByTimeAsync(0)
+  return { a, main: audios()[0]!, spare: audios()[1]! }
+}
+const advance = async (ms: number): Promise<void> => { await vi.advanceTimersByTimeAsync(ms) }
+
+describe('regional music: the engine (Q350)', () => {
+  beforeEach(() => { vi.useFakeTimers() })
+  afterEach(() => { vi.useRealTimers() })
+
+  it('the live backend gets the area when it is made (before its first piece) and every change after, with the crossfade time; the same area is not sent twice', () => {
+    const a = createAudio('./', ['a', 'b', 'c'], false)
+    a.setMusicArea('flute'); a.setMusic(0.5); a.unlock()
+    const live = lives()[0]!
+    expect(live.areas).toEqual([['flute', 0]]) // (at once: the piece starts in it)
+    a.setMusicArea('flute')
+    a.setMusicArea('oboe')
+    expect(live.areas.at(-1)).toEqual(['oboe', TUNING.music.areaFade]); expect(live.areas).toHaveLength(2)
+    a.setMusicEngine('recorded') // (the other backend starts in the current area as well)
+    expect(audios()[0]!.src).toMatch(/\/a\.oboe\.ogg$/)
+  })
+  it('before any gesture nothing is made or changed', () => {
+    const a = mkArea(); a.setMusicArea('choir'); a.setMusicArea('oboe')
+    expect(audios()).toHaveLength(0); expect(lives()).toHaveLength(0)
+  })
+  it('recorded: a piece starts directly in the area\'s version, and so does the next one', async () => {
+    const { a, main } = await recorded('harp')
+    expect(main.src).toMatch(/\/a\.harp\.ogg$/); expect(a.musicPlaying()).toBe('a') // (Now playing: the piece, whatever the instrument)
+    expect(a.nextMusic()).toBe('b')
+    expect(main.src).toMatch(/\/b\.harp\.ogg$/)
+  })
+  it('recorded: a change crossfades to the area version at the same spot; one element is left playing, the old one released', async () => {
+    const { a, main, spare } = await recorded('piano')
+    main.currentTime = 33.5
+    a.setMusicArea('flute')
+    expect(spare.src).toMatch(/\/a\.flute\.ogg$/)
+    spare.fire('loadedmetadata'); await advance(0) // (loaded: it starts at the main one's spot)
+    expect(spare.paused).toBe(false); expect(spare.currentTime).toBe(33.5)
+    spare.fire('seeked') // (in place: the fade starts)
+    expect(main.paused).toBe(false) // (both play during the fade)
+    expect(a.musicPlaying()).toBe('a')
+    await advance(TUNING.music.areaFade * 1000 + 500)
+    expect(main.paused).toBe(true); expect(main.src).toBe('') // (the old element is released)
+    expect(spare.paused).toBe(false); expect(a.musicPlaying()).toBe('a')
+    spare.currentTime = 80
+    expect(a.nextMusic()).toBe('b') // (the roles swapped: the spare is the main element now, one element per piece)
+    expect(spare.src).toMatch(/\/b\.flute\.ogg$/); expect(audios()).toHaveLength(2)
+    a.setMusicArea('oboe') // (and back the other way)
+    expect(main.src).toMatch(/\/b\.oboe\.ogg$/)
+  })
+  it('recorded: when the music is paused the version is swapped in place, the position kept; play goes on in it', async () => {
+    const { a, main, spare } = await recorded('piano')
+    main.currentTime = 12; a.setMusic(0) // (Music off pauses where it is)
+    expect(main.paused).toBe(true)
+    a.setMusicArea('choir')
+    expect(main.src).toMatch(/\/a\.choir\.ogg$/); expect(spare.src).not.toMatch(/choir/) // (no second element needed)
+    main.fire('loadedmetadata'); expect(main.currentTime).toBe(12)
+    a.setMusic(0.5); expect(main.paused).toBe(false)
+  })
+  it('recorded: a pause in the middle of the fade drops it: the old version stays, and plays in the area version once it is wanted again', async () => {
+    const { a, main, spare } = await recorded('piano')
+    a.setMusicArea('flute'); spare.fire('loadedmetadata'); await advance(0)
+    a.setMusic(0) // (the pause)
+    expect(spare.src).toBe(''); expect(main.src).toMatch(/\/a\.ogg$/); expect(main.paused).toBe(true)
+    await advance(10000)
+    expect(main.src).toMatch(/\/a\.ogg$/) // (the dropped fade's timer does not swap anything)
+    a.setMusic(0.5); await advance(0)
+    expect(main.src).toMatch(/\/a\.flute\.ogg$/); expect(main.paused).toBe(false)
+  })
+  it('recorded: a missing area file stays on the current version (and is not tried again for the next pieces)', async () => {
+    const { a, main, spare } = await recorded('piano')
+    a.setMusicArea('flute')
+    spare.fire('error')
+    expect(spare.src).toBe(''); expect(main.src).toMatch(/\/a\.ogg$/); expect(main.paused).toBe(false)
+    await advance(10000)
+    expect(main.src).toMatch(/\/a\.ogg$/)
+    a.nextMusic(); expect(main.src).toMatch(/\/b\.ogg$/) // (flute is left out: the piano version)
+    a.setMusicArea('oboe'); expect(audios()[1]!.src).toMatch(/\/b\.oboe\.ogg$/) // (another instrument is still tried)
+  })
+  it('recorded: an area version that fails when the piece starts in it falls back to the piano version at the same place', async () => {
+    store.set('shifting-sands:music:v1', encodeMusicResume('b', 42.5))
+    const a = mkArea(); a.setMusicArea('choir'); a.setMusic(0.5); a.unlock()
+    const main = audios()[0]!
+    expect(main.src).toMatch(/\/b\.choir\.ogg$/)
+    main.fire('error')
+    expect(main.src).toMatch(/\/b\.ogg$/); main.fire('loadedmetadata'); expect(main.currentTime).toBe(42.5)
+  })
+  it('recorded: a refused play() of the second element (iOS outside a gesture) keeps the current version', async () => {
+    h.refuse = true
+    const { a, main, spare } = await recorded('piano')
+    a.setMusicArea('flute'); spare.fire('loadedmetadata'); await advance(0)
+    expect(main.src).toMatch(/\/a\.ogg$/); expect(main.paused).toBe(false); expect(spare.src).toBe('')
+    await advance(10000)
+    expect(main.src).toMatch(/\/a\.ogg$/)
+  })
+  it('recorded on the .m4a path (no Ogg): areas are ignored, the piano plays everywhere', async () => {
+    h.noOgg = true
+    const { a, main, spare } = await recorded('harp')
+    expect(main.src).toMatch(/\/a\.m4a$/)
+    a.setMusicArea('flute'); a.setMusicArea('oboe')
+    expect(main.src).toMatch(/\/a\.m4a$/); expect(spare.src).toBe(''); expect(a.nextMusic()).toBe('b'); expect(main.src).toMatch(/\/b\.m4a$/)
+  })
+  it('recorded: an .ogg failure of the piano version is still the playlist\'s .m4a fallback (older iOS)', async () => {
+    const { main } = await recorded('piano')
+    main.fire('error') // (the piano .ogg itself: older iOS)
+    expect(main.src).toMatch(/\/a\.m4a$/)
+  })
+  it('recorded: the end of a piece during a fade drops the fade and moves on to the next piece in the area\'s version', async () => {
+    const { a, main, spare } = await recorded('piano')
+    a.setMusicArea('flute'); spare.fire('loadedmetadata'); await advance(0)
+    main.ended = true; main.fire('ended')
+    expect(main.src).toMatch(/\/b\.flute\.ogg$/); expect(spare.src).toBe('')
+  })
+  it('recorded: a change DURING a started fade completes it, then loads the new version into the element that is heard (never the released one)', async () => {
+    const { a, main, spare } = await recorded('piano')
+    a.setMusicArea('flute'); spare.fire('loadedmetadata'); await advance(0); spare.fire('seeked') // (the fade to flute has started)
+    spare.currentTime = 40
+    a.setMusicArea('oboe') // (a change in the middle: the flute becomes the main element at once, the oboe fades in on the other)
+    expect(spare.src).toMatch(/\/a\.flute\.ogg$/); expect(main.src).toMatch(/\/a\.oboe\.ogg$/)
+    main.fire('loadedmetadata'); await advance(0); main.fire('seeked')
+    await advance(TUNING.music.areaFade * 1000 + 500)
+    expect(main.src).toMatch(/\/a\.oboe\.ogg$/); expect(main.paused).toBe(false); expect(spare.src).toBe('') // (the oboe plays, the flute is released)
+    expect(a.nextMusic()).toBe('b'); expect(main.src).toMatch(/\/b\.oboe\.ogg$/)
+  })
+  it('recorded: a pause during a started fade drops it; a change while paused swaps the heard element in place', async () => {
+    const { a, main, spare } = await recorded('piano')
+    a.setMusicArea('flute'); spare.fire('loadedmetadata'); await advance(0); spare.fire('seeked')
+    a.setMusic(0) // (the pause drops the fade: the old element stays the main one, paused)
+    expect(main.src).toMatch(/\/a\.ogg$/)
+    a.setMusicArea('oboe')
+    expect(main.src).toMatch(/\/a\.oboe\.ogg$/) // (paused: in place on the heard element)
+  })
+  it('recorded: the second element ending a few ms before the old one near the piece end is the piece\'s end: the next piece starts (no stuck music)', async () => {
+    const { a, main, spare } = await recorded('piano')
+    a.setMusicArea('flute'); spare.fire('loadedmetadata'); await advance(0); spare.fire('seeked')
+    spare.ended = true; spare.fire('ended')
+    expect(spare.src).toMatch(/\/b\.flute\.ogg$/) // (it became the main element, was found ended, and loaded the next piece in the area's version)
+    expect(main.src).toBe('')
+  })
+  it('recorded: no fade runs before the second element\'s seeked, and one that never comes drops the fade after 3 s', async () => {
+    const { a, main, spare } = await recorded('piano')
+    main.currentTime = 50
+    a.setMusicArea('flute'); spare.fire('loadedmetadata'); await advance(0)
+    expect(spare.currentTime).toBe(50)
+ await advance(2000)
+    expect(main.src).toMatch(/\/a\.ogg$/); expect(spare.src).toMatch(/flute/) // (no seeked yet: no fade has run)
+    await advance(2000)
+    expect(spare.src).toBe(''); expect(main.paused).toBe(false) // (3 s without a seeked: dropped)
+  })
+  it('recorded: a trailing spare is moved ahead once; if it is then within 0.1 s the fade runs', async () => {
+    const { a, main, spare } = await recorded('piano')
+    main.currentTime = 50
+    a.setMusicArea('flute'); spare.fire('loadedmetadata'); await advance(0)
+    main.currentTime = 50.2 // (the seek took 0.2 s: the spare, at 50, trails)
+    spare.fire('seeked')
+    expect(spare.currentTime).toBeGreaterThanOrEqual(50.2) // (moved ahead by the measured seek time, once)
+    await advance(1000)
+    expect(main.src).toMatch(/\/a\.ogg$/); expect(spare.src).toMatch(/flute/) // (the second 'seeked' has not come yet: no fade has run, none dropped)
+    spare.currentTime = 50.25; main.currentTime = 50.3; spare.fire('seeked') // (now within 0.1 s)
+    await advance(TUNING.music.areaFade * 1000 + 500)
+    expect(spare.src).toMatch(/\/a\.flute\.ogg$/); expect(main.src).toBe('')
+  })
+  it('recorded: a spare that is still more than 0.1 s off after the correction is dropped; the current version plays on', async () => {
+    const { a, main, spare } = await recorded('piano')
+    main.currentTime = 50
+    a.setMusicArea('flute'); spare.fire('loadedmetadata'); await advance(0)
+    main.currentTime = 50.5; spare.fire('seeked') // (corrected once)
+    main.currentTime = 51; spare.currentTime = 50.5; spare.fire('seeked') // (still 0.5 s off)
+    expect(spare.src).toBe(''); expect(main.src).toMatch(/\/a\.ogg$/); expect(main.paused).toBe(false)
+  })
+  it('recorded: a refused second element is remembered (no fetch on every area change) until the next gesture primes it again', async () => {
+    h.refuse = true
+    const { a, main, spare } = await recorded('piano')
+    a.setMusicArea('flute'); spare.fire('loadedmetadata'); await advance(0)
+    expect(spare.src).toBe('')
+    a.setMusicArea('oboe'); expect(spare.src).toBe('') // (not tried: no new file)
+    a.setMusicArea('choir'); expect(spare.src).toBe('')
+    h.refuse = false
+    a.unlock(); await advance(0) // (a gesture: primed again, the wanted version tried now)
+    expect(spare.src).toMatch(/\/a\.choir\.ogg$/)
+    expect(main.src).toMatch(/\/a\.ogg$/)
+  })
+  it('recorded: the fade\'s listeners are removed when it ends or is dropped (no closure left behind per area change)', async () => {
+    const { a, main, spare } = await recorded('piano')
+    const base = spare.count('seeked') + main.count('seeked'), meta = spare.count('loadedmetadata') + main.count('loadedmetadata')
+    for (const [area, el] of [['flute', spare], ['oboe', main], ['choir', spare]] as const) { // (three complete fades, the roles swapping)
+      a.setMusicArea(area); el.fire('loadedmetadata'); await advance(0); el.fire('seeked'); await advance(TUNING.music.areaFade * 1000 + 500)
+    }
+    a.setMusicArea('harp'); spare.fire('loadedmetadata'); main.fire('loadedmetadata'); await advance(0); a.setMusic(0) // (and one dropped by a pause)
+    expect(spare.count('seeked') + main.count('seeked')).toBe(base)
+    expect(spare.count('loadedmetadata') + main.count('loadedmetadata')).toBeLessThanOrEqual(meta)
+  })
+  it('recorded: gesture() does nothing when nothing was refused (no re-priming on every click)', async () => {
+    const { a, spare } = await recorded('piano')
+    spare.src = 'marker'
+    a.unlock(); a.unlock(); await advance(0)
+    expect(spare.src).toBe('marker'); expect(spare.muted).toBe(false)
   })
 })

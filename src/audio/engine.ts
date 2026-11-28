@@ -3,8 +3,9 @@
 // first user gesture (`unlock`), never at module load (iOS and Chrome keep it suspended until then; a gamepad press does not count as a gesture).
 import { TUNING } from '../sim/tuning.ts'
 import type { MusicEngineMode } from '../sim/musicEngine.ts'
+import type { MusicArea } from '../sim/musicArea.ts'
 import { createLiveMusic } from './liveMusic.ts'
-import { chooseMusicEngine, decodeMusicResume, encodeMusicResume, nextEnabledTrack, type AudioMix, type ThumpEvent } from './mix.ts'
+import { chooseMusicEngine, decodeMusicResume, encodeMusicResume, musicFile, nextEnabledTrack, type AudioMix, type ThumpEvent } from './mix.ts'
 import { UI_CLIP, UI_SOUNDS } from './uiSounds.ts'
 
 export type AudioState = 'locked' | 'running' | 'off'
@@ -31,6 +32,8 @@ export interface AudioOut {
   setMusicEngine(m: MusicEngineMode): void
   /** The pieces switched off (src/settings.ts musicOff): if the piece playing is one of them the next enabled piece starts; with every piece off no music plays (Music keeps its setting). Cheap to call every frame. */
   setMusicOff(off: readonly string[]): void
+  /** Q350 regional music (Pavel, 2026-11-27; src/sim/musicArea.ts): the instrument of the area under the ship. The piece keeps playing and crossfades to that instrument (TUNING.music.areaFade s, at the same spot); a piece that starts later starts in it. Cheap to call every frame. Nothing is played or changed before the first gesture has started the music. */
+  setMusicArea(id: MusicArea): void
   suspend(): void
   resume(): void
 }
@@ -48,8 +51,10 @@ const MUSIC_RESUME_KEY = 'shifting-sands:music:v1'
 const readResume = (): string | null => { try { return sessionStorage.getItem(MUSIC_RESUME_KEY) } catch { return null } }
 const writeResume = (text: string): void => { try { sessionStorage.setItem(MUSIC_RESUME_KEY, text) } catch { /* blocked storage: nothing kept */ } }
 
-/** The file stem of a music URL ('…/assets/music/reverie.ogg' -> 'reverie'), or null. */
-const stemOf = (src: string): string | null => /([\w-]+)\.(ogg|m4a)$/.exec(src)?.[1] ?? null
+/** The file stem of a music URL ('…/assets/music/reverie.ogg' or the area version 'reverie.harp.ogg' -> 'reverie'), or null. */
+const stemOf = (src: string): string | null => /([\w-]+)(?:\.(?:harp|choir|flute|oboe))?\.(?:ogg|m4a)$/.exec(src)?.[1] ?? null
+/** A silent 1-sample WAV: the spare <audio> element plays it once inside the first gesture so iOS lets it play later without one (Q350). */
+const SILENT_WAV = 'data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQIAAACAgA=='
 
 /** What plays one piece at a time (Q349 S2): the recorded files (`fileBackend`) or the live synth (src/audio/liveMusic.ts). Both play into the music bus and answer the same few questions, so the playlist, Music off, next and the reload-resume (below) do not care which one it is. */
 interface MusicBackend {
@@ -68,6 +73,10 @@ interface MusicBackend {
   load(stem: string, t?: number): void
   play(): void
   pause(): void
+  /** Q350: the instrument for the area under the ship, crossfaded over `fadeS` s (0 = at once); the piece and its position stay. A later load starts in it. */
+  setArea(id: MusicArea, fadeS: number): void
+  /** Q350: called on every user gesture (`unlock()`): the recorded backend uses it to try a refused second element again. Optional. */
+  gesture?(): void
   /** Releases it for good. */
   dispose(): void
 }
@@ -148,6 +157,7 @@ export function createAudio(base = './', playlist: readonly string[] = ['reverie
    *  refuses play() outside one); after that it is paused while Music is off (no Now Playing entry, no hold on a phone's audio session) and played again without a gesture. */
   let musicOff: readonly string[] = [], musicOffKey = ''
   let engineSetting: MusicEngineMode = 'auto', liveFailed = false
+  let area: MusicArea = 'harp' // (Q350: the instrument asked for; the dunes of home until the game says otherwise, src/sim/musicArea.ts MUSIC_HOME)
     const allOff = (): boolean => playlist.every((t) => musicOff.includes(t))
   const playMusic = (): void => {
     if (!music || allOff() || !music.paused() || music.busy() || document.hidden) return // (busy: a play() is in flight; or the piece ended and the 'ended' handler loads the next one: a play() now would restart the old one)
@@ -158,33 +168,159 @@ export function createAudio(base = './', playlist: readonly string[] = ['reverie
   /** The end of a piece (the playlist, Q350 first step): the next enabled one starts on the same backend, round and round. */
   const pieceEnded = (): void => { const t = nextEnabledTrack(playlist, music?.stem() ?? null, musicOff); if (t && music) { music.load(t); keep() } if (wantMusic > 0) playMusic() } // (keep: a reload right after the end goes on with the NEXT piece)
 
+  /** The recorded files. Q350 (Pavel, 2026-11-27): TWO <audio> elements (A and B, each made once with its own createMediaElementSource and gain node, roles swapped, never more) so that the piece can crossfade to its area version
+   *  (<stem>.<instrument>.ogg, rendered sample-aligned with the piano recording: tools/music/render-area.sh): the other element loads the area version, is started at the same currentTime, the two gains cross over TUNING.music.areaFade s
+   *  (equal power), then the old element is stopped and released. Ogg only: on the .m4a path (older iOS Safari) areas are ignored and the piano plays everywhere. A version that cannot be fetched or played stays out for the session
+   *  (`broken`) and the piano version plays instead; a refused play() of the second element (iOS outside a gesture) keeps the current version; the second element is primed inside the first gesture (a silent clip) so iOS allows it later. */
   const fileBackend = (c: AudioContext): MusicBackend => {
-    const el = new Audio()
-    let ext: 'ogg' | 'm4a' = el.canPlayType('audio/ogg; codecs=opus') ? 'ogg' : 'm4a'
-    let pending = false, savedAt = -1, dead = false, source: MediaElementAudioSourceNode | undefined
-    const url = (stem: string): string => `${base}assets/music/${stem}.${ext}`
-    el.preload = 'auto'
-    el.addEventListener('timeupdate', () => { const t = Math.floor(el.currentTime / 2); if (t !== savedAt) { savedAt = t; keep() } }) // (every 2 s of play)
-    el.addEventListener('emptied', () => { savedAt = -1 }) // (a new piece: its first save comes at once)
-    el.addEventListener('ended', () => { if (!dead) pieceEnded() })
-    // an .ogg that fails (older iOS Safari) switches the whole playlist to the .m4a files
-    el.addEventListener('error', () => { if (!dead && ext === 'ogg') { ext = 'm4a'; const stem = stemOf(el.src); if (stem) el.src = url(stem); if (wantMusic > 0) playMusic() } })
-    source = c.createMediaElementSource(el)
-    source.connect(musicBus!)
+    interface Slot { el: HTMLAudioElement; gain: GainNode; source: MediaElementAudioSourceNode }
+    const mkSlot = (): Slot => {
+      const el = new Audio(), gain = c.createGain(), source = c.createMediaElementSource(el)
+      el.preload = 'auto'
+      source.connect(gain); gain.connect(musicBus!)
+      return { el, gain, source }
+    }
+    const slots = [mkSlot(), mkSlot()]
+    let cur = 0
+    const main = (): Slot => slots[cur]!, spare = (): Slot => slots[1 - cur]!
+    let ext: 'ogg' | 'm4a' = main().el.canPlayType('audio/ogg; codecs=opus') ? 'ogg' : 'm4a'
+    let pending = false, savedAt = -1, dead = false, loadT = 0
+    let ver: MusicArea = 'piano', want: MusicArea = 'piano' // (ver: the version loaded in the main element; want: the area asked for)
+    const broken = new Set<MusicArea>()
+    let fade: { to: MusicArea; timer: number; started: boolean; stage: number; t0: number; ac: AbortController } | null = null
+    let spareRefused = false
+    const effective = (a: MusicArea): MusicArea => (ext === 'ogg' && !broken.has(a) ? a : 'piano')
+    const url = (stem: string, area: MusicArea): string => `${base}assets/music/${musicFile(stem, area, ext)}`
+    const seekWhenReady = (el: HTMLAudioElement, stem: string, t: number): void => {
+      if (t > 0) el.addEventListener('loadedmetadata', () => { if (stemOf(el.src) === stem && t < (el.duration || Infinity) - 1) el.currentTime = t }, { once: true })
+    }
+    /** Sets a slot's gain: at once, or (rampS > 0) from where it is now to `v` over rampS s. */
+    const setGain = (s: Slot, v: number, rampS = 0): void => {
+      const g = s.gain.gain, t = c.currentTime, now = g.value
+      g.cancelScheduledValues(t); g.setValueAtTime(rampS > 0 ? now : v, t)
+      if (rampS > 0) g.linearRampToValueAtTime(v, t + rampS)
+    }
+    const release = (s: Slot): void => { s.el.pause(); s.el.removeAttribute('src'); s.el.load() }
+    /** Drops a crossfade that has not completed: the spare is released and the main element plays on alone (its gain ramps back to full over 0.15 s, not a jump). */
+    const abortFade = (): void => {
+      if (!fade) return
+      clearTimeout(fade.timer); fade.ac.abort(); fade = null // (abort: the fade's listeners on the element go with it)
+      release(spare()); setGain(spare(), 0); setGain(main(), 1, 0.15)
+    }
+    /** The spare becomes the main element: the old one is released and the new one ramps to full gain over 0.15 s. If the new one has already played to its end (the spare ended a few ms before the old one near the piece end) the piece is over: the next one starts. */
+    const completeFade = (): void => {
+      if (!fade) return
+      const f = fade, old = main()
+      clearTimeout(f.timer); f.ac.abort(); fade = null
+      cur = 1 - cur; ver = f.to
+      release(old); setGain(old, 0); setGain(main(), 1, 0.15)
+      if (main().el.ended) pieceEnded()
+    }
+    /** Brings the sound to the wanted version: in place while the music is not playing (the position kept), else a crossfade over `fadeS` s. */
+    const settle = (fadeS: number): void => {
+      const stem = stemOf(main().el.src), target = effective(want)
+      if (!stem || main().el.ended) return // (nothing loaded: `load` starts in the wanted version; ended: the next piece does)
+      if (fade ? fade.to === target : ver === target) return
+      if (fade) { if (fade.started) completeFade(); else abortFade() }
+      const m = main() // (read AFTER completeFade: it swaps the roles; the new version must load into the element that is heard, not the released one)
+      if (m.el.ended || target === ver) return // (ended: completeFade found the piece over and moved on)
+      if (m.el.paused) { // not playing: swap the file under the playhead
+        const t = m.el.currentTime
+        m.el.src = url(stem, target); ver = target; loadT = t; seekWhenReady(m.el, stem, t)
+        return
+      }
+      if (spareRefused) return // (a refused play() of the second element: not tried again until the next gesture, `gesture` below, so a refusal does not re-fetch a file on every area change)
+      const sp = spare(), f: NonNullable<typeof fade> = { to: target, timer: 0, started: false, stage: 0, t0: 0, ac: new AbortController() }
+      fade = f
+      setGain(sp, 0)
+      sp.el.src = url(stem, target)
+      sp.el.addEventListener('loadedmetadata', () => {
+        if (fade !== f || dead) return
+        sp.el.currentTime = m.el.currentTime
+        sp.el.play().then(() => {
+          if (fade !== f || dead) return
+          f.stage = 1; f.t0 = performance.now()
+          sp.el.currentTime = m.el.currentTime // (it is running now: the same spot again; the 'seeked' below decides when the fade may start)
+          f.timer = setTimeout(() => { if (fade === f) abortFade() }, 3000) as unknown as number // (no 'seeked' in 3 s: give up, the current version plays on)
+        }).catch(() => { spareRefused = true; if (fade === f) abortFade() }) // (refused, e.g. Safari outside a gesture: the current version plays on)
+      }, { once: true, signal: f.ac.signal })
+      // The fade starts only once the second element sits at the playing one's spot: after the seek it trails by the seek time (tens of ms); it is moved ahead by that measured time ONCE (stage 2); the fade starts if the two are then within 0.1 s, else it is dropped
+      sp.el.addEventListener('seeked', () => {
+        if (fade !== f || dead || f.stage === 0 || f.started) return
+        const lag = (performance.now() - f.t0) / 1000, drift = m.el.currentTime - sp.el.currentTime // (drift > 0: the second one trails)
+        if (Math.abs(drift) > 0.03 && f.stage === 1) { f.stage = 2; f.t0 = performance.now(); sp.el.currentTime = m.el.currentTime + lag; return }
+        if (Math.abs(drift) > 0.1) { abortFade(); return }
+        f.started = true; clearTimeout(f.timer)
+        const t0 = c.currentTime, d = Math.max(0, fadeS), N = 8
+        for (const [slot, out] of [[m, true], [sp, false]] as const) {
+          const g = slot.gain.gain
+          g.cancelScheduledValues(t0); g.setValueAtTime(out ? 1 : 0, t0)
+          for (let i = 1; i <= N; i++) { const x = (i / N) * (Math.PI / 2); g.linearRampToValueAtTime(out ? Math.cos(x) : Math.sin(x), t0 + (d * i) / N) } // (equal power)
+        }
+        f.timer = setTimeout(completeFade, d * 1000 + 150) as unknown as number
+      }, { signal: f.ac.signal })
+    }
+    /** An area version that cannot be loaded or played is left out for the session; the piano version of the same piece goes on at the same place. */
+    const mainError = (): void => {
+      const m = main()
+      if (ver !== 'piano') {
+        const t = m.el.currentTime > 0 ? m.el.currentTime : loadT, stem = stemOf(m.el.src)
+        broken.add(ver); ver = 'piano'
+        if (stem) { m.el.src = url(stem, 'piano'); loadT = t; seekWhenReady(m.el, stem, t) }
+        if (wantMusic > 0) playMusic()
+        return
+      }
+      if (ext === 'ogg') { ext = 'm4a'; abortFade(); const stem = stemOf(m.el.src); if (stem) m.el.src = url(stem, 'piano'); if (wantMusic > 0) playMusic() }
+    }
+    for (const s of slots) {
+      const own = (): boolean => s === main()
+      s.el.addEventListener('timeupdate', () => { if (!own()) return; const t = Math.floor(s.el.currentTime / 2); if (t !== savedAt) { savedAt = t; keep() } }) // (every 2 s of play)
+      s.el.addEventListener('emptied', () => { if (own()) savedAt = -1 }) // (a new piece: its first save comes at once)
+      s.el.addEventListener('ended', () => { if (dead) return; if (own()) { abortFade(); pieceEnded() } else if (fade?.started) completeFade() }) // (the second one can end first, a few ms before the old one: then it is the piece's end)
+      // an .ogg that fails (older iOS Safari) switches the whole playlist to the .m4a files; an area version that fails is just left out
+      s.el.addEventListener('error', () => {
+        if (dead) return
+        if (own()) mainError()
+        else if (fade) { broken.add(fade.to); abortFade() }
+      })
+    }
+    /** Plays the second element's silent clip once so iOS allows it to play later; call inside a gesture. */
+    const prime = (): Promise<void> => {
+      const sp = spare()
+      sp.el.muted = true; sp.el.src = SILENT_WAV
+      return sp.el.play().then(() => { sp.el.pause() }).catch(() => {}).finally(() => { sp.el.muted = false })
+    }
+    if (ext === 'ogg') void prime() // (priming the second element inside the gesture that made this backend: see above)
+    setGain(main(), 1); setGain(spare(), 0)
     return {
       kind: 'recorded',
-      stem: () => stemOf(el.src),
-      time: () => el.currentTime,
-      paused: () => el.paused,
-      heard: () => !el.paused,
-      busy: () => pending || el.ended,
+      stem: () => stemOf(main().el.src),
+      time: () => main().el.currentTime,
+      paused: () => main().el.paused,
+      heard: () => !main().el.paused,
+      busy: () => pending || main().el.ended,
       load(stem, t = 0) {
-        el.src = url(stem)
-        if (t > 0) el.addEventListener('loadedmetadata', () => { if (stemOf(el.src) === stem && t < (el.duration || Infinity) - 1) el.currentTime = t }, { once: true })
+        abortFade()
+        const m = main()
+        ver = effective(want); loadT = t
+        m.el.src = url(stem, ver)
+        seekWhenReady(m.el, stem, t)
       },
-      play() { pending = true; void el.play().catch(() => {}).finally(() => { pending = false }) },
-      pause() { el.pause() },
-      dispose() { dead = true; el.pause(); el.removeAttribute('src'); el.load(); source?.disconnect() },
+      play() {
+        settle(0) // (a swap in place when the wanted version changed while it was paused; never a crossfade: it is not playing)
+        pending = true; void main().el.play().catch(() => {}).finally(() => { pending = false })
+      },
+      pause() { abortFade(); main().el.pause() },
+      setArea(id, fadeS) { want = id; settle(fadeS) },
+      gesture() { // a user gesture: a refused second element is primed again and the wanted version is tried now
+        if (!spareRefused || dead || fade) return
+        spareRefused = false
+        void prime().then(() => { if (!dead && !fade) settle(TUNING.music.areaFade) })
+      },
+      dispose() {
+        dead = true; clearTimeout(fade?.timer)
+        for (const s of slots) { s.el.pause(); s.el.removeAttribute('src'); s.el.load(); s.source.disconnect(); s.gain.disconnect() }
+      },
     }
   }
   /** The live backend made by `makeBackend` (at most one; destroyed, not kept, when the recordings take over: spessasynth has no cheap pause, a paused synth still renders every audio block, and a kept one would cost CPU for the whole session; switching back loads the 3 MB soundfont again from the browser's cache). */
@@ -199,8 +335,9 @@ export function createAudio(base = './', playlist: readonly string[] = ['reverie
   }
   const pickEngine = (): 'live' | 'recorded' => (liveFailed ? 'recorded' : chooseMusicEngine(engineSetting, { mobile, worklet: typeof AudioWorkletNode !== 'undefined' && window.isSecureContext }))
   const makeBackend = (c: AudioContext, kind: 'live' | 'recorded'): MusicBackend => {
-    if (kind === 'recorded') return fileBackend(c)
-    return (liveBackend = createLiveMusic(c, musicBus!, base, liveHooks()))
+    const b = kind === 'recorded' ? fileBackend(c) : (liveBackend = createLiveMusic(c, musicBus!, base, liveHooks()))
+    b.setArea(area, 0) // (Q350: before its first load, so the piece starts in the current area's instrument)
+    return b
   }
   /** Hands the piece over to the other backend at the same position (the setting changed, or the live synth failed). The new backend is made BEFORE the old one is touched: if it cannot be made the old one plays on
    *  (a failed live synth is gone either way: then there is no music until the next gesture, when `unlock()` starts it again). Positions are recording seconds in both (src/audio/liveMusic.ts `time`). */
@@ -256,6 +393,7 @@ export function createAudio(base = './', playlist: readonly string[] = ['reverie
           s.connect(ctx.destination); s.start()
         }
         if (ctx.state !== 'running') void ctx.resume().catch(() => {})
+        music?.gesture?.()
         if (!music) startMusic(ctx) // (a failed hand-over left no backend: the gesture starts one again, at the saved piece and position)
         if (wantMusic > 0) playMusic() // (a refused first play is retried on the next gesture)
       } catch { unavailable = true }
@@ -296,6 +434,11 @@ export function createAudio(base = './', playlist: readonly string[] = ['reverie
       const next = nextEnabledTrack(playlist, cur, musicOff)!
       music.load(next)
       if (wantMusic > 0) playMusic()
+    },
+    setMusicArea(id) {
+      if (id === area) return
+      area = id
+      music?.setArea(id, TUNING.music.areaFade)
     },
     musicPlaying() {
       if (!music || allOff() || !music.heard() || wantMusic <= 0 || ctx?.state !== 'running') return null
