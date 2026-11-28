@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { decodeStorms, encodeStorms, newStorms, sceneStorms, spawnStormComing, spawnStormOnTop, stepStorms, stormArrival, stormGrowth, stormInSight, stormMarks, stormRadius, stormStrengthAt, stormToWarn, stormWallPuffs, warnSeconds, type Puff, type Storm, type Storms } from '../src/sim/storms.ts'
+import { decodeStorms, encodeStorms, newStorms, sceneStorms, withRegion, spawnStormComing, spawnStormOnTop, stepStorms, stormArrival, stormGrowth, stormInSight, stormMarks, stormRadius, stormStrengthAt, stormToWarn, stormWallPuffs, warnSeconds, type Puff, type Storm, type Storms } from '../src/sim/storms.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 
 const K = TUNING.storms
@@ -224,12 +224,111 @@ describe('storms: the wall', () => {
     const r = stormWallPuffs(st, cam, 0, 10, K.wallPuffs, out)
     expect(r).toBe(out)
     expect(r.length).toBe(K.wallPuffs)
-    for (const p of r) { expect(p.x).toBeGreaterThan(cam); expect(p.x).toBeLessThan(0.1); expect(p.y).toBeGreaterThan(10); expect(p.alpha).toBeGreaterThan(0) }
+    for (const p of r) { expect(p.x).toBeGreaterThan(cam - 40); expect(p.x).toBeLessThan(0.1); expect(p.y).toBeGreaterThan(10); expect(p.alpha).toBeGreaterThan(0) }
     const first = r[0]
     stormWallPuffs(st, cam, 0, 10, K.wallPuffs, out)
     expect(out[0]).toBe(first)
     expect(stormWallPuffs(st, 0, 0, 0, K.wallPuffs, out).length).toBe(0)
     expect(stormWallPuffs(st, -(K.wallRange + s.radius * 3), 0, 0, K.wallPuffs, out).length).toBe(0)
+  })
+})
+
+describe('storms: the wall seen from outside (Q558 S1 / Q580)', () => {
+  const base = (): { st: Storms; s: Storm; cam: number } => { const s = mk({ age: 150, life: 400 }); return { st: withStorm(s), s, cam: -(s.radius * K.elong + 600) } }
+  const keep = (a: readonly Puff[]): Puff[] => a.map((p) => ({ ...p }))
+  it('more, taller rows than before: wallRows rows, the heights climb with the row, shades differ (dark foot, light top)', () => {
+    const { st, cam } = base()
+    const r = stormWallPuffs(st, cam, 0, 10, K.wallPuffs, [])
+    expect(r.length).toBe(K.wallPuffs)
+    const rows = Math.round(K.wallRows), foot = r.filter((_, j) => j % rows === 0), top = r.filter((_, j) => j % rows === rows - 1)
+    const mean = (a: Puff[], f: (p: Puff) => number): number => a.reduce((n, p) => n + f(p), 0) / a.length
+    expect(mean(top, (p) => p.y)).toBeGreaterThan(mean(foot, (p) => p.y) + 1.5 * K.wallSize)
+    expect(mean(top, (p) => p.shade)).toBeGreaterThan(mean(foot, (p) => p.shade) + 0.3)
+    for (const p of r) { expect(p.shade).toBeGreaterThanOrEqual(0); expect(p.shade).toBeLessThanOrEqual(1) }
+  })
+  it('rolls with the storm\'s simulated age (positions, sizes and shades change with it), not with anything else', () => {
+    const { st, s, cam } = base()
+    const a = keep(stormWallPuffs(st, cam, 0, 10, K.wallPuffs, []))
+    s.age = 160 // (still fully grown: the same storm 10 s older)
+    const b = keep(stormWallPuffs(st, cam, 0, 10, K.wallPuffs, []))
+    const same = keep(stormWallPuffs(st, cam, 0, 10, K.wallPuffs, []))
+    expect(same).toEqual(b) // (a pure function of the storm: the same age gives the same wall)
+    expect(b.some((p, i) => Math.hypot(p.x - a[i]!.x, p.z - a[i]!.z) > 0.5)).toBe(true)
+    expect(b.some((p, i) => Math.abs(p.shade - a[i]!.shade) > 0.01)).toBe(true)
+    expect(b.some((p, i) => Math.abs(p.size - a[i]!.size) > 0.01)).toBe(true)
+  })
+  it('with a view, puffs beyond the shell sit ON it with their angular size kept; all of them stay inside the fog start', () => {
+    const { st, cam } = base()
+    const plain = keep(stormWallPuffs(st, cam, 0, 10, K.wallPuffs, []))
+    const view = { camY: 12, shell: 50 }
+    const r = stormWallPuffs(st, cam, 0, 10, K.wallPuffs, [], view)
+    expect(r.length).toBe(plain.length)
+    r.forEach((p, i) => {
+      const d = Math.hypot(p.x - cam, p.y - view.camY, p.z), q = plain[i]!, d0 = Math.hypot(q.x - cam, q.y - view.camY, q.z)
+      expect(d).toBeLessThanOrEqual(view.shell + 1e-6)
+      if (d0 > view.shell) { expect(d).toBeCloseTo(view.shell, 6); expect(p.size / d).toBeCloseTo(q.size / d0, 9) }
+      expect(p.alpha).toBeCloseTo(q.alpha, 12)
+    })
+    expect(r.filter((p) => Math.hypot(p.x - cam, p.y - view.camY, p.z) > view.shell - 1e-6).length).toBeGreaterThan(r.length * 0.9) // (a wall 600 m away is on the shell)
+  })
+  it('the number of puffs is capped by the count asked for, one list for any number of storms; none inside', () => {
+    const { st, s, cam } = base()
+    st.list.push({ ...s, id: 2, z: 900 })
+    expect(stormWallPuffs(st, cam, 0, 10, 12, []).length).toBeLessThanOrEqual(24)
+    expect(stormWallPuffs(st, 0, 0, 10, 12, []).length).toBeLessThanOrEqual(12) // (inside the first; the second may still show)
+    expect(stormWallPuffs(withStorm(s), 0, 0, 10, 12, []).length).toBe(0)
+  })
+  it('the perpetual region storm\'s wall rolls with its own age counter, which only stepStorms advances (and not the clock)', () => {
+    const st = withRegion(newStorms(1), 1)
+    expect(st.regionAge).toBeUndefined()
+    stepStorms(st, { wind: WIND, player: P, spawn: false }, 0)
+    expect(st.regionAge).toBeUndefined() // (time frozen: no age)
+    stepStorms(st, { wind: WIND, player: P, spawn: false }, 2.5)
+    stepStorms(st, { wind: WIND, player: P, spawn: false }, 2.5)
+    expect(st.regionAge).toBeCloseTo(5, 9)
+    expect(decodeStorms(encodeStorms(st))!.regionAge).toBeUndefined() // (not saved: a fixed fact of the seed)
+  })
+  it('the wall scene: a grown storm dead ahead with its near edge about 350 m away, coming at the player', () => {
+    const st = sceneStorms(1, 'wall', P, { dx: 1, dz: 0 }) // wind toward +x: the storm is upwind, at -x
+    const s = st.list[0]!
+    expect(stormGrowth(s)).toBeCloseTo(1, 6)
+    expect(s.x).toBeLessThan(-300); expect(Math.abs(s.z)).toBeLessThan(1); expect(s.dx).toBeCloseTo(1, 9)
+    expect(stormStrengthAt(st, 0, 0)).toBe(0)
+    expect(stormInSight(s, 0, 0, 0)).toBe(true)
+    expect(stormWallPuffs(st, 0, 0, 0, K.wallPuffs, []).length).toBe(K.wallPuffs)
+    // the near edge is 350 m off (exactly: strength 0 at 330 m upwind, a little at 370 m) whatever the wobble of this seed's edge
+    expect(stormStrengthAt(st, -330, 0)).toBe(0)
+    expect(stormStrengthAt(st, -370, 0)).toBeGreaterThan(0)
+    for (const seed of [2, 3, 4, 5, 6]) { const q = sceneStorms(seed, 'wall', P, { dx: 1, dz: 0 }); expect(stormStrengthAt(q, -345, 0), `seed ${seed}`).toBe(0); expect(stormStrengthAt(q, -355, 0), `seed ${seed}`).toBeGreaterThan(0) }
+  })
+})
+
+describe('storms: Q558 S1 pace (Pavel: slower and longer, a still ship inside within 1-2 minutes)', () => {
+  it('born storms that hit a STILL player (aimed within 1.6 radii: about half do) are over them well within their life, and last long enough to sit in', () => {
+    const player = P, wind = { dx: 1, dz: 0 }
+    let hit = 0
+    const insides: number[] = []
+    for (let seed = 1; seed <= 24; seed++) {
+      const st = newStorms(seed)
+      const s = stepStorms(st, { wind, player, spawn: true }, K.firstDelay + 1).born!
+      expect(s).toBeDefined()
+      let t = 0, inside = 0, first = -1, warnedAt = -1, edgeAt = -1
+      for (; t < s.life && st.list.length; t++) {
+        stepStorms(st, { wind, player, spawn: false }, 1)
+        if (warnedAt < 0 && stormToWarn(st, 0, 0)) warnedAt = t
+        const v = stormStrengthAt(st, 0, 0)
+        if (edgeAt < 0 && v > 0.05) edgeAt = t
+        if (v > 0.5) { inside++; if (first < 0) first = t }
+      }
+      if (first < 0) continue
+      expect(edgeAt - warnedAt, `seed ${seed}: the warning still comes about warnSeconds (${warnSeconds()} s) before it reaches you, at the slower speeds and the 500 m spawnClear`).toBeGreaterThanOrEqual(warnSeconds() - 4)
+      expect(edgeAt - warnedAt, `seed ${seed}`).toBeLessThanOrEqual(warnSeconds() + 1)
+      hit++
+      expect(first, `seed ${seed}`).toBeLessThan(0.6 * s.life) // arrives after about a minute or two, not at the end of its life
+      insides.push(inside)
+    }
+    expect(hit).toBeGreaterThanOrEqual(5)
+    expect(Math.max(...insides)).toBeGreaterThanOrEqual(60) // (a storm that hits square keeps a still ship above half strength for a minute or more: slower and longer)
   })
 })
 

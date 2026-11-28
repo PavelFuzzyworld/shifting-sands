@@ -22,15 +22,23 @@ export interface AudioIn {
   throttle: number
   /** Distance (m) to the nearest train of the Ridge Line (Q260), undefined / Infinity = none: the rumble is audible within 200 m. */
   trainDist?: number
+  /** Q558 S1: the dust storm's strength 0..1 at the ship (0 / undefined = none): the roar of its wind. It counts as SOUND, not music: the master gain (Sound off, paused, the map open) and docking at a village (`quietWorld`) silence it; a frozen targeting panel does not (it is the world's voice, like the wind). */
+  storm?: number
 }
 export interface Voice { gain: number; freq: number }
-export interface AudioMix { wind: Voice; hiss: Voice; scrape: Voice; engine: Voice; train: Voice }
+export interface AudioMix { wind: Voice; hiss: Voice; scrape: Voice; engine: Voice; train: Voice; roar: Voice }
 /** How far (m) a train's rumble carries. */
 export const TRAIN_HEARD = 200
 export interface ThumpEvent { gain: number; f0: number; f1: number; ms: number }
 
 const clamp01 = (v: number): number => Math.max(0, Math.min(1, v))
 const mix = (a: number, b: number, t: number): number => a + (b - a) * t
+
+/** Q558 S1 (Pavel, 2026-11-27: "a roaring wind"): the storm's roar by strength 0..1: gain = roar x strength^1.5 (it builds as the wall arrives and is full only deep inside), its low-pass opens from roarFreqLow to roarFreqHigh Hz with the strength. Strength 0 = silent (the mix is then the old one). */
+export function stormRoar(storm: number): Voice {
+  const K = TUNING.stormLook, s = clamp01(storm)
+  return { gain: clamp01(K.roar * s ** 1.5), freq: mix(K.roarFreqLow, K.roarFreqHigh, s) }
+}
 
 /** The continuous voices for one frame. */
 export function audioMix(i: AudioIn): AudioMix {
@@ -42,6 +50,7 @@ export function audioMix(i: AudioIn): AudioMix {
     scrape: { gain: i.scrape < 0.3 ? 0 : clamp01(A.scrape * sc), freq: A.scrapeFreq * (0.8 + 0.4 * sc) },
     engine: { gain: clamp01(A.engine * (0.3 + 0.7 * i.throttle)), freq: 45 + 50 * sp },
     train: { gain: clamp01(A.train * clamp01(1 - (i.trainDist ?? Infinity) / TRAIN_HEARD)), freq: 140 }, // (Q260: a low rumble by distance, at 0 until it is tuned)
+    roar: stormRoar(i.storm ?? 0),
   }
 }
 
@@ -52,7 +61,7 @@ export function stepQuiet(quiet: number, frozen: boolean, dt: number): number {
 }
 /** The mix with the ship's own voices scaled by `quiet` (stepQuiet). */
 /** Q541 (Pavel, 2026-11-21: "the sand buzz sound should stop while docked at a village"): docked, everything outside the village is frozen, so the world's own voices (the wind and dust, the train) fade out too, with the same fade as `stepQuiet`. */
-export const quietWorld = (m: AudioMix, quiet: number): AudioMix => (quiet >= 1 ? m : { ...m, wind: { ...m.wind, gain: m.wind.gain * quiet }, train: { ...m.train, gain: m.train.gain * quiet } })
+export const quietWorld = (m: AudioMix, quiet: number): AudioMix => (quiet >= 1 ? m : { ...m, wind: { ...m.wind, gain: m.wind.gain * quiet }, train: { ...m.train, gain: m.train.gain * quiet }, roar: { ...m.roar, gain: m.roar.gain * quiet } })
 export const quietShip = (m: AudioMix, quiet: number): AudioMix => (quiet >= 1 ? m : { ...m, hiss: { ...m.hiss, gain: m.hiss.gain * quiet }, scrape: { ...m.scrape, gain: m.scrape.gain * quiet }, engine: { ...m.engine, gain: m.engine.gain * quiet } })
 
 /** A hit: null under thumpMin m/s or within thumpGap s of the last one (`state.lastT`, scene time); else a low sine drop plus a clunk, louder and longer for a harder hit. Muting is the master gain's job. */

@@ -59,11 +59,17 @@ export const cutOffRegion = (seed: number): Region | undefined => (seed === LINE
 
 /** The point of the line `s` m from its west end (clamped). */
 export function linePoint(r: Region, s: number): [number, number] {
+  const out: [number, number] = [0, 0]
+  linePointInto(r, s, out)
+  return out
+}
+/** `linePoint` written into `out` (no allocation: the storm wall asks several times per puff, every frame). */
+export function linePointInto(r: Region, s: number, out: [number, number]): void {
   const c = Math.max(0, Math.min(r.length, s))
   let i = 1
   while (i < r.s.length - 1 && r.s[i]! < c) i++
   const a = r.line[i - 1]!, b = r.line[i]!, span = r.s[i]! - r.s[i - 1]!, t = span > 0 ? (c - r.s[i - 1]!) / span : 0
-  return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]
+  out[0] = a[0] + (b[0] - a[0]) * t; out[1] = a[1] + (b[1] - a[1]) * t
 }
 
 /** The nearest point of the line to (x, z): its distance, its `s` and the point. */

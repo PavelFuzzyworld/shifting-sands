@@ -44,7 +44,9 @@ import { eventPageText } from './content/events.ts'
 import { newPortrait, portraitFrame, react, reactionFor } from './sim/portraitAnim.ts'
 import { marinaKeeper, personName, speakerName, speakerOf, speakerTitle, type Speaker, type SpeakerRole } from './sim/speakers.ts'
 import { type Job } from './sim/speakerTag.ts'
-import { drawStormWall, setStormWall } from './render/stormWall.ts'
+import { drawStormWallSky, setStormWall } from './render/stormWall.ts'
+import { drawStormSheets, stormSheetCount, advanceStormSheets } from './render/stormSheets.ts'
+import { shadowsOffFor, wallBright } from './sim/stormLook.ts'
 import { drawRiftFog } from './render/riftFog.ts'
 import { newArrivalTour, introPhase, introPose, introTitleAlpha, stepIntro, villageReach, type ArrivalTour, type ShowOff, type ShowPose } from './sim/arrivalTour.ts'
 import { newSightScene, type SightKind, type SightScene } from './sim/sightScene.ts'
@@ -59,7 +61,7 @@ import { MENU_SCENES, SCENES, sceneFight, scenePirates, sceneByName, sceneLineup
 import { clockColor, daylightAt, lanternLevel, shadowBiasFor, formatClock, wrapDay, type Daylight } from './sim/daylight.ts'
 import { timeWords } from './sim/clock.ts'
 import { TIME_WORDS } from './content/clock.ts'
-import { applyDaylight, drawSky } from './render/sky.ts'
+import { applyDaylight, baseDaylight, drawSky, setStormLight } from './render/sky.ts'
 import { drawDustMotes, dustMoteCount, updateDustMotes } from './render/dustMotes.ts'
 import { newWeather, stepWeather, type Weather } from './sim/dust.ts'
 import { setupPostFx, updatePostFx } from './render/postFx.ts'
@@ -482,9 +484,11 @@ let piratesOn = false
 /** Q439: the moving dust storms (src/sim/storms.ts): free sailing and Utopia have them; a scene only the one it asks for (built at the first tick, when the ship's start is known). stormHere = the storm strength 0..1 at the ship. */
 let storms: Storms = newStorms(0)
 let stormsOn = false
-let stormsPending: 'coming' | 'inside' | 'region' | undefined
+let stormsPending: 'coming' | 'inside' | 'region' | 'wall' | undefined
 let stormHere = 0, stormWarnT = 0, stormKeyT = 0, stormKeyFired = false
 const stormPuffs: Puff[] = []
+const wallView = { camY: 0, shell: 0 } // (reused every frame)
+let stormShadowsOff = false, skyHooked = false
 /** Q440: the half-buried finds (src/sim/finds.ts): the seed's fixed scatter plus what storms uncovered, minus the taken. findList is rebuilt (and findsVersion bumped) whenever that changes; findCols = their colliders (rebuilt with the list). digRun = the dig / search scene playing. */
 let finds: FindsState = emptyFinds()
 let findsOn = false
@@ -957,7 +961,7 @@ function setVillage(sc: Scene | undefined, buildSets = true): void {
   stormsOn = !!world && TUNING.storms.enabled && (sc ? !!sc.storm : true)
   storms = !world ? newStorms(0) : sc ? newStorms(world.seed) : (persistent ? loadStorms(world.seed) : undefined) ?? newStorms(world.seed) // free sailing carries on from the save; Utopia and scenes start fresh and are never saved
   if (world && stormsOn && !sc) withRegion(storms, world.seed) // Q518: the perpetual storm over the pirate line's cut-off region (free sailing and Utopia; a scene asks for it with storm.at 'region')
-  stormsPending = sc?.storm?.at; stormHere = 0; stormWarnT = 0
+  stormsPending = sc?.storm?.at; stormHere = 0; setStormLight(0); stormWarnT = 0
   findsOn = !!world && TUNING.finds.enabled && (sc ? !!sc.finds : true)
   finds = persistent && world && !sc ? loadFinds(world.seed) : emptyFinds(); findsPending = sc?.finds
   digRun = undefined; findOfferNow = undefined; findView?.clearPose()
@@ -1666,10 +1670,11 @@ const queueTicks = (): number => lapseTicks(queueRush, queueFreeNow, Math.max(0,
 /** Q439: one tick of the dust storms: born upwind, carried by the wind, grown and died (src/sim/storms.ts); `dt` 0 = time frozen. Also during sleep and the dock time-lapse (worldTick). */
 function stepDustStorms(dt: number): void {
   if (findsPending && world) { finds = sceneFinds(world.seed, findsPending, { x: sim.x, z: sim.z, heading: sim.heading }); findsPending = undefined; refreshFinds() }
-  if (!stormsOn || !world) { stormHere = 0; return }
+  if (!stormsOn || !world) { stormHere = 0; setStormLight(0); return }
   if (stormsPending) { storms = sceneStorms(world.seed, stormsPending, sim, windNow()); stormsPending = undefined }
   if (dt > 0) { const ev = stepStorms(storms, { wind: windNow(), player: sim, spawn: !SCENE }, dt); if (ev.died) onStormDied(ev.died) }
   stormHere = stormStrengthAt(storms, sim.x, sim.z)
+  setStormLight(stormHere) // Q558 S1: the storm's own light and fog (src/sim/stormLook.ts), on top of the dust
 }
 /** Q439 / Q440: a storm blew itself out: the sand it moved uncovers finds along its path (no time limit on them). */
 function onStormDied(s: Storm): void {
@@ -4945,7 +4950,8 @@ async function gameInit(): Promise<void> {
   installProbeStart() // frame start mark: must come before the 3D pass plugin (src/render/perfProbe.ts)
   new Render3DPlugin()
   daylight = applyDaylight(dayTime, true, localDust(), camDistNow()) // sky, fog, sun / moon and ambient for the time of day (src/render/sky.ts)
-  render3D.onRenderTransparent = () => { drawCannonZonesNow(); drawSky(); drawDustMotes(); drawRiftFog(SEED, simTime, daylight); drawStormWall(); drawFireworks(fireworks, daylight.night); drawHighlights(); drawLighthouses(); drawLanterns(simTime); drawTrainGlows(); if (!glass.on && !glassFly) drawShipLanterns(playerVessel === 'dinghy' ? TUNING.dinghy.lantern.glow : playerVessel === 'sailboat' ? TUNING.sailboat.lantern.glow : 1); vesselLights?.draw(simTime); battleView?.draw(); if (showControlsDebug && !claudeShotWanted()) drawCollisionCircles(SEED, colliders, sim, traffic.ships) }
+  if (!skyHooked) { skyHooked = true; const drawDome = render3D.drawSky.bind(render3D); render3D.drawSky = () => { drawDome(); if (!render3D.capturingCube) drawStormWallSky() } } // Q558 S1 / Q580: the storm wall is a sky layer, drawn right after the dome and before the opaque scene (src/render/stormWall.ts)
+  render3D.onRenderTransparent = () => { drawCannonZonesNow(); drawSky(); drawDustMotes(); drawStormSheets(); drawRiftFog(SEED, simTime, daylight); drawFireworks(fireworks, daylight.night); drawHighlights(); drawLighthouses(); drawLanterns(simTime); drawTrainGlows(); if (!glass.on && !glassFly) drawShipLanterns(playerVessel === 'dinghy' ? TUNING.dinghy.lantern.glow : playerVessel === 'sailboat' ? TUNING.sailboat.lantern.glow : 1); vesselLights?.draw(simTime); battleView?.draw(); if (showControlsDebug && !claudeShotWanted()) drawCollisionCircles(SEED, colliders, sim, traffic.ships) }
   render3D.shadows = true
   render3D.shadowRange = TUNING.render.shadowRange
   render3D.shadowBias = TUNING.render.shadowBias
@@ -5837,9 +5843,10 @@ function gameUpdateBody(): void {
   if (act.scrub !== 0) { dayTime += act.scrub * TUNING.day.scrubSpeed / 60; advanceTrails(trails, Math.max(0, act.scrub) * TUNING.day.scrubSpeed / 60); advanceSand(Math.max(0, act.scrub) * TUNING.day.scrubSpeed / 60); /* (Q681: a forward scrub drifts the dunes; backward leaves them) */ if (!SCENE) dayTime = Math.max(0, dayTime) }
   if (act.stepScene !== 0) stepScene(act.stepScene)
   daylight = applyDaylight(dayTime, false, localDust(), camDistNow())
-  if (stormsOn && (storms.list.length || storms.region)) { const c = render3D.camera.pos; setStormWall(stormWallPuffs(storms, c.x, c.z, heightAt(SEED, sim.x, sim.z), Math.round(TUNING.storms.wallPuffs * CAPS.particleScale), stormPuffs), daylight.fog, 1 - stormHere) } else setStormWall(stormPuffs, daylight.fog, 0) // Q439: the storm seen from outside
+  if (stormsOn && (storms.list.length || storms.region)) { const c = render3D.camera.pos; wallView.camY = c.y; wallView.shell = TUNING.stormLook.shell; setStormWall(stormWallPuffs(storms, c.x, c.z, heightAt(SEED, sim.x, sim.z), Math.round(TUNING.storms.wallPuffs * CAPS.particleScale), stormPuffs, wallView), wallBright(baseDaylight()), 1 - stormHere) } else setStormWall(stormPuffs, 1, 0) // Q439: the storm seen from outside
   const worldShown = !(pause.paused || questsOpen || titleUp) // Q632: the world behind the pause menu, the Logbook and the main menu stands still: every timer drawn as world time (the motes' drift, the lighthouse beam) stops with it
   { const w = windNow(); updateDustMotes(worldShown ? worldDt(freeze, 1 / 60) : 0, render3D.camera.pos.x, render3D.camera.pos.y, render3D.camera.pos.z, w.dx, w.dz, w.speed * (1 + TUNING.storms.moteWind * stormHere), localDust(), daylight.fog, Math.min(1, Math.max(daylight.fog[0], daylight.fog[1], daylight.fog[2]))) }
+  { const w = windNow(); advanceStormSheets(worldShown ? worldDt(freeze, 1 / 60) : 0, render3D.camera.pos.x, render3D.camera.pos.y, render3D.camera.pos.z, w.dx, w.dz, stormHere, wallBright(baseDaylight())) } // Q558 S1: the blown sand streaks
   updatePostFx(aoActive(settings.ambientOcclusion, touchShown(devices)) && CAPS.ao)
   lapSkip() // (the input and menu work above belongs to no phase)
   fireGlows.length = 0
@@ -6218,7 +6225,7 @@ function gameUpdateBody(): void {
   haptics.update()
   { // sound (Q195): the continuous voices follow the ship; hits and felled palms are one-shot (fellBroken)
     const mo = shipMotion(sim, SEED)
-    audioMixNow = audioMix({ ...mo, brake: input.brake, scrape: sim.scrape ?? 0, dust: localDust(), gust: Math.max(stormHere, Math.min(1, gustAt(SEED, sim.x, sim.z, simTime))), throttle: shipKin() ? (speedOf(sim) > 0.3 ? 0.3 : 0) : input.throttle ?? 0, trainDist: trainsState && wdt > 0 ? nearestTrain(trainsState, sim.x, sim.z) : undefined })
+    audioMixNow = audioMix({ ...mo, brake: input.brake, scrape: sim.scrape ?? 0, dust: localDust(), gust: Math.max(stormHere, Math.min(1, gustAt(SEED, sim.x, sim.z, simTime))), throttle: shipKin() ? (speedOf(sim) > 0.3 ? 0.3 : 0) : input.throttle ?? 0, trainDist: trainsState && wdt > 0 ? nearestTrain(trainsState, sim.x, sim.z) : undefined, storm: stormHere })
     audioMixNow = quietWorld(quietShip(audioMixNow, shipQuiet), worldQuiet)
     audio.update(audioMixNow)
     const th = thumpFor(sim.impact, feelT, thumpState)
@@ -6228,6 +6235,7 @@ function gameUpdateBody(): void {
   render3D.shadowSoftness = TUNING.render.shadowSoftness // live from the T panel
   render3D.shadowRange = Math.min(TUNING.render.shadowRange, CAPS.shadowRange)
   render3D.shadowBias = shadowBiasFor(TUNING.render.shadowBias, TUNING.render.shadowBiasLowSun, daylight.lightDir) // the engine's bias is constant: a bit more with a low sun (long, grazing shadows speckle), the T-panel value at noon
+  stormShadowsOff = shadowsOffFor(stormHere, stormShadowsOff); render3D.shadows = CAPS.shadows && !stormShadowsOff // Q558 S1: in a storm the sun is gone: no sun shadows (in the weakest dust the storm's own light is already half)
   cam.swingDelay = TUNING.camera.swingDelay // live-tunable
   cam.pitchRange = vec2(TUNING.camera.pitchMin, TUNING.camera.pitchMax)
   cam.swingSmoothing = TUNING.camera.swingSmoothing
@@ -6812,7 +6820,7 @@ function debugLines(): string[] {
     `chunks ${chunks.size}   camera ${cam.distance.toFixed(0)} m   ${TERRAIN_DUNES() ? 'dunes (scene)' : dominantBiome(SEED, sim.x, sim.z)}   villages alive ${villageSets.size}/${world?.villages.length ?? 0}, found ${discovery.found.length}   islands ${world?.islands.length ?? 0}   prop tiles ${propStream?.tiles.size ?? 0}   felled palms ${felled.size}`,
     `time ${formatClock(dayTime)} (${wrapDay(dayTime).toFixed(0)} s)   lights ${lightsOn()}/${LIGHT_SLOTS_VILLAGE} village, ${shipLightsOn()}/${LIGHT_SLOTS_SHIP} ship, ${lighthouseLightOn()}/${LIGHT_SLOTS_LIGHTHOUSE} lighthouse, ${trainLightOn()}/1 train (${lighthouseBeams()} beams)   speed ${speedOf(sim).toFixed(1)} m/s   throttle ${lastIn.thr.toFixed(2)}${TUNING.ship.windEnabled ? `   wind ${w.speed.toFixed(0)} m/s, ${(Math.abs(rel) * 180 / Math.PI).toFixed(0)}° off the stern${Math.abs(rel) > Math.PI - TUNING.ship.irons ? ' (head-on: in irons)' : ''}` : '   powered (wind off)'}`,
     `sand ${sandTime().toFixed(0)} s   drift ${sandDriftAt(sandTime()).toFixed(1)} m   remesh ${perfCtx.remesh}   riders ${riders.size} tiles`, // (Q681)
-    `dust ${currentDust().toFixed(2)}${dustOverride !== undefined ? ' (debug override)' : SCENE ? ' (scene)' : ` -> ${weather.target.toFixed(2)} (hold ${weather.hold.toFixed(0)} s)`}   fog ${daylight.fogStart.toFixed(0)}-${daylight.fogEnd.toFixed(0)} m   sky r ${daylight.skyRadius.toFixed(0)}   motes ${dustMoteCount()}   storm ${stormHere.toFixed(2)}`,
+    `dust ${currentDust().toFixed(2)}${dustOverride !== undefined ? ' (debug override)' : SCENE ? ' (scene)' : ` -> ${weather.target.toFixed(2)} (hold ${weather.hold.toFixed(0)} s)`}   fog ${daylight.fogStart.toFixed(0)}-${daylight.fogEnd.toFixed(0)} m   sky r ${daylight.skyRadius.toFixed(0)}   motes ${dustMoteCount()}   sheets ${stormSheetCount()}   storm ${stormHere.toFixed(2)}`,
     `camera pole ${cam.distance.toFixed(0)} m   pull-in ${occlusion.occl.toFixed(2)} (min ${TUNING.camera.occlusionMinDistance} m)   collision circles drawn while L1 / \` is held`,
     perfDebug,
     `jumps ${jumpWatch.counts().total} (in view ${jumpWatch.counts().inView})${jumpWatch.log().length ? `   last: ${jumpWatch.log()[jumpWatch.log().length - 1]!.id} ${jumpWatch.log()[jumpWatch.log().length - 1]!.dist.toFixed(0)} m` : ''}`,

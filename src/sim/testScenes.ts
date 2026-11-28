@@ -105,8 +105,8 @@ export interface Scene {
   waypoint?: { x: number; z: number }
   /** Q235: the dust the scene shows, 0 (clear: exactly the look before dust) .. 1 (thick). Default 0; free sailing uses the saved weather. */
   dust?: number
-  /** Q439: a dust storm is on in this scene (held in memory, nothing is saved): 'coming' = one aimed at you that arrives after the warning, 'inside' = you start in its core (`sceneStorms`, src/sim/storms.ts). */
-  storm?: { at: 'coming' | 'inside' | 'region' }
+  /** Q439: a dust storm is on in this scene (held in memory, nothing is saved): 'coming' = one aimed at you that arrives after the warning, 'inside' = you start in its core, 'region' = only the perpetual storm of the cut-off region, 'wall' = a grown one dead ahead with its edge about 350 m away, coming at you (Q558 S1 / Q580: the wall seen from outside; `sceneStorms`, src/sim/storms.ts). */
+  storm?: { at: 'coming' | 'inside' | 'region' | 'wall' }
   /** Q518: the pirate LINE's ships (src/sim/pirateLine.ts) patrol in this scene (a `line` start: `ahead` m from the middle of ship `ship`'s beat on the outside of the line, facing it). Needs `world` (the seed's world). */
   line?: { ship: number; ahead: number }
   /** Q440: the finds this scene shows (the builders are in src/sim/finds.ts): 'after' = three uncovered ahead (chest ~40 m, crate ~70 m, wreck ~110 m), 'chest' / 'wreck' = the ship is stopped near one half-buried find. */
@@ -131,6 +131,8 @@ const none: ShipInput = { steer: 0, gearDelta: 0, brake: 0 }
 const BEAM: Wind = { dx: 1, dz: 0, speed: 12 }
 /** Wind blowing along the ship's heading, i.e. dead astern whatever way the start faces. */
 const ASTERN = (heading: number): Wind => { const [dx, dz] = forward(heading); return { dx, dz, speed: 12 } }
+/** Wind blowing toward the ship from dead ahead, whatever way the start faces: what is upwind is in front (Q558 S1: the storm wall scene). */
+const HEADWIND = (heading: number): Wind => { const [dx, dz] = forward(heading); return { dx: -dx, dz: -dz, speed: 12 } }
 /** `biome: 'dunes'` keeps the scenes near the origin on the plain dunes they were built on (no biomes, no rim terrain, no rim push). */
 const DUNES: TerrainOverride = { biome: 'dunes' }
 const FLAT: TerrainOverride = { biome: 'dunes', duneHeight: 0, undulationHeight: 0 }
@@ -371,8 +373,10 @@ export const SCENES: readonly Scene[] = [
     seed: 1, world: true, props: true, wind: BEAM, start: 'pirates', gear: 0, speed: 0, time: { at: 'noon' }, dust: 1, pirates: { route: 0, ahead: 130, hull: 'pirateSmall', state: 'patrol', sight: 'hidden' }, script: () => none, seconds: 60 },
   { name: 'storm-coming', description: 'Q439: noon, clear air, a dust storm aimed at you: after a few seconds the warning ("A dust storm is coming from the ...", the game clock runs 2 game hours ahead of it), then its outline appears on the minimap and maps once it is in sight, then it arrives (fog, tint, fast motes). Debug L3 / G press makes another one.',
     seed: 1, world: true, props: true, biome: 'dunes', wind: BEAM, start: 'biome', gear: 0, speed: 0, time: { at: 'noon' }, dust: 0, storm: { at: 'coming' }, script: () => none, seconds: 60 },
-  { name: 'storm-inside', description: 'Q439: noon, you stand in the core of a grown dust storm: thick fog, the sand tint and fast motes. Hold debug L3 / G for 1 s to make one on top of you anywhere.',
+  { name: 'storm-inside', description: 'Q439: noon, you stand in the core of a grown dust storm: very strong (Q558 S1): you see about 50 m, the sun is gone, the light is brown and about half as bright, streaks of blown sand fly past and the wind roars. Hold debug L3 / G for 1 s to make one on top of you anywhere.',
     seed: 1, world: true, props: true, biome: 'dunes', wind: BEAM, start: 'biome', gear: 0, speed: 0, time: { at: 'noon' }, dust: 0, storm: { at: 'inside' }, script: () => none, seconds: 30 },
+  { name: 'storm-wall', description: 'Q558 S1 / Q580: noon, thin everyday dust (0.3), a GROWN dust storm dead ahead with its edge about 350 m away, coming at you: its wall must be clearly visible from outside, a dark brown mass with lighter tops rolling slowly (it is a sky layer drawn behind everything real: ships, villages and hills stand in front of it). Sit still: it arrives in about a minute and the inside is very strong (you see about 50 m, the sun is gone, the light is brown, blown sand streaks, a roaring wind).',
+    seed: 1, world: true, props: true, biome: 'dunes', wind: HEADWIND, start: 'biome', gear: 0, speed: 0, time: { at: 'noon' }, dust: 0.3, storm: { at: 'wall' }, script: () => none, seconds: 60 },
   { name: 'storm-after', description: 'Q440: after a storm: three finds are uncovered ahead of you (a chest about 40 m, a crate about 70 m, a wreck about 110 m); gear 0, sail up and stop beside one to dig.',
     seed: 1, world: true, props: true, biome: 'dunes', wind: BEAM, start: 'biome', gear: 0, speed: 0, time: { at: 'noon' }, dust: 0, finds: 'after', script: () => none, seconds: 30 },
   { name: 'find-chest', description: 'Q440: the ship is stopped about 14 m from a half-buried chest: the dig prompt is up (hold Interact 1 s), the dig scene runs and pays coins.',

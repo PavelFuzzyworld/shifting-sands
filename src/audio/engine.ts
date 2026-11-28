@@ -46,6 +46,7 @@ interface Voices {
   scrape: { gain: GainNode; filter: BiquadFilterNode }
   engine: { gain: GainNode; osc: OscillatorNode }
   train: { gain: GainNode; filter: BiquadFilterNode }
+  roar: { gain: GainNode; filter: BiquadFilterNode }
 }
 
 /** Q507: the reload-resume text of the music (sessionStorage: per tab, survives a reload, not a new tab). Storage may be blocked: then nothing is kept. */
@@ -132,17 +133,24 @@ export function createAudio(base = './', playlist: readonly string[] = ['reverie
     const hiss = { gain: silent(c), filter: filter(c, 'highpass', TUNING.audio.hissFreqLow, 0.5) }
     loopNoise(c, 1).connect(hiss.filter); hiss.filter.connect(hiss.gain); hiss.gain.connect(master)
     const scrape = { gain: silent(c), filter: filter(c, 'bandpass', TUNING.audio.scrapeFreq, 4) }
-    loopNoise(c, 1.3).connect(scrape.filter); scrape.filter.connect(scrape.gain); scrape.gain.connect(master)
-    const lfo = c.createOscillator(), depth = c.createGain() // a 9 Hz square wobble on the scrape gain: a rasp
+    const rasp = c.createGain() // the wobble is its own gain IN SERIES (base 1): an AudioParam ADDS what is connected to it, so a wobble on scrape.gain itself would play at +-0.35 even at gain 0 (the reviewer's Q558 finding)
+    loopNoise(c, 1.3).connect(scrape.filter); scrape.filter.connect(rasp); rasp.connect(scrape.gain); scrape.gain.connect(master)
+    const lfo = c.createOscillator(), depth = c.createGain() // a 9 Hz square wobble on the rasp: x (1 +- 0.35)
     lfo.type = 'square'; lfo.frequency.value = 9; depth.gain.value = 0.35
-    lfo.connect(depth); depth.connect(scrape.gain.gain); lfo.start()
+    lfo.connect(depth); depth.connect(rasp.gain); lfo.start()
     const osc = c.createOscillator()
     osc.type = 'sawtooth'; osc.frequency.value = 45
     const low = filter(c, 'lowpass', 300, 0.7), engine = { gain: silent(c), osc }
     osc.connect(low); low.connect(engine.gain); engine.gain.connect(master); osc.start()
     const train = { gain: silent(c), filter: filter(c, 'lowpass', 140, 0.7) } // the Ridge Line's rumble (Q260): low noise, gain by distance (src/audio/mix.ts)
     loopNoise(c, 0.3).connect(train.filter); train.filter.connect(train.gain); train.gain.connect(master)
-    v = { wind, hiss, scrape, engine, train }
+    const roar = { gain: silent(c), filter: filter(c, 'lowpass', TUNING.stormLook.roarFreqLow, 0.9) } // Q558 S1: a storm's roaring wind: slow low noise, louder and brighter with the strength (src/audio/mix.ts stormRoar)
+    const swell = c.createGain() // the gusts are a gain IN SERIES (base 1), so roar.gain alone sets the loudness: 0 is silent
+    loopNoise(c, 0.35).connect(roar.filter); roar.filter.connect(swell); swell.connect(roar.gain); roar.gain.connect(master)
+    const gust = c.createOscillator(), gustDepth = c.createGain() // a slow 0.23 Hz swell on the roar: gusts, x (1 +- 0.25)
+    gust.type = 'sine'; gust.frequency.value = 0.23; gustDepth.gain.value = 0.25
+    gust.connect(gustDepth); gustDepth.connect(swell.gain); gust.start()
+    v = { wind, hiss, scrape, engine, train, roar }
   }
 
   /** Fetches and decodes the menu clips (best effort: a failure leaves that clip silent). */
@@ -471,6 +479,7 @@ export function createAudio(base = './', playlist: readonly string[] = ['reverie
       v.scrape.gain.gain.setTargetAtTime(m.scrape.gain, t, k); v.scrape.filter.frequency.setTargetAtTime(m.scrape.freq, t, k)
       v.engine.gain.gain.setTargetAtTime(m.engine.gain, t, k); v.engine.osc.frequency.setTargetAtTime(m.engine.freq, t, k)
       v.train.gain.gain.setTargetAtTime(m.train.gain, t, k); v.train.filter.frequency.setTargetAtTime(m.train.freq, t, k)
+      v.roar.gain.gain.setTargetAtTime(m.roar.gain, t, k); v.roar.filter.frequency.setTargetAtTime(m.roar.freq, t, k)
     },
     thump(e) {
       if (!ctx || !master || !noise || ctx.state !== 'running') return

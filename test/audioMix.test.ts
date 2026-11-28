@@ -152,16 +152,16 @@ describe('the ship\'s sounds fade while the world is frozen (Pavel, 2026-11-20)'
     expect(q).toBe(1)
   })
   it('scales only the ship\'s voices (hiss, scrape, engine); the wind and the train stay', () => {
-    const m = { wind: { gain: 0.3, freq: 400 }, hiss: { gain: 0.4, freq: 3000 }, scrape: { gain: 0.2, freq: 1600 }, engine: { gain: 0.1, freq: 60 }, train: { gain: 0.05, freq: 140 } }
+    const m = { wind: { gain: 0.3, freq: 400 }, hiss: { gain: 0.4, freq: 3000 }, scrape: { gain: 0.2, freq: 1600 }, engine: { gain: 0.1, freq: 60 }, train: { gain: 0.05, freq: 140 }, roar: { gain: 0.3, freq: 900 } }
     const h = quietShip(m, 0.5)
     expect([h.hiss.gain, h.scrape.gain, h.engine.gain]).toEqual([0.2, 0.1, 0.05])
-    expect(h.wind).toEqual(m.wind); expect(h.train).toEqual(m.train); expect(h.hiss.freq).toBe(3000)
+    expect(h.wind).toEqual(m.wind); expect(h.train).toEqual(m.train); expect(h.roar).toEqual(m.roar); expect(h.hiss.freq).toBe(3000)
     expect(quietShip(m, 1)).toBe(m)
   })
   it('Q541: docked at a village the world\'s voices (wind, train) fade with quietWorld; the ship\'s stay to quietShip', () => {
-    const m = { wind: { gain: 0.3, freq: 400 }, hiss: { gain: 0.4, freq: 3000 }, scrape: { gain: 0.2, freq: 1600 }, engine: { gain: 0.1, freq: 60 }, train: { gain: 0.04, freq: 140 } }
+    const m = { wind: { gain: 0.3, freq: 400 }, hiss: { gain: 0.4, freq: 3000 }, scrape: { gain: 0.2, freq: 1600 }, engine: { gain: 0.1, freq: 60 }, train: { gain: 0.04, freq: 140 }, roar: { gain: 0.4, freq: 900 } }
     const h = quietWorld(m, 0.5)
-    expect([h.wind.gain, h.train.gain]).toEqual([0.15, 0.02]); expect(h.hiss).toEqual(m.hiss); expect(h.wind.freq).toBe(400)
+    expect([h.wind.gain, h.train.gain, h.roar.gain]).toEqual([0.15, 0.02, 0.2]); expect(h.hiss).toEqual(m.hiss); expect(h.wind.freq).toBe(400)
     expect(quietWorld(m, 1)).toBe(m)
   })
 })
@@ -180,5 +180,30 @@ describe('chooseMusicEngine (Q349 S2)', () => {
   })
   it('no AudioWorklet (an insecure page, an old browser): recorded whatever the setting', () => {
     for (const m of ['auto', 'live', 'recorded'] as const) for (const mobile of [false, true]) expect(chooseMusicEngine(m, { mobile, worklet: false })).toBe('recorded')
+  })
+})
+
+describe('audio mix: the storm\'s roar (Q558 S1: "a roaring wind")', () => {
+  const calm = { speed: 0, slip: 0, rough: 0, brake: 0, scrape: 0, dust: 0.5, gust: 0.2, throttle: 0 }
+  it('no storm: silent, and every other voice is the old mix', () => {
+    const a = audioMix(calm), b = audioMix({ ...calm, storm: 0 })
+    expect(a.roar.gain).toBe(0)
+    expect(b).toEqual(a)
+    const { roar: _r, ...rest } = audioMix({ ...calm, storm: 1 })
+    const { roar: _s, ...rest0 } = a
+    expect(rest).toEqual(rest0) // (the roar is its own voice: it does not touch the wind, hiss, scrape, engine or train)
+  })
+  it('grows with the strength (louder, brighter), is the tuned gain at 1, and clamps outside 0..1', () => {
+    const g = (s: number) => audioMix({ ...calm, storm: s }).roar
+    expect(g(0.25).gain).toBeGreaterThan(0)
+    expect(g(0.5).gain).toBeGreaterThan(g(0.25).gain); expect(g(1).gain).toBeGreaterThan(g(0.5).gain)
+    expect(g(0.5).freq).toBeGreaterThan(g(0.25).freq)
+    expect(g(1).gain).toBeCloseTo(TUNING.stormLook.roar, 9); expect(g(1).freq).toBeCloseTo(TUNING.stormLook.roarFreqHigh, 9)
+    expect(g(7).gain).toBe(g(1).gain); expect(g(-1).gain).toBe(0)
+  })
+  it('is a world sound: quietWorld (docked, Sound off through the master) silences it, quietShip does not', () => {
+    const m = audioMix({ ...calm, storm: 1 })
+    expect(quietWorld(m, 0).roar.gain).toBe(0)
+    expect(quietShip(m, 0).roar.gain).toBe(m.roar.gain)
   })
 })

@@ -5,6 +5,7 @@ import { Color, TextureInfo, render3D, vec2, vec3, type Vector3 } from 'littlejs
 import { TUNING } from '../sim/tuning.ts'
 import { daylightAt, type Daylight, type RGB } from '../sim/daylight.ts'
 import { dustedDaylight } from '../sim/dust.ts'
+import { stormDaylight } from '../sim/stormLook.ts'
 import { stream } from '../sim/rng.ts'
 
 const col = (c: RGB, a = 1): Color => new Color(c[0], c[1], c[2], a)
@@ -31,23 +32,30 @@ let lastDome = -1e9
 let lastDomeReal = 0
 let lastDomeDust = 0
 let currentDust = 0
+let stormLevel = 0, lastDomeStorm = 0
 let current: Daylight = daylightAt(0)
+let base: Daylight = current
 let starDirs: [number, number, number][] = []
 const posTmp = vec3(), starCol = new Color(0.85, 0.9, 1, 1), starSize = vec2(1) // scratch objects, reused every frame
 
+/** Q558 S1: the dust storm's strength 0..1 at the camera's ship (src/sim/stormLook.ts stormDaylight, applied after the dust): set it once a tick before applyDaylight; 0 = no storm, the daylight exactly as before. */
+export function setStormLight(s: number): void { stormLevel = s }
+
 /** Sets sky, fog, sun / moon light and ambient for the time of day under `dust` (0..1, src/sim/dust.ts) and the camera pole length `camDist` (the fog starts past it). `force` rebuilds the dome now (scene changes, a time jump). */
 export function applyDaylight(tod: number, force = false, dust = 0, camDist: number = TUNING.camera.distance): Daylight {
-  const dl = dustedDaylight(daylightAt(tod), dust, camDist)
+  base = dustedDaylight(daylightAt(tod), dust, camDist)
+  const dl = stormDaylight(base, stormLevel, camDist)
   current = dl
   currentDust = dust
   // The light switches between sun and moon; ambient, fog and light colour change every call (cheap), the dome mesh only now and then.
   const gap = Math.abs(dl.tod - lastDome), moved = Math.min(gap, TUNING.day.length - gap) // distance in the day, wrapping
   const now = performance.now()
-  if (force || ((moved >= DOME_EVERY || Math.abs(dust - lastDomeDust) > 0.02) && now - lastDomeReal >= 100)) { // also at most 10 times a second of real time, so scrubbing time does not rebuild it every frame
+  if (force || ((moved >= DOME_EVERY || Math.abs(dust - lastDomeDust) > 0.02 || Math.abs(stormLevel - lastDomeStorm) > 0.02) && now - lastDomeReal >= 100)) { // also at most 10 times a second of real time, so scrubbing time does not rebuild it every frame
     lastDomeReal = now
     render3D.setSky(col(dl.skyTop), col(dl.skyHorizon), col(dl.skyBottom), 0.45)
     lastDome = dl.tod
     lastDomeDust = dust
+    lastDomeStorm = stormLevel
   }
   render3D.ambientColor = col(dl.ambientTop)
   render3D.ambientGroundColor = col(dl.ambientGround)
@@ -58,6 +66,8 @@ export function applyDaylight(tod: number, force = false, dust = 0, camDist: num
 }
 
 export const currentDaylight = (): Daylight => current
+/** The daylight with the weather's dust but WITHOUT the storm layer: what a storm's wall and streaks are coloured by, so a storm's own darkening is not counted twice (Q558 S1 review). */
+export const baseDaylight = (): Daylight => base
 /** The dust level the current daylight was made with (0..1). */
 export const currentDustLevel = (): number => currentDust
 
