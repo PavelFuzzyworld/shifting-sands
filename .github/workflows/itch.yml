@@ -1,8 +1,9 @@
 # The itch.io HTML5 zip, built on GitHub (Pavel 2026-11-28: "we need to produce the itch zip in github"; Q431). The same `npm run itch:zip` as on a Mac:
 # build:itch (type check, the Almanac pictures baked in headless Chromium, the relative-base Vite build into dist-itch/), then tools/itch-zip.mjs
 # (checks itch's limits and zips dist-itch/ with index.html at the root).
-#  - A version TAG (v0.9.0, ...): the zip is attached to that tag's GitHub Release (made if missing) and kept as a run artifact.
-#  - On demand (Actions tab -> "itch zip" -> Run workflow, any branch or tag): the zip is a run artifact, kept 30 days.
+#  - A version TAG (v0.9.0, ...): the zip is attached to that tag's GitHub Release (made if missing) and kept as a run artifact (unwrapped, 30 days).
+#  - On demand (Actions tab -> "itch zip" -> Run workflow, any branch or tag): the zip is a run artifact, kept 30 days, downloaded as the zip
+#    itself (not wrapped), ready for itch.
 # Pavel downloads it and uploads it to the itch project (later butler push, which needs an itch API key: Pavel's call).
 # No tests here: fw CI on the fuzzyworld server (dh) runs them on every push (.fw-ci.yml); this workflow only makes the zip. npm ci fetches the
 # fuzzyworld-tools dev dependency from code.fuzzyworld.net (public), so the build needs that server up.
@@ -35,13 +36,12 @@ jobs:
       - run: npm run itch:zip
       - name: Zip name
         id: zip
-        run: echo "path=$(ls dist-itch-zip/*.zip | head -1)" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@v4
+        run: p=$(ls dist-itch-zip/*.zip | head -1); test -n "$p" || { echo "no zip in dist-itch-zip/"; exit 1; }; echo "path=$p" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v7
         with:
-          name: shifting-sands-itch-html5-${{ github.sha }} # (a branch name may hold a '/', which an artifact name may not)
           path: ${{ steps.zip.outputs.path }}
+          archive: false # (the zip itself, NOT wrapped in a second zip: itch read a wrapped download as one 250 MB file inside, over its 200 MB-a-file limit, 2026-11-28; the artifact is then named after the file)
           retention-days: 30
-          compression-level: 0 # (already a zip)
       - name: Attach to the Release
         if: startsWith(github.ref, 'refs/tags/v')
         env:
