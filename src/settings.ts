@@ -7,6 +7,7 @@ import { DEFAULT_AO_MODE, parseAoMode, type AoMode } from './sim/ambientOcclusio
 import { DEFAULT_MUSIC_ENGINE, parseMusicEngine, type MusicEngineMode } from './sim/musicEngine.ts'
 import { DEFAULT_AREA_INSTRUMENTS, parseAreaInstruments, parseInstrumentChoice, type AreaKind, type InstrumentChoice, type MusicArea } from './sim/musicArea.ts'
 import { DEFAULT_QUALITY_MODE, parseQualityMode, type QualityMode } from './sim/quality.ts'
+import { PERF_STORAGE_KEY } from './sim/perfSave.ts'
 import { AMMOS, type Ammo } from './sim/weapons.ts'
 import { DEFAULT_LANTERN_MODE, parseLanternMode, type LanternMode } from './sim/shipLanterns.ts'
 
@@ -131,4 +132,15 @@ export function saveSettings(s: Settings): boolean {
   } catch {
     return false
   }
+}
+
+/** Fresh defaults: a copy that shares nothing with DEFAULT_SETTINGS (the Music regions and the OFF list are objects the game may edit). */
+export const defaultSettings = (): Settings => ({ ...DEFAULT_SETTINGS, musicRegions: { ...DEFAULT_SETTINGS.musicRegions }, musicOff: [...DEFAULT_SETTINGS.musicOff] })
+
+/** Q759 (Pavel 2026-11-28: "remove all existing settings from storage and replace them with current game defaults"): removes the saved settings and the performance monitor's remembered quality (the other things the Settings screens keep; the music's reload-resume point is the audio engine's, `forgetResume`), and returns the defaults to put in their place. The saved game, map, photos, storms and battle saves are NOT touched. Every storage call is wrapped; blocked storage just means nothing was there to remove. */
+export function resetSettings(storage?: Pick<Storage, 'removeItem'>): Settings {
+  for (const key of [SETTINGS_KEY, PERF_STORAGE_KEY]) {
+    try { (storage ?? localStorage).removeItem(key) } catch { /* blocked storage: nothing to remove */ }
+  }
+  return defaultSettings()
 }

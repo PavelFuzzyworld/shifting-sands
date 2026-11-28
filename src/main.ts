@@ -148,7 +148,7 @@ import { almanacPictureTile, preloadAlmanacPicture } from './ui/almanacPicture.t
 import { fitSize, fitText, hudLayout, hullBar, speedBand, speedBar, messageSlot, textWidth, type HudLayout, type MessageSlot } from './sim/hudLayout.ts'
 import { hasDockProgress, clearLogs, loadLogs, saveLogs, clearEvents, loadEvents, saveEvents, clearDockProgress, loadDockProgress, saveDockProgress, clearWaypoint, loadWaypoint, saveWaypoint, loadPerfSave, savePerfSave, clearFelled, clearProgress, clearRescue, clearTrails, loadAgents, saveAgents, clearAgents, loadFelled, loadRescue, saveRescue, loadOwed, saveOwed, loadMet, saveMet, loadProgress, loadRun, loadTraffic, clearRun, clearTraffic, saveFelled, saveProgress, saveRun, saveTraffic, loadTrails, saveTrails, loadWeather, saveWeather, clearWeather, loadTrains, saveTrains, clearTrains, loadPlayerLogo, savePlayerLogo, clearPlayerLogo, loadVessel, saveVessel, clearVessel, loadStory, saveStory, clearStory, loadAlmanac, saveAlmanac, clearAlmanac } from './mapStore.ts'
 import { cameraFromSave, cameraToSave, freeSailingStart, shipFromRun, usableRun, type RideSave } from './sim/runState.ts'
-import { DEFAULT_SETTINGS, loadSettings, saveSettings, type Settings } from './settings.ts'
+import { DEFAULT_SETTINGS, loadSettings, resetSettings, saveSettings, type Settings } from './settings.ts'
 import { ABOUT_SCROLL_STEP, MENU_TABS, reportOffered, followScroll, layoutRows, layoutTail, menuSpareRect, soundRows, shownControls, shownFamily, type DeviceMode, keepSelection, CONFIRM_ROWS, menuBounds, menuHover, menuItems, menuLayout, menuPanel, menuPick, newMenu, stepMenu, type MenuInput } from './sim/pauseMenu.ts'
 import { THIS_CHANNEL, aboutTextMetrics, drawPauseMenu, menuArrowAt, menuSliderAt } from './ui/pauseMenu.ts'
 import { hasSavedWorld, loadUi, saveUi } from './mapStore.ts'
@@ -5666,6 +5666,24 @@ function setSettings(next: Settings): void {
   if (JSON.stringify(prev) !== JSON.stringify(next)) saveSettings({ ...next, quality: qualitySaved }) // (a URL ?quality= override is never written)
 }
 const applySettings = (): void => setSettings({ ...settings })
+/** Q759 (the pause menu's Reset settings row, pressed twice): clears the saved settings, the performance monitor's remembered quality and the music's resume point, then makes the defaults the live settings through setSettings (rumble, look, sound and music, minimap, quality...: everything reads `settings`) and starts the quality monitor over (level 0, no barred levels, no history). The saved game is not touched. */
+let quietQuality = false // Q759: set while Reset settings applies the default quality: applyQualityMode says nothing
+function resetAllSettings(): void {
+  const defaults = resetSettings()
+  audio.forgetResume()
+  qualitySaved = defaults.quality // (a URL ?quality= override ends here: the player asked for the defaults)
+  if (perf) { // the monitor starts over, at the level the default mode begins at (before setSettings, whose quality change reads it)
+    perf.failedUntil = {}; perf.backoff = {}; perf.history = []
+    perfAutoLevel = 0
+    setMode(perf, defaults.quality, defaults.quality === 'auto' ? 0 : PRESET_LEVEL[defaults.quality], performance.now() / 1000)
+    applyQualityCaps()
+  }
+  quietQuality = true // (no "Quality: ..." toast: the menu shows the row)
+  setSettings(defaults)
+  quietQuality = false
+  if (fight?.aim) fight.aim.ui.ammo = defaults.cannonAmmo // (the aiming panel's remembered ammunition: else it would write the old one back)
+  saveSettings(defaults) // (setSettings writes only a change; the entry is written afresh either way)
+}
 /** Tilt steering (src/input/tilt.ts): the neutral pose is wherever the phone is when it is switched on and each time the game resumes. */
 const tilt = newTilt()
 let tiltDom: ReturnType<typeof installTilt> | undefined
@@ -5808,7 +5826,7 @@ function applyQualityMode(mode: QualityMode): void {
   setMode(perf, mode, sw.level, performance.now() / 1000)
   applyQualityCaps()
   if (mode === 'auto') savePerfNow()
-  notify(`Quality: ${qualityLabel(mode, perf.level).toLowerCase()}`, 2.5)
+  if (!quietQuality) notify(`Quality: ${qualityLabel(mode, perf.level).toLowerCase()}`, 2.5)
 }
 /** One reused sample and context (no per-frame allocation): filled by perfFrame at the end of every drawn frame. */
 const perfCtx: FrameCtx = { key: '', chunks: 0, propTiles: 0, chars: 0, lights: 0, torches: 0, particles: 0, ships: 0, draws: 0, remesh: 0 }
@@ -6081,6 +6099,7 @@ function gameUpdateBody(): void {
     if (r.travelStep !== 0) travelChoice = stepTravelChoice(travelPlacesNow(), travelNow()?.vi, r.travelStep) // Q655: the Travel row's arrows
     const travelled = r.travel && (() => { const t = travelNow(); return !!t && fastTravel(t.vi) })() // Q655: Cross (a tap off the arrows): travel there; the pause menu ends with it
     if (r.channel) switchChannel()
+    if (r.resetSettings) { resetAllSettings(); audio.setUi(uiGain(settings, document.hidden)); uiPlay('select') } // (the click follows the NEW settings)
     if (r.reload) location.reload() // Q490 (dev only): pick up the code changed since the page loaded
     if (r.exit) exitToTitle()
     if (r.map) { if (fight?.aim || fight?.show || outScene || anyCine()) notify('The map opens once this is over', 2); else { openMap(); mapFromMenu = true } } // the World map row (Q419): closing the map returns to the pause menu (toggleMap keeps pausedBeforeMap); not during a Standoff, its outcome scene or a docking scene (the map was never reachable there)

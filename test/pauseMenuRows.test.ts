@@ -77,7 +77,7 @@ describe('layoutRow (Q296 phase 6)', () => {
       }
     }))
     expect(menuValue('controllerView', DEFAULT_SETTINGS, undefined, false, false, 0, false, 'running', 'auto', 'playstation')).toBe('PlayStation')
-    expect(Object.keys(COMPACT_LABEL)).toHaveLength(35) // (Q735: Instrument + 5 areas); (Q717: Compass strip); (Q349 S2: Music engine); (Q655: Travel to; Q574: What's new); (Q561: All sound, Music on); (Q379: Exit to main menu; Q419: World map; Pavel 2026-11-18: All pieces; Q490: Reload page, dev only)
+    expect(Object.keys(COMPACT_LABEL)).toHaveLength(36) // (Q759: Reset settings); (Q735: Instrument + 5 areas); (Q717: Compass strip); (Q349 S2: Music engine); (Q655: Travel to; Q574: What's new); (Q561: All sound, Music on); (Q379: Exit to main menu; Q419: World map; Pavel 2026-11-18: All pieces; Q490: Reload page, dev only)
   })
 })
 const s1 = (s: number): number => s

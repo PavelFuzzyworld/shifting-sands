@@ -49,7 +49,7 @@ describe('Sound and Music tab rows (Q735: the pieces on their own Music tab)', (
       expect(menuItems(touch, false, SOUND)).toBe(menuItems(touch, false, SOUND))
       expect(menuItems(touch, false, 0, true)).toBe(menuItems(touch, false, 0)) // other tabs ignore the flag
       expect(layoutRows(touch, menuItems(touch, false, MUSIC))).toBeGreaterThanOrEqual(1 + stems.length + 1) // room for the piece list and the credit lines
-      expect(layoutRows(touch, menuItems(touch, false, 0))).toBe(maxTabRows(touch)) // the other tabs keep their size
+      expect(layoutRows(touch, menuItems(touch, false, 0, false, false))).toBe(maxTabRows(touch)) // the other tabs keep their size
       for (const p of [false, true, 'regions'] as const) expect(layoutRows(touch, menuItems(touch, false, SOUND, p))).toBe(Math.max(maxTabRows(touch), 11)) // (Q735 review: the Sound tab is always laid out for By region: no rearranging under a finger)
     }
     expect(showPieces({ musicOn: true, musicVolume: 50 })).toBe(true)

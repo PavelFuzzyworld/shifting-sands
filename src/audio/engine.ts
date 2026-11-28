@@ -40,6 +40,8 @@ export interface AudioOut {
   nextMusic(): string | null
   /** Q349 S2 (src/settings.ts musicEngine): the music engine setting. The engine is chosen when the music starts and again when this changes (the piece goes on at the same position); `auto` is live on a desktop, recorded on a phone or tablet (src/audio/mix.ts chooseMusicEngine). Cheap to call every frame. */
   setMusicEngine(m: MusicEngineMode): void
+  /** Q759 (Reset settings): forgets the reload-resume point (the next start begins at the first enabled piece); the piece playing now is not written again until the next piece starts. */
+  forgetResume(): void
   /** The pieces switched off (src/settings.ts musicOff): if the piece playing is one of them the next enabled piece starts; with every piece off no music plays (Music keeps its setting). Cheap to call every frame. */
   setMusicOff(off: readonly string[]): void
   /** Q350 regional music (Pavel, 2026-11-27; src/sim/musicArea.ts): the instrument of the area under the ship. The piece keeps playing and crossfades to that instrument (TUNING.music.areaFade s, at the same spot); a piece that starts later starts in it. Cheap to call every frame. Nothing is played or changed before the first gesture has started the music. */
@@ -60,6 +62,7 @@ interface Voices {
 /** Q507: the reload-resume text of the music (sessionStorage: per tab, survives a reload, not a new tab). Storage may be blocked: then nothing is kept. */
 const MUSIC_RESUME_KEY = 'shifting-sands:music:v1'
 const readResume = (): string | null => { try { return sessionStorage.getItem(MUSIC_RESUME_KEY) } catch { return null } }
+const clearResume = (): void => { try { sessionStorage.removeItem(MUSIC_RESUME_KEY) } catch { /* blocked storage: nothing kept */ } }
 const writeResume = (text: string): void => { try { sessionStorage.setItem(MUSIC_RESUME_KEY, text) } catch { /* blocked storage: nothing kept */ } }
 
 /** The file stem of a music URL ('…/assets/music/reverie.ogg' or the area version 'reverie.harp.ogg' -> 'reverie'), or null. */
@@ -192,9 +195,10 @@ export function createAudio(base = './', playlist: readonly string[] = ['reverie
     music.play()
   }
   /** Q507: a reload goes on with the same piece from where it was (kept per tab in sessionStorage, like the open pause menu, Q313). */
-  const keep = (): void => { const stem = music?.stem(); if (stem) writeResume(encodeMusicResume(stem, music!.time() || 0)) }
+  let resumeForgotten = false // Q759: Reset settings cleared the resume point: the piece playing then is not written back (pagehide) until the next piece starts
+  const keep = (): void => { const stem = music?.stem(); if (stem && !resumeForgotten) writeResume(encodeMusicResume(stem, music!.time() || 0)) }
   /** The end of a piece (the playlist, Q350 first step): the next enabled one starts on the same backend, round and round. */
-  const pieceEnded = (): void => { const t = nextEnabledTrack(playlist, music?.stem() ?? null, musicOff); if (t && music) { music.load(t); keep() } if (wantMusic > 0) playMusic() } // (keep: a reload right after the end goes on with the NEXT piece)
+  const pieceEnded = (): void => { const t = nextEnabledTrack(playlist, music?.stem() ?? null, musicOff); resumeForgotten = false; if (t && music) { music.load(t); keep() } if (wantMusic > 0) playMusic() } // (keep: a reload right after the end goes on with the NEXT piece)
 
   /** The recorded files. Q350 (Pavel, 2026-11-27): TWO <audio> elements (A and B, each made once with its own createMediaElementSource and gain node, roles swapped, never more) so that the piece can crossfade to its area version
    *  (<stem>.<instrument>.ogg, rendered sample-aligned with the piano recording: tools/music/render-area.sh): the other element loads the area version, is started at the same currentTime, the two gains cross over TUNING.music.areaFade s
@@ -449,10 +453,12 @@ export function createAudio(base = './', playlist: readonly string[] = ['reverie
       if (!music) return null
       const stem = nextEnabledTrack(playlist, music.stem(), musicOff)
       if (!stem) return null
+      resumeForgotten = false // (a new piece starts: it is the resume point again)
       music.load(stem)
       if (wantMusic > 0) playMusic()
       return stem
     },
+    forgetResume() { resumeForgotten = true; clearResume() },
     setMusicEngine(m) {
       if (m === engineSetting) return
       engineSetting = m
@@ -468,6 +474,7 @@ export function createAudio(base = './', playlist: readonly string[] = ['reverie
       const cur = music.stem()
       if (cur === null || !musicOff.includes(cur)) { if (wantMusic > 0) playMusic(); return } // (coming back from all off: the paused piece goes on)
       const next = nextEnabledTrack(playlist, cur, musicOff)!
+      resumeForgotten = false // (the playing piece was switched off: the next one starts and is the resume point again)
       music.load(next)
       if (wantMusic > 0) playMusic()
     },

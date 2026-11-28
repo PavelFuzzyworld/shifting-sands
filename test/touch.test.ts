@@ -428,12 +428,12 @@ describe('pause menu taps', () => {
     const l = menuLayout(1280, 720), p = menuPanel(l, 1280, false)
     expect(menuRow(l, 1280, 5).cy + l.rowH / 2).toBeLessThanOrEqual(p.y + p.h)
     expect(p.y + p.h).toBeLessThanOrEqual(720) // (inside the screen)
-    expect(menuItems(false)).toHaveLength(24) // the flat list: every row of every tab (Q717: + Compass strip; Q574: + What's new; Q379: + Exit to main menu; Q419: + World map; Q490: + Reload page, dev only; Q561: + All sound, Music on; Q349: + Music engine)
-    expect(menuItems(false, true)).toHaveLength(25) // with the report row
+    expect(menuItems(false)).toHaveLength(25) // (Q759: + Reset settings); the flat list: every row of every tab (Q717: + Compass strip; Q574: + What's new; Q379: + Exit to main menu; Q419: + World map; Q490: + Reload page, dev only; Q561: + All sound, Music on; Q349: + Music engine)
+    expect(menuItems(false, true)).toHaveLength(26) // with the report row
     expect(menuItems(false)).toEqual(MENU_ITEMS) // the desktop menu has no tilt or fullscreen row
-    expect([0, 1, 2, 3, 4, 5].map((t) => menuItems(false, false, t).length)).toEqual([6, 5, 1 + Object.keys(TRACKS).length, 4, 6, 3]) // (Q735: the Music tab = All + the pieces)
+    expect([0, 1, 2, 3, 4, 5].map((t) => menuItems(false, false, t).length)).toEqual([7, 5, 1 + Object.keys(TRACKS).length, 4, 6, 3]) // (Q735: the Music tab = All + the pieces)
     expect(menuItems(false, false, 0, false, false)).not.toContain('reload'); expect(menuItems(true, false, 0)).not.toContain('reload') // (Q490: published builds and touch have no Reload page row)
-    expect([0, 1, 2, 3, 4, 5].map((t) => menuItems(true, false, t).length)).toEqual([4, 5, 1 + Object.keys(TRACKS).length, 3, 7, 3])
+    expect([0, 1, 2, 3, 4, 5].map((t) => menuItems(true, false, t).length)).toEqual([5, 5, 1 + Object.keys(TRACKS).length, 3, 7, 3])
     expect(maxTabRows(false)).toBe(6); expect(maxTabRows(true)).toBe(7) // (Q717: the touch Display tab has 7 rows; desktop: the Display tab (a published Game tab has 5 since Q752); touch has no World map row)
   })
   it('a tap selects and activates; value rows use the half; the backdrop resumes; reset needs two taps', () => {
@@ -692,7 +692,7 @@ describe('Q255d: every touch menu row fits its column, selected (with the < > ar
     for (const item of items) for (const st of sets) for (const lvl of [0, 5, 11]) {
       const val = menuValue(item, st, longest, true, true, lvl, compact) // the longest scene name
       const label = menuLabel(item, compact)
-      const need = (label.length + (val ? (item === 'channel' ? val.length : `<  ${val}  >`.length) : 0)) * fs * em + 28 * l.s + (val ? 12 * l.s : 0) // padding both sides and a gap
+      const need = (label.length + (val ? (item === 'channel' || item === 'resetSettings' ? val.length : `<  ${val}  >`.length) : 0)) * fs * em + 28 * l.s + (val ? 12 * l.s : 0) // padding both sides and a gap
       expect(need, `${item}: ${label} ${val}`).toBeLessThanOrEqual(l.colW * (item === 'scene' ? 1.15 : 1)) // (a long scene name shrinks its text in the row: src/sim/pauseMenuRows.ts)
     }
   })

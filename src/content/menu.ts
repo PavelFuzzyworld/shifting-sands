@@ -5,6 +5,9 @@ import type { DeviceMode, MenuTab, PanelMode } from '../sim/pauseMenu.ts'
 /** The Game tab's Version row (Q371): its label, this copy's name, and the value while it waits for the second press ({other} = the copy it switches to). */
 export const CHANNEL_TEXT = { label: 'Version', stable: 'Stable', next: 'Upcoming', dev: 'Dev build', confirm: 'Press again: {other}', confirmCompact: 'Again: {other}' } as const
 
+/** Q759: the Game tab's Reset settings row (put every setting back to the game's defaults; the saved game is not touched): its label, the short label, and the value while it waits for the second press. */
+export const RESET_SETTINGS_TEXT = { label: 'Reset settings', labelCompact: 'Reset settings', confirm: 'Press again', confirmCompact: 'Again' } as const
+
 export const MENU_TAB_NAMES: Record<MenuTab, string> = { game: 'Game', sound: 'Sound', music: 'Music', controls: 'Controls', display: 'Display', about: 'About' }
 
 /** The Controls tab's "Controls shown" row values (Auto alternates every few seconds) and the big label over the controls panel (Pavel, 2026-11-16). */

@@ -22,7 +22,7 @@ export const REGION_ITEM: Readonly<Record<AreaKind, RegionItem>> = { dunes: 'mus
 const REGION_ITEMS: readonly RegionItem[] = AREA_KINDS.map((k) => REGION_ITEM[k])
 /** The area kind of a region row (undefined: not one). */
 export const regionOf = (item: MenuItem): AreaKind | undefined => AREA_KINDS.find((k) => REGION_ITEM[k] === item)
-export type MenuItem = 'resume' | 'worldMap' | 'travel' | 'exit' | 'allSound' | 'musicOn' | 'sound' | 'music' | 'musicEngine' | 'musicInstrument' | RegionItem | 'musicAll' | TrackItem | 'strength' | 'invert' | 'lanterns' | 'minimap' | 'minimapNorth' | 'compass' | 'ao' | 'quality' | 'controlsView' | 'controllerView' | 'tilt' | 'fullscreen' | 'scene' | 'perfReport' | 'aboutText' | 'source' | 'diary' | 'channel' | 'reload'
+export type MenuItem = 'resume' | 'worldMap' | 'travel' | 'exit' | 'allSound' | 'musicOn' | 'sound' | 'music' | 'musicEngine' | 'musicInstrument' | RegionItem | 'musicAll' | TrackItem | 'strength' | 'invert' | 'lanterns' | 'minimap' | 'minimapNorth' | 'compass' | 'ao' | 'quality' | 'controlsView' | 'controllerView' | 'tilt' | 'fullscreen' | 'scene' | 'perfReport' | 'aboutText' | 'source' | 'diary' | 'channel' | 'resetSettings' | 'reload'
 
 /** Q362 (Pavel, 2026-11-16: "the pause menu is also very crowded, can we move the settings into different 'frames', and switch through the different frames using L1/R1"): the pause menu is six tabs (Game, Sound, Music (Q735), Controls, Display, About). L1 / R1 (Q / E, Tab / Shift+Tab, a click or tap on the tab strip) switch. Tab names: src/content/menu.ts. */
 export type MenuTab = 'game' | 'sound' | 'music' | 'controls' | 'display' | 'about'
@@ -39,7 +39,7 @@ export const ABOUT_SCROLL_STEP = 2
 const MUSIC_PIECES: readonly MenuItem[] = ['musicAll', ...Object.keys(TRACKS).map(trackItem)]
 /** The rows of each tab (desktop). The touch menu adds Tilt steering (Controls) and Fullscreen (Display): they mean nothing with a pad or keys. */
 const TAB_ROWS: Record<MenuTab, readonly MenuItem[]> = {
-  game: ['resume', 'worldMap', 'travel', 'exit', 'scene', 'reload', 'channel'], // travel (Q655): Travel to < village > (a value row; only while there is a place to go: `menuItems(..., travel)`; touch has it right after Resume); reload: dev only (Q490, Pavel 2026-11-20: "put the explicit 'reload page to pick up new changes' in the main menu"; the published build and touch drop it); worldMap: opens the map (Q419, 2026-11-18: every pad and device can reach it); channel: the Version row (stable / upcoming copy of the game; Q371); exit: Exit to main menu (Q379)
+  game: ['resume', 'worldMap', 'travel', 'exit', 'resetSettings', 'scene', 'reload', 'channel'], // travel (Q655): Travel to < village > (a value row; only while there is a place to go: `menuItems(..., travel)`; touch has it right after Resume); reload: dev only (Q490, Pavel 2026-11-20: "put the explicit 'reload page to pick up new changes' in the main menu"; the published build and touch drop it); worldMap: opens the map (Q419, 2026-11-18: every pad and device can reach it); channel: the Version row (stable / upcoming copy of the game; Q371); exit: Exit to main menu (Q379); resetSettings: Reset settings (Q759, Pavel 2026-11-28: press twice, settings only, every build, desktop and touch; right after Exit, above the dev-only rows)
   sound: ['allSound', 'sound', 'musicOn', 'music', 'musicEngine'], // (Q349 S2: Music engine under the Music level)  (Q561, Pavel 2026-11-21: check boxes for all sound and for the music)
   music: MUSIC_PIECES, // Q735 (Pavel 2026-11-27): the piece list has its own tab (it was under the Sound rows while music was on); shown whether the music is on or not
   controls: ['strength', 'invert', 'controlsView', 'controllerView'],
@@ -184,6 +184,8 @@ export interface MenuResult {
   diary: boolean
   /** Switch to the other copy of the game (the Version row, confirmed; Q371). */
   channel: boolean
+  /** Q759: the Reset settings row, confirmed (pressed twice): the game puts every setting back to the game's defaults. */
+  resetSettings: boolean
   /** Q490 (dev only): Reload page was chosen: the page reloads to pick up the code changed since it loaded. */
   reload: boolean
   /** Exit to the main menu (Q379; the world is saved first, nothing is lost: no confirm). */
@@ -197,7 +199,7 @@ export interface MenuResult {
 }
 
 /** The press-twice rows (Q591 slice 6: the shared confirm, `armed` = the row's item): the Version row (it leaves this page; Q371). Q668: Reset everything is gone (New game on the main menu starts a world over). */
-export const CONFIRM_ROWS: ReadonlySet<MenuItem> = new Set<MenuItem>(['channel'])
+export const CONFIRM_ROWS: ReadonlySet<MenuItem> = new Set<MenuItem>(['channel', 'resetSettings'])
 /** Q591 slice 8: the rows whose value Left / Right change (pickers, levels, check boxes, and Select all / Deselect all): VALUE rows of the shared core; the other rows are PRESS rows, Version the press-twice. */
 const isValueRow = (item: MenuItem): boolean => VALUE_ROWS.has(item) || isTrackItem(item) || item === 'musicAll' || item === 'invert' || item === 'minimapNorth' || item === 'compass' || item === 'tilt' || item === 'fullscreen' || item === 'allSound' || item === 'musicOn' || item === 'travel'
 /** The open tab as a menu of the shared core (src/sim/menuList.ts; row id = the item, the labels are the drawer's): its step moves the selection (wrapping), arms and confirms the press-twice rows, and says whether Cross or Left / Right reached a row. Made once per list (lists keep their identity). */
@@ -213,7 +215,7 @@ export function pauseSpec(items: readonly MenuItem[]): MenuSpec {
 }
 /** One menu frame. `items` = the rows of the open tab (menuItems; the default, the flat list of every row, is for tests that index into it). Moving, adjusting or backing out cancels a pending confirm; Circle and Esc with a confirm pending only cancel it; Options / P always resume. */
 export function stepMenu(m: MenuState, i: MenuInput, s: Settings, items: readonly MenuItem[] = MENU_ITEMS): MenuResult {
-  const r: MenuResult = { settings: { ...s }, scene: 0, resume: false, fullscreen: false, report: false, source: false, diary: false, channel: false, reload: false, exit: false, map: false, travel: false, travelStep: 0 }
+  const r: MenuResult = { settings: { ...s }, scene: 0, resume: false, fullscreen: false, report: false, source: false, diary: false, channel: false, resetSettings: false, reload: false, exit: false, map: false, travel: false, travelStep: 0 }
   const n = items.length
   const textRow = items.indexOf('aboutText'), textMax = Math.max(0, Math.floor(i.textMax ?? 0))
   if (textRow >= 0 && i.textMax !== undefined) m.aboutTop = Math.max(0, Math.min(m.aboutTop, textMax)) // (Q646: the box can grow, e.g. a resized window; no textMax (a tap's inner step) = leave it)
@@ -255,7 +257,7 @@ export function stepMenu(m: MenuState, i: MenuInput, s: Settings, items: readonl
   const res = stepCore(st, pauseSpec(items), { move: i.move, hold: i.select, adjust: i.adjust }, 0)
   m.sel = st.focus; m.armed = st.armed
   const item = items[m.sel]!
-  if (res.kind === 'picked' && CONFIRM_ROWS.has(item)) { r.channel = true; return r } // (press twice: the Version row (it leaves this page; Q371))
+  if (res.kind === 'picked' && CONFIRM_ROWS.has(item)) { if (item === 'resetSettings') r.resetSettings = true; else r.channel = true; return r } // (Q759: Reset settings; press twice: the Version row (it leaves this page; Q371))
   if (res.kind !== 'picked' && res.kind !== 'adjust') return r // (nothing reached a row: a move, a first press on a press-twice row, Left / Right on a press row)
   if (item === 'exit') { r.exit = true; return r } // (Q379)
   const act = res.kind === 'adjust' && !i.select ? res.dir : 1 // Cross acts like "right" on a value row
