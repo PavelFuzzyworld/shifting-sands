@@ -13,7 +13,7 @@ export const TRAIT_NAMES: Record<TraitId, string> = {
   allRounder: 'All-rounder', greenhorn: 'Greenhorn',
 }
 
-export type SkillsTextId = 'pointsLeft' | 'pointLeft' | 'statusLeft' | 'statusDone' | 'traits' | 'traitsNone' | 'back' | 'holdAdd' | 'toast' | 'mateNote' | 'mateNoTrait'
+export type SkillsTextId = 'pointsLeft' | 'pointLeft' | 'statusLeft' | 'statusDone' | 'traits' | 'traitsNone' | 'back' | 'holdAdd' | 'add' | 'addTouch' | 'toast' | 'mateNote' | 'mateNoTrait'
   // Q657 S3: hiring at the Inn and the Crew tab's hired spot
   | 'respec' | 'respecNote' | 'respecNone' | 'holdRespec' | 'respecTouch' | 'respecTouchNote' // Q667
   | 'hireRow' | 'descHireRow' | 'hireLabel' | 'hireNote' | 'noSpot' | 'descHire' | 'descHireFull' | 'hireStatus' | 'hireStatusSpots' | 'hireStatusRule' | 'hired' | 'hiredNote' | 'letGo' | 'letGoNote' | 'letGoStatus' | 'holdLetGo' | 'goHome' | 'goHomeMany' | 'hireLost' | 'descHireLost' | 'descHireLost1'
@@ -25,7 +25,9 @@ export const SKILLS_TEXT: Record<SkillsTextId, string> = {
   traits: 'Traits', // the row that names them
   traitsNone: 'none',
   back: 'Back',
-  holdAdd: 'add a point', // the footer's label for the Cross / Enter button on a skill row
+  holdAdd: 'add a point', // the footer's label for the Cross / Enter button on a skill page's Add a point
+  add: 'Add a point', // that button
+  addTouch: 'Add point', // ... on a phone (a long label shrinks next to the hold ring)
   mateNote: '{name} · {trait} · {cut} %', // Q657 S2: a filled Mate row: who, their first trait, the cut of every income they take
   mateNoTrait: '{name} · {cut} %',
   respec: 'Respec (buggy, works for free, will be fixed eventually)', // Q667 (Pavel 2026-11-24): the Skills screen's row that takes every point back, any time; it throws sparks: "buggy, will be fixed eventually"
@@ -92,11 +94,19 @@ export const BREAKDOWN_TEXT = {
   capped: '{n} {name} (at the top)', // a bonus that is wholly wasted: the level is already at the top
   part: '{n} {name} ({used} counts)', // a bonus of which only part counts (the rest is past the top)
   row: '{v} of {max} · {who}', // a skill row's note on a desktop: '4 of 5 · Ada, +1 Compass'
-  rowAdd: '{v} of {max} · {who} · hold to add a point',
   rowTouch: '{v} · {who}', // on a phone (notes are at most 26 characters: the name is cut to fit, no bonuses)
   rowTouchOwn: '{v} · {who} · you {own}', // ... when your own level is not the crew's
   touchLine: '{skill} {v}: {effect}', // a phone's one status line (the row names who)
   touchLeft: '{n} left · {line}',
+  // Q747 slice 5: a skill's own page (press a skill row). Paragraphs; the screen wraps them and adds a More button when they run past one page.
+  pageStatus: '{skill}: the crew has {v} of {max}', // the status line over the page
+  pageStatusLeft: '{skill}: the crew has {v} of {max} · {n} to spend',
+  pageCrew: 'Who works: {list}', // '{list}' = 'You 2 · Ada 4 (best)'
+  pageBonuses: 'Bonuses: {list}',
+  pageNow: 'At {v}:', // heads the effect lines of the crew's level now
+  pageNext: 'With your point, the crew has {v}:', // heads the effect lines of the next level, when your point would raise the crew
+  warnBest: 'Your point: {skill} goes to {own}, but the crew keeps {name}\'s {v}', // when your point would not raise the crew: someone else is as good
+  warnTop: 'Your point: {skill} goes to {own}, but the crew is already at the top',
 } as const
 const fill = (t: string, v: Record<string, string | number>): string => t.replace(/\{(\w+)\}/g, (m, id: string) => (v[id] !== undefined ? String(v[id]) : m))
 export const breakdownText = (id: keyof typeof BREAKDOWN_TEXT, v: Record<string, string | number> = {}): string => fill(BREAKDOWN_TEXT[id], v)

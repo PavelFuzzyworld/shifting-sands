@@ -35,7 +35,7 @@ import { holdOff, holdShare, newHoldList } from './sim/holdList.ts'
 import { focusRow, listIndex, menuView, newMenu as newMenuList, openMenu, revealRows, scrollMarks, shownRows, stepMenu as stepMenuList, windowOf, type MenuResult, type MenuSpec, type MenuState as MenuListState } from './sim/menuList.ts' // (aliased: the pause menu's newMenu / stepMenu / MenuState until Q591 S8)
 import { newPointer, pointerStep, type PointerState } from './sim/menuPointer.ts'
 import { armTimberReward, categoryEmpty, newTimberReward, parentScreen, screenChoices, SCREEN_ROLE, VISIT_CHOOSE, visitSpec, takeTimberReward, type Screen, type TimberReward } from './sim/visit.ts'
-import { raceCourseOfRow, racesRows, BOOK_GOODS_ROW, BOOK_LETGO_ROW, villageOfRow, isBookHoldRow, BOOK_RESPEC_ROW, BOOK_SKILL_ROW, bookTabs, type BookTab, BOOK_TRAVEL_ROW, villagesRows, mateSpots, pruneMates, setMate, bookInfoRows, bookInfoStatus, bookTabAt, bookTabName, firstRowOf, stepBookTab, type BookInfo } from './sim/book.ts'
+import { raceCourseOfRow, racesRows, BOOK_GOODS_ROW, BOOK_LETGO_ROW, villageOfRow, isBookHoldRow, BOOK_RESPEC_ROW, BOOK_SKILL_ROW, BOOK_SKILL_ADD_ROW, skillPageLines, canAddPoint, bookTabs, type BookTab, BOOK_TRAVEL_ROW, villagesRows, mateSpots, pruneMates, setMate, bookInfoRows, bookInfoStatus, bookTabAt, bookTabName, firstRowOf, stepBookTab, type BookInfo } from './sim/book.ts'
 import { allQuests, haroldRows, questCap, questKey, questNextStep, questRows, questStatus, questStepOpen, removedQuestKey, type QuestRow, type QuestWorld } from './sim/quests.ts'
 import { questText } from './content/quests.ts'
 import { eventLine, eventRows, eventStatus, logEvent, openAfterAdd, OUTCOME_IDS, type LogEvent } from './sim/eventLog.ts'
@@ -3567,19 +3567,21 @@ function openQuests(): void {
   stopRumble()
   uiPlay('select')
 }
-const closeQuests = (): void => { questsOpen = false; crewPick = undefined; skillsOpen = false; releasePhotos(); holdOff(bookList) }
+const closeQuests = (): void => { questsOpen = false; crewPick = undefined; skillsOpen = false; skillPage = undefined; releasePhotos(); holdOff(bookList) }
 /** Q636: the Crew tab is choosing who works at this Mate's spot (its picker shows instead of the list). */
 let crewPick: number | undefined
 /** Q657: the Crew tab shows the Skills screen (the Captain row opened it): a skill row is HELD to add a point, Back / Circle returns. */
 let skillsOpen = false
+/** Q747 slice 5: a skill's own page is open on the Skills screen (`page` = the text page shown): Add a point (HELD), More when the text runs on, Back. */
+let skillPage: { k: SkillId; page: number } | undefined
 /** Q591 slice 7: the open tab as a menu (src/sim/menuList.ts): rows chosen as Cross goes down (a click, a finger down), the Inventory's lumber row HELD (Pavel's answer 2: tossing is a costly in-world choice; `BOOK_HOLD_ROWS`). Circle closes the book (an open Almanac entry: back to the list).
  *  The Quests, Inventory and Ship tabs fit their rows to the screen (`questCap`, "and n more"), so their limit is the rows' count; the Log, the Almanac LIST (Q633 / Q634), the Crew (Q636), Villages (Q655) and Purse (Q718) tabs scroll: `bookListSlots` rows on screen (Q627). No row closes the book (Q696): R1 / Q / Esc / Circle do, and the touch Book button. */
 function bookSpecNow(q = questWorldNow()): MenuSpec {
   const rows = q ? questMenuRows(q) : [], tab = curBookTab(), inv = tab === 'inventory', scrolls = tab === 'news' || tab === 'personnel' || tab === 'villages' || tab === 'races' || tab === 'purse' || (tab === 'almanac' && !almanacView) || (tab === 'photos' && !photosView) // (Q655: the Villages tab scrolls too: every village found; Q636: the Crew tab scrolls too: a large ship's spots and everyone aboard)
-  return { id: `book:${tab}${almanacView || photosView ? ':entry' : ''}${tab === 'personnel' && crewPick !== undefined ? ':pick' : ''}${tab === 'personnel' && skillsOpen ? ':skills' : ''}`, rows: rows.map((r) => ((inv && isBookHoldRow(r.id)) || (tab === 'villages' && BOOK_TRAVEL_ROW.test(r.id)) || (tab === 'personnel' && skillsOpen && (BOOK_SKILL_ROW.test(r.id) || r.id === BOOK_RESPEC_ROW)) || (tab === 'photos' && !!photosView && r.id === PHOTO_DELETE_ROW) || (tab === 'personnel' && BOOK_LETGO_ROW.test(r.id)) ? { ...r, choose: 'hold' as const } : r)) /* (Q655: a village to travel to is held like the lumber row; Q657: so is a skill to add a point to) */, choose: 'press', circle: 'back', limit: scrolls ? bookListSlots() : Math.max(1, rows.length) }
+  return { id: `book:${tab}${almanacView || photosView ? ':entry' : ''}${tab === 'personnel' && crewPick !== undefined ? ':pick' : ''}${tab === 'personnel' && skillsOpen ? ':skills' : ''}`, rows: rows.map((r) => ((inv && isBookHoldRow(r.id)) || (tab === 'villages' && BOOK_TRAVEL_ROW.test(r.id)) || (tab === 'personnel' && skillsOpen && (r.id === BOOK_SKILL_ADD_ROW || r.id === BOOK_RESPEC_ROW)) || (tab === 'photos' && !!photosView && r.id === PHOTO_DELETE_ROW) || (tab === 'personnel' && BOOK_LETGO_ROW.test(r.id)) ? { ...r, choose: 'hold' as const } : r)) /* (Q655: a village to travel to is held like the lumber row; Q657: so is a skill to add a point to) */, choose: 'press', circle: 'back', limit: scrolls ? bookListSlots() : Math.max(1, rows.length) }
 }
 /** Q657: the footer's label for the choosing button on the Crew tab's held rows (a skill to add a point to, a hired hand to let go), else undefined. */
-const crewHoldLabel = (): string | undefined => (curBookTab() === 'photos' ? (photosView && bookList.focusId === PHOTO_DELETE_ROW ? photoText('holdDelete') : undefined) : curBookTab() === 'inventory' && isBookHoldRow(bookList.focusId ?? '') && !!bookSpecNow().rows.find((r) => r.id === bookList.focusId)?.enabled ? bookText('holdToss') /* (Q694: the footer names the hold; its long generic list is gone) */ : curBookTab() !== 'personnel' ? undefined : skillsOpen && BOOK_SKILL_ROW.test(bookList.focusId ?? '') ? skillsText('holdAdd') : skillsOpen && bookList.focusId === BOOK_RESPEC_ROW ? skillsText('holdRespec') : BOOK_LETGO_ROW.test(bookList.focusId ?? '') ? skillsText('holdLetGo') : undefined)
+const crewHoldLabel = (): string | undefined => (curBookTab() === 'photos' ? (photosView && bookList.focusId === PHOTO_DELETE_ROW ? photoText('holdDelete') : undefined) : curBookTab() === 'inventory' && isBookHoldRow(bookList.focusId ?? '') && !!bookSpecNow().rows.find((r) => r.id === bookList.focusId)?.enabled ? bookText('holdToss') /* (Q694: the footer names the hold; its long generic list is gone) */ : curBookTab() !== 'personnel' ? undefined : skillsOpen && bookList.focusId === BOOK_SKILL_ADD_ROW ? skillsText('holdAdd') : skillsOpen && bookList.focusId === BOOK_RESPEC_ROW ? skillsText('holdRespec') : BOOK_LETGO_ROW.test(bookList.focusId ?? '') ? skillsText('holdLetGo') : undefined)
 /** Focuses row `i` of the open tab (its rows as they are now): the hold restarts; the window moves only as far as needed to keep it on screen (Q627). */
 function setBookFocus(i: number): void { focusRow(bookList, bookSpecNow(), i) }
 /** The touch layout and the safe area the book is laid out in (undefined on a desktop). */
@@ -3607,8 +3609,25 @@ function almanacViewRows(v: { id: AlmanacId; page: number }): { id: string; labe
   const pg = almanacPageNow(v.id, v.page)
   return [...(pg.pages.length > 1 ? [{ id: 'more', label: almanacText('more', { n: pg.page + 1, of: pg.pages.length }), enabled: true }] : []), { id: 'back', label: almanacText('back'), enabled: true }]
 }
+/** Q747 slice 5: a skill's page laid out in the list page's slots (as an Almanac entry): its paragraphs wrapped and cut into pages of the lines that fit, the page shown, and the buttons' rectangles (More, Add a point, Back: up to three side by side). */
+let skillPageMemo: { key: string; crew: unknown; val: ReturnType<typeof skillPageCalc> } | undefined
+/** (memoized: it runs several times a tick; the key holds everything it reads) */
+function skillPageNow(sp: { k: SkillId; page: number }): ReturnType<typeof skillPageCalc> {
+  const { t, l } = bookScreen(), key = `${sp.k}|${sp.page}|${JSON.stringify(playerSkills)}|${mainCanvasSize.x}x${mainCanvasSize.y}|${t}|${l?.scale ?? 1}|${purse.hires.length}|${mates.join(',')}`, crew = crewMemoNow().breakdown
+  if (skillPageMemo?.key !== key || skillPageMemo.crew !== crew) skillPageMemo = { key, crew, val: skillPageCalc(sp) }
+  return skillPageMemo.val
+}
+function skillPageCalc(sp: { k: SkillId; page: number }): { pages: string[][]; page: number; lines: string[]; rects: ReturnType<typeof almanacPageRects>; body: Rect; m: ReturnType<typeof almanacTextMetrics> } {
+  const { t, l } = bookScreen(), slots = bookListSlots(), lay = questsLayout(slots), sc = (l?.scale ?? 1) * (lay.fit ?? 1), m = almanacTextMetrics(t, sc), text = almanacPageRects(lay, slots, 1).text
+  const b = bookInfoNow(), maxW = text.w - 2 * m.padX, fit = almanacLinesFit(text, t, sc)
+  const pages = almanacPages(skillPageLines(sp.k, b).join('\n'), maxW, fit, (x) => measure(x, m.size), true), p = Math.max(0, Math.min(sp.page, pages.length - 1))
+  const n = skillPageRowsNow(b, pages.length, p).length
+  return { pages, page: p, lines: pages[p]!, rects: almanacPageRects(lay, slots, Math.max(1, Math.min(3, n)) as 1 | 2 | 3), body: text, m }
+}
+/** Q747 slice 5: a skill page's buttons: More (when the text has a second page), Add a point (held), Back. */
+const skillPageRowsNow = (b: BookInfo, pages: number, page: number): { id: string; label: string; enabled: boolean; note?: string }[] => [...(pages > 1 ? [{ id: 'more', label: almanacText('more', { n: Math.min(page, pages - 1) + 1, of: pages }), enabled: true }] : []), ...bookInfoRows('personnel', b)]
 /** The row slots the open tab's panel is laid out in (the Almanac keeps one size for its list and its entries). */
-const bookSlots = (rows: number): number => (curBookTab() === 'almanac' || curBookTab() === 'photos' ? bookListSlots() : curBookTab() === 'news' || curBookTab() === 'personnel' || curBookTab() === 'villages' || curBookTab() === 'races' || curBookTab() === 'purse' ? Math.min(rows, bookListSlots()) : rows)
+const bookSlots = (rows: number): number => (curBookTab() === 'almanac' || curBookTab() === 'photos' || (curBookTab() === 'personnel' && skillsOpen && !!skillPage) ? bookListSlots() : curBookTab() === 'news' || curBookTab() === 'personnel' || curBookTab() === 'villages' || curBookTab() === 'races' || curBookTab() === 'purse' ? Math.min(rows, bookListSlots()) : rows)
 /** An Almanac entry opened: no longer new; the first button is selected. */
 function openAlmanacEntry(id: AlmanacId): void {
   almanacView = { id, page: 0 }
@@ -3704,7 +3723,7 @@ function choosePhotos(r: { id: string; kind?: string; photo?: string }): void {
 function bookInfoNow(): BookInfo {
   const logo = { icon: LOGO_ICONS[playerLogo.icon]?.id ?? '', colour: LOGO_COLOURS[playerLogo.colour]?.id ?? '' }
   const travellers = rescued.flatMap((id) => { const st = strandedList.find((x) => x.id === id), n = st && world ? personName(world.seed, `v${st.home}:r${st.id}`, st.model) : undefined; return st ? [{ id, name: n ? n.name : 'A traveller', village: world?.villages[st.home]?.name ?? '', ...(world ? { skills: personSkills(world.seed, `v${st.home}:r${st.id}`) } : {}) }] : [{ id, name: 'A traveller', village: '' }] }) // (Q474: one entry per traveller aboard, so the book's rows and the hold count agree)
-  return { vessel: playerVessel, mates, hired: purse.hires.map((h) => { return { spot: h.spot, name: hireNameOf(h), skills: world ? hireSkills(world.seed, h, fullCastOf(world)) : BASE_SKILLS, cut: h.cut, village: world?.villages[h.vi]?.name ?? '', ...hireCharacter(h) } }), breakdown: crewMemoNow().breakdown, effectsCtx: { vessel: playerVessel }, ...(touchWidgets() ? { touch: true } : {}), ...(crewPick !== undefined ? { crewPick } : {}), skills: playerSkills, crew: crewNow(), ...(skillsOpen ? { skillsOpen, ...(BOOK_SKILL_ROW.test(bookList.focusId ?? '') ? { skillFocus: bookList.focusId!.slice(6) as SkillId } : {}), ...(touchWidgets() ? { touch: true } : {}) } : {}), coins: purse.coins, ledger: purse.ledger.map((e) => ({ kind: e.kind, gross: e.gross, kept: e.kept, village: placeNameOf(e.v) })), timber: dockProg.timber, goods: cargo.lots.map((l) => ({ n: l.n, village: world?.villages[l.from]?.name ?? '' })), holdCap: holdCap(playerVessel, cargoExtra()), travellers, logo, topSpeed: vesselCls().speed * skillMuls(crewNow()).speed, hull: { now: playerHull, max: hullMax(playerVessel) }, apart: [...scatter.strays.map((x) => ({ name: travellerName(x.id) })), ...scatter.waiting.map((x) => x.mv ? { name: travellerName(x.id), riding: world?.villages[strandedList[x.id]?.home ?? 0]?.name } : { name: travellerName(x.id), village: world?.villages[x.vi]?.name }), ...scatter.riding.map((x) => ({ name: travellerName(x.id), riding: world?.villages[x.to]?.name }))] }
+  return { vessel: playerVessel, mates, hired: purse.hires.map((h) => { return { spot: h.spot, name: hireNameOf(h), skills: world ? hireSkills(world.seed, h, fullCastOf(world)) : BASE_SKILLS, cut: h.cut, village: world?.villages[h.vi]?.name ?? '', ...hireCharacter(h) } }), breakdown: crewMemoNow().breakdown, effectsCtx: { vessel: playerVessel }, ...(touchWidgets() ? { touch: true } : {}), ...(crewPick !== undefined ? { crewPick } : {}), skills: playerSkills, crew: crewNow(), ...(skillsOpen ? { skillsOpen, ...(skillPage ? { skillPage: skillPage.k } : {}), ...(BOOK_SKILL_ROW.test(bookList.focusId ?? '') ? { skillFocus: bookList.focusId!.slice(6) as SkillId } : {}), ...(touchWidgets() ? { touch: true } : {}) } : {}), coins: purse.coins, ledger: purse.ledger.map((e) => ({ kind: e.kind, gross: e.gross, kept: e.kept, village: placeNameOf(e.v) })), timber: dockProg.timber, goods: cargo.lots.map((l) => ({ n: l.n, village: world?.villages[l.from]?.name ?? '' })), holdCap: holdCap(playerVessel, cargoExtra()), travellers, logo, topSpeed: vesselCls().speed * skillMuls(crewNow()).speed, hull: { now: playerHull, max: hullMax(playerVessel) }, apart: [...scatter.strays.map((x) => ({ name: travellerName(x.id) })), ...scatter.waiting.map((x) => x.mv ? { name: travellerName(x.id), riding: world?.villages[strandedList[x.id]?.home ?? 0]?.name } : { name: travellerName(x.id), village: world?.villages[x.vi]?.name }), ...scatter.riding.map((x) => ({ name: travellerName(x.id), riding: world?.villages[x.to]?.name }))] }
 }
 /** The rows the book shows now (the open tab's), as plain menu rows. */
 function questMenuRows(q: QuestWorld): { id: string; label: string; enabled: boolean; note?: string }[] {
@@ -3716,6 +3735,7 @@ function questMenuRows(q: QuestWorld): { id: string; label: string; enabled: boo
   if (tab === 'races') return racesRows(raceTabRows()) // (Q239)
   if (tab === 'villages') return villagesRows(travelRows(travelWorldNow()), (vi) => world?.villages[vi]?.name ?? '') // (Q655)
   if (tab === 'purse') { if (!purseMemo || purseMemo.ledger !== purse.ledger || purseMemo.world !== world) purseMemo = { ledger: purse.ledger, world, rows: bookInfoRows('purse', bookInfoNow()) }; return purseMemo.rows } // (Q718: up to 300 lines, built once per change: the ledger is replaced, never changed in place)
+  if (tab === 'personnel' && skillsOpen && skillPage) { const pg = skillPageNow(skillPage); return skillPageRowsNow(bookInfoNow(), pg.pages.length, pg.page) } // (Q747 slice 5)
   const { t, l } = bookScreen()
   return bookInfoRows(tab, bookInfoNow(), questCap(mainCanvasSize.x, mainCanvasSize.y, t, l?.scale ?? 1, l ? menuSafe(l) : undefined, 0))
 }
@@ -3725,7 +3745,7 @@ let purseMemo: { ledger: unknown; world: unknown; rows: ReturnType<typeof bookIn
 const questsLayout = (rows: number) => { const { t, l } = bookScreen(); return villageMenuLayout(mainCanvasSize.x, mainCanvasSize.y, rows, t, l?.scale ?? 1, false, l ? menuSafe(l) : undefined, true) }
 /** Q384: open tab `i` (the selection goes to its first enabled row, else row 0). */
 function openBookTab(q: QuestWorld, i: number): void {
-  bookTab = Math.max(0, Math.min(i, bookTabsNow().length - 1)); logOpen = undefined; almanacView = undefined; crewPick = undefined; skillsOpen = false; bookList.first = 0
+  bookTab = Math.max(0, Math.min(i, bookTabsNow().length - 1)); logOpen = undefined; almanacView = undefined; crewPick = undefined; skillsOpen = false; skillPage = undefined; bookList.first = 0
   if (bookTabsNow()[bookTab] === 'photos') loadPhotos(); else releasePhotos()
   setBookFocus(firstRowOf(questMenuRows(q)))
   bookList.latch = true // (review fix: a Cross still held from the last tab (a lumber hold) must not choose the new tab's first row; released, the next tick unlatches)
@@ -3814,8 +3834,16 @@ function chooseBookRow(q: QuestWorld, rows: readonly { id: string }[], i: number
 function chooseCrew(id: string): void {
   if (skillsOpen) { // Q657: the Skills screen: a skill row (held) adds a point; Back returns to the Crew list on the Captain's row
     if (id === BOOK_RESPEC_ROW) { if (pointsSpent(playerSkills) > 0) { playerSkills = BASE_SKILLS; saveSkillsNow(); openMenu(bookList, bookSpecNow(), 'skill:pilot'); uiPlay('select') } else uiPlay('back'); return } // (Q667: every point back, any time; the focus goes to the first skill to spend again)
-    const k = BOOK_SKILL_ROW.exec(id)?.[1] as SkillId | undefined, next = k ? addPoint(playerSkills, k) : undefined
-    if (next) { playerSkills = next; saveSkillsNow(); uiPlay('select') } else { if (!k) skillsBack(); uiPlay('back') }
+    if (skillPage) { // Q747 slice 5: a skill's page: Add a point (held; the same spend as ever) refreshes the page in place; More turns the text; Back returns to the skills
+      const sp = skillPage
+      if (id === 'more') { skillPage = { ...sp, page: (skillPageNow(sp).page + 1) % skillPageNow(sp).pages.length }; uiPlay('select'); return }
+      const next = id === BOOK_SKILL_ADD_ROW ? addPoint(playerSkills, sp.k) : undefined
+      if (next) { playerSkills = next; saveSkillsNow(); skillPage = { ...sp, page: skillPageNow(sp).page }; if (!canAddPoint(playerSkills, sp.k)) openMenu(bookList, bookSpecNow(), 'back'); uiPlay('select') } else { skillPageBack(); uiPlay('back') }
+      return
+    }
+    const k = BOOK_SKILL_ROW.exec(id)?.[1] as SkillId | undefined
+    if (k) { skillPage = { k, page: 0 }; openMenu(bookList, bookSpecNow(), canAddPoint(playerSkills, k) ? BOOK_SKILL_ADD_ROW : undefined); uiPlay('select'); return } // (Q747 slice 5: pressing a skill opens its page on every platform)
+    skillsBack(); uiPlay('back')
     return
   }
   if (id === 'crew:0') { skillsOpen = true; openMenu(bookList, bookSpecNow()); uiPlay('select'); return } // (Q657: the Captain row opens the Skills screen)
@@ -3840,7 +3868,9 @@ function chooseCrew(id: string): void {
   uiPlay('select')
 }
 /** Q657: from the Skills screen back to the Crew list, focused on the Captain's row. */
-function skillsBack(): void { skillsOpen = false; openMenu(bookList, bookSpecNow(), 'crew:0') }
+/** Q747 slice 5: from a skill's page back to the Skills screen, on that skill's row. */
+function skillPageBack(): void { const k = skillPage?.k; skillPage = undefined; openMenu(bookList, bookSpecNow(), k ? `skill:${k}` : undefined) }
+function skillsBack(): void { skillsOpen = false; skillPage = undefined; openMenu(bookList, bookSpecNow(), 'crew:0') }
 /** Q636: from the picker back to the Crew list, focused on spot k's row. */
 function crewBack(k: number): void { crewPick = undefined; openMenu(bookList, bookSpecNow(), `spot:${k}`) }
 /** Q544: a row of the Almanac tab chosen. The list (one scrolled list, Q634): an entry opens (its text, a More button and Back). An opened entry: More shows the next page of its text (round to the first), Back returns to the list. */
@@ -3861,15 +3891,15 @@ function bookListRects(lay: ReturnType<typeof questsLayout>, slots: number, spec
 const bookMarksNow = (): { up: Rect; down: Rect } | undefined => { const spec = bookSpecNow(), slots = bookSlots(spec.rows.length); return bookListRects(questsLayout(slots), slots, spec).marks }
 /** One tick of the open book: D-pad / arrows / the wheel move, Cross / Enter / a click / a tap choose, L1 / R1, Tab, Left / Right (not on an opened photo or entry with two buttons side by side: there they move between them) or a click / tap on the strip switch tabs, Circle / Q / Esc / Backspace close, Options / P close it and pause. */
 /** An opened photo, or an opened Almanac entry with a More button beside Back: two buttons side by side (Left / Right move between them). */
-const bookSideBySide = (): boolean => (curBookTab() === 'photos' && !!photosView) || (curBookTab() === 'almanac' && !!almanacView && almanacPageNow(almanacView.id, almanacView.page).rects.buttons.length > 1)
+const bookSideBySide = (): boolean => (curBookTab() === 'photos' && !!photosView) || (curBookTab() === 'personnel' && !!skillPage && skillPageNow(skillPage).rects.buttons.length > 1) || (curBookTab() === 'almanac' && !!almanacView && almanacPageNow(almanacView.id, almanacView.page).rects.buttons.length > 1)
 function stepQuests(act: Actions): void {
   const q = questWorldNow()
   if (!q) { closeQuests(); return }
   const spec = bookSpecNow(q), rows = spec.rows, slots = bookSlots(rows.length), lay = questsLayout(slots)
-  const view: { rects: { buttons: Rect[] } } | undefined = curBookTab() === 'almanac' && almanacView ? almanacPageNow(almanacView.id, almanacView.page) : curBookTab() === 'photos' && photosView ? photoPageNow() : undefined // (Q544: an opened entry: its two buttons are picked by their own rectangles; Q660 S1c: so is an opened photo's one)
+  const view: { rects: { buttons: Rect[] } } | undefined = curBookTab() === 'almanac' && almanacView ? almanacPageNow(almanacView.id, almanacView.page) : curBookTab() === 'photos' && photosView ? photoPageNow() : curBookTab() === 'personnel' && skillsOpen && skillPage ? skillPageNow(skillPage) : undefined // (Q747 slice 5: so is a skill's page; Q544: an opened entry: its two buttons are picked by their own rectangles; Q660 S1c: so is an opened photo's one)
   const rects = bookListRects(lay, slots, spec) // (Q627: the scrolling lists' rows and markers; undefined marks = no scrolling)
   const pickAt = (x: number, y: number): number => { if (view) return almanacPagePick(view.rects, x, y); if (rects.marks) return villageListAt(rects, rects.rows.length, x, y); const i = villageMenuPick(lay, x, y, slots); return i < rows.length ? i : -1 }
-  if (act.quests.back) { if (view && photosView) photosBack(); else if (view) almanacBack(); else if (skillsOpen) skillsBack(); else if (crewPick !== undefined) crewBack(crewPick); else closeQuests(); uiPlay('back'); return } // (Circle / Esc / Backspace / Q: an open Almanac entry goes back to the list (Q544), else the book closes)
+  if (act.quests.back) { if (view && photosView) photosBack(); else if (skillPage && skillsOpen && curBookTab() === 'personnel') skillPageBack(); else if (view) almanacBack(); else if (skillsOpen) skillsBack(); else if (crewPick !== undefined) crewBack(crewPick); else closeQuests(); uiPlay('back'); return } // (Circle / Esc / Backspace / Q: an open Almanac entry goes back to the list (Q544), else the book closes)
   if (act.quests.pause) { closeQuests(); if (!pause.paused) togglePause(pause); stopRumble(); return }
   const overClose = !touchWidgets() && !!lay.close && inRect(lay.close, mousePosScreen.x, mousePosScreen.y)
   if (overClose) { if (mouseWasPressed(0)) { mouseSwallow = true; closeQuests(); uiPlay('back'); return } } // (Q704: the close button, top right: the mouse's way out, now that no row closes the book (Q696))
@@ -3964,7 +3994,12 @@ function drawQuests(family: ReturnType<typeof padFamilyOf> | null): void {
     return
   }
   if (tab === 'quests') { const { rows, more } = questRowsNow(q); drawHubMenu({ ...base, title: questText('title'), lines: questStatus(q, more), rows }); return }
-  if (tab === 'personnel') { const v = menuView(bookList, bookSpecNow(q)), fid = v.rows[v.focus]?.id, held = fid && ((skillsOpen && (BOOK_SKILL_ROW.test(fid) || fid === BOOK_RESPEC_ROW)) || BOOK_LETGO_ROW.test(fid)) && v.rows[v.focus]?.enabled ? { id: fid, progress: holdShare(bookList, TUNING.holdList.hold) } : undefined; drawHubMenu({ ...base, sel: v.focus, title: bookTabName(tab), lines: bookInfoStatus(tab, bookInfoNow()), slots: bookSlots(v.total), rows: v.rows, held, ...(skillsOpen ? { spark: BOOK_RESPEC_ROW } : {}), ...(v.marks ? { scroll: v.marks } : {}) }); return } // (Q667: the respec row throws sparks; Q636: a scrolled list like the Log)
+  if (tab === 'personnel' && skillsOpen && skillPage) { // Q747 slice 5: a skill's page: its text over the buttons (More, Add a point held, Back)
+    const pg = skillPageNow(skillPage), v = menuView(bookList, bookSpecNow(q)), fid = v.rows[v.focus]?.id, held = fid === BOOK_SKILL_ADD_ROW ? { id: fid, progress: holdShare(bookList, TUNING.holdList.hold) } : undefined
+    drawHubMenu({ ...base, sel: v.focus, held, title: bookTabName(tab), slots: bookListSlots(), lines: bookInfoStatus(tab, bookInfoNow()), rows: v.rows, page: { lines: pg.lines, text: pg.rects.text, body: pg.body, buttons: pg.rects.buttons, size: pg.m.size, lineH: pg.m.lineH, padX: pg.m.padX, padY: pg.m.padY } })
+    return
+  }
+  if (tab === 'personnel') { const v = menuView(bookList, bookSpecNow(q)), fid = v.rows[v.focus]?.id, held = fid && ((skillsOpen && (fid === BOOK_SKILL_ADD_ROW || fid === BOOK_RESPEC_ROW)) || BOOK_LETGO_ROW.test(fid)) && v.rows[v.focus]?.enabled ? { id: fid, progress: holdShare(bookList, TUNING.holdList.hold) } : undefined; drawHubMenu({ ...base, sel: v.focus, title: bookTabName(tab), lines: bookInfoStatus(tab, bookInfoNow()), slots: bookSlots(v.total), rows: v.rows, held, ...(skillsOpen ? { spark: BOOK_RESPEC_ROW } : {}), ...(v.marks ? { scroll: v.marks } : {}) }); return } // (Q667: the respec row throws sparks; Q636: a scrolled list like the Log)
   if (tab === 'purse') { const v = menuView(bookList, bookSpecNow(q)); drawHubMenu({ ...base, sel: v.focus, title: bookTabName(tab), lines: bookInfoStatus(tab, bookInfoNow()), slots: bookSlots(v.total), rows: v.rows, ...(v.marks ? { scroll: v.marks } : {}) }); return } // (Q718: a scrolled list like the Log)
   if (tab === 'races') { const v = menuView(bookList, bookSpecNow(q)); drawHubMenu({ ...base, sel: v.focus, title: bookTabName(tab), lines: [raceText('tabStatus')], slots: bookSlots(v.total), rows: v.rows, ...(v.marks ? { scroll: v.marks } : {}) }); return } // (Q239: a scrolled list; choosing a course puts the waypoint on its start gate)
   if (tab === 'villages') { const v = menuView(bookList, bookSpecNow(q)), fid = v.rows[v.focus]?.id, held = fid && BOOK_TRAVEL_ROW.test(fid) && v.rows[v.focus]?.enabled ? { id: fid, progress: holdShare(bookList, TUNING.holdList.hold) } : undefined; drawHubMenu({ ...base, sel: v.focus, title: bookTabName(tab), lines: [villagesStatus()], slots: bookSlots(v.total), rows: v.rows, held, ...(v.marks ? { scroll: v.marks } : {}) }); return } // (Q655: a scrolled list like the Crew tab; the village row being held shows its ring)
@@ -5227,7 +5262,7 @@ async function gameInit(): Promise<void> {
     waypoint: () => ({ waypoint, cursor: { ...mapCursor }, hint: waypoint ? waypointHint(waypoint, sim.x, sim.z) : '', highlights: highlightList.length }),
     setWaypoint: (x: number, z: number, quest?: string) => setWaypointNow(quest ? { x, z, quest } : { x, z }),
     /** Q346, for tests and screenshots: the Quests menu (open, selection, rows), open it, and set the timber jobs (villages waiting, loads aboard). */
-    quests: () => { const q = questWorldNow(); return { open: questsOpen, page: curBookTab(), tab: bookTab, tabs: bookTabsNow().slice(), first: bookList.first, limit: windowOf(bookList, bookSpecNow()).count, marks: questsOpen ? bookMarksNow() : undefined, events: eventLog.length, sel: bookList.focus, rows: q ? (curBookTab() === 'quests' ? questRowsNow(q).rows.map((r) => ({ id: r.id, label: r.label, note: r.note, enabled: r.enabled, target: r.target })) : questMenuRows(q).map((r) => ({ id: r.id, label: r.label, note: r.note, enabled: r.enabled, target: undefined }))) : [] } }, // (Q384: the open tab's rows)
+    quests: () => { const q = questWorldNow(); return { open: questsOpen, page: curBookTab(), tab: bookTab, tabs: bookTabsNow().slice(), first: bookList.first, limit: windowOf(bookList, bookSpecNow()).count, marks: questsOpen ? bookMarksNow() : undefined, events: eventLog.length, status: questsOpen && curBookTab() === 'personnel' ? bookInfoStatus('personnel', bookInfoNow())[0] : undefined, sel: bookList.focus, rows: q ? (curBookTab() === 'quests' ? questRowsNow(q).rows.map((r) => ({ id: r.id, label: r.label, note: r.note, enabled: r.enabled, target: r.target })) : questMenuRows(q).map((r) => ({ id: r.id, label: r.label, note: r.note, enabled: r.enabled, target: undefined }))) : [] } }, // (Q384: the open tab's rows)
     /** Q405, for tests and screenshots: income comes in as a job pays it (kind, gross; the purse after), and the purse now. */
     earn: (kind: IncomeKind, gross: number) => { earnCoins(kind, gross, 0); return purse },
     purse: () => purse,
@@ -5895,7 +5930,7 @@ function undoL1Tab(): void {
   l1TabAt = undefined
   if (!t) return
   if (pause.paused && menu.tab !== t.menu) { menu.tab = t.menu; menu.sel = t.sel; menu.armed = undefined }
-  if (questsOpen && bookTab !== t.book) { const q = questWorldNow(); bookTab = t.book; logOpen = undefined; almanacView = undefined; crewPick = undefined; skillsOpen = false; bookList.first = 0; if (curBookTab() === 'photos') loadPhotos(); else releasePhotos(); setBookFocus(q && t.bookSel >= questMenuRows(q).length ? firstRowOf(questMenuRows(q)) : t.bookSel) }
+  if (questsOpen && bookTab !== t.book) { const q = questWorldNow(); bookTab = t.book; logOpen = undefined; almanacView = undefined; crewPick = undefined; skillsOpen = false; skillPage = undefined; bookList.first = 0; if (curBookTab() === 'photos') loadPhotos(); else releasePhotos(); setBookFocus(q && t.bookSel >= questMenuRows(q).length ? firstRowOf(questMenuRows(q)) : t.bookSel) }
 }
 let forceDebugView = false // screenshots: the __spike hook turns the collision view on without a held key
 let musicHoldT = 0, musicHoldFired = false // D-pad right: how long held, and whether the hold already turned the music off

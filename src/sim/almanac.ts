@@ -55,9 +55,13 @@ export function almanacRows(s: AlmanacState): { rows: AlmanacRow[] } {
 export const almanacStatus = (s: AlmanacState): string => almanacText('status', { n: s.unlocked.length, of: ALMANAC_ORDER.length })
 
 /** An opened entry's text as pages of at most `lines` lines no wider than `maxW` (by `measure`). */
-export function almanacPages(text: string, maxW: number, lines: number, measure: (s: string) => number): string[][] {
+export function almanacPages(text: string, maxW: number, lines: number, measure: (s: string) => number, keepHeads = false): string[][] {
   const all = wrapText(text, maxW, measure), n = Math.max(1, lines), out: string[][] = []
-  for (let i = 0; i < all.length; i += n) out.push(all.slice(i, i + n))
+  for (let i = 0; i < all.length;) { // (Q747: with `keepHeads` a line ending in ':' never ends a page when the page has other lines: it starts the next one, with what it heads)
+    let end = Math.min(all.length, i + n)
+    if (keepHeads && end < all.length && end - i > 1 && all[end - 1]!.endsWith(':')) end--
+    out.push(all.slice(i, end)); i = end
+  }
   return out.length ? out : [[]]
 }
 
@@ -66,9 +70,9 @@ export const almanacTextMetrics = (touch: boolean, s: number): { size: number; l
 /** How many lines of text fit the text rectangle. */
 export const almanacLinesFit = (text: Rect, touch: boolean, s: number): number => { const m = almanacTextMetrics(touch, s); return Math.max(1, Math.floor((text.h - 2 * m.padY) / m.lineH)) }
 
-/** The opened entry's rectangles in a menu of `slots` row slots (the list page's, so the panel keeps its size): the text over the last row slot, and `buttons` (1 or 2) side by side in that last row, each as high as a row. The columns of the list layout are ignored: both span the whole inner width. */
-export function almanacPageRects(lay: MenuLayout, slots: number, buttons: 1 | 2): { text: Rect; buttons: Rect[] } {
-  const per = Math.ceil(Math.max(1, slots) / lay.cols), x = lay.x + lay.pad, w = lay.w - 2 * lay.pad, gap = buttons === 2 ? 0.8 * lay.pad : 0, bw = (w - gap * (buttons - 1)) / buttons, by = lay.top + (per - 1) * lay.rowH
+/** The opened entry's rectangles in a menu of `slots` row slots (the list page's, so the panel keeps its size): the text over the last row slot, and `buttons` (1 to 3; Q747 a skill's page has three) side by side in that last row, each as high as a row. The columns of the list layout are ignored: both span the whole inner width. */
+export function almanacPageRects(lay: MenuLayout, slots: number, buttons: 1 | 2 | 3): { text: Rect; buttons: Rect[] } {
+  const per = Math.ceil(Math.max(1, slots) / lay.cols), x = lay.x + lay.pad, w = lay.w - 2 * lay.pad, gap = buttons >= 2 ? 0.8 * lay.pad : 0, bw = (w - gap * (buttons - 1)) / buttons, by = lay.top + (per - 1) * lay.rowH
   return { text: { x, y: lay.top, w, h: Math.max(0, (per - 1) * lay.rowH) }, buttons: Array.from({ length: buttons }, (_, i) => ({ x: x + i * (bw + gap), y: by, w: bw, h: lay.rowH })) }
 }
 /** The picture's shape (width / height): the baked pictures are 640 x 400 (tools/almanacPictures.ts). */

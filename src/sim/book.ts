@@ -50,6 +50,8 @@ export interface BookInfo {
   skillsOpen?: boolean
   /** Q666: the skill whose row is focused on the Skills screen: the status block explains it (where its level comes from, what it does). */
   skillFocus?: SkillId
+  /** Q747 slice 5: a skill's own page is open on the Skills screen (its buttons: Add a point, held, and Back; src/main.ts adds More when the text runs to a second page). */
+  skillPage?: SkillId
   /** Q666: touch shows one status line: the points left and the focused skill's short line. */
   touch?: boolean
   /** Q657 S3: the hired hands, each at its Mate spot (a spot holds a traveller OR a hire): name, skills, the cut they were hired for (%), their home village. */
@@ -136,8 +138,36 @@ function breakdownLine(d: SkillBreakdown): string {
 }
 /** Q657 S3: the Crew tab's held row that sends a hired hand home. */
 export const BOOK_LETGO_ROW = /^letgo:\d+$/
-/** Q657: the Crew tab's rows that add a point to a skill (HELD, like every costly choice). */
+/** Q657 / Q747 slice 5: the Skills screen's skill rows: PRESSED, they open that skill's page. */
 export const BOOK_SKILL_ROW = /^skill:(pilot|fighter|trader|engineer)$/
+/** Q747 slice 5: a skill page's button that adds a point to the skill: HELD, like every costly choice (the same spend function as ever, `addPoint`). */
+export const BOOK_SKILL_ADD_ROW = 'skilladd'
+/** Q747 slice 5: a point can be added to `k` now: one is left to spend and your own level is below the top. */
+export const canAddPoint = (s: SkillSet, k: SkillId): boolean => pointsLeft(s) > 0 && s[k] < TUNING.skills.max
+/** Q747 slice 5: the crew's level in `d` if YOUR level went one up (the same rule as crewSkills: the best working person plus every bonus, kept within min..max). */
+export function crewAfterPoint(d: SkillBreakdown, own: number): number {
+  const best = Math.max(...d.people.map((x) => (x.p.who === 'you' ? own + 1 : x.level))), sum = d.bonuses.reduce((a, x) => a + x.delta, 0)
+  return Math.max(TUNING.skills.min, Math.min(TUNING.skills.max, best + sum))
+}
+/** Q747 slice 5: a skill's page as paragraphs (the screen wraps them): the rule; who works with their levels; the bonuses; what the crew's level does now; and, while a point can be spent, what the next level would do, or why it would not raise the crew. */
+export function skillPageLines(k: SkillId, b: BookInfo): string[] {
+  const d = breakdownOf(b)[k], own = b.skills?.[k] ?? TUNING.skills.min, ctx = b.effectsCtx ?? { vessel: b.vessel }, name = SKILL_NAMES[k]
+  const many = d.people.length > 1
+  const out = [breakdownText('rule', { skill: name, max: TUNING.skills.max }), breakdownText('pageCrew', { list: d.people.map((x) => breakdownText('person', { name: personName(x.p), v: x.level }) + (many && x.counts ? breakdownText('counts') : '')).join(' · ') })]
+  if (d.bonuses.length) out.push(breakdownText('pageBonuses', { list: d.bonuses.map(bonusText).join(' · ') }))
+  out.push(breakdownText('pageNow', { v: d.value }), ...skillEffects(k, d.value, ctx).map(skillEffectText))
+  if (b.skills && canAddPoint(b.skills, k)) {
+    const after = crewAfterPoint(d, own)
+    if (after > d.value) out.push(breakdownText('pageNext', { v: after }), ...skillEffects(k, after, ctx).map(skillEffectText))
+    else if (d.value >= TUNING.skills.max) out.push(breakdownText('warnTop', { skill: name, own: own + 1 })) // (the level is at the top whoever gives it: the bonuses may be what reaches it)
+    else { const other = d.people.filter((x) => x.p.who !== 'you' && x.level >= own + 1).sort((a, c) => c.level - a.level)[0]; out.push(other ? breakdownText('warnBest', { skill: name, own: own + 1, name: other.p.name, v: other.level }) : breakdownText('warnTop', { skill: name, own: own + 1 })) }
+  }
+  return out
+}
+/** Q747 slice 5: a skill page's buttons: Add a point (HELD; only while a point can be spent) and Back (src/main.ts puts More first when the text has a second page). */
+export function skillPageRows(k: SkillId, b: BookInfo): MenuRow[] {
+  return [...(b.skills && canAddPoint(b.skills, k) ? [info(BOOK_SKILL_ADD_ROW, skillsText(b.touch ? 'addTouch' : 'add'), undefined, true)] : []), { id: 'back', label: skillsText('back'), enabled: true }]
+}
 /** Q667 (Pavel 2026-11-24): the Skills screen's respec row: HELD, takes every point back to spend again. Labelled buggy (sparks fly off it, src/ui/villageMenu.ts `spark`): a joke for now, to be "fixed eventually". */
 export const BOOK_RESPEC_ROW = 'respec'
 const info = (id: string, label: string, note?: string, enabled = false): MenuRow => ({ id, label, enabled, ...(note ? { note } : {}) })
@@ -157,10 +187,11 @@ export function bookInfoRows(tab: 'inventory' | 'personnel' | 'purse' | 'ship', 
   if (tab === 'personnel') {
     // Q636 (Pavel 2026-11-22: "list the working spots and allow them to be filled with travelers"): the captain (you), one Mate row per working spot (filled: the traveller, chosen = freed; empty: chosen = pick a traveller aboard,
     // choosable only while one is free), then the travellers aboard who are not working (those past the seats ride in the hold) and those apart. One scrolled list (src/main.ts), so `max` does not cut it.
-    if (b.skills && b.skillsOpen) { // Q657: the Skills screen: one row per skill (HELD to add a point while there is one to spend and the skill is below the top), the traits, Back
-      const left = pointsLeft(b.skills), tr = traitsOf(b.skills).map((t) => TRAIT_NAMES[t.id]).join(', ')
+    if (b.skills && b.skillsOpen && b.skillPage) return skillPageRows(b.skillPage, b) // Q747 slice 5: a skill's page: Add a point (held) and Back
+    if (b.skills && b.skillsOpen) { // Q657: the Skills screen: one row per skill (PRESSED: opens that skill's page, where a point is added, held), the traits, Respec, Back
+      const tr = traitsOf(b.skills).map((t) => TRAIT_NAMES[t.id]).join(', ')
       const bd = breakdownOf(b)
-      return [...SKILL_IDS.map((k) => { const add = left > 0 && b.skills![k] < TUNING.skills.max; return info(`skill:${k}`, SKILL_NAMES[k], b.touch ? touchNote(bd[k], b.skills![k]) : breakdownText(add ? 'rowAdd' : 'row', { v: bd[k].value, max: TUNING.skills.max, who: whoOf(bd[k]) }), add) }),
+      return [...SKILL_IDS.map((k) => info(`skill:${k}`, SKILL_NAMES[k], b.touch ? touchNote(bd[k], b.skills![k]) : breakdownText('row', { v: bd[k].value, max: TUNING.skills.max, who: whoOf(bd[k]) }), true)),
         info('traits', skillsText('traits'), tr || skillsText('traitsNone')),
         info(BOOK_RESPEC_ROW, skillsText(b.touch ? 'respecTouch' : 'respec'), b.touch ? skillsText('respecTouchNote', { note: skillsText(pointsSpent(b.skills) > 0 ? 'respecNote' : 'respecNone') }) : skillsText(pointsSpent(b.skills) > 0 ? 'respecNote' : 'respecNone'), pointsSpent(b.skills) > 0) /* (a phone: the short label, Pavel 2026-11-24) */, { id: 'back', label: skillsText('back'), enabled: true }]
     }
@@ -204,6 +235,7 @@ export function bookInfoStatus(tab: 'inventory' | 'personnel' | 'purse' | 'ship'
   if (tab === 'purse') return [moneyText('purseStatus', { n: b.coins ?? 0 })]
   if (tab === 'personnel' && b.skills && b.skillsOpen) { // (Q657; Q666 / Q747: a focused skill is explained under the points line: where its level comes from, then what it does at that level; touch has one line)
     const n = pointsLeft(b.skills), k = b.skillFocus
+    if (b.skillPage) { const v = breakdownOf(b)[b.skillPage].value; return [breakdownText(n > 0 ? 'pageStatusLeft' : 'pageStatus', { skill: SKILL_NAMES[b.skillPage], v, max: TUNING.skills.max, n })] } // (Q747 slice 5: the page's own status line)
     if (!k) return [n > 0 ? skillsText('statusLeft', { n }) : skillsText('statusDone')]
     const d = breakdownOf(b)[k], fx = skillEffects(k, d.value, b.effectsCtx ?? { vessel: b.vessel }).map(skillEffectText)
     if (b.touch) { const line = breakdownText('touchLine', { skill: SKILL_NAMES[k], v: d.value, effect: fx[0] ?? '' }); return [n > 0 ? breakdownText('touchLeft', { n, line }) : line] }

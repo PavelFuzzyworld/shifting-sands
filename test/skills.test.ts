@@ -1,9 +1,10 @@
 // Q657 / Q659 / Q406: the skills model, the traits and the player's point-buy (src/sim/skills.ts): pure rules, the save, the Logbook rows.
 import { describe, expect, it } from 'vitest'
 import { BASE_SKILLS, SKILL_IDS, addPoint, crewSkills, cutOf, decodeSkills, effectiveSkills, encodeSkills, haggledCut, personSkills, pointsLeft, pointsSpent, skillsKey, traitsOf, type SkillSet } from '../src/sim/skills.ts'
-import { BOOK_RESPEC_ROW, BOOK_SKILL_ROW, bookInfoRows, bookInfoStatus, type BookInfo } from '../src/sim/book.ts'
+import { BOOK_RESPEC_ROW, BOOK_SKILL_ADD_ROW, BOOK_SKILL_ROW, bookInfoRows, bookInfoStatus, canAddPoint, crewAfterPoint, skillPageLines, type BookInfo } from '../src/sim/book.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 import { TRAIT_NAMES, SKILL_NAMES, skillEffectText } from '../src/content/skills.ts'
+import { almanacPages } from '../src/sim/almanac.ts'
 import { crewBreakdown, skillEffects } from '../src/sim/skillView.ts'
 
 const S = (p: number, f: number, t: number, e: number): SkillSet => ({ pilot: p, fighter: f, trader: t, engineer: e })
@@ -97,17 +98,17 @@ describe('the Logbook\'s Crew tab', () => {
     expect(bookInfoRows('personnel', info({ skills: S(5, 2, 2, 1), crew: S(5, 2, 4, 1) })).find((r) => r.id === 'crew:0')!.note).toBe('P5 F2 T4 E1') // (the crew's levels, a Mate's included)
     expect(bookInfoRows('personnel', info()).find((r) => r.id === 'crew:0')).toMatchObject({ note: 'you', enabled: false }) // (no skills given: as before)
   })
-  it('the Skills screen: four skill rows (held to add a point while there is one and the skill is below the top), the traits, Respec, Back', () => {
+  it('the Skills screen: four skill rows (pressed: each opens its page), the traits, Respec, Back', () => {
     const b = info({ skills: S(5, 1, 1, 1), skillsOpen: true }), rows = bookInfoRows('personnel', b)
     expect(rows.map((r) => r.id)).toEqual(['skill:pilot', 'skill:fighter', 'skill:trader', 'skill:engineer', 'traits', BOOK_RESPEC_ROW, 'back'])
     expect(rows.map((r) => r.label)).toEqual([...SKILL_IDS.map((k) => SKILL_NAMES[k]), 'Traits', 'Respec (buggy, works for free, will be fixed eventually)', 'Back'])
-    expect(rows[0]).toMatchObject({ note: '5 of 5 · You', enabled: false }) // (at the top)
-    expect(rows[1]).toMatchObject({ note: '1 of 5 · You · hold to add a point', enabled: true })
+    expect(rows[0]).toMatchObject({ note: '5 of 5 · You', enabled: true }) // (at the top: the page still opens)
+    expect(rows[1]).toMatchObject({ note: '1 of 5 · You', enabled: true }) // (no 'hold to add' any more: the point is added on the page)
     expect(rows[4]).toMatchObject({ note: 'Speed demon, Faint-hearted', enabled: false })
     expect(rows.every((r) => BOOK_SKILL_ROW.test(r.id) || ['traits', BOOK_RESPEC_ROW, 'back'].includes(r.id))).toBe(true)
     expect(bookInfoStatus('personnel', b)).toEqual(['Skill points to spend: 2'])
     const done = info({ skills: S(5, 2, 2, 2), skillsOpen: true }); expect(bookInfoStatus('personnel', done)).toEqual(['Skills'])
-    expect(bookInfoRows('personnel', done).filter((r) => r.id.startsWith('skill:')).every((r) => !r.enabled)).toBe(true) // (no points left)
+    expect(bookInfoRows('personnel', done).filter((r) => r.id.startsWith('skill:')).every((r) => r.enabled)).toBe(true) // (no points left: the pages still open)
     expect(bookInfoRows('personnel', info({ skills: BASE_SKILLS, skillsOpen: true })).find((r) => r.id === 'traits')!.note).toBe('Greenhorn')
   })
   it('Q747: a focused skill: the points line, where its level comes from, then what it does at that level; touch gets one line', () => {
@@ -141,5 +142,54 @@ describe('the Logbook\'s Crew tab', () => {
     expect(respec(BASE_SKILLS)).toMatchObject({ enabled: false, note: 'No points spent' })
     const touch = bookInfoRows('personnel', info({ skills: S(2, 1, 1, 1), skillsOpen: true, touch: true })).find((r) => r.id === BOOK_RESPEC_ROW)!
     expect(touch).toMatchObject({ label: 'Respec (buggy)', note: 'Works for free, will be fixed eventually · All points back', enabled: true }) // (a phone: the short label, the rest in the note)
+  })
+})
+
+describe('Q747 slice 5: a skill\'s own page', () => {
+  const people = (you: SkillSet, ada?: SkillSet) => [{ who: 'you' as const, name: 'You', skills: you }, ...(ada ? [{ who: 'mate' as const, name: 'Ada', skills: ada }] : [])]
+  const page = (you: SkillSet, ada?: SkillSet, sources: Parameters<typeof crewBreakdown>[1] = [], o: Partial<BookInfo> = {}): BookInfo => info({ skills: you, skillsOpen: true, skillPage: 'pilot', breakdown: crewBreakdown(people(you, ada), sources), ...o })
+  const fx = (v: number) => skillEffects('pilot', v, { vessel: 'sailboat' }).map(skillEffectText)
+  it('the lines: the rule, who works (the counting one marked), the bonuses (wasted ones "at the top"), the effects now, the next level', () => {
+    const lines = skillPageLines('pilot', page(S(2, 1, 1, 1), S(1, 1, 1, 1), [{ source: 'Compass', skill: 'pilot', delta: 1, kind: 'equipment' }]))
+    expect(lines).toEqual(['The crew uses its best Pilot, plus bonuses (top 5)', 'Who works: You 2 (best) · Ada 1', 'Bonuses: +1 Compass', 'At 3:', ...fx(3), 'With your point, the crew has 4:', ...fx(4)])
+    const top = skillPageLines('pilot', page(S(2, 1, 1, 1), S(5, 1, 1, 1), [{ source: 'Compass', skill: 'pilot', delta: 1, kind: 'equipment' }]))
+    expect(top).toContain('Bonuses: +1 Compass (at the top)'); expect(top).toContain('Who works: You 2 · Ada 5 (best)')
+  })
+  it('the warning when your point would not raise the crew (a Mate as good), none when it does', () => {
+    const w = skillPageLines('pilot', page(S(2, 1, 1, 1), S(4, 1, 1, 1)))
+    expect(w.at(-1)).toBe('Your point: Pilot goes to 3, but the crew keeps Ada\'s 4'); expect(w.join('\n')).not.toContain('With your point')
+    expect(skillPageLines('pilot', page(S(3, 1, 1, 1), S(4, 1, 1, 1))).at(-1)).toBe('Your point: Pilot goes to 4, but the crew keeps Ada\'s 4') // (a tie)
+    expect(skillPageLines('pilot', page(S(2, 1, 1, 1), S(1, 1, 1, 1))).join('\n')).not.toContain('Your point')
+    expect(skillPageLines('pilot', page(S(2, 1, 1, 1), undefined, [{ source: 'Sail', skill: 'pilot', delta: 3, kind: 'equipment' }])).at(-1)).toBe('Your point: Pilot goes to 3, but the crew is already at the top') // (the bonuses already reach 5)
+    expect(skillPageLines('pilot', page(S(2, 1, 1, 1), S(4, 1, 1, 1), [{ source: 'Compass', skill: 'pilot', delta: 1, kind: 'equipment' }])).at(-1)).toBe('Your point: Pilot goes to 3, but the crew is already at the top') // (a Mate's 4 and a bonus make 5: the top, not "keeps Ada's 4")
+    expect(skillPageLines('pilot', page(S(2, 1, 1, 1), S(4, 1, 1, 1), [{ source: 'Curse', skill: 'pilot', delta: -1, kind: 'equipment' }])).at(-1)).toBe('Your point: Pilot goes to 3, but the crew keeps Ada\'s 4') // (a penalty: never "at the top")
+    expect(crewAfterPoint(page(S(2, 1, 1, 1), S(4, 1, 1, 1)).breakdown!.pilot, 2)).toBe(4)
+  })
+  it('no next level or warning with no points left or at your top; the buttons: Add a point (only while it can be spent) and Back', () => {
+    const done = page(S(3, 3, 3, 1)), none = skillPageLines('pilot', done).join('\n')
+    expect(none).not.toContain('With your point'); expect(none).not.toContain('Your point')
+    expect(bookInfoRows('personnel', done).map((r) => r.id)).toEqual(['back'])
+    expect(bookInfoRows('personnel', page(S(5, 1, 1, 1))).map((r) => r.id)).toEqual(['back']) // (points left, but the skill is at its top)
+    expect(skillPageLines('pilot', page(S(5, 1, 1, 1))).join('\n')).not.toContain('Your point')
+    const open = bookInfoRows('personnel', page(S(2, 1, 1, 1))); expect(open.map((r) => r.id)).toEqual([BOOK_SKILL_ADD_ROW, 'back']); expect(open[0]).toMatchObject({ label: 'Add a point', enabled: true })
+    expect(canAddPoint(S(2, 1, 1, 1), 'pilot')).toBe(true); expect(canAddPoint(S(5, 1, 1, 1), 'pilot')).toBe(false); expect(canAddPoint(S(3, 3, 3, 1), 'pilot')).toBe(false)
+  })
+  it('the status line names the skill, the crew\'s level and the points left; the held add is the same spend as ever', () => {
+    expect(bookInfoStatus('personnel', page(S(2, 1, 1, 1), S(4, 1, 1, 1)))).toEqual(['Pilot: the crew has 4 of 5 · 5 to spend'])
+    expect(bookInfoStatus('personnel', page(S(5, 2, 2, 1)))).toEqual(['Pilot: the crew has 5 of 5'])
+    let s = S(2, 1, 1, 1); const next = addPoint(s, 'pilot')!; s = next
+    expect(s).toEqual(S(3, 1, 1, 1)); expect(pointsLeft(s)).toBe(4) // (what main.ts chooseCrew runs on BOOK_SKILL_ADD_ROW)
+    expect(addPoint(S(5, 1, 1, 1), 'pilot')).toBeUndefined()
+  })
+})
+
+describe('Q747 slice 5: a heading never ends a page', () => {
+  const measure = (t: string): number => t.length * 10
+  it('with keepHeads a line ending in a colon starts the next page; without it the Almanac paginates as before', () => {
+    const text = 'one\ntwo\nAt 4:\nthree\nfour'
+    expect(almanacPages(text, 1000, 3, measure)).toEqual([['one', 'two', 'At 4:'], ['three', 'four']])
+    expect(almanacPages(text, 1000, 3, measure, true)).toEqual([['one', 'two'], ['At 4:', 'three', 'four']])
+    expect(almanacPages('At 4:\nx', 1000, 1, measure, true)).toEqual([['At 4:'], ['x']]) // (a page of one line keeps it)
+    expect(almanacPages('one\ntwo\nAt 4:', 1000, 3, measure, true)).toEqual([['one', 'two', 'At 4:']]) // (the last page: nothing follows)
   })
 })
