@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Phones and tablets: every village screen now has room for five rows, like the top screen and like desktop, so the village panel keeps one size and one column from screen to screen. The line under the village name (for example your purse at the Store) now sits beside the name (Q746).
+
 - Touch help (the ? button): shorter callouts, e.g. "Interact: tap or hold" and "Drag elsewhere: camera" (Q744).
 
 - The desktop controls list (the ` key) is short and tidy: one short line per key, nothing runs into the next column, no work-item numbers (Q743).

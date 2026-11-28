@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { menuButtons, menuSafe, touchLayout, type Rect } from '../src/input/touch.ts'
 import { pickRect } from '../src/sim/uiKit.ts'
 import { questCap, QUEST_ROWS_MAX } from '../src/sim/quests.ts'
-import { COMPACT_ROW_H, visitCompact, menuRowRects, scrollGutterW, scrollMarkRects, listSlots, DESKTOP_FIT_HARD, DESKTOP_FIT_MIN, VISIT_ROWS_DESKTOP, VISIT_ROWS_TOUCH, VISIT_SLOTS, VISIT_SLOTS_TOUCH, desktopFit, statusLines, villageListAt, villageListRects, villageMenuLayout, visitPlaces, villageMenuPick, type VillageInfo } from '../src/sim/villageMenu.ts'
+import { COMPACT_ROW_H, dockTopNoStatus, visitCompact, menuRowRects, scrollGutterW, scrollMarkRects, listSlots, DESKTOP_FIT_HARD, DESKTOP_FIT_MIN, VISIT_ROWS_DESKTOP, VISIT_ROWS_TOUCH, VISIT_SLOTS, VISIT_SLOTS_TOUCH, desktopFit, statusLines, villageListAt, villageListRects, villageMenuLayout, visitPlaces, villageMenuPick, type VillageInfo } from '../src/sim/villageMenu.ts'
 
 const base: VillageInfo = { name: 'Saltwick', slot: 1, slots: 3, people: 12, lost: 2, home: 1, trading: false, aboardHere: 0 }
 
@@ -65,20 +65,21 @@ describe('village menu layout vs the touch buttons (Q296)', () => {
 
 describe('the village list layout (Q471 / Q583)', () => {
   const hit = (a: Rect, b: Rect) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
-  it('touch: four rows in one column (3 choices + Back), each at least 44 CSS px high, none overlapping, inside the screen (800x330, 844x390, 667x375, 2x canvas)', () => {
-    expect(VISIT_ROWS_TOUCH).toBe(4); expect(VISIT_ROWS_DESKTOP).toBe(5); expect(VISIT_SLOTS).toBe(VISIT_ROWS_DESKTOP + 1); expect(VISIT_SLOTS_TOUCH).toBe(VISIT_ROWS_TOUCH)
+  it('touch (Q746): five row places in one column (the compact layout), each at least 40 CSS px high, none overlapping, inside the screen (800x330, 844x390, 667x375, 2x canvas)', () => {
+    expect(VISIT_ROWS_TOUCH).toBe(5); expect(VISIT_ROWS_DESKTOP).toBe(5); expect(VISIT_SLOTS).toBe(VISIT_ROWS_DESKTOP + 1); expect(VISIT_SLOTS_TOUCH).toBe(VISIT_ROWS_TOUCH)
     for (const [w, h, scale] of [[800, 330, 1], [844, 390, 1], [667, 375, 1], [1688, 780, 2]] as const) {
-      const r = villageListRects(w, h, true, scale, true)
-      expect(r.rows).toHaveLength(4)
-      expect(villageMenuLayout(w, h, VISIT_SLOTS_TOUCH, true, scale, true).cols, `${w}x${h}: one column`).toBe(1) // (a fifth slot would flip touch to two columns)
-      for (const b of r.rows) { expect(b.h, `${w}x${h}`).toBeGreaterThanOrEqual(44 * scale - 0.01); expect(b.w).toBeGreaterThan(80 * scale); expect(b.x).toBeGreaterThanOrEqual(0); expect(b.x + b.w).toBeLessThanOrEqual(w); expect(b.y + b.h).toBeLessThanOrEqual(h + 0.01) }
-      for (let i = 0; i < 4; i++) for (let j = i + 1; j < 4; j++) expect(hit(r.rows[i]!, r.rows[j]!), `${i} ${j}`).toBe(false)
-      for (let i = 1; i < 4; i++) expect(r.rows[i]!.y).toBeGreaterThan(r.rows[i - 1]!.y)
+      const r = villageListRects(w, h, true, scale, true, undefined, [], VISIT_ROWS_TOUCH, undefined, visitCompact(true, VISIT_ROWS_TOUCH))
+      expect(r.rows).toHaveLength(5)
+      expect(villageMenuLayout(w, h, VISIT_SLOTS_TOUCH, true, scale, true, undefined, false, true).cols, `${w}x${h}: one column`).toBe(1)
+      expect(villageMenuLayout(800, 330, VISIT_SLOTS_TOUCH, true, 1, true).cols, 'without compact five would be two columns at 800x330').toBe(2)
+      for (const b of r.rows) { expect(b.h, `${w}x${h}`).toBeGreaterThanOrEqual(COMPACT_ROW_H * scale - 0.01); expect(b.w).toBeGreaterThan(80 * scale); expect(b.x).toBeGreaterThanOrEqual(0); expect(b.x + b.w).toBeLessThanOrEqual(w); expect(b.y + b.h).toBeLessThanOrEqual(h + 0.01) }
+      for (let i = 0; i < 5; i++) for (let j = i + 1; j < 5; j++) expect(hit(r.rows[i]!, r.rows[j]!), `${i} ${j}`).toBe(false)
+      for (let i = 1; i < 5; i++) expect(r.rows[i]!.y).toBeGreaterThan(r.rows[i - 1]!.y)
     }
   })
   it('touch: the description card is in the top band, clear of Pause, Map, ? and the other buttons, the rows and the speaker window', () => {
     for (const [w, h] of [[800, 330], [844, 390], [667, 375]] as const) {
-      const t = touchLayout(w, h, { top: 0, right: 0, bottom: 0, left: 0 }, 1), avoid = menuButtons(t), r = villageListRects(w, h, true, 1, true, menuSafe(t), avoid), lay = villageMenuLayout(w, h, VISIT_SLOTS_TOUCH, true, 1, true, menuSafe(t))
+      const t = touchLayout(w, h, { top: 0, right: 0, bottom: 0, left: 0 }, 1), avoid = menuButtons(t), r = villageListRects(w, h, true, 1, true, menuSafe(t), avoid, VISIT_ROWS_TOUCH, undefined, true), lay = villageMenuLayout(w, h, VISIT_SLOTS_TOUCH, true, 1, true, menuSafe(t), false, true)
       expect(r.desc.w, `${w}x${h}`).toBeGreaterThan(150); expect(r.desc.h).toBeGreaterThan(40)
       for (const b of avoid) expect(hit(r.desc, b), `${w}x${h} button`).toBe(false)
       for (const b of r.rows) expect(hit(r.desc, b)).toBe(false)
@@ -86,9 +87,9 @@ describe('the village list layout (Q471 / Q583)', () => {
       expect(r.desc.x).toBeGreaterThanOrEqual(0); expect(r.desc.x + r.desc.w).toBeLessThanOrEqual(w); expect(r.desc.y).toBeGreaterThanOrEqual(0)
     }
   })
-  it('Q591 slice 4: a screen with five or six rows gets that many places (two columns on a short touch screen), each at least 44 CSS px, beside the speaker, inside the screen; ordinary screens keep four; past six the list scrolls', () => {
-    expect([0, 3, 4, 5, 6, 7, 12].map((n) => visitPlaces(n, true))).toEqual([4, 4, 4, 5, 6, 6, 6]); expect([0, 3, 4, 5, 6, 7, 12].map((n) => visitPlaces(n, false))).toEqual([5, 5, 5, 5, 6, 6, 6]) // (Q723: desktop five on every ordinary screen)
-    for (const n of [5, 6]) for (const [w, h, scale] of [[800, 330, 1], [844, 390, 1], [667, 375, 1], [1688, 780, 2]] as const) {
+  it('Q591 slice 4: a screen with six rows gets six places (two columns on a short touch screen), each at least 44 CSS px, beside the speaker, inside the screen; ordinary screens keep five (Q723 / Q746); past six the list scrolls', () => {
+    expect([0, 3, 4, 5, 6, 7, 12].map((n) => visitPlaces(n, true))).toEqual([5, 5, 5, 5, 6, 6, 6]); expect([0, 3, 4, 5, 6, 7, 12].map((n) => visitPlaces(n, false))).toEqual([5, 5, 5, 5, 6, 6, 6]) // (Q723: desktop five on every ordinary screen; Q746: touch too)
+    for (const n of [6]) for (const [w, h, scale] of [[800, 330, 1], [844, 390, 1], [667, 375, 1], [1688, 780, 2]] as const) {
       const t = touchLayout(w / scale, h / scale, { top: 0, right: 0, bottom: 0, left: 0 }, 1), r = villageListRects(w, h, true, scale, true, undefined, [], n), lay = villageMenuLayout(w, h, n, true, scale, true)
       expect(r.rows, `${w}x${h} ${n}`).toHaveLength(n); if (w === 800) expect(lay.cols, `${w}x${h} ${n}: two columns`).toBe(2) // (a taller screen may fit them in one)
       for (const b of r.rows) { expect(b.h, `${w}x${h} ${n}`).toBeGreaterThanOrEqual(44 * scale - 0.01); expect(b.w, `${w}x${h} ${n}`).toBeGreaterThan(80 * scale); expect(b.x).toBeGreaterThanOrEqual(0); expect(b.x + b.w).toBeLessThanOrEqual(w); expect(b.y + b.h).toBeLessThanOrEqual(h + 0.01); expect(hit(b, lay.portrait!.win), 'the speaker window').toBe(false) }
@@ -100,8 +101,10 @@ describe('the village list layout (Q471 / Q583)', () => {
       expect(lay.y + lay.h, `${w}x${h} ${n}`).toBeLessThanOrEqual(h); expect(r.desc.y).toBeGreaterThanOrEqual(r.rows[n - 1]!.y + r.rows[n - 1]!.h - 0.01)
     }
   })
-  it('Q725: on touch the top screen at a real dock (five rows) stays in ONE column: no status line, rows at least 40 CSS px, inside the screen, clear of Pause, Map and ?; only that screen', () => {
-    expect(visitCompact(true, 'top', 5)).toBe(true); expect(visitCompact(false, 'top', 5)).toBe(false); expect(visitCompact(true, 'inn', 5)).toBe(false); expect(visitCompact(true, 'top', 4)).toBe(false); expect(visitCompact(true, 'ships', 5)).toBe(false)
+  it('Q725 / Q746: on touch a five-place village screen stays in ONE column: no status row, rows at least 40 CSS px, inside the screen, clear of Pause, Map and ?; the real dock\'s top screen shows no status line at all', () => {
+    expect(visitCompact(true, 5)).toBe(true); expect(visitCompact(false, 5)).toBe(false); expect(visitCompact(true, 6)).toBe(false); expect(visitCompact(true, 4)).toBe(false)
+    expect(dockTopNoStatus(true, 'top', {})).toBe(true); expect(dockTopNoStatus(false, 'top', {})).toBe(false); expect(dockTopNoStatus(true, 'inn', {})).toBe(false); expect(dockTopNoStatus(true, 'store', {})).toBe(false)
+    expect(dockTopNoStatus(true, 'top', { shout: true })).toBe(false); expect(dockTopNoStatus(true, 'top', { dinghy: true })).toBe(false); expect(dockTopNoStatus(true, 'top', { marina: {} })).toBe(false)
     for (const [w, h, scale] of [[800, 330, 1], [844, 390, 1], [667, 375, 1], [1688, 780, 2]] as const) {
       const t = touchLayout(w / scale, h / scale, { top: 0, right: 0, bottom: 0, left: 0 }, 1), r = villageListRects(w, h, true, scale, true, undefined, [], 5, undefined, true), lay = villageMenuLayout(w, h, 5, true, scale, true, undefined, false, true)
       expect(lay.cols, `${w}x${h}: one column`).toBe(1); expect(lay.status.h).toBe(0); expect(r.rows).toHaveLength(5)
@@ -110,7 +113,7 @@ describe('the village list layout (Q471 / Q583)', () => {
       if (scale === 1) for (const b of [t.pause, t.map, t.buttons.help]) for (const d of r.rows) expect(hit(d, b), `${w}x${h} button`).toBe(false)
     }
     expect(villageMenuLayout(800, 330, 5, true, 1, true).cols, 'without compact: still two columns').toBe(2)
-    expect(visitCompact(true, 'top', visitPlaces(5, true)), 'the five-row top screen gets five places, so it is compact').toBe(true)
+    for (const n of [3, 4, 5]) expect(visitCompact(true, visitPlaces(n, true)), `${n} rows get five places, so the screen is compact`).toBe(true)
     for (const [w, h, ins] of [[844, 390, { top: 0, right: 47, bottom: 21, left: 47 }], [667, 375, { top: 0, right: 47, bottom: 21, left: 47 }], [800, 330, { top: 0, right: 0, bottom: 0, left: 0 }]] as const) { // (the real safe area and touch buttons, notch included)
       const t = touchLayout(w, h, ins, 1), safe = menuSafe(t), avoid = menuButtons(t), r = villageListRects(w, h, true, 1, true, safe, avoid, 5, undefined, true), lay = villageMenuLayout(w, h, 5, true, 1, true, safe, false, true)
       expect(lay.cols, `${w}x${h} insets`).toBe(1)

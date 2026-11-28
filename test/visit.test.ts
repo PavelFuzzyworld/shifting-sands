@@ -191,10 +191,10 @@ describe('the Store (Q662; Q720: a top-level row beside the Inn)', () => {
     expect(screenChoices('top', full).some((c) => c.id === 'store')).toBe(false)
     expect(screenChoices('top', { ...withTrade(), shout: true, slot: -1 }).some((c) => c.id === 'store')).toBe(false) // (the shout form: only the Mayor)
   })
-  it('Q723: with a Store the top screen has five rows (VISIT_ROWS_DESKTOP, the desktop panel places), every other screen at most four', () => {
+  it('Q723: with a Store the top screen has five rows (VISIT_ROWS_DESKTOP, the desktop panel places), every other screen at most four (one place to spare: every screen has five places since Q746)', () => {
     for (const sc of [...SCREENS, 'store'] as Screen[]) {
       const n = shownRows(visitSpec(sc, { ...withTrade(), ships })).length
-      expect(n, sc).toBeLessThanOrEqual(sc === 'top' ? VISIT_ROWS_DESKTOP : VISIT_ROWS_TOUCH)
+      expect(n, sc).toBeLessThanOrEqual(sc === 'top' ? VISIT_ROWS_DESKTOP : 4)
       if (sc === 'top') expect(n).toBe(VISIT_ROWS_DESKTOP)
     }
   })

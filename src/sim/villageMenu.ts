@@ -1,5 +1,5 @@
 // The village screen shown while the ship lies at a dock (Q302, reworked Q471 / Q472): what a village is, as plain data, and the panel's layout. Pure: no engine, no DOM.
-// Since Q583 (Pavel 2026-11-21) the village menu is a HOLD LIST like the battle strip's: up to three rows (Q591 slice 4: up to six, `visitPlaces`; Q720: four choices and Set sail on a real dock's top screen; Q723: desktop panels have five places) (name, note) and a description box for the focused one, each chosen by HOLDING Cross while a ring fills
+// Since Q583 (Pavel 2026-11-21) the village menu is a HOLD LIST like the battle strip's: up to three rows (Q591 slice 4: up to six, `visitPlaces`; Q720: four choices and Set sail on a real dock's top screen; Q723: desktop panels have five places; Q746: touch too) (name, note) and a description box for the focused one, each chosen by HOLDING Cross while a ring fills
 // (src/sim/visit.ts builds the rows, src/sim/holdList.ts runs the hold, src/ui/holdList.ts draws it); since Q591 slice 3 the sail logo screen is a screen of that list too (`'logo'` under the Harbour master: Emblem and Colour are VALUE rows, instant, Left / Right or Cross step them; Back is held); the Ships screen is a hold-list screen since Q584 (src/sim/visit.ts `shipChoices`). The words are in src/content/village.ts.
 import { logoText } from '../content/logo.ts'
 import { shoutText } from '../content/shout.ts'
@@ -152,7 +152,7 @@ export function villageMenuLayout(w: number, h: number, rows: number, touch: boo
   }
   if (touch) {
     const pad = 10 * s, header = pad + (tabs ? 38 : 26) * s + (compact ? 2 * s : 18 * s + 6 * s), foot = (compact ? 8 : 10) * s, band = sy + TOUCH_TOP_BAND * s, avail = sb - band - 8 * s, minH = compact ? COMPACT_ROW_H : 44 // (Q725 `compact`: no status line, a tighter header and foot, rows down to 40 px: five fit where four did at 800x330)
-    const cols = rows > 1 && (avail - header - foot) / rows < (minH - 1) * s ? 2 : 1, per = Math.ceil(Math.max(1, rows) / cols) // (1 px of slack: the village menu's four rows sit right at 44 px on 800x330 (Q725: the compact top screen's five right at 40), and a fractional canvas scale must not flip it to two columns)
+    const cols = rows > 1 && (avail - header - foot) / rows < (minH - 1) * s ? 2 : 1, per = Math.ceil(Math.max(1, rows) / cols) // (1 px of slack: the compact village screens' five rows sit right at 40 px on 800x330 (Q725 / Q746), and a fractional canvas scale must not flip it to two columns)
     if (cols === 2 && ww <= 0) { pw = Math.min(0.9 * sw, 1.25 * pw); x = sx + (sw - pw) / 2 } // (two columns: a wider panel, still inside the safe area)
     const rowH = Math.max(minH * s, Math.min(56 * s, (avail - header - foot) / per)), ph = header + per * rowH + foot
     const y = band + (tabs ? 0 : Math.max(0, (avail - ph) / 2)) // (the book's tab strip stays put from tab to tab: the panel hangs from the top band)
@@ -219,22 +219,25 @@ export function bandGap(rects: readonly Rect[], x0: number, x1: number, bottom: 
 
 /** Q583 / Q591 slice 4: the village hold list (src/ui/villageMenu.ts): a description box for the focused row and the rows, laid out for the same number of row places on every ordinary screen, so the panel keeps
  *  its size from screen to screen. Q723 (Pavel 2026-11-26): desktop VISIT_ROWS_DESKTOP = 5 places (the top screen at a real dock has five rows since Q720: Mayor / Harbour master / Inn / Store and Set sail; the
- *  others three choices and Back), touch VISIT_ROWS_TOUCH = 4 (at 800x330 four slots fit with 1 px to spare and a fifth flips the panel to two columns, test/villageMenu.test.ts). A screen with more rows (the top
- *  screen on touch, the Ships screen from the dinghy: four tiers and Back) gets more places, up to MENU_ROWS_MAX = 6 (Pavel's answer 1, src/sim/menuList.ts; touch: two columns), and past six the list scrolls
+ *  others three choices and Back); touch VISIT_ROWS_TOUCH = 5 too since Q746 (the compact layout, `visitCompact`, keeps five in one column at 800x330, test/villageMenu.test.ts). A screen with more
+ *  rows gets more places, up to MENU_ROWS_MAX = 6 (Pavel's answer 1, src/sim/menuList.ts; touch: two columns), and past six the list scrolls
  *  (`visitPlaces`). Desktop: the rows and, under them, the box (VISIT_SLOTS slots). Touch: only the rows are in the panel (VISIT_SLOTS_TOUCH); the description is a card in the top band, between the buttons. */
 export const VISIT_ROWS_DESKTOP = 5
-export const VISIT_ROWS_TOUCH = 4
-/** The row places of an ordinary village screen: 5 on desktop, 4 on touch (Q723). */
+export const VISIT_ROWS_TOUCH = 5
+/** The row places of an ordinary village screen: 5 on desktop and, since Q746 (Pavel 2026-11-28: "make it 5 everywhere"), 5 on touch too (Q723 had 4 there). */
 export const visitBase = (touch: boolean): number => (touch ? VISIT_ROWS_TOUCH : VISIT_ROWS_DESKTOP)
 /** Q591 slice 4: the row places the village panel is laid out for, for a screen of `n` shown rows: at least `visitBase`, at most MENU_ROWS_MAX (more rows scroll). */
 export const visitPlaces = (n: number, touch: boolean): number => Math.min(MENU_ROWS_MAX, Math.max(visitBase(touch), n))
 export const VISIT_SLOTS = VISIT_ROWS_DESKTOP + 1
 export const VISIT_SLOTS_TOUCH = VISIT_ROWS_TOUCH
-/** Q725 (Pavel 2026-11-26): on touch the top screen at a real dock (five rows: Mayor, Harbour master, Inn, Store, Set sail) stays in ONE column: it drops the status line under the title (the Mayor's screen
- *  has the same news) and its rows may be COMPACT_ROW_H = 40 px instead of 44, so at 800x330 five rows fit exactly where four did. Only that screen: every other touch screen keeps 44 px rows. */
+/** Q725 (Pavel 2026-11-26) / Q746 (Pavel 2026-11-28): a touch village screen laid out for five row places stays in ONE column: the header is tight (the one status line, if any, shares the
+ *  title's line: `drawHubMenu`) and its rows may be COMPACT_ROW_H = 40 px instead of 44, so at 800x330 five rows fit exactly where four did. Q725 started it on the top screen at a real dock (which shows no
+ *  status line: the Mayor's screen has the same news); Q746 makes every touch village screen five places, so every one of them is compact. Six places (more rows) still go to two columns. */
 export const COMPACT_ROW_H = 40
-export const visitCompact = (touch: boolean, screen: string, places: number): boolean => touch && screen === 'top' && places === VISIT_ROWS_TOUCH + 1
-/** The panel's row slots for a hold list of `n` row places (Q584: the train menu's list has six): desktop the rows and the description box, touch the rows only (the description is a card in the top band; more than four rows go to two columns, except the compact top screen, Q725). */
+export const visitCompact = (touch: boolean, places: number): boolean => touch && places === VISIT_ROWS_TOUCH
+/** Q725: the top screen at a real dock shows no status line on touch (only the shout form, the dinghy and a houseboat village keep theirs there). */
+export const dockTopNoStatus = (touch: boolean, screen: string, i: { shout?: boolean; dinghy?: true; marina?: unknown }): boolean => touch && screen === 'top' && !i.shout && !i.dinghy && !i.marina
+/** The panel's row slots for a hold list of `n` row places (Q584: the train menu's list has six): desktop the rows and the description box, touch the rows only (the description is a card in the top band; more than five rows go to two columns; five are compact, Q725 / Q746). */
 export const listSlots = (n: number, touch: boolean): number => (touch ? n : n + 1)
 /** Where the village list's rows and its description box are, for the drawing, the mouse and the touch hit tests: the same layout for all (`speaker` = the portrait window is beside the panel; `avoid` = the touch buttons in the top band, the card goes in the widest free stretch left between them). Rows in the order given. */
 export function villageListRects(w: number, h: number, touch: boolean, scale = 1, speaker = false, safe?: Rect, avoid: readonly Rect[] = [], n = visitBase(touch), scroll?: { pinned: boolean }, compact = false): { rows: Rect[]; desc: Rect; marks?: { up: Rect; down: Rect }; fit?: number } {

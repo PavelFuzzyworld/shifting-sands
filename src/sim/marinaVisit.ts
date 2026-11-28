@@ -1,8 +1,8 @@
 // The visit to a houseboat village (Q238 slice 2; internal id "marina", the player reads "houseboat village"): what the menu offers while the ship lies at the T-quay, as plain data. PURE: no engine, no DOM; the words are in
 // src/content/marinas.ts, the game (src/main.ts) runs it. ONE flat screen (Pavel 2026-11-26, answer B), four rows: Sleep (HELD, like the Inn's), Sell supplies (HELD: the keeper only BUYS what the player brings from the villages,
 // by the store's price rule, and never sells), News (a press) and Set sail (a press). It rides on the village list's machinery: the rows are `VisitRow`s of the village list's top screen (src/sim/visit.ts `categoryChoices` asks
-// `marinaChoices` when the info says `marina`), chosen the village list's way (`VISIT_CHOOSE`; `VISIT_HOLD` holds sleep and sellGoods), so the panel keeps the village screens' size (desktop 5 places, touch 4: four rows need no
-// compact layout). A sale goes into the purse's ledger with v = the place id (MARINA_VI + index, so the Logbook's Purse tab names the houseboat village) and takes every lot (they were all bought at villages). A houseboat village is place id MARINA_VI + index (src/sim/marinas.ts).
+// `marinaChoices` when the info says `marina`), chosen the village list's way (`VISIT_CHOOSE`; `VISIT_HOLD` holds sleep and sellGoods), so the panel keeps the village screens' size (5 places on desktop and touch; on touch the
+// compact layout, Q746). A sale goes into the purse's ledger with v = the place id (MARINA_VI + index, so the Logbook's Purse tab names the houseboat village) and takes every lot (they were all bought at villages). A houseboat village is place id MARINA_VI + index (src/sim/marinas.ts).
 import { marinaText } from '../content/marinas.ts'
 import { sleepText } from '../content/sleep.ts'
 import { villageText } from '../content/village.ts'
