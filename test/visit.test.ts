@@ -36,6 +36,7 @@ describe('the village list screens (Q471 / Q472 / Q583)', () => {
     expect(screenChoices('harbour', { ...full, hull: { now: 5, max: 12, coins: 12 } })[0]).toMatchObject({ enabled: false, note: expect.stringContaining('15') }) // (Q692: 12 coins do not pay the pack of 15: no part repair)
     expect(screenChoices('harbour', { ...full, hull: { now: 9, max: 12, coins: 4 } })[0]).toMatchObject({ id: 'repair', enabled: false, note: expect.stringContaining(repairText('poor', { cost: 15 })) }) // (less than one point: greyed, with the reason)
     expect(screenChoices('harbour', { ...full, hull: { now: 9, max: 12, coins: 0 } })[0]).toMatchObject({ enabled: false })
+    expect(screenChoices('harbour', { ...full, hull: { now: 9, max: 12, coins: 0, free: true } })[0]).toMatchObject({ id: 'repair', enabled: true, note: repairText('free', { pts: 3 }) }) // (Q782: the starting village mends for nothing)
     expect(screenChoices('harbour', { ...fullS, hull: { now: 12, max: 12, coins: 100 } }).map((c) => c.id)).toEqual(['logo', 'ships', 'back'])
     expect(screenChoices('harbour', { ...full, hull: undefined }).some((c) => c.id === 'repair')).toBe(false)
     expect(screenChoices('harbour', { ...full, dinghy: true as const }).some((c) => c.id === 'repair' || c.id === 'logo')).toBe(false) // (the dinghy: no repair, no logo)

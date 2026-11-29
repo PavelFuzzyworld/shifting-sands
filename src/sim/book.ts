@@ -72,7 +72,7 @@ export interface BookInfo {
   apart?: readonly { name: string; village?: string; /** Q550: riding a trade ship bound for this village (their own way home). */ riding?: string }[]
   /** Q405: the coins in the purse and the ledger of what came in, the newest last (src/sim/purse.ts; `village` = the village's name, if the entry has one). */
   coins?: number
-  ledger?: readonly { kind: 'bounty' | 'timber' | 'loot' | 'salvage' | 'find' | 'photo' | 'harold' | 'race' | 'robbed' | 'repair' | 'goods' | 'trade'; gross: number; kept: number; village?: string }[]
+  ledger?: readonly { kind: 'bounty' | 'timber' | 'loot' | 'salvage' | 'find' | 'photo' | 'harold' | 'race' | 'robbed' | 'repair' | 'goods' | 'ship' | 'trade'; gross: number; kept: number; village?: string }[]
   /** The sand ship's hull points now and when whole (Q376 slice 2: hit in fights, repaired at a dock for coins). */
   hull?: { now: number; max: number }
 }
@@ -226,7 +226,7 @@ export function bookInfoRows(tab: 'inventory' | 'personnel' | 'purse' | 'ship', 
     return [info('crew:0', b.vessel === 'dinghy' ? DINGHY_ROLE : CAPTAIN_ROLE, b.skills ? captainNote(b.skills, b.crew) : bookText('you'), !!b.skills), ...spots, ...folk, ...apart]
   }
   if (tab === 'purse') { // Q405: what came in (newest first). Q718 (Pavel 2026-11-25: "make it be similar to the log list, where it can be an infinite scrollable list"): every line the ledger keeps (TUNING.money.ledger), selectable so the list scrolls (src/main.ts), no 'and n more'
-    const lines = [...(b.ledger ?? [])].reverse().map((e, i) => line(`ledger:${i}`, moneyText(e.kind, { village: e.village }), e.kind === 'robbed' || e.kind === 'repair' || e.kind === 'goods' ? moneyText('ledgerNote', { kept: e.kept }) : e.kept === e.gross ? moneyText('ledgerNote', { kept: e.kept }) : moneyText('ledgerShared', { kept: e.kept, gross: e.gross })))
+    const lines = [...(b.ledger ?? [])].reverse().map((e, i) => line(`ledger:${i}`, moneyText(e.kind, { village: e.village }), e.kind === 'robbed' || e.kind === 'repair' || e.kind === 'goods' || e.kind === 'ship' ? moneyText('ledgerNote', { kept: e.kept }) : e.kept === e.gross ? moneyText('ledgerNote', { kept: e.kept }) : moneyText('ledgerShared', { kept: e.kept, gross: e.gross })))
     return lines.length ? lines : [info('empty', moneyText('purseEmpty'))] // (Q684, Pavel 2026-11-24: no 'Coins' row: the status line above says 'Your purse: N')
   }
   // Q608: Seats and Hold share one Room row. Short of room (a phone holds 2 rows), rows go in this order: the logo (the header's disc shows it), the vessel (the header's status line names it), the top speed, the working spots; Room and the Hull stay. Only if even they do not fit, the last give way to 'and n more', so the list always fits.

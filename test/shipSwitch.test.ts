@@ -1,8 +1,9 @@
-// Q505 "Limited time only, 100% off": every tier free at every dock; a ship too small is greyed with the reason; the large pirate band follows a T4.
+// Q505: every tier at every dock (Q783: bought, then owned); a ship too small is greyed with the reason; the large pirate band follows a T4.
 import { describe, expect, it } from 'vitest'
 import { villageText } from '../src/content/village.ts'
 import { TIER_NAMES, vesselText } from '../src/content/vessel.ts'
-import { dockTiers, shipOffers, switchBlock, TIER_ORDER, wantsLargeBand } from '../src/sim/shipSwitch.ts'
+import { dockTiers, fleetAfterLoss, fleetStart, fleetSwitch, owns, shipOffers, shipPrice, switchBlock, TIER_ORDER, wantsLargeBand } from '../src/sim/shipSwitch.ts'
+import { decodeVessel, encodeVessel } from '../src/sim/vessel.ts'
 import { shipRowId, tierOfRow, statusLines, type VillageInfo } from '../src/sim/villageMenu.ts'
 import { parentScreen, screenChoices, shipChoices } from '../src/sim/visit.ts'
 import { LARGE_BAND_ID, decodePirates, pirateAt, encodePirates, spawnPirates, syncLargeBand } from '../src/sim/pirates.ts'
@@ -52,6 +53,48 @@ describe('Q505 ship switching', () => {
   it('the village screen shows the deal on the status block while the Ships screen is open; no press-to-choose rows (Q584)', () => {
     const base: VillageInfo = { name: 'X', slot: 0, slots: 3, people: 10, lost: 0, home: 0, trading: true, aboardHere: 0, ships: { current: 'ship', offers: shipOffers('ship', empty), travellers: 0, used: 0, cap: 12, editing: true } }
     expect(statusLines(base)[1]).toBe(vesselText('shipsYours', { name: TIER_NAMES.ship }))
+  })
+})
+
+describe('Q783 ships cost money; the ones bought stay yours (Pavel 2026-11-29)', () => {
+  const buy = (coins: number, fleet = {}) => ({ fleet, coins })
+  it('prices: the sailboat is free and always owned, the ships cost TUNING.money.shipPrice', () => {
+    expect(TIER_ORDER.map(shipPrice)).toEqual([0, 150, 400, 900])
+    expect(owns({}, 'sailboat')).toBe(true); expect(owns({}, 'shipSmall')).toBe(false); expect(owns({ shipSmall: 4 }, 'shipSmall')).toBe(true)
+  })
+  it('a ship not owned is greyed when the purse is short (exactly enough buys it); an owned one is free; the hold reason comes first', () => {
+    expect(switchBlock('sailboat', 'shipSmall', empty, 0, buy(149))).toEqual({ why: 'coins', cost: 150 })
+    expect(switchBlock('sailboat', 'shipSmall', empty, 0, buy(150))).toBeUndefined()
+    expect(switchBlock('sailboat', 'shipLarge', empty, 0, buy(0, { shipLarge: 3 }))).toBeUndefined()
+    expect(switchBlock('shipLarge', 'sailboat', { travellers: 0, timber: 9 }, 0, buy(0))?.why).toBe('hold')
+    expect(switchBlock('ship', 'sailboat', empty, 0, buy(0))).toBeUndefined() // (the sailboat costs nothing)
+  })
+  it('the Ships screen: a ship not owned says its price (note and description), greyed "Not enough" when short; owned ones show their numbers', () => {
+    const offers = shipOffers('sailboat', empty, undefined, 0, buy(200, { ship: 5 }))
+    expect(offers.map((o) => o.price)).toEqual([undefined, 150, undefined, 900])
+    const rows = shipChoices({ current: 'sailboat', offers, travellers: 0, used: 0, cap: 8, editing: true })
+    expect(rows[1]).toMatchObject({ id: 'shipT2', enabled: true, note: vesselText('shipsBuy', { cost: 150 }) }); expect(rows[1]!.desc).toBe(vesselText('shipsDescBuyGuns', { name: TIER_NAMES.shipSmall, speed: TUNING.tiers.shipSmall.speed, seats: TUNING.tiers.shipSmall.seats, cap: TUNING.tiers.shipSmall.hold, cost: 150 }))
+    expect(rows[2]).toMatchObject({ id: 'shipT3', enabled: true, note: vesselText('shipsNoteGuns', { speed: TUNING.tiers.ship.speed, cap: TUNING.tiers.ship.hold }) })
+    expect(rows[3]).toMatchObject({ id: 'shipT4', enabled: false, note: vesselText('shipsPoor', { cost: 900 }) })
+  })
+  it('switching parks the old ship with its hull and brings an owned one back with its own (a new one whole): never a free repair', () => {
+    const a = fleetSwitch({}, 'sailboat', 2, 'shipSmall', 9)
+    expect(a).toEqual({ fleet: { sailboat: 2, shipSmall: 9 }, hull: 9 })
+    const b = fleetSwitch({ ...a.fleet }, 'shipSmall', 4, 'sailboat', 5)
+    expect(b).toEqual({ fleet: { sailboat: 2, shipSmall: 4 }, hull: 2 })
+    expect(fleetSwitch({ ship: 0 }, 'ship', 7, 'shipLarge', 18).fleet).toEqual({ ship: 7, shipLarge: 18 }) // (0 = owned with no hull noted: whole when taken)
+    expect(fleetSwitch({ ship: 0 }, 'sailboat', 3, 'ship', 12).hull).toBe(12)
+  })
+  it('a loss: the ship sunk is no longer owned, the others stay; the new sailboat is whole', () => {
+    expect(fleetAfterLoss({ sailboat: 2, shipSmall: 4, ship: 12 }, 'ship')).toEqual({ shipSmall: 4 })
+    expect(fleetAfterLoss({ sailboat: 2, shipLarge: 9 }, 'sailboat')).toEqual({ shipLarge: 9 }) // (the sailboat itself sunk: a new one, whole)
+    expect(fleetSwitch({}, 'dinghy', 1, 'ship', 12)).toEqual({ fleet: { ship: 12 }, hull: 12 }) // (the dinghy is never parked)
+  })
+  it('a save from before Q783 owns the ship it sails; the fleet rides in the vessel save as a third element (0.8.0 reads the first two)', () => {
+    expect(fleetStart('ship')).toEqual({ ship: 0 }); expect(fleetStart('dinghy')).toEqual({})
+    expect(decodeVessel(encodeVessel('shipSmall', { sailboat: 3, shipSmall: 9 }))).toEqual({ v: 'shipSmall', picked: true, fleet: { sailboat: 3, shipSmall: 9 } })
+    expect(decodeVessel(encodeVessel('ship'))).toEqual({ v: 'ship', picked: true })
+    expect(decodeVessel('[2,"ship",{"ship":"x","shipLarge":5,"boat":3}]')!.fleet).toEqual({ shipLarge: 5 })
   })
 })
 

@@ -1,6 +1,6 @@
 # The player's vessel: the sailboat every game sails, taking travellers aboard, the Ships screen at the Harbour master, and the dinghy's one note.
 # {n} = a number, {name} = a traveller's or a ship's name, {village} = a village's name, {used} / {cap} = hold used / hold size,
-# {speed} = m/s, {seats} = seats.
+# {speed} = m/s, {seats} = seats, {cost} = a ship's price, {coin} = the coin picture.
 #
 # Words between asterisks (*like this*) are Claude's placeholders: remove the asterisks when you rewrite them. The game never shows an asterisk.
 # Keep the quotes around the short lines ("*Villages*" becomes "Villages"): without them some lines break or are cut short (a line starting
@@ -22,8 +22,8 @@ vessel:
   passedThrough: "{name} is here, still on the way home to {village}"
   ownWayHome: "{name} made it home to {village}"
   shipsRow: "Ships"
-  shipsTitle: "Limited time only, 100% off"
-  shipsDeal: "Every ship is free: try them all"
+  shipsTitle: "*Ships for sale*"
+  shipsDeal: "*Buy a ship once: it stays yours*"
   shipsYours: "You sail: {name}"
   shipsAboard: "Aboard: {n} travelers, hold {used} / {cap}"
   shipsRule: "Switch up or down at any dock"
@@ -31,8 +31,12 @@ vessel:
   shipsNoteGuns: "{speed} m/s, hold {cap}, guns"
   shipsHold: "Hold too full: {used} / {cap}"
   shipsCurrent: "Sailing it now"
-  shipsDesc: "Swap your ship for the {name}: {seats} seats. Free today."
-  shipsDescGuns: "Swap your ship for the {name}: {seats} seats, cannons. Free today."
+  shipsDesc: "*Swap your ship for the {name}: {seats} seats. It is yours.*"
+  shipsDescGuns: "*Swap your ship for the {name}: {seats} seats, cannons. It is yours.*"
+  shipsDescBuy: "*Buy the {name} for {cost} {coin}: {speed} m/s, {seats} seats, hold {cap}. It stays yours.*"
+  shipsDescBuyGuns: "*Buy the {name} for {cost} {coin}: {speed} m/s, {seats} seats, hold {cap}, cannons. It stays yours.*"
+  shipsBuy: "*Buy: {cost} {coin}*"
+  shipsPoor: "*Not enough: {cost} {coin}*"
   letGo: "Your hand heads home to {village}"
   letGoMany: "{n} hands head home"
 

@@ -36,7 +36,7 @@ Version **0.8.0** (2026-11-25).
 | A busy harbour at noon | Villages light up at night |
 | ![The targeting panel of a real-time fight against a pirate ship](docs/images/fight.jpg) | ![The village menu while docked](docs/images/village-menu.jpg) |
 | Aiming at a pirate ship: the parchment panel, the part labels, and the cannon zones on the sand | Docked: the village menu (a press to choose; held only for choices that commit you) |
-| ![A lighthouse sweeping its beam at night](docs/images/lighthouse.jpg) | ![The first view of a newly found village](docs/images/village-tour.jpg) |
+| ![A lighthouse sweeping its beam at night (both lighthouses are dark for now, until you repair them)](docs/images/lighthouse.jpg) | ![The first view of a newly found village](docs/images/village-tour.jpg) |
 | A lighthouse at night | Finding a new village |
 | ![The world map, drawn on parchment, with its legend](docs/images/world-map.jpg) | ![The mayor's opening conversation at the home village](docs/images/new-game.jpg) |
 | The world map | The start: the mayor's intro |

@@ -207,7 +207,7 @@ describe('forests: props, the ring, the ship', () => {
         else if (c.kind === 'rock') postTrees++ // a tree that is a rock: a post's
       })
     }
-    expect(rocks).toBeGreaterThan(q.posts.length)
+    expect(rocks).toBeGreaterThanOrEqual(q.posts.length) // (Q784: no boulders; the platforms and ladder feet are the rocks)
     expect(postTrees).toBeGreaterThan(0)
   })
   it('no scatter prop stands in a forest and no camp inside one', () => {
@@ -311,10 +311,15 @@ describe('forests: props, the ring, the ship', () => {
         const near = (m: string): number => ps.filter((t) => t.model === m && Math.hypot(t.x - p.x, t.z - p.z) < 8).length
         if (p.kind === 'lookout') { expect(near('forest/building-roof')).toBeGreaterThanOrEqual(1); expect(near('forest/ladder')).toBeGreaterThanOrEqual(3); expect(near('forest/flag')).toBeGreaterThanOrEqual(1) }
         if (p.kind === 'treehouse') { expect(near('forest/bridge')).toBeGreaterThanOrEqual(1); expect(near('forest/building-platform')).toBeGreaterThanOrEqual(2) }
-        if (p.kind === 'ledge') expect(near('forest/rocks-high')).toBeGreaterThanOrEqual(3)
       }
     }
-    expect([...kinds].sort()).toEqual(['ledge', 'lookout', 'treehouse'])
+    expect([...kinds].sort()).toEqual(['lookout', 'treehouse']) // (Q784: no ledge any more: forests are trees only)
+  })
+  it('Q784 (Pavel 2026-11-28: "the rocks in the forest appear to be floating. let\'s just stick to trees"): no rocks, stones or ledges in any forest', () => {
+    for (const s of SEEDS) for (const q of getForests(s)) {
+      expect(forestProps(q).filter((p) => /rocks|stones/.test(p.model)).length, `seed ${s} forest ${q.index}`).toBe(0)
+      expect(q.posts.some((p) => p.kind === 'ledge')).toBe(false)
+    }
   })
   it('the scene starts: the forest scenes exist with props and start outside the forest, facing it', () => {
     for (const [name, d] of [['forest', 55], ['forest-life', 32]] as const) {

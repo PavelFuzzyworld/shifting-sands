@@ -59,7 +59,7 @@ import { sceneText } from './content/scenes.ts'
 import { gustAt, windField } from './sim/wind.ts'
 import { MENU_SCENES, SCENES, sceneFight, scenePirates, sceneByName, sceneLineup, sceneRescue, raceSpot, sceneStart, sceneTime, sceneTraffic, sceneWind, sceneWorld, type Scene , sceneTrains } from './sim/testScenes.ts'
 import { clockColor, daylightAt, lanternLevel, shadowBiasFor, formatClock, wrapDay, type Daylight } from './sim/daylight.ts'
-import { timeWords } from './sim/clock.ts'
+import { isNight, timeWords } from './sim/clock.ts'
 import { TIME_WORDS } from './content/clock.ts'
 import { applyDaylight, baseDaylight, drawSky, setStormLight } from './render/sky.ts'
 import { drawDustMotes, dustMoteCount, updateDustMotes } from './render/dustMotes.ts'
@@ -73,7 +73,7 @@ import { torchesOn } from './render/torches.ts'
 import { setForestInteriorKeep } from './sim/forests.ts'
 import { holdCap, holdUsed, noRoomWhy, roomFor, timberCapFor, type HoldContents } from './sim/hold.ts'
 import { tossOne } from './sim/toss.ts'
-import { dropLog, fellOutcome, hulkLogSpots, logYaw, pickupRoom, pickUpLogs, type Log } from './sim/logs.ts'
+import { clearLogsAt, dropLog, fellOutcome, hulkLogSpots, logYaw, pickupRoom, pickUpLogs, type Log } from './sim/logs.ts'
 import { timberGot, timberLeft } from './content/timber.ts'
 import { maskWallTorches, setWallTorches } from './render/wallTorches.ts'
 import { drawLanterns, lightsOn, updateLanterns, type LanternPoint } from './render/lanterns.ts'
@@ -94,7 +94,7 @@ import { drawCollisionCircles } from './render/debugCircles.ts'
 import { islandAt } from './sim/islands.ts'
 import { MODEL_FOOTPRINTS } from './sim/modelFootprints.ts'
 import { PACK_PROP_MODELS, PROP_MODELS, newPropStream, solidPart, updatePropStream, type PropPlacement, type PropStream } from './sim/props.ts'
-import { fell, regrow, type Felled } from './sim/trees.ts'
+import { fell, isNightfall, nightfall, regrow, type Felled } from './sim/trees.ts'
 import { palmDebris } from './render/debris.ts'
 import { biomeWeightsAt, dominantBiome } from './sim/biomes.ts'
 import { rimRise } from './sim/rim.ts'
@@ -188,7 +188,7 @@ import type { GLTFModel } from 'littlejsengine'
 import { SPEAR, PLAYER_CREW, crewAnimation, crewOf, crewPlacement, type CrewMember } from './sim/crew.ts'
 import { firstSeen, introLost, introPendingFor, tradeStarts, type StoryFlags } from './sim/story.ts'
 import { hasHull, isShipTier, migratedFrom, parseVessel, shipLanternMounts, startVessel, vesselClass, type TierVessel, type Vessel as PlayerVessel, type VesselClass } from './sim/vessel.ts'
-import { shipOffers, switchBlock, wantsLargeBand } from './sim/shipSwitch.ts'
+import { fleetAfterLoss, fleetStart, fleetSwitch, owns, shipOffers, shipPrice, switchBlock, wantsLargeBand, type Fleet } from './sim/shipSwitch.ts'
 import { vesselText } from './content/vessel.ts'
 import { ghostView as ghostRead, stepGhost, type Ghost } from './sim/ghost.ts'
 import { agentPose, agentsLayoutKey, callOut, encodeAgents, newWorldAgents, nightOf, settleVillage, stepVillage, type WorldAgents } from './sim/agents.ts'
@@ -449,7 +449,7 @@ function rideSand(scrubbing: boolean): void {
   }
   if (logsDrift && lagOf(logsSand) >= S.remeshStep) refreshLogView()
 }
-/** Palms the ship has torn down (Q222): key -> seconds until it grows back (sim/trees.ts), saved per seed in free sailing (separate from the map). */
+/** Palms the ship has torn down (Q222): key -> waiting (> 0) or due at nightfall (0; Q784, sim/trees.ts), saved per seed in free sailing (separate from the map). */
 let felled: Felled = new Map()
 let felledDirty = false
 let felledSaveT = 0
@@ -1041,6 +1041,7 @@ function setVillage(sc: Scene | undefined, buildSets = true): void {
   felledDirty = false
   felledSaveT = 0
   felledClockT = 0
+  regrowNight = undefined // (Q784: the first tick only notes whether it is night)
   logs = persistent && world ? loadLogs(world.seed) : [] // (a scene starts with none lying about)
   trailView?.reset() // the furrows' textures go back before the height maps below are destroyed (they are made again from the held trails)
   const nextTrails = persistent && world ? world.seed : undefined
@@ -1638,14 +1639,17 @@ function villageInfoBase(): VillageInfo | undefined {
   const w = world?.villages[dock.vi]
   if (!world || !w) return undefined
   const p = villageProgress(world.seed, dock.vi, { home: homeList })
-  return { sleep: dock.slot >= 0 ? { ok: canSleep(dayTime) } : undefined, hull: hasHull(playerVessel) ? { now: playerHull, max: hullMax(playerVessel), coins: purse.coins, per: repairPointNow(), say: saysOf('engineer') } : undefined, name: w.name, slot: dock.slot, slots: w.village.docks.length, people: agentPeople[dock.vi]?.length ?? 0, lost: p.lost, home: p.home, trading: tradesAt(strandedList.length ? strandedList : [], world.seed, dock.vi, { home: homeList }), aboardHere: aboardFor(strandedList, rescued, dock.vi).length, pickUp: dock.slot >= 0 ? { n: waitingAt(scatter, dock.vi).travellers.length, room: roomFor('traveller', holdNow(), playerVessel, cargoExtra()) } : undefined, timber: { aboard: dockProg.timber, asked: dockProg.tasks.includes(dock.vi) }, ...(sim.dinghy ? { dinghy: true as const } : {}), ...(dock.slot < 0 ? { shout: true } : { moreDocks: !dockProg.perfect && w.village.docks.length < w.village.dockMax, logo: { icon: LOGO_ICONS[playerLogo.icon]!.id, colour: LOGO_COLOURS[playerLogo.colour]!.id, editing: visitScreen === 'logo' }, ships: { current: playerVessel, offers: shipOffers(playerVessel, holdNow(), undefined, cargoExtraOn).map((o) => { const gone = hiresAfterSwitch(purse.hires, mateSpots(o.id)).letGo; return gone.length ? { ...o, goHome: gone.map(hireNameOf) } : o }), travellers: rescued.length, used: holdUsed(holdNow(), playerVessel), cap: holdCap(playerVessel, cargoExtra()), editing: visitScreen === 'ships' }, ...(sim.dinghy ? {} : { ...(world && haroldOf(world)?.vi === dock.vi ? { harold: { stage: haroldStoreStage() } } : {}), trade: tradeInfoNow(w, p, tradesAt(strandedList.length ? strandedList : [], world.seed, dock.vi, { home: homeList })), hire: { offers: hireOffersNow().map((c) => ({ name: c.name, ...(c.title !== undefined ? { title: c.title, perk: hirePerkLine(c.key) } : {}), traits: c.traits.map((t) => TRAIT_NAMES[t.id]), skills: c.skills, cut: hireCut(c.skills, crewNow().trader), raw: cutOf(c.skills), raise: crewDelta(crewMemoNow().people, crewMemoNow().sources, c.skills) })), free: freeSpots(mateSpots(playerVessel), mates, purse.hires), missing: strandedList.length ? Math.max(0, p.lost - p.home) : 0, editing: visitScreen === 'hire' } }) }) }
+  return { sleep: dock.slot >= 0 ? { ok: canSleep(dayTime) } : undefined, hull: hasHull(playerVessel) ? { now: playerHull, max: hullMax(playerVessel), coins: purse.coins, per: repairPointNow(), say: saysOf('engineer'), ...(dock.vi === 0 ? { free: true } : {}) } : undefined, name: w.name, slot: dock.slot, slots: w.village.docks.length, people: agentPeople[dock.vi]?.length ?? 0, lost: p.lost, home: p.home, trading: tradesAt(strandedList.length ? strandedList : [], world.seed, dock.vi, { home: homeList }), aboardHere: aboardFor(strandedList, rescued, dock.vi).length, pickUp: dock.slot >= 0 ? { n: waitingAt(scatter, dock.vi).travellers.length, room: roomFor('traveller', holdNow(), playerVessel, cargoExtra()) } : undefined, timber: { aboard: dockProg.timber, asked: dockProg.tasks.includes(dock.vi) }, ...(sim.dinghy ? { dinghy: true as const } : {}), ...(dock.slot < 0 ? { shout: true } : { moreDocks: !dockProg.perfect && w.village.docks.length < w.village.dockMax, logo: { icon: LOGO_ICONS[playerLogo.icon]!.id, colour: LOGO_COLOURS[playerLogo.colour]!.id, editing: visitScreen === 'logo' }, ships: { current: playerVessel, offers: shipOffers(playerVessel, holdNow(), undefined, cargoExtraOn, { fleet: playerFleet, coins: purse.coins }).map((o) => { const gone = hiresAfterSwitch(purse.hires, mateSpots(o.id)).letGo; return gone.length ? { ...o, goHome: gone.map(hireNameOf) } : o }), travellers: rescued.length, used: holdUsed(holdNow(), playerVessel), cap: holdCap(playerVessel, cargoExtra()), editing: visitScreen === 'ships' }, ...(sim.dinghy ? {} : { ...(world && haroldOf(world)?.vi === dock.vi ? { harold: { stage: haroldStoreStage() } } : {}), trade: tradeInfoNow(w, p, tradesAt(strandedList.length ? strandedList : [], world.seed, dock.vi, { home: homeList })), hire: { offers: hireOffersNow().map((c) => ({ name: c.name, ...(c.title !== undefined ? { title: c.title, perk: hirePerkLine(c.key) } : {}), traits: c.traits.map((t) => TRAIT_NAMES[t.id]), skills: c.skills, cut: hireCut(c.skills, crewNow().trader), raw: cutOf(c.skills), raise: crewDelta(crewMemoNow().people, crewMemoNow().sources, c.skills) })), free: freeSpots(mateSpots(playerVessel), mates, purse.hires), missing: strandedList.length ? Math.max(0, p.lost - p.home) : 0, editing: visitScreen === 'hire' } }) }) }
 }
-/** Q505: takes ship `to` at this dock (free: Limited time only, 100% off). It arrives fully repaired with the sail logo; hired hands without a working spot on it are let go and head home. Refused (nothing happens) when it is the one sailed or what is aboard does not fit (the row is greyed then). */
+/** Q505: takes ship `to` at this dock. Q783 (Pavel 2026-11-29: "ships cost money"): one not owned yet is BOUGHT (TUNING.money.shipPrice, a "A ship bought" ledger line) and stays the player's; one owned is free and comes back with the hull it was parked with (a new one is whole); the ship left behind is parked with its hull. It carries the sail logo; hired hands without a working spot on it are let go and head home. Refused (nothing happens) when it is the one sailed, what is aboard does not fit, or the purse cannot pay (the row is greyed then). */
 function switchShip(to: TierVessel): void {
-  if (dock.phase !== 'docked' || dock.slot < 0 || switchBlock(playerVessel, to, holdNow(), cargoExtraOn(to))) return
+  if (dock.phase !== 'docked' || dock.slot < 0 || switchBlock(playerVessel, to, holdNow(), cargoExtraOn(to), { fleet: playerFleet, coins: purse.coins })) return
+  if (!owns(playerFleet, to)) { purse = spend(purse, 'ship', shipPrice(to), dock.vi).purse; savePurseNow() }
+  const sw = fleetSwitch(playerFleet, playerVessel, playerHull, to, hullMax(to))
+  playerFleet = sw.fleet
   playerVessel = to // (the hired hands without a working spot on it are let go and head home, in applyVessel)
   applyVessel()
-  playerHull = hullMax(to)
+  playerHull = sw.hull
   if (dockCam) dockCam.distance = vesselCamDistance() // (the camera free sailing returns to after the undocking: the NEW ship's pole, as a reload would give)
   saveVesselNow(); saveRunNow()
 }
@@ -1954,7 +1958,7 @@ function onDockEvent(e: DockEvent): void {
     case 'row':
       if (e.row === 'undock' && !raceKeep) raceWant = undefined // (Q239 review: a plain Sail on never arms a race a Race row once asked for, e.g. when the first-sail tips kept the ship docked)
       react(portrait, reactionFor(e.row, 'row'), performance.now() / 1000)
-      if (e.row === 'mayor' || e.row === 'harbour' || e.row === 'inn' || e.row === 'ships' || e.row === 'logo') visitScreen = e.row // Q471: a category of the village list; Q584: the Harbour master's Ships screen (100% off, Q505); Q591: the sail logo screen (Q366)
+      if (e.row === 'mayor' || e.row === 'harbour' || e.row === 'inn' || e.row === 'ships' || e.row === 'logo') visitScreen = e.row // Q471: a category of the village list; Q584: the Harbour master's Ships screen (Q505; Q783: bought, then owned); Q591: the sail logo screen (Q366)
       else if (e.row === 'hireCrew') visitScreen = 'hire' // Q657 S3: the Inn's hire screen
       else if (e.row === 'store') { visitScreen = 'store'; buyQty = { n: 0, max: -1 } } // Q662: the Store (Q720: a top-level row)
       else if (e.row === 'haroldAsk') haroldAsk()
@@ -1981,7 +1985,7 @@ function onDockEvent(e: DockEvent): void {
       else if (e.row === 'handOver') timberRow('deliver') // (Q546: the player says "I've got your lumber right here")
       else if (e.row === 'pickUp') { pickUpHere(dock.vi); homeAtDock(dock.vi) } // (Q549: travellers of THIS village taken aboard here are home at once, with the message)
       else if (e.row === 'sleep') { if (!blackout && canSleep(dayTime)) blackout = { t: 0, done: false, sleep: true } } // Q400: the fade starts; the night passes under the black (sleepNow)
-      else if (e.row === 'repair') repairHull() // Q376 slice 2: at any dock, for coins (Pavel 2026-11-20)
+      else if (e.row === 'repair') repairHull(dock.vi === 0) // (Q782: free at the starting village) Q376 slice 2: at any dock, for coins (Pavel 2026-11-20)
       else { const to = tierOfRow(e.row); if (to) switchShip(to) }
       break
     case 'undocked': armWantedRace(); sim.vx = e.vx; sim.vz = e.vz; if (camCut || dockShot('undocking', dockLife) === 0) { camCut = false; ownCut = true } if (dockCam) { cam.distance = dockCam.distance; cam.pitch = dockCam.pitch } dockCam = undefined; fovNow = undefined; break
@@ -3317,6 +3321,7 @@ function wakeUp(): void {
   cargo = emptyCargo(); saveCargoNow() // (Q662: the Supplies go down with the ship)
   if (sc?.fine) { purse = loseCoins(purse, sc.fine).purse; savePurseNow() } // (Q750: the line's toll, the price of a full repair of the sunk hull, taken at the wake: a reload in the scene meets the same loss again)
   sendHiresHome(purse.hires) // (no permadeath: the hired hands go home)
+  playerFleet = fleetAfterLoss(playerFleet, playerVessel) // (Q783: the ship sunk is no longer owned)
   playerVessel = LOSS_VESSEL; applyVessel(); saveVesselNow()
   playerHull = hullMax(playerVessel)
   const vi = wakeVillageNow(), v = world?.villages[vi], f = v ? dockFrame(v.village, vi, wakeSlot(v.village.docks.map((d) => d.slot), berthClaims(traffic, world!.routes, vi))) : undefined // (a built dock no trade ship holds)
@@ -3400,8 +3405,9 @@ function sleepNow(): void {
   saveRunNow()
 }
 /** At any dock, for coins (Pavel 2026-11-20: "repairing the hull at a village should cost money"): Q692: one PACK of TUNING.money.repairPack points (capped at the max) for pack x the point price (TUNING.money.repairPoint, less with an Engineer), all or nothing. Scenes and Utopia use the same in-memory purse as `earnCoins` (they just never save it), so a scene starts with 0 coins and the row is greyed there until the `earn` test hook adds some. A lost fight destroys the ship instead (wakeUp, not this). */
-function repairHull(): void {
+function repairHull(free = false): void {
   if (!needsRepair(playerHull, playerVessel)) return
+  if (free) { playerHull = hullMax(playerVessel); notify(repairText('freeMended'), 2.5); uiPlay('select'); saveRunNow(); return } // (Q782, Pavel 2026-11-29: the starting village mends for nothing; no coins, no ledger line)
   const q = repairQuote(playerHull, hullMax(playerVessel), purse.coins, repairPointNow())
   if (!q.ok) return // (the row is greyed with its reason; a stray call does nothing)
   purse = spend(purse, 'repair', q.cost, dock.vi).purse
@@ -4697,13 +4703,20 @@ function pickUpLogsNow(sailing: boolean): void {
   uiPlay('select')
   notify(timberGot(n, dockProg.timber, cap), 2) // Q492: '+1 lumber (4)'
 }
-/** Counts the regrow clocks (playing only); tiles holding a regrown palm are released and laid out again by updatePropSets. */
+/** Q784: whether the clock was in its night phase at the last regrow tick (undefined: not looked yet, so a load at night is not a nightfall). */
+let regrowNight: boolean | undefined
+/** Q784 (Pavel 2026-11-28: "trees that regenerate every night"; "clean up the fallen logs, if the tree that caused them is regenerated"): at nightfall every felled tree is due, and it grows back once the ship is away from it (no seconds are counted any more);
+ *  the lumber logs a regrown tree left go with it. Tiles holding a regrown palm are released and laid out again by updatePropSets. */
 function tickRegrow(dt: number): void {
   if (!propStream) return
+  const night = isNight(dayTime)
+  if (isNightfall(regrowNight, night) && felled.size && nightfall(felled) > 0) felledDirty = true
+  regrowNight = night
   if (felled.size) {
-    const before = felled.size
-    for (const t of regrow(propStream, felled, dt, sim.x, sim.z)) dropTileSets(t.key)
+    const before = felled.size, grown: string[] = []
+    for (const t of regrow(propStream, felled, 0, sim.x, sim.z, grown)) dropTileSets(t.key)
     if (felled.size !== before) felledDirty = true // a palm grew back (the last one too: the cleared state is saved)
+    if (grown.length && clearLogsAt(logs, grown) > 0) { saveLogsNow(); refreshLogView() }
     felledClockT += dt
     if (felledClockT >= TUNING.map.saveInterval) { felledClockT = 0; felledDirty = true } // the running clocks are saved now and then
   }
@@ -4770,8 +4783,11 @@ const VESSEL_FORCED = parseVessel(PARAMS.get('vessel'))
 /** The vessel free sailing (or a scene) starts with now: a scene sails the ship. `hasSave` = the world already had a save before this session. */
 const vesselFor = (scene: Scene | undefined, hasSave: boolean): PlayerVessel => VESSEL_FORCED ?? (scene ? scene.vessel ?? 'ship' : startVessel(loadVessel(BASE_SEED), hasSave))
 let playerVessel: PlayerVessel = vesselFor(SCENE, savedRun0 !== undefined)
+/** Q783: the ships the player owns (tier -> parked hull; src/sim/shipSwitch.ts), saved with the vessel. A save from before Q783 owns the ship it sails. A scene's is its own (never saved). */
+let playerFleet: Fleet = fleetFor(SCENE)
+function fleetFor(scene: Scene | undefined): Fleet { return (!scene && !VESSEL_FORCED ? loadVessel(BASE_SEED)?.fleet : undefined) ?? fleetStart(playerVessel) }
 /** The vessel is saved with the world (free sailing only, never a `?vessel=` override or a scene). */
-const saveVesselNow = (): void => { if (!introPending && !SCENE && !VESSEL_FORCED && !UTOPIA) saveVessel(BASE_SEED, playerVessel) }
+const saveVesselNow = (): void => { if (!introPending && !SCENE && !VESSEL_FORCED && !UTOPIA) saveVessel(BASE_SEED, playerVessel, playerFleet) }
 /** Q403: a world saved with the old sand ship (or from before the dinghy) now sails the sailboat: the old crew stay behind (everyone who was scattered by a lost fight is simply gone), the travellers and timber aboard all stay (Q474: the sailboat's hold is smaller than the ship's, so it may be OVERFULL; nothing new fits until something is delivered, brought home or tossed, and the book's Inventory says so). */
 const VESSEL_MIGRATED = !SCENE && !VESSEL_FORCED && !UTOPIA && migratedFrom(loadVessel(BASE_SEED), savedRun0 !== undefined)
 if (VESSEL_MIGRATED) saveRescueNow()
@@ -5144,6 +5160,7 @@ function loadScene(next: Scene | undefined): void {
   setVillage(next, false) // pads first: a scene's start may probe the ground
   const wasVessel = playerVessel
   playerVessel = vesselFor(next, hasSavedWorld(BASE_SEED, TUNING.world.size / 2)) // (a scene sails the ship; free sailing the sailboat)
+  playerFleet = fleetFor(next)
   saveVesselNow()
   const fresh = next ? undefined : freshStart(), savedUsable = next ? undefined : usableRun(BASE_SEED, loadRun(BASE_SEED, TUNING.world.size / 2))
   const resume = fresh ? freeSailingStart(savedUsable, fresh.ship, fresh.dayTime) : undefined // back to free sailing: the run the visit saved (a reset clears it first), unless it lies in a rift; else the new game's start

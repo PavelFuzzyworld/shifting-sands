@@ -653,7 +653,7 @@ describe('Q255: callouts do not overlap', () => {
     const w = c.text.length * c.size * 0.58, h = c.size * 1.1
     return { x: c.align === 'left' ? c.x : c.align === 'right' ? c.x - w : c.x - w / 2, y: c.y - h / 2, w, h }
   }
-  for (const [w, h] of [[800, 330], [844, 390], [932, 430], [667, 375]] as [number, number][]) for (const minimapOn of [true, false]) { // (Q744: 667x375 too; 568x320: 'Two fingers: zoom' meets the speed readout there, older than Q744: Q745)
+  for (const [w, h] of [[800, 330], [844, 390], [932, 430], [667, 375], [568, 320]] as [number, number][]) for (const minimapOn of [true, false]) { // (Q744: 667x375 too; Q745: 568x320, the smallest phones)
     it(`no two callouts overlap, nor a widget, at ${w}x${h} (minimap ${minimapOn})`, () => {
       const l = touchLayout(w, h, NONE, 1), cs = touchCallouts(l, minimapOn)
       for (let i = 0; i < cs.length; i++) for (let j = i + 1; j < cs.length; j++) expect(overlap(box(cs[i]!), box(cs[j]!)), `${cs[i]!.text} / ${cs[j]!.text}`).toBe(false)

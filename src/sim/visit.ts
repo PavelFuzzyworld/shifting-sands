@@ -62,11 +62,11 @@ export const visitSpec = (screen: Screen, i: VillageInfo, limit = MENU_ROWS_MAX)
  *  lines say which it is; the dev view shows it, src/sim/menuList.ts `shownRows`), so a tier shows three choices and Back, the dinghy (only scenes and `?vessel=dinghy`) four and Back. Each choice swaps the ship at once (the game's `switchShip`). */
 export function shipChoices(sh: NonNullable<VillageInfo['ships']>): VisitRow[] {
   return sh.offers.map((o) => {
-    const t = tierOf(o.id), name = TIER_NAMES[o.id], desc = vesselText(t.gunsPerSide > 0 ? 'shipsDescGuns' : 'shipsDesc', { name, speed: t.speed, seats: t.seats, cap: t.hold })
+    const t = tierOf(o.id), name = TIER_NAMES[o.id], guns = t.gunsPerSide > 0, desc = o.price !== undefined ? vesselText(guns ? 'shipsDescBuyGuns' : 'shipsDescBuy', { name, speed: t.speed, seats: t.seats, cap: t.hold, cost: o.price }) : vesselText(guns ? 'shipsDescGuns' : 'shipsDesc', { name, speed: t.speed, seats: t.seats, cap: t.hold }) // (Q783: a ship not owned yet says its price)
     if (o.block?.why === 'current') return { ...choice(shipRowId(o.id), `T${t.tier} ${name}`, desc, false, vesselText('shipsCurrent')), hidden: 'current' }
     const b = o.block as Exclude<SwitchBlock, { why: 'current' }> | undefined
     const home = !b && o.goHome?.length ? (o.goHome.length === 1 ? skillsText('goHome', { name: o.goHome[0]! }) : skillsText('goHomeMany', { n: o.goHome.length })) : '' // (Q657 S3: said BEFORE the switch)
-    const note = home || (!b ? vesselText(t.gunsPerSide > 0 ? 'shipsNoteGuns' : 'shipsNote', { speed: t.speed, seats: t.seats, cap: t.hold }) : vesselText('shipsHold', { used: b.n, cap: b.cap }))
+    const note = home || (!b ? (o.price !== undefined ? vesselText('shipsBuy', { cost: o.price }) : vesselText(guns ? 'shipsNoteGuns' : 'shipsNote', { speed: t.speed, seats: t.seats, cap: t.hold })) : b.why === 'coins' ? vesselText('shipsPoor', { cost: b.cost }) : vesselText('shipsHold', { used: b.n, cap: b.cap }))
     return choice(shipRowId(o.id), `T${t.tier} ${name}`, home ? `${desc} ${home}.` : desc, !b, note)
   })
 }
@@ -131,7 +131,7 @@ export function categoryChoices(screen: Screen, i: VillageInfo): VisitRow[] {
   if (screen === 'logo') return i.logo && !i.dinghy ? [{ ...choice('logoIcon', logoText('icon', i.logo), logoText('descIcon')), value: { text: logoText('icon', i.logo) } }, { ...choice('logoColour', logoText('colour', i.logo), logoText('descColour')), value: { text: logoText('colour', i.logo) } }] : [] // (Q366 / Q591: cheap and freely changed, so instant value rows)
   if (screen === 'harbour') {
     const out: VisitRow[] = []
-    if (i.hull && !i.dinghy && i.hull.now < i.hull.max) { const o = repairOffer(i.hull.now, i.hull.max, i.hull.coins, i.hull.per); out.push(choice('repair', battleText('repairRow'), villageText('descRepair') + repairMention(i.hull.per, TUNING.money.repairPoint, i.hull.say), o.enabled, o.note)) } // (Pavel 2026-11-20: it costs coins; greyed with the reason when the purse cannot pay one point)
+    if (i.hull && !i.dinghy && i.hull.now < i.hull.max) { const o = repairOffer(i.hull.now, i.hull.max, i.hull.coins, i.hull.per, i.hull.free); out.push(choice('repair', battleText('repairRow'), (i.hull.free ? villageText('descRepairFree') : villageText('descRepair') + repairMention(i.hull.per, TUNING.money.repairPoint, i.hull.say)), o.enabled, o.note)) } // (Pavel 2026-11-20: it costs coins; greyed with the reason when the purse cannot pay one point)
     if (i.logo && !i.dinghy) out.push(choice('logo', logoText('row'), villageText('descLogo')))
     if (i.ships) out.push(choice('ships', vesselText('shipsRow'), villageText('descShips'))) // (Q505)
     return out

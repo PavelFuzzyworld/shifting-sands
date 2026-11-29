@@ -25,18 +25,28 @@ export const isShipTier = (v: Vessel): v is 'shipSmall' | 'ship' | 'shipLarge' =
 export const hasHull = (v: Vessel): boolean => v !== 'dinghy' && TUNING.tiers[v].hull > 0
 export const vesselKey = (seed: number): string => `shifting-sands:vessel:v1:seed${seed}`
 /** A saved vessel: `picked` = saved since Q505 (format 2: the player may sail any tier, chosen at a dock) and kept as it is; format 1 (before Q505) is only read for the move to the sailboat. */
-export interface SavedVessel { v: Vessel; picked: boolean }
-export const encodeVessel = (v: Vessel): string => JSON.stringify([2, v])
+export interface SavedVessel { v: Vessel; picked: boolean; /** Q783: the ships owned (shipSwitch.ts Fleet: tier -> parked hull), the save's third element; undefined = saved before Q783 (then the ship sailed is owned). */ fleet?: Partial<Record<TierVessel, number>> }
+/** Format 2, `[2, vessel, fleet]` (Q783 adds the fleet as a third element: 0.8.0 reads the first two and ignores it). */
+export const encodeVessel = (v: Vessel, fleet?: Partial<Record<TierVessel, number>>): string => JSON.stringify(fleet ? [2, v, fleet] : [2, v])
 export const isVessel = (v: unknown): v is Vessel => typeof v === 'string' && (VESSELS as readonly string[]).includes(v)
 /** The saved vessel, or undefined for nothing / unreadable / another version / an unknown name. */
 export function decodeVessel(text: string | null | undefined): SavedVessel | undefined {
   if (!text) return undefined
   try {
     const a: unknown = JSON.parse(text)
-    return Array.isArray(a) && (a[0] === 1 || a[0] === 2) && isVessel(a[1]) ? { v: a[1], picked: a[0] === 2 } : undefined
+    if (!(Array.isArray(a) && (a[0] === 1 || a[0] === 2) && isVessel(a[1]))) return undefined
+    const f = a[0] === 2 ? readFleet(a[2]) : undefined
+    return { v: a[1], picked: a[0] === 2, ...(f ? { fleet: f } : {}) }
   } catch {
     return undefined
   }
+}
+/** A saved fleet (shipSwitch.ts decodeFleet's rule, kept here so vessel.ts imports nothing from shipSwitch.ts): tier -> hull, whole numbers 0..1000; anything else = undefined. */
+function readFleet(x: unknown): Partial<Record<TierVessel, number>> | undefined {
+  if (!x || typeof x !== 'object' || Array.isArray(x)) return undefined
+  const out: Partial<Record<TierVessel, number>> = {}
+  for (const id of ['sailboat', 'shipSmall', 'ship', 'shipLarge'] as const) { const h = (x as Record<string, unknown>)[id]; if (typeof h === 'number' && Number.isFinite(h) && h >= 0 && h <= 1000) out[id] = Math.round(h) }
+  return out
 }
 /** The `?vessel=` URL override for tests and screenshots (never saved): 'dinghy', 'sailboat', 'shipSmall', 'ship' or 'shipLarge', anything else is no override. */
 export const parseVessel = (v: string | null | undefined): Vessel | undefined => (isVessel(v) ? v : undefined)

@@ -23,6 +23,8 @@ export interface Placed {
   yaw: number
   /** Uniform scale of the model (default 1): the giant rocks of the rock islands (Q215). */
   scale?: number
+  /** Q785: a tip (rad) about the x axis, the Euler x before the yaw (src/render/propSets.ts): the broken lighthouse's pieces lie on their sides. Absent = upright. */
+  tilt?: number
   /** Per-instance colour multiplier (r, g, b) on top of the model's base tint, read by src/render/propSets.ts: the village floor's paths and dust (Q266). */
   tint?: readonly [number, number, number]
   /** Q486: the dock slot a torch spear belongs to (it goes with that dock when the dock is broken: src/sim/villageCondition.ts). */

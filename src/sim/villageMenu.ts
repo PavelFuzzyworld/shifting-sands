@@ -64,7 +64,7 @@ export interface VillageInfo {
   /** Q374: the player sails the dinghy (no timber, no sail logo; only scenes and `?vessel=dinghy`). */
   dinghy?: true
   /** Q376 slice 2: the sand ship's hull points now and when whole; the Harbour master's repair choice shows while it is damaged and costs coins (`coins` = what the purse holds, src/sim/encounter.ts `repairOffer`). */
-  hull?: { now: number; max: number; coins: number; /** Q657 S2: the price of a point with the crew's Engineer (default TUNING.money.repairPoint). */ per?: number; /** Q747 slice 4: the crew's Engineer and who gives it. */ say?: SkillSay }
+  hull?: { now: number; max: number; coins: number; /** Q782: the starting village (0) repairs for nothing. */ free?: boolean; /** Q657 S2: the price of a point with the crew's Engineer (default TUNING.money.repairPoint). */ per?: number; /** Q747 slice 4: the crew's Engineer and who gives it. */ say?: SkillSay }
   /** Q400: sleep until morning; `ok` = sleeping is allowed (Q540: always, at any hour; it was dusk or night only, Q400; the greyed branch in src/sim/visit.ts stays for a later rule). Undefined: no choice. */
   sleep?: { ok: boolean }
   /** Q505: the Harbour master's Ships screen (every tier free at every dock): the ship sailed now, the tiers offered (greyed with the reason when what is aboard does not fit), what is aboard; `editing` = the village list shows the Ships screen (Q584: its title and status lines). */

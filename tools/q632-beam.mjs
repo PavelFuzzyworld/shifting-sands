@@ -16,7 +16,7 @@ await page.addInitScript(() => { navigator.getGamepads = () => [] })
 await page.goto(`${base}?scene=lighthouse&nointro`)
 await page.waitForFunction(() => window.__spike, null, { timeout: 60000 })
 await page.waitForTimeout(3000)
-const angle = () => page.evaluate(() => window.__spike.lighthouses().find((l) => l.lit)?.angle)
+const angle = () => page.evaluate(() => window.__spike.lighthouses()[0]?.angle) // (Q785: both lamps are dark now, but the spin timer still runs: the check is about frozen time, not the light
 const a0 = await angle(); await page.waitForTimeout(2000); const a1 = await angle()
 await page.evaluate(() => window.__spike.openQuests())
 await page.waitForTimeout(500)

@@ -1,4 +1,4 @@
-// Forest regions (Q289): irregular wooded patches of Kenney Mini Forest trees, boulders and undergrowth standing on the natural ground, fixed by the seed. Slices A (placement, the ring of solid circles,
+// Forest regions (Q289): irregular wooded patches of Kenney Mini Forest trees and undergrowth (Q784: no boulders, no ledge post since 2026-11-29) standing on the natural ground, fixed by the seed. Slices A (placement, the ring of solid circles,
 // the clearance hooks, ground tint, edge trees), B (the interior, boulders, undergrowth, the thinning hook for the quality ladder) and C (the posts: lookout, ledge, treehouse; their people are src/sim/forestFolk.ts).
 // Like the outcrops (outcrops.ts) and the mesas (islands.ts) the props carry their exact height and their own circles and are streamed through `layoutTile` (`forestPropsInTile`); the ground itself is NOT changed
 // (so nothing in `heightAt` depends on a forest and the route planner never meets one). Q473: every tree of the edge ring and the interior (not the posts' trees) is FELLABLE: one circle at its trunk, a 'palm' collider (trees.ts): below TUNING.trees.breakSpeed the ring blocks like a wall, a faster ship tears trees down (timber, or a lumber log when the hold is full, logs.ts). Q473 (review): everything that must not be sailed through stays SOLID as 'rock' circles: the boulders, the posts' trees (the lookout's mast, the treehouse's two), the posts' platforms and the foot of their ladders, so a ship that has felled its way in cannot pass through them.
@@ -142,7 +142,7 @@ export function placeForests(seed: number): Forest[] {
   return out
 }
 
-const POST_ORDER: readonly PostKind[] = ['lookout', 'treehouse', 'ledge', 'lookout']
+const POST_ORDER: readonly PostKind[] = ['lookout', 'treehouse', 'lookout', 'treehouse'] // (Q784: no 'ledge' any more: it was a stack of rocks, and forests are trees only; the kind stays in the type and in postProps for the test scenes)
 /** The deck height (m above the ground) of each kind of post. */
 const DECK: Record<PostKind, number> = { lookout: 8, treehouse: 6, ledge: 6.2 }
 

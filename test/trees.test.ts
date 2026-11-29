@@ -6,7 +6,7 @@ import { layered } from '../src/sim/collision.ts'
 import { smoothFov, fovForSpeed } from '../src/sim/fov.ts'
 import { runScene, sceneByName, sceneStart, sceneWind, sceneWorld, scenePropStream } from '../src/sim/testScenes.ts'
 import { setPads, setTerrainOverride } from '../src/sim/terrain.ts'
-import { decodeFelled, encodeFelled, fell, felledKey, regrow, treeKey, type Felled } from '../src/sim/trees.ts'
+import { decodeFelled, encodeFelled, fell, felledKey, isNightfall, nightfall, regrow, treeKey, type Felled } from '../src/sim/trees.ts'
 import { crunchPulse } from '../src/input/shipHaptics.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 import { getWorld } from '../src/sim/world.ts'
@@ -187,6 +187,19 @@ describe('breakable palms: felling and regrowing', () => {
     const felled: Felled = new Map()
     expect(fell(st, felled, [{ x: 1, z: 1, r: 1, kind: 'rock' }])).toEqual([])
     expect(felled.size).toBe(0)
+  })
+  it('Q784 nightfall: the game counts nothing down (dt 0); at nightfall every felled tree is due and grows back once the ship is away, reporting its key', () => {
+    const { st, tile, c } = built()
+    const felled: Felled = new Map()
+    fell(st, felled, [c])
+    const key = treeKey(c), far = TUNING.trees.regrowDistance + 10, grown: string[] = []
+    expect(regrow(st, felled, 0, c.x + far, c.z, grown)).toEqual([]) // (before nightfall: waits, however far)
+    expect(felled.get(key)).toBe(TUNING.trees.regrowTime)
+    expect([isNightfall(undefined, true), isNightfall(false, true), isNightfall(true, true), isNightfall(true, false)]).toEqual([false, true, false, false]) // (a load at night is no nightfall; day to night once)
+    expect(nightfall(felled)).toBe(1); expect(felled.get(key)).toBe(0)
+    expect(nightfall(felled)).toBe(0) // (already due)
+    expect(regrow(st, felled, 0, c.x + 5, c.z, grown)).toEqual([]); expect(grown).toEqual([]) // (the ship is next to it)
+    expect(regrow(st, felled, 0, c.x + far, c.z, grown)).toEqual([tile]); expect(grown).toEqual([key])
   })
   it('the clock counts down; the palm grows back only when the clock is out AND the ship is far enough, then its tile is laid out again with it', () => {
     const { st, tile, c, x, z, tx, tz } = built()

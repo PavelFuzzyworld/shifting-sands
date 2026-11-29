@@ -59,7 +59,7 @@ export function buildPropSets(catalog: Catalog, placements: readonly Placed[]): 
     masks.push({ set, mask })
     const meshRadius = entry.mesh.computeRadius()
     list.forEach((p, i) => {
-      set.setTransformAt(i, vec3(p.x, p.y, p.z), vec3(0, p.yaw, 0), p.hidden ? vec3(0, 0, 0) : p.scale ? vec3(p.scale, p.scale, p.scale) : undefined)
+      set.setTransformAt(i, vec3(p.x, p.y, p.z), vec3(p.tilt ?? 0, p.yaw, 0), p.hidden ? vec3(0, 0, 0) : p.scale ? vec3(p.scale, p.scale, p.scale) : undefined)
       where.set(p, { set, index: i, mask })
       mask.xs[i] = p.x; mask.zs[i] = p.z
       mask.x0 = Math.min(mask.x0, p.x); mask.x1 = Math.max(mask.x1, p.x); mask.z0 = Math.min(mask.z0, p.z); mask.z1 = Math.max(mask.z1, p.z)
@@ -87,15 +87,15 @@ export function buildPropSets(catalog: Catalog, placements: readonly Placed[]): 
     sets,
     hide(p) {
       const w = where.get(p)
-      if (w) { w.set.setTransformAt(w.index, vec3(p.x, p.y, p.z), vec3(0, p.yaw, 0), vec3(0, 0, 0)); remask(w) }
+      if (w) { w.set.setTransformAt(w.index, vec3(p.x, p.y, p.z), vec3(p.tilt ?? 0, p.yaw, 0), vec3(0, 0, 0)); remask(w) }
     },
     show(p) {
       const w = where.get(p)
-      if (w) { w.set.setTransformAt(w.index, vec3(p.x, p.y, p.z), vec3(0, p.yaw, 0), p.scale ? vec3(p.scale, p.scale, p.scale) : undefined); remask(w) }
+      if (w) { w.set.setTransformAt(w.index, vec3(p.x, p.y, p.z), vec3(p.tilt ?? 0, p.yaw, 0), p.scale ? vec3(p.scale, p.scale, p.scale) : undefined); remask(w) }
     },
     pose(p, k, dy) {
       const w = where.get(p), sc = (p.scale ?? 1) * Math.max(0, k)
-      if (w) { w.set.setTransformAt(w.index, vec3(p.x, p.y + dy, p.z), vec3(0, p.yaw, 0), vec3(sc, sc, sc)); remask(w) }
+      if (w) { w.set.setTransformAt(w.index, vec3(p.x, p.y + dy, p.z), vec3(p.tilt ?? 0, p.yaw, 0), vec3(sc, sc, sc)); remask(w) }
     },
     place(p, x, y, z, yaw, k) {
       const w = where.get(p), sc = (p.scale ?? 1) * Math.max(0, k)

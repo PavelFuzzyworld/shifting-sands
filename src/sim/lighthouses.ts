@@ -29,8 +29,14 @@ export interface Lighthouse {
   ref: number
   /** The beam's angle (rad) at clock time 0. */
   phase: number
-  /** Whether the lamp is lit (the hook for the Q283 repairs: always true now). */
+  /** Whether the lamp is lit (the hook for the Q283 repairs). Q785 (Pavel 2026-11-28: "turn off both lighthouses, break one into multiple pieces"): false for both, the start of the revised story (decisions.md: one is rebuilt by a builder with supplies, Q769; the other is the evil Night Watch, Q770). */
   lit: boolean
+  /** Q785: broken (the first one placed): the base and the windowed middle still stand; the lamp room and the roof fell off the rock and lie on the sand at its foot (`fallen`). */
+  broken: boolean
+  /** The free flat top round the tower (m), from the placement. */
+  room: number
+  /** Q785: where the broken tower's lamp room and roof lie (world x, z, the sand's height y at rest, the way the piece points), or undefined when whole. */
+  fallen?: { x: number; z: number; y: number; yaw: number }[]
 }
 
 /** The tower's pieces from the bottom up (the pirate kit's tower models; the lamp room is `tower-top`). */
@@ -118,8 +124,8 @@ export function placeLighthouses(seed: number): Lighthouse[] {
   for (const c of cand) {
     if (out.length >= K.count) break
     if (out.some((l) => Math.hypot(l.x - c.x, l.z - c.z) < K.minApart)) continue
-    const { room: _room, ...rest } = c
-    out.push({ id: out.length, ...rest, lit: true })
+    const broken = out.length === 0
+    out.push({ id: out.length, ...c, lit: false, broken, ...(broken ? { fallen: fallenSpots(seed, c) } : {}) }) // (Q785: both dark; the first, on the biggest top, broken)
   }
   return out
 }
@@ -145,15 +151,71 @@ export const resetLighthouseCache = (): void => { cache = undefined; tileCache =
 
 /** The tower's pieces as props: stacked from `baseY`, kind 'lighthouse', exact y. On an outcrop the first piece carries one solid circle (a spire's own circles cover it). */
 export function lighthouseProps(l: Lighthouse): IslandProp[] {
+  if (l.broken) return brokenProps(l)
   const s = TUNING.lighthouses.scale, out: IslandProp[] = []
   let y = l.baseY
   for (const model of LIGHTHOUSE_PIECES) {
     out.push({ model, kind: 'lighthouse', x: l.x, z: l.z, yaw: l.yaw, scale: s, y })
     y += pieceHeight(model)
   }
-  out.push({ model: LIGHTHOUSE_FIRE, kind: 'lighthouse', x: l.x, z: l.z, yaw: l.yaw, scale: FIRE_SCALE, y: lampFloor(l) - (MODEL_FOOTPRINTS[LIGHTHOUSE_FIRE]?.min[1] ?? 0) * FIRE_SCALE }) // (the firepit: after the pieces, so the tower's own stack is unchanged)
+  if (l.lit) out.push({ model: LIGHTHOUSE_FIRE, kind: 'lighthouse', x: l.x, z: l.z, yaw: l.yaw, scale: FIRE_SCALE, y: lampFloor(l) - (MODEL_FOOTPRINTS[LIGHTHOUSE_FIRE]?.min[1] ?? 0) * FIRE_SCALE }) // (the firepit: after the pieces, so the tower's own stack is unchanged; Q785: a dark lamp room has no fire)
   if (l.source === 'outcrop') { const p = out[0]!; p.circles = [{ x: l.x, z: l.z, r: towerHalf() - 0.2 }]; p.top = y; p.group = 0x7c1d + l.id }
   return out
+}
+
+/** The pieces that stay standing on a broken tower (the base and the windowed middle) and the ones that fell (the lamp room and the roof). */
+const STANDING = 2
+/** The broken tower's stump height (m). */
+const standingHeight = (): number => LIGHTHOUSE_PIECES.slice(0, STANDING).reduce((a, m) => a + pieceHeight(m), 0)
+/** Q785: where the fallen pieces of a tower standing at `c` lie: on the sand just past the rock's foot, out from the rock's middle through the tower (the side it fell to), the two a few metres apart along the foot (fixed by the seed's geometry, no draw).
+ *  The rock's reach that way is measured from its own blocks (a mesa's cliff cubes, an outcrop's cells; a spire's island radius), so the pieces never lie on the rock. */
+function fallenSpots(seed: number, c: { x: number; z: number; source: Lighthouse['source']; ref: number }): { x: number; z: number; y: number; yaw: number }[] {
+  let cx = c.x, cz = c.z, pts: { x: number; z: number; r: number }[] = []
+  if (c.source === 'outcrop') {
+    const o = getOutcrops(seed)[c.ref]!, ci = Math.cos(o.yaw), si = Math.sin(o.yaw)
+    cx = o.x; cz = o.z
+    for (let j = 0; j < o.d; j++) for (let i = 0; i < o.w; i++) { const u = (i - (o.w - 1) / 2) * o.cell, v = (j - (o.d - 1) / 2) * o.cell; pts.push({ x: o.x + ci * u - si * v, z: o.z + si * u + ci * v, r: o.cell * 0.75 }) }
+  } else {
+    const isl = getIslands(seed)[c.ref]!
+    cx = isl.x; cz = isl.z
+    pts = islandProps(isl).filter((p) => p.role === 'cliff' || p.role === 'spire' || p.role === 'tier').map((p) => ({ x: p.x, z: p.z, r: (p.scale ?? 1) * 0.75 }))
+    if (!pts.length) pts = [{ x: isl.x, z: isl.z, r: isl.radius }]
+  }
+  let dx = c.x - cx, dz = c.z - cz, d = Math.hypot(dx, dz)
+  if (d < 1e-6) { dx = 1; dz = 0; d = 1 }
+  dx /= d; dz /= d
+  const reach = Math.max(...pts.map((p) => (p.x - cx) * dx + (p.z - cz) * dz + p.r)) + TUNING.lighthouses.fallGap
+  const tx = -dz, tz = dx
+  return [-1, 1].map((side) => {
+    const x = cx + dx * reach + tx * side * 4, z = cz + dz * reach + tz * side * 4
+    return { x, z, y: heightAtRest(seed, x, z), yaw: Math.atan2(tx * side, tz * side) }
+  })
+}
+/** Q785: the broken tower: its base and windowed middle stand where they were (solid, as the whole tower is); the lamp room and the roof lie on their sides on the sand at the rock's foot (`fallen`), tipped a quarter turn (tilt), resting on their sides
+ *  (y = the sand + most of their half width: the pieces are not round), each with one solid circle so a ship stops at them. No fire. */
+function brokenProps(l: Lighthouse): IslandProp[] {
+  const s = TUNING.lighthouses.scale, out: IslandProp[] = []
+  let y = l.baseY
+  for (const model of LIGHTHOUSE_PIECES.slice(0, STANDING)) { out.push({ model, kind: 'lighthouse', x: l.x, z: l.z, yaw: l.yaw, scale: s, y }); y += pieceHeight(model) }
+  if (l.source === 'outcrop') { const p = out[0]!; p.circles = [{ x: l.x, z: l.z, r: towerHalf() - 0.2 }]; p.top = y; p.group = 0x7c1d + l.id }
+  fallenCircles(l).forEach((c, k) => {
+    const at = l.fallen![k]!, model = LIGHTHOUSE_PIECES[STANDING + k]!, py = at.y + c.half * 0.85
+    out.push({ model, kind: 'lighthouse', x: at.x, z: at.z, yaw: at.yaw, tilt: Math.PI / 2, scale: s, y: py, circles: [{ x: c.x, z: c.z, r: c.r }], top: py + c.half, group: 0x7c2d + l.id * 4 + k })
+  })
+  return out
+}
+/** Q785: the solid circle of each fallen piece of a broken tower (on the piece's middle: tipped a quarter turn the model's +Y lies along (sin yaw, cos yaw), the engine's R = Ry Rx Rz) and its half width. */
+export function fallenCircles(l: Lighthouse): { x: number; z: number; r: number; half: number }[] {
+  const s = TUNING.lighthouses.scale
+  return (l.fallen ?? []).map((at, k) => {
+    const model = LIGHTHOUSE_PIECES[STANDING + k]!, f = MODEL_FOOTPRINTS[model]!, half = (Math.max(f.size[0], f.size[2]) / 2) * s, mid = pieceHeight(model) / 2
+    return { x: at.x + Math.sin(at.yaw) * mid, z: at.z + Math.cos(at.yaw) * mid, r: Math.max(half, mid) * 0.9, half }
+  })
+}
+/** Q785 (review): is island prop `p` (a tree, a bush at the rock's foot) where a fallen piece of a broken tower lies? `layoutTile` leaves it out, as `underMesaTower` does on the top. */
+export function underFallen(seed: number, p: IslandProp): boolean {
+  for (const l of getLighthouses(seed)) if (l.broken) for (const c of fallenCircles(l)) if (Math.hypot(p.x - c.x, p.z - c.z) < c.r + 0.5 * spacing(p.model) * (p.scale ?? 1) + 1) return true
+  return false
 }
 
 /** The lighthouse props whose tile is (tx, tz), built once per seed and tuning. */
@@ -339,7 +401,7 @@ export function sightHidden(seed: number, cx: number, cy: number, cz: number, to
   if (a > 1e-9) for (const l of getLighthouses(seed)) {
     const p = lampPos(l)
     if (Math.hypot(p.x - to.x, p.z - to.z) < OWN_RADIUS || (cx - p.x) ** 2 + (cz - p.z) ** 2 < R * R) continue
-    if (rayHitsBelow(seed, { x: p.x, z: p.z, r: R, kind: 'tower', top: l.baseY + towerHeight() }, cx, cy, cz, dx, dy, dz, a)) return true
+    if (rayHitsBelow(seed, { x: p.x, z: p.z, r: R, kind: 'tower', top: l.baseY + (l.broken ? standingHeight() : towerHeight()) }, cx, cy, cz, dx, dy, dz, a)) return true // (Q785: a broken tower is its stump)
   }
   return !!hash && colliderBlocks(seed, hash, cx, cy, cz, to)
 }

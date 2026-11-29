@@ -5,6 +5,7 @@ The official description of everything coins buy in Shifting Sands. Decided with
 - **The numbers live in the code**: [`src/sim/upgrades.ts`](../src/sim/upgrades.ts) is the one table of ships, fittings and prices; the names are placeholder text in [`src/content/upgrades.ts`](../src/content/upgrades.ts) (Pavel rewrites them before launch, Q304).
 - **The tables below are generated from that file.** Change a number there, then run `npm run docs:upgrades`; `test/upgrades.test.ts` fails while this page and the code disagree.
 - **Q497 (2026-11-20):** the ships' real numbers (speed, hull, guns, work, seats, hold) are now `TUNING.tiers`; this file's `src/sim/upgrades.ts` table disagrees with them (seats, hold, no speeds) and is NOT updated yet: Q498 (the shipyard) merges the two into one.
+- **Q783 (Pavel 2026-11-29) supersedes rule 6 and the ship prices below:** ships are bought at ANY dock's Harbor master (no shipyard yet) for `TUNING.money.shipPrice` (150 / 400 / 900, Claude's placeholders; this table's 300 / 800 / 2000 is not read); there is NO trade-in: every ship bought stays yours and switching back to one you own is free, the sailboat included; a loss destroys only the ship sailed. See docs/gameplay.md, Switching ships.
 - **Status**: design and table only. Nothing in the game reads the table yet: there is no shipyard page, no save, and the sailboat and sand ship in `src/sim/vessel.ts` still carry their own numbers. All prices are placeholders until trade goods (Q320) exist.
 
 ## The rules

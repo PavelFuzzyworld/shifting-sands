@@ -1,6 +1,6 @@
 // Lumber logs (Q473, Pavel 2026-11-19): a felled tree gives one load of timber if the hold has room (`timberFromFelled`); when it has NO room (a full hold, or the
 // dinghy, which carries no timber) the tree still falls and DROPS A LUMBER LOG where it stood. The player picks a log up later by sailing over it (`pickUpLogs`, while
-// there is room). Logs are saved per world seed (`logsKey`, the codec below; mapStore.ts reads and writes it) and stay until picked up, whether or not the tree regrows.
+// there is room). Logs are saved per world seed (`logsKey`, the codec below; mapStore.ts reads and writes it) and stay until picked up or until their tree regrows (Q784: `clearLogsAt`).
 // Pure: no engine, no DOM.
 import { forward } from './axes.ts'
 import { TUNING } from './tuning.ts'
@@ -33,6 +33,14 @@ export function dropLog(logs: Log[], x: number, z: number): Log {
   logs.push(l)
   while (logs.length > TUNING.logs.max) logs.shift()
   return l
+}
+
+/** Q784 (Pavel 2026-11-28: "clean up the fallen logs, if the tree that caused them is regenerated"): removes the logs lying where the regrown trees stood (`keys` = their felled-map keys, trees.ts treeKey: a log is dropped at its tree's trunk, to 0.1 m like the key). Returns how many went. */
+export function clearLogsAt(logs: Log[], keys: readonly string[]): number {
+  if (!keys.length || !logs.length) return 0
+  const want = new Set(keys), before = logs.length
+  for (let i = logs.length - 1; i >= 0; i--) { const l = logs[i]!; if (want.has(`${l.x.toFixed(1)},${l.z.toFixed(1)}`)) logs.splice(i, 1) }
+  return before - logs.length
 }
 
 /** Takes up to `room` logs within `reach` metres of (x, z), the nearest first, out of the list; returns them. */

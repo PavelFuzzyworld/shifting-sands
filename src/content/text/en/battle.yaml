@@ -122,6 +122,8 @@ battle:
 repair:
   price: "+{pts} {hull} / {cost} {coin}"
   poor: "Not enough: {cost} {coin}"
+  free: "*+{pts} {hull} / free*"
+  freeMended: "*The hull is mended, free of charge*"
   mended: "The hull is mended: -{cost} {coin}"
   partlyMended: "Hull mended +{pts} {hull}: -{cost} {coin}"
 describe:

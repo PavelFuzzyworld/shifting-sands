@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { newDuel, shipOf } from '../src/sim/fight.ts'
 import { hullsAfter } from '../src/sim/fightSave.ts'
 import { COIN, HULL } from '../src/content/money.ts'
+import { repairText } from '../src/content/battle.ts'
 import { clampHull, fadeAlpha, fadeLength, fadeSwitchAt, hullMax, needsRepair, timberAfterLoss, wakeSlot, wakeVillage, lossWakeVillage, LOSS_VESSEL, repairOffer } from '../src/sim/encounter.ts'
 import { loadTimber, newDockProgress } from '../src/sim/dockProgress.ts'
 import { TUNING } from '../src/sim/tuning.ts'
@@ -164,6 +165,10 @@ describe('the Repair row\'s offer (Pavel 2026-11-20: repairing costs coins)', ()
   it('Q692: one coin short of the pack: disabled, says the price (no part repair)', () => {
     const o = repairOffer(9, 12, pack - 1)
     expect(o.enabled).toBe(false); expect(o.note).toContain(`${pack}`)
+  })
+  it('Q782: free (the starting village): enabled with 0 coins, the whole gap in one go; nothing to mend = disabled', () => {
+    expect(repairOffer(2, 12, 0, per, true)).toEqual({ enabled: true, note: repairText('free', { pts: 10 }) })
+    expect(repairOffer(12, 12, 0, per, true).enabled).toBe(false)
   })
 })
 

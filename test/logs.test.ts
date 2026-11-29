@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { clearLogs, loadLogs, saveLogs } from '../src/mapStore.ts'
-import { decodeLogs, dropLog, encodeLogs, fellOutcome, hulkLogSpots, pickupRoom, logsKey, logYaw, nearestLog, pickUpLogs, timberFromFelled, type Log } from '../src/sim/logs.ts'
+import { clearLogsAt, decodeLogs, dropLog, encodeLogs, fellOutcome, hulkLogSpots, pickupRoom, logsKey, logYaw, nearestLog, pickUpLogs, timberFromFelled, type Log } from '../src/sim/logs.ts'
 import { sceneByName } from '../src/sim/testScenes.ts'
 import { roomFor } from '../src/sim/hold.ts'
 import { TUNING } from '../src/sim/tuning.ts'
@@ -37,6 +37,13 @@ describe('what a tick of felling gives (Q473 review: the main.ts glue as pure he
 })
 
 describe('lumber logs (Q473)', () => {
+  it('Q784: clearLogsAt removes the logs lying at the regrown trees\' keys (a log is dropped at its trunk, to 0.1 m), none else', () => {
+    const logs: Log[] = []
+    dropLog(logs, 10.04, -3.96); dropLog(logs, 10.04, -3.96); dropLog(logs, 50, 50); dropLog(logs, -0.02, 7)
+    expect(clearLogsAt(logs, ['10.0,-4.0', '0.0,7.0', '99.0,99.0'])).toBe(3)
+    expect(logs).toEqual([{ x: 50, z: 50 }])
+    expect(clearLogsAt(logs, [])).toBe(0)
+  })
   it('dropLog rounds to 0.1 m and forgets the oldest beyond the maximum', () => {
     const logs: Log[] = []
     expect(dropLog(logs, 1.04, -2.26)).toEqual({ x: 1, z: -2.3 })

@@ -1,4 +1,4 @@
-// The people of the forests (Q289 slice C): one little person on every post (src/sim/forests.ts: lookout, ledge, treehouse), standing on its deck. Like the villagers (agents.ts, Q293, "the world is not
+// The people of the forests (Q289 slice C): one little person on every post (src/sim/forests.ts: lookout, treehouse; Q784: no ledge is placed any more), standing on its deck. Like the villagers (agents.ts, Q293, "the world is not
 // clock-driven") and the rock villages' people (inhabitants.ts) each is a simulated AGENT: a goal (idle, look about, sit) lasting a seeded time, then the next from the post's weighted list, drawn with the
 // agent's own xorshift32 state. Nothing here reads the clock. They do not walk (the deck is their place), but they REACT: a ship within TUNING.forests.watchRange m turns them to face it (and stand them up
 // from a seat), and when it leaves they go back to their own watch. That reaction is computed from the ship's place at the moment of drawing (`folkPose`), not saved.

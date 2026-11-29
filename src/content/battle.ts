@@ -21,7 +21,7 @@ export type BattleTextId =
 export const BATTLE_TEXT: Record<BattleTextId, string> = EN.battle.battle
 
 /** Pavel 2026-11-20: repairing costs coins (the words: repair in battle.yaml). `{coin}` is the coin icon, `{n}` the hull now, `{max}` the whole hull, `{cost}` the coins, `{pts}` the points mended, `{gap}` the points missing, `{per}` the price of one point (src/sim/encounter.ts `repairOffer`, src/main.ts `repairHull`). */
-export const REPAIR_TEXT: Record<'price' | 'poor' | 'mended' | 'partlyMended', string> = EN.battle.repair
+export const REPAIR_TEXT: Record<'price' | 'poor' | 'mended' | 'partlyMended' | 'free' | 'freeMended', string> = EN.battle.repair
 export const repairText = (id: keyof typeof REPAIR_TEXT, v: { n?: number; max?: number; cost?: number; pts?: number; gap?: number; per?: number } = {}): string =>
   withCoin(REPAIR_TEXT[id]).replaceAll('{n}', String(v.n ?? '')).replaceAll('{max}', String(v.max ?? '')).replaceAll('{cost}', String(v.cost ?? '')).replaceAll('{pts}', String(v.pts ?? '')).replaceAll('{gap}', String(v.gap ?? '')).replaceAll('{per}', String(v.per ?? ''))
 

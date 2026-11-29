@@ -496,9 +496,9 @@ export function loadVessel(seed: number): SavedVessel | undefined {
   }
 }
 
-export function saveVessel(seed: number, v: Vessel): boolean {
+export function saveVessel(seed: number, v: Vessel, fleet?: Partial<Record<Exclude<Vessel, 'dinghy'>, number>>): boolean {
   try {
-    localStorage.setItem(vesselKey(seed), encodeVessel(v))
+    localStorage.setItem(vesselKey(seed), encodeVessel(v, fleet))
     return true
   } catch {
     return false

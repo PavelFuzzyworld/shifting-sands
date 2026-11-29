@@ -1,7 +1,7 @@
 // Where the touch help (the "?" button, TUNING / settings touchHelp) writes its labels, in canvas pixels: next to each widget and gesture area, from TOUCH_CONTROLS / TOUCH_GESTURES (src/input/bindings.ts).
 // Pure: src/ui/touchOverlay.ts draws the result, a test checks every target has a label and every label is on screen.
 import { TOUCH_CONTROLS, TOUCH_GESTURES, type TouchTarget } from './bindings.ts'
-import type { Rect, TouchLayout } from './touch.ts'
+import { touchHud, type Rect, type TouchLayout } from './touch.ts'
 
 export interface Callout { text: string; x: number; y: number; align: 'left' | 'center' | 'right'; target: TouchTarget; size: number }
 
@@ -31,6 +31,7 @@ export function touchCallouts(l: TouchLayout, minimapOn = true, avoid?: Rect, ai
     const blocked = Object.values(l.buttons).some((b) => b.x < x + need && b.x + b.w > x && b.y < l.minimap.y + l.minimap.h / 2 + size && b.y + b.h + 22 * k > l.minimap.y + l.minimap.h / 2 - size)
     out.push(blocked ? { text, x: l.minimap.x + l.minimap.w / 2, y: l.minimap.y + l.minimap.h - 8 * k, align: 'center', target: 'minimap', size } : { text, x, y: l.minimap.y + l.minimap.h / 2, align: 'left', target: 'minimap', size })
   }
+  liftClear(out.filter((c) => c.target === 'look' || c.target === 'pinch'), out, touchHud(l).speed, 6 * k, l.safe.x, l.interact.y + l.interact.h) // (Q745: on the smallest phones, 568x320, 'Two fingers: zoom' met the speed readout: the free area's labels move up clear of it)
   if (avoid) liftClear(out.filter((c) => c.target === 'steer' || c.target === 'look' || c.target === 'pinch'), out, avoid, 6 * k, l.safe.x, l.interact.y + l.interact.h) // (last: the lifted labels must keep clear of all the others)
   return out
 }

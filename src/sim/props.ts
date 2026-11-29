@@ -17,7 +17,7 @@ import { forestNear, forestPropsInTile } from './forests.ts'
 import { outcropNear, outcropPropsInTile } from './outcrops.ts'
 import { marinaNear, marinaPropsInTile } from './marinas.ts'
 import { courseNear, courseSegments, inCourse } from './raceCourses.ts'
-import { LIGHTHOUSE_FIRE, LIGHTHOUSE_PIECES, lighthousePropsInTile, mesaTowers, outcropTowers, underMesaTower, underTower } from './lighthouses.ts'
+import { LIGHTHOUSE_FIRE, LIGHTHOUSE_PIECES, lighthousePropsInTile, mesaTowers, outcropTowers, underFallen, underMesaTower, underTower } from './lighthouses.ts'
 import { MODEL_CIRCLES, MODEL_FOOTPRINTS } from './modelFootprints.ts'
 import { PATCH_HEIGHT, moundBigRadius, moundOf } from './mounds.ts'
 import { getRoutes, inLane, laneSegments } from './routes.ts'
@@ -200,6 +200,7 @@ export function layoutTile(seed: number, tx: number, tz: number, centres: readon
       : kind === 'palm' ? low(fx, fz, 0.5) - Math.max(0.09, bury) // a kit tree's buried base plate (0.05 x scale) already sinks it more than the crest guard
       : Math.max(low(x, z, Math.min(1, r * 0.5)) + (kind === 'grass' ? -0.03 : 0.02), rest(x, z) - 0.4 * tall))
     const placed: PropPlacement = scale ? { model, x, y, z, yaw, kind, scale } : { model, x, y, z, yaw, kind }
+    if (ip?.tilt) placed.tilt = ip.tilt // (Q785: a piece lying on its side)
     const sandRock = kind === 'rocks' || kind === 'rocksSand'
     let yb = 0 // the bottom patches' base (world y), set with the mound
     if (scale && sandRock) { // Q228 (only the sand rocks get a mound; kit boulders stand bare): the rock stands on a mound of sand patches
@@ -267,7 +268,7 @@ export function layoutTile(seed: number, tx: number, tz: number, centres: readon
     }
   }
   // The islands' own props whose tile this is (clamped inside it, clear of each other; the scatter keeps out of the islands).
-  if (!plainDunes()) { const mesaTs = mesaTowers(seed); for (const p of islandPropsInTile(seed, tx, tz)) if (!underMesaTower(mesaTs, p)) commit(p.model, p.kind, p.x, p.z, p.yaw, p.scale, p) }
+  if (!plainDunes()) { const mesaTs = mesaTowers(seed); for (const p of islandPropsInTile(seed, tx, tz)) if (!underMesaTower(mesaTs, p) && !underFallen(seed, p)) commit(p.model, p.kind, p.x, p.z, p.yaw, p.scale, p) }
   // The rock villages' (Q286), the forests' (Q289), the lighthouses' (Q268), and the houseboat villages' (Q238) own props: exact y, their own circles, like the mesa's.
   if (!plainDunes()) { const towers = outcropTowers(seed); for (const p of [...outcropPropsInTile(seed, tx, tz).filter((q) => !underTower(towers, q)), ...forestPropsInTile(seed, tx, tz), ...lighthousePropsInTile(seed, tx, tz), ...marinaPropsInTile(seed, tx, tz)]) commit(p.model, p.kind, p.x, p.z, p.yaw, p.scale, p) }
   // The stranded travellers' camp props whose tile this is: decoration, not solid (no collider), lying on the ground like the village dressing.

@@ -226,14 +226,20 @@ describe('the far beacon hides behind what stands between (Pavel 2026-11-25: the
     expect(beamVisibleFrom(1, 0, 10, 0, beam, 0, H)).toBe(0) // (the same rock, not passed)
   })
   it('a lighthouse tower between hides the beam behind it (Pavel 2026-11-25: it showed in front of one)', () => {
-    const l = getLighthouses(1)[0]!, p = lampPos(l)
+    const l = getLighthouses(4)[1]!, p = lampPos(l) // (Q785: a whole tower: seed 4's second, on a mesa like seed 1's first was; the first of every seed is broken, see the next test)
     // an eye 300 m from the lamp, level with its foot; the beam 300 m beyond it on the same line
     const ux = 0.6, uz = 0.8, ex = p.x - ux * 300, ez = p.z - uz * 300, bx = p.x + ux * 300, bz = p.z + uz * 300
     const y = p.y - 3 // through the tower's upper part, above its mesa's body (which hides on its own): only the tower is in the way
     expect(y).toBeGreaterThan(p.y - towerHeight())
-    expect(sightHidden(1, ex, y, ez, { x: bx, y, z: bz })).toBe(true) // straight through the tower
-    expect(sightHidden(1, ex, p.y + 30, ez, { x: bx, y: p.y + 30, z: bz })).toBe(false) // well over its top
-    expect(sightHidden(1, ex, y, ez, { x: p.x, y: p.y, z: p.z })).toBe(false) // its own lamp is never hidden by its own tower
+    expect(sightHidden(4, ex, y, ez, { x: bx, y, z: bz })).toBe(true) // straight through the tower
+    expect(sightHidden(4, ex, p.y + 30, ez, { x: bx, y: p.y + 30, z: bz })).toBe(false) // well over its top
+    expect(sightHidden(4, ex, y, ez, { x: p.x, y: p.y, z: p.z })).toBe(false) // its own lamp is never hidden by its own tower
+  })
+  it('Q785: the broken tower hides only up to its stump (its lamp room and roof lie on the sand)', () => {
+    const l = getLighthouses(1)[0]!, p = lampPos(l)
+    expect(l.broken).toBe(true)
+    const ux = 0.6, uz = 0.8, ex = p.x - ux * 300, ez = p.z - uz * 300, bx = p.x + ux * 300, bz = p.z + uz * 300
+    expect(sightHidden(1, ex, p.y - 3, ez, { x: bx, y: p.y - 3, z: bz })).toBe(false) // (where the lamp room stood: nothing now)
   })
   it('behind the dunes: the lowest seen height is found to within 2 m (a brute-force scan every 0.25 m agrees)', () => {
     const rng = mulberry32(11)

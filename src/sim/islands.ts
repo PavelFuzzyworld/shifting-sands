@@ -45,6 +45,8 @@ export interface IslandProp {
   yaw: number
   /** The scale of a big rock (the wall and the giants of a rock island) or of a Nature Kit model (Q241: trees, bushes, boulders); absent for the pirate kit's palms, grass and patches. */
   scale?: number
+  /** Q785: tipped over (rad about the x axis; Placed.tilt): the broken lighthouse's pieces. */
+  tilt?: number
   role?: 'wall' | 'giant' | 'boulder' | 'camp' | 'spire' | 'cliff' | 'wall' | 'fall' | 'river' | 'tier' | 'monument' | 'rock'
   /** Mesa pieces (Q241 stage 3) with an exact height: the world y of the model's bottom (a cube's bottom is its tier's floor; what stands on a tier is not solid and not clamped into its tile). */
   y?: number

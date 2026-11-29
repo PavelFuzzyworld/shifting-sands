@@ -1,9 +1,10 @@
+import { heightAtRest } from '../src/sim/terrain.ts'
 import { afterEach, describe, expect, it } from 'vitest'
 import { ENGINE_LIGHT_SLOTS, LIGHT_SLOTS_LIGHTHOUSE, LIGHT_SLOTS_NPC, LIGHT_SLOTS_SHIP, LIGHT_SLOTS_VILLAGE } from '../src/sim/lanternLights.ts'
 import { newExplored, reveal } from '../src/sim/explored.ts'
 import { getIslands, islandProps, MESA_MODELS } from '../src/sim/islands.ts'
 import { buildHash } from '../src/sim/collision.ts'
-import { LIGHTHOUSE_FIRE, beaconScale, easeVisibility, lampHidden, lighthouseVisibility, LIGHTHOUSE_PIECES, mesaTowerSite, mesaTowers, underMesaTower, spireTopRadius, beamAngle, beamOn, exploredLighthouses, facingFlash, getLighthouses, lampPos, lighthouseOnOutcrop, nearTower, lighthouseProps, lighthousePropsInTile, nearestLitLighthouse, outcropTowerSite, outcropTowers, placeLighthouses, resetLighthouseCache, spireTop, towerHalf, towerHeight, underTower, type Lighthouse } from '../src/sim/lighthouses.ts'
+import { LIGHTHOUSE_FIRE, beaconScale, easeVisibility, lampHidden, lighthouseVisibility, LIGHTHOUSE_PIECES, mesaTowerSite, mesaTowers, underMesaTower, spireTopRadius, beamAngle, beamOn, exploredLighthouses, facingFlash, getLighthouses, lampPos, lighthouseOnOutcrop, nearTower, fallenCircles, lighthouseProps, lighthousePropsInTile, nearestLitLighthouse, outcropTowerSite, outcropTowers, placeLighthouses, resetLighthouseCache, spireTop, towerHalf, towerHeight, underTower, type Lighthouse } from '../src/sim/lighthouses.ts'
 import { walkGraphOf } from '../src/sim/inhabitants.ts'
 import { MODEL_FOOTPRINTS, MODEL_TRIS } from '../src/sim/modelFootprints.ts'
 import { getOutcrops, outcropGround, outcropProps } from '../src/sim/outcrops.ts'
@@ -30,7 +31,7 @@ describe('lighthouses: placement', () => {
       expect(list.length, `seed ${s}`).toBeGreaterThanOrEqual(1)
       expect(list.length, `seed ${s}`).toBeLessThanOrEqual(K.count)
       list.forEach((a, i) => {
-        expect(a.id).toBe(i); expect(a.lit).toBe(true)
+        expect(a.id).toBe(i); expect(a.lit).toBe(false); expect(a.broken).toBe(i === 0) // (Q785: both dark, the first broken)
         for (const b of list.slice(i + 1)) expect(Math.hypot(a.x - b.x, a.z - b.z), `seed ${s}`).toBeGreaterThanOrEqual(K.minApart)
       })
       const sources = list.map((l) => l.source)
@@ -129,8 +130,9 @@ describe('lighthouses: placement', () => {
 
 describe('lighthouses: props', () => {
   it('four pieces stacked from the base, no gap, kind lighthouse, an exact y; the piece models are loaded', () => {
-    const l = getLighthouses(1)[0]!, ps = lighthouseProps(l)
+    const l = { ...getLighthouses(1)[0]!, lit: true, broken: false }, ps = lighthouseProps(l) // (a whole, lit tower: the repaired state)
     expect(ps.map((p) => p.model)).toEqual([...LIGHTHOUSE_PIECES, LIGHTHOUSE_FIRE]) // (Q484: the lamp room's firepit follows the pieces)
+    expect(lighthouseProps({ ...l, lit: false }).map((p) => p.model)).toEqual([...LIGHTHOUSE_PIECES]) // (Q785: a dark lamp room has no fire)
     let y = l.baseY
     for (const p of ps.slice(0, LIGHTHOUSE_PIECES.length)) { expect(p.kind).toBe('lighthouse'); expect(p.y).toBeCloseTo(y, 9); expect(p.scale).toBe(K.scale); y += MODEL_FOOTPRINTS[p.model]!.size[1] * K.scale }
     expect(y - l.baseY).toBeCloseTo(towerHeight(), 9)
@@ -139,19 +141,42 @@ describe('lighthouses: props', () => {
     expect(lamp.y).toBeGreaterThan(l.baseY); expect(lamp.y).toBeLessThan(l.baseY + towerHeight())
   })
   it('a spire or a mesa carries no collider of its own for the tower; an outcrop one circle with a top', () => {
-    for (const s of SEEDS) for (const l of getLighthouses(s)) {
-      const ps = lighthouseProps(l)
+    for (const s of SEEDS) for (const l0 of getLighthouses(s)) {
+      const l = { ...l0, broken: false }, ps = lighthouseProps(l)
       if (l.source !== 'outcrop') expect(ps.some((p) => p.circles)).toBe(false)
       else { expect(ps[0]!.circles!.length).toBe(1); expect(ps[0]!.top).toBeCloseTo(l.baseY + towerHeight(), 9); expect(ps.filter((p) => p.circles).length).toBe(1) }
     }
   })
   it('lighthousePropsInTile hands each piece to the tile of its middle, and layoutTile draws them', () => {
-    const l = getLighthouses(1)[0]!, T = TUNING.props.tile, tx = Math.floor(l.x / T), tz = Math.floor(l.z / T)
-    expect(lighthousePropsInTile(1, tx, tz).length).toBe(LIGHTHOUSE_PIECES.length + 1)
+    const l = getLighthouses(1)[1]!, T = TUNING.props.tile, tx = Math.floor(l.x / T), tz = Math.floor(l.z / T) // (the second: whole, dark since Q785)
+    expect(lighthousePropsInTile(1, tx, tz).length).toBe(LIGHTHOUSE_PIECES.length)
     expect(lighthousePropsInTile(1, tx + 1, tz).length).toBe(0)
     const t = layoutTile(1, tx, tz, placeVillages(1))
-    expect(t.props.filter((p) => p.kind === 'lighthouse').map((p) => p.model)).toEqual([...LIGHTHOUSE_PIECES, LIGHTHOUSE_FIRE])
+    expect(t.props.filter((p) => p.kind === 'lighthouse').map((p) => p.model)).toEqual([...LIGHTHOUSE_PIECES])
   })
+  it('Q785 (Pavel 2026-11-28: "turn off both lighthouses, break one into multiple pieces"): the broken one keeps its base and middle standing; the lamp room and the roof lie tipped on the sand past the rock\'s foot, solid, each in its tile', () => {
+    for (const s of SEEDS) {
+      const l = getLighthouses(s)[0]!, ps = lighthouseProps(l), T = TUNING.props.tile
+      expect(ps.map((p) => p.model), `seed ${s}`).toEqual([...LIGHTHOUSE_PIECES])
+      expect(ps[0]).toMatchObject({ x: l.x, z: l.z, y: l.baseY }); expect(ps[1]!.tilt).toBeUndefined(); expect(ps[1]!.x).toBe(l.x)
+      for (const p of ps.slice(2)) {
+        expect(p.tilt).toBeCloseTo(Math.PI / 2, 9); expect(p.circles).toHaveLength(1)
+        expect(Math.hypot(p.x - l.x, p.z - l.z), `seed ${s} ${p.model}`).toBeGreaterThan(towerHalf() + 2) // (off the top, not on it)
+        expect(heightAtRest(s, p.x, p.z), `seed ${s} ${p.model}`).toBeLessThan(l.baseY - 1) // (down on the sand, below the top)
+        expect(p.y! - heightAtRest(s, p.x, p.z), `seed ${s} ${p.model}`).toBeGreaterThan(0); expect(p.y! - heightAtRest(s, p.x, p.z)).toBeLessThan(4)
+        const t = layoutTile(s, Math.floor(p.x / T), Math.floor(p.z / T), placeVillages(s))
+        expect(t.props.find((q) => q.model === p.model && q.kind === 'lighthouse')?.tilt, `seed ${s}`).toBeCloseTo(Math.PI / 2, 9)
+      }
+    }
+  })
+  it('Q785 review: nothing else stands where a fallen piece lies (an island oak met the lamp room on seed 1), seeds 1-12', () => {
+    const T = TUNING.props.tile
+    for (let s = 1; s <= 12; s++) for (const l of getLighthouses(s).filter((q) => q.broken)) for (const c of fallenCircles(l)) {
+      const t = layoutTile(s, Math.floor(c.x / T), Math.floor(c.z / T), placeVillages(s))
+      for (const p of t.props) if (p.kind !== 'lighthouse') expect(Math.hypot(p.x - c.x, p.z - c.z), `seed ${s} ${p.model}`).toBeGreaterThan(c.r)
+    }
+  })
+
   it('on an outcrop the people\'s walk graph keeps out of the tower\'s footprint and still has enough nodes for everybody', () => {
     let n = 0
     for (let s = 1; s <= 20; s++) for (const l of getLighthouses(s).filter((q) => q.source === 'outcrop')) {
@@ -198,7 +223,7 @@ describe('lighthouses: props', () => {
 })
 
 describe('lighthouses: the beam, the light and the marks', () => {
-  const l: Lighthouse = { id: 0, yaw: 0, x: 100, z: -50, baseY: 10, source: 'spire', ref: 0, phase: 0.5, lit: true }
+  const l: Lighthouse = { id: 0, yaw: 0, x: 100, z: -50, baseY: 10, source: 'spire', ref: 0, phase: 0.5, lit: true, broken: false, room: 10 }
   it('the beam turns revPerSec turns a second, steadily', () => {
     expect(beamAngle(l, 0)).toBe(0.5)
     expect(beamAngle(l, 1 / K.revPerSec) - beamAngle(l, 0)).toBeCloseTo(Math.PI * 2, 9)
@@ -278,7 +303,7 @@ describe('lighthouses: far beacon visibility (Pavel 2026-11-15: not through rock
     for (const seed of SEEDS) {
       const m = getIslands(seed).find((i) => i.kind === 'mesa')
       if (!m) continue
-      const l: Lighthouse = { id: 99, x: m.x + 300, z: m.z, baseY: 8, yaw: 0, source: 'spire', ref: -1, phase: 0, lit: true }
+      const l: Lighthouse = { id: 99, x: m.x + 300, z: m.z, baseY: 8, yaw: 0, source: 'spire', ref: -1, phase: 0, lit: true, broken: false, room: 10 }
       expect(lampHidden(seed, m.x - 300, 3, m.z, l)).toBe(true)
       expect(lampHidden(seed, m.x - 300, 400, m.z, l)).toBe(false)
       return
@@ -288,7 +313,7 @@ describe('lighthouses: far beacon visibility (Pavel 2026-11-15: not through rock
   it('a lighthouse is not hidden by its own mesa, and a tall rock collider hides the lamp only while the line passes below its top', () => {
     const l = getLighthouses(1).find((x) => x.source === 'mesa')
     if (l) expect(lampHidden(1, l.x - 150, lampPos(l).y + 40, l.z, l)).toBe(false)
-    const lamp: Lighthouse = { id: 98, x: 4000, z: 4000, baseY: 40, yaw: 0, source: 'spire', ref: -1, phase: 0, lit: true } // far from every island and tile
+    const lamp: Lighthouse = { id: 98, x: 4000, z: 4000, baseY: 40, yaw: 0, source: 'spire', ref: -1, phase: 0, lit: true, broken: false, room: 10 } // far from every island and tile
     const lp = lampPos(lamp), cx = lamp.x - 100, cz = lamp.z, hy = lp.y
     const rock = (top: number) => buildHash([{ x: lamp.x - 50, z: lamp.z, r: 8, kind: 'rock', top }])
     expect(lampHidden(1, cx, hy, cz, lamp, rock(hy + 20))).toBe(true)
