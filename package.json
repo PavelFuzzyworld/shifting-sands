@@ -46,6 +46,9 @@
     ],
     "images": [
       "marketing/steam/capsules/main-capsule.png"
+    ],
+    "links": [
+      ["My Game Off 2026 entry", "https://itch.io/jam/game-off-2026/rate/5469672"]
     ]
   }
 }
