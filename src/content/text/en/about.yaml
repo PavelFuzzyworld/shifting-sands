@@ -76,9 +76,9 @@ fightTrack:
   composer: "Felix Mendelssohn"
   score: "Score: Andrew C. Norman, Mutopia Project, Public Domain"
 fightTrack2:
-  title: "*Song without Words, Op. 19 No. 5*"
-  composer: "*Felix Mendelssohn*"
-  score: "*Score: Neil Puttock, Mutopia Project, Public Domain*"
+  title: "Song without Words, Op. 19 No. 5"
+  composer: "Felix Mendelssohn"
+  score: "Score: Neil Puttock, Mutopia Project, Public Domain"
 musicRenderCredit: Played with the FreePats "Upright Piano KW" soundfont, CC0.
 musicMenu:
   selectAll: Select all
