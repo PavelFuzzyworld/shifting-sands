@@ -105,6 +105,19 @@ Need another soundfont (guitar, voice part on an instrument):
 | 1663 / 1666 | Mertz – Guitar-Skole No. 9 Adagio / No. 12 Cantabile | Guitar | ⭐ | short, gentle |
 | 1700 / 2047 | Pachelbel – Canon in D | Violin / 3 violins + bass | ⭐⭐⭐ | slow, steady |
 
+### Fight music (Pavel 2026-11-28: "can you suggest a good new score and new instrument for fights?"; not chosen yet)
+
+Not calm: for the Standoff. Licences and ids read on each piece's Mutopia page on 2026-11-28. Suggested instrument: a strings ensemble (FluidR3_GM, MIT, like the area instruments); a brass section for La Chasse.
+
+| Mutopia id | Piece | Fame | Character |
+|---|---|---|---|
+| 1653 | Mendelssohn – Scherzo in E minor, Op. 16 No. 2, Public Domain | ⭐ | fast, light, staccato; PAVEL'S PICK (2026-11-28), tried on a strings ensemble (its Mutopia MIDI has no tempo: LilyPond wrote quarter = 60, the preview used 160) |
+| 989 | Mendelssohn – Song without Words Op. 19 No. 5 ("Inquiétude" on Mutopia, the Agitato), Public Domain | ⭐⭐ | restless, a running accompaniment that never stops, urgent tune |
+| 227 | Burgmüller – Ballade, Op. 100 No. 15, Public Domain | ⭐ | dark, driving C minor (on low strings) |
+| 220 | Burgmüller – La Chasse, Op. 100 No. 9, Public Domain | ⭐ | galloping, horn calls (on brass) |
+
+Burgmüller's La chevaleresque (Op. 100 No. 25) and L'orage (No. 13) are not on Mutopia.
+
 ## 4. Not allowed (ShareAlike), for reference
 
 Field's Nocturne (2137); Tárrega's Recuerdos de la Alhambra (810) and Capricho Árabe (1951) for guitar; Sor's and Aguado's guitar

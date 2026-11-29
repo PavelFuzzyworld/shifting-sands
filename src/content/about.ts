@@ -34,7 +34,7 @@ export const MUSIC_INSTRUMENT_MENU = { row: 'Instrument', regions: 'By region', 
 export const ABOUT_TEXT = {
   nowPlaying: 'Now playing',
   heading: 'Shifting Sands',
-  blurb: 'Sail a land ship across an endless desert of dunes, villages and trade routes.',
+  blurb: 'Sail a land ship across a desert of dunes, villages, and trade routes.',
   /** `{version}` = package.json version, `{build}` = the git commit (+ '-dirty' for an uncommitted build), `{date}` = that commit's date. */
   version: 'Version {version}, build {build} ({date})',
   creditsHeading: 'Credits',
