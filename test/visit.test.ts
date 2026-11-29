@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { villageText } from '../src/content/village.ts'
 import { readFileSync } from 'node:fs'
 import { focusOnOpen, rowsProblems } from '../src/sim/holdList.ts'
 import { MENU_ROWS_MAX, menuProblems, shownRows } from '../src/sim/menuList.ts'
@@ -67,7 +68,7 @@ describe('the village list screens (Q471 / Q472 / Q583)', () => {
   })
   it('Q583: the top screen\'s LAST row is Set sail (Sail on in the shout form): the only way to set sail; it is enabled, and the sub-screens have none', () => {
     for (const info of [base, full, { ...full, ships }, { ...full, dinghy: true as const }]) { const r = screenChoices('top', info); expect(r.at(-1)).toMatchObject({ id: 'undock', label: 'Set sail', enabled: true }); expect(r.filter((c) => c.id === 'undock')).toHaveLength(1) }
-    expect(screenChoices('top', { ...full, slot: -1, shout: true }).map((c) => c.label)).toEqual(['Mayor', 'Sail on'])
+    expect(screenChoices('top', { ...full, slot: -1, shout: true }).map((c) => c.label)).toEqual([villageText('mayor'), villageText('sailOn')])
     for (const info of [base, full, { ...full, ships }, { ...full, slot: -1, shout: true }]) for (const sc of ['mayor', 'harbour', 'inn'] as const) expect(screenChoices(sc, info).some((c) => c.id === 'undock'), sc).toBe(false)
   })
   it('every screen is a valid list (unique ids, named) and the player sees <= 4 rows (3 choices and Back) in every situation without a Store (Q720: with one, the top screen has five; next test)', () => {
@@ -159,8 +160,8 @@ describe('the step-off message (Q550)', () => {
   it('is a MESSAGE: one name, or several, will find their own way home; no coins', () => {
     const one = stepOffMessageTalk(1, 'Saltwick', ['Emma Perez']), n = one.nodes[one.start]!
     expect(talkProblems(one)).toEqual([]); expect(n.message).toBe(true)
-    expect(n.lines).toEqual(['Emma Perez will find their own way home from Saltwick.'])
-    expect(stepOffMessageTalk(1, 'Saltwick', ['A', 'B', 'C']).nodes.stepOff!.lines[0]).toBe('A, B and C will find their own way home from Saltwick.')
+    expect(n.lines).toEqual([villageText('stepOff', { who: 'Emma Perez', village: 'Saltwick' })])
+    expect(stepOffMessageTalk(1, 'Saltwick', ['A', 'B', 'C']).nodes.stepOff!.lines[0]).toBe(villageText('stepOffMany', { who: 'A, B and C', village: 'Saltwick' }))
   })
 })
 
@@ -168,10 +169,10 @@ describe('the back-home message (Q549)', () => {
   it('is a MESSAGE (no speaker window) naming who is back, the village and the coins; one more line when the village is whole', () => {
     const one = homeMessageTalk(1, 'Saltwick', ['Ann'], '40 COIN', false), n1 = one.nodes[one.start]!
     expect(talkProblems(one)).toEqual([]); expect(n1.message).toBe(true)
-    expect(n1.lines).toEqual(['Ann is back home in Saltwick. +40 COIN'])
+    expect(n1.lines).toEqual([villageText('homeBack', { who: 'Ann', village: 'Saltwick', n: '40 COIN' })])
     const many = homeMessageTalk(1, 'Saltwick', ['Ann', 'Bo', 'Cy'], '120 COIN', true), n3 = many.nodes[many.start]!
-    expect(n3.lines[0]).toBe('Ann, Bo and Cy are back home in Saltwick. +120 COIN')
-    expect(n3.lines[1]).toMatch(/whole/)
+    expect(n3.lines[0]).toBe(villageText('homeBackMany', { who: 'Ann, Bo and Cy', village: 'Saltwick', n: '120 COIN' }))
+    expect(n3.lines[1]).toBe(villageText('homeBackWhole', { village: 'Saltwick' }))
   })
   it('the layout without a speaker centres the panel', async () => {
     const { talkLayout } = await import('../src/sim/talkLayout.ts')

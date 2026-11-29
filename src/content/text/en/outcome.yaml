@@ -21,7 +21,7 @@ sparedSub: "*You let them go*"
 noCargoSub: "*They have nothing left to take*"
 drawn: "*Neither ship can go on*"
 drawnSub: "*The pirates limp away*"
-yielded: "*You strike your colours*"
+yielded: "*You strike your colors*"
 yieldedSub: "*The pirates take your cargo and {n} {coin}, and let you sail on*"
 yieldedNone: "*The pirates take your cargo and let you sail on*"
 lostOverrun: "*Your ship sinks*"                             # a loss is a sinking
@@ -30,7 +30,7 @@ lostGoods: "*Your supplies go down with her*"
 lostBoth: "*Your lumber and supplies go down with her*"
 lostCoins: "*It costs you {n} {coin}*"
 lostNoTimber: "*Your hold was empty*"                        # shown only when coins are lost
-lostScattered: "*Your passengers are scattered across the sands*" # only when travellers were aboard
+lostScattered: "*Your passengers are scattered across the sands*" # only when travelers were aboard
 wake: "*You wake in {village}*"
 wakeSub: "*Your ship is lost. A sailboat waits at the dock*"
 foundSome: "*{n} of your people were picked up and are waiting at {villages}*"

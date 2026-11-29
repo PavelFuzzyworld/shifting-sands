@@ -12,7 +12,7 @@ legend:
     *Village you have found (bigger house = bigger village; the disc beside it: its sail logo)*
   villageCount: "*Name 1/2: of its lost people, 1 is home*"
   aboard: "*One of its people is on your ship*"
-  stranded: "*Stranded traveller (pick up)*"
+  stranded: "*Stranded traveler (pick up)*"
   route: "*Trade route (villages found)*"
   trader: "*Trade ship*"
   pirate: "*Pirate ship in sight (it fades when you lose sight of it)*"
@@ -72,7 +72,7 @@ groundShort:
 # The legend heading and the ground block's sub-heading.
 heading:
   title: "*Legend*"
-  ground: "*Ground colours*"
+  ground: "*Ground colors*"
 
 # The toast when the legend key shows or hides it.
 toast:

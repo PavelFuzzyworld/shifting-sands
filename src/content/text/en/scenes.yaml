@@ -7,6 +7,6 @@
 # with *, { or [, a colon followed by a space, a # after a space). The long texts (after >-) never need quotes.
 # A {placeholder} may appear more than once in a line, or not at all; keep its name exactly as it is.
 
-homeCheer: "*{village} cheers its traveller home*"
-shoutCheer: "*The people of {village} come out to the gate*"
-routeOpen: "*A trade route to {other} is open!*"
+homeCheer: "{village} cheers its traveler home"
+shoutCheer: "The people of {village} come out to the gate"
+routeOpen: "A trade route to {other} is open!"

@@ -114,9 +114,9 @@ describe('the houseboat village menu', () => {
     expect(marinaChoices(INFO).every((r) => r.enabled)).toBe(true)
   })
   it('the status lines say what the place is, the supplies aboard and what the keeper pays; the player text says "houseboat village", never "marina"', () => {
-    expect(statusLines(village(INFO, 8))).toEqual([MARINA_TEXT.status, 'Supplies aboard: 8', expect.stringContaining('96')])
+    expect(statusLines(village(INFO, 8))).toEqual([MARINA_TEXT.status, marinaText('statusSupplies', { n: 8 }), expect.stringContaining('96')])
     expect(statusLines(village(NONE, 0))).toEqual([MARINA_TEXT.status, MARINA_TEXT.statusNoSupplies])
-    expect(marinaStatusLines(INFO, 8)[0]).toBe('A houseboat village')
+    expect(marinaStatusLines(INFO, 8)[0]).toBe(MARINA_TEXT.status)
     const all = [...Object.values(MARINA_TEXT), ...marinaChoices(INFO).flatMap((r) => [r.label, r.desc ?? '', r.note ?? ''])]
     for (const t of all) expect(t.toLowerCase(), t).not.toContain('marina')
     expect(MARINA_TEXT.status.toLowerCase()).toContain('houseboat village')

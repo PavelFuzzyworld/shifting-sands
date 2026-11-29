@@ -26,7 +26,7 @@ battle:
   partGun: "GUNS"
   partCrew: "CREW"
   fire: "Fire"
-  defence: "Defence"
+  defence: "Defense"
   interact: "Interact"
   brace: "Brace"
   patch: "Patch"
@@ -104,7 +104,7 @@ battle:
   speedDown: "Speed -{n} %"
   sailsTorn: "Sails torn"
   shipSunk: "{who}: gone beneath the sand" # keep "{who}: " at the start: the fight panel shows it without a name and cuts it off
-  struck: "{who}: strike their colours" # keep "{who}: " at the start: the fight panel shows it without a name and cuts it off
+  struck: "{who}: strike their colors" # keep "{who}: " at the start: the fight panel shows it without a name and cuts it off
   repairRow: "Repair the hull"
   repairNote: "{n}/{max}"
   repaired: "The hull is mended"

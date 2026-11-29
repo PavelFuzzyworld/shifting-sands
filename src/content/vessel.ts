@@ -11,4 +11,4 @@ export const TIER_NAMES: Record<'sailboat' | 'shipSmall' | 'ship' | 'shipLarge',
 
 /** The text of `id` with `{n}`, `{name}` and `{village}` filled. */
 export const vesselText = (id: VesselTextId, v: { n?: number; name?: string; village?: string; used?: number; cap?: number; speed?: number; seats?: number } = {}): string =>
-  VESSEL_TEXT[id].replaceAll('{n}', String(v.n ?? 0)).replaceAll('{name}', v.name ?? 'A traveller').replaceAll('{village}', v.village ?? 'a village').replaceAll('{used}', String(v.used ?? 0)).replaceAll('{cap}', String(v.cap ?? 0)).replaceAll('{speed}', String(v.speed ?? 0)).replaceAll('{seats}', String(v.seats ?? 0))
+  VESSEL_TEXT[id].replaceAll('{n}', String(v.n ?? 0)).replaceAll('{name}', v.name ?? 'A traveler').replaceAll('{village}', v.village ?? 'a village').replaceAll('{used}', String(v.used ?? 0)).replaceAll('{cap}', String(v.cap ?? 0)).replaceAll('{speed}', String(v.speed ?? 0)).replaceAll('{seats}', String(v.seats ?? 0))

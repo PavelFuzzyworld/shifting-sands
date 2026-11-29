@@ -1,5 +1,6 @@
 // The Quests menu (Q346): which quests are listed, where each one's waypoint goes, the cap, the Close row and the touch QUEST button.
 import { describe, expect, it } from 'vitest'
+import { questText } from '../src/content/quests.ts'
 import { QUEST_ROWS_MAX, allQuests, questCap, questKey, questNextStep, questStepOpen, firstQuest, questRows, questStatus, removedQuestKey, type QuestWorld } from '../src/sim/quests.ts'
 import { TOUCH_TOP_BAND, bandGap, villageMenuLayout, villageMenuPick } from '../src/sim/villageMenu.ts'
 import { consumeTouch, menuSafe, newTouch, pointerDown, pointerUp, setTouchMode, touchLayout, TOP_ROW, type Rect, menuButtons } from '../src/input/touch.ts'
@@ -69,7 +70,7 @@ describe('quest rows (Q346)', () => {
     const t = questStatus(base({ tasks: [1], timber: 1, rescue: [undefined, { lost: 3, home: 0, aboard: 2 }] }), 0).join(' | ')
     expect(t).toMatch(/Lumber aboard: 1(?! of)/) // (Q494: no 'n of cap')
     expect(questStatus(base({ tasks: [1], timber: 2 }), 0).join(' | ')).toMatch(/Lumber aboard: 2 \(hold full\)/)
-    expect(t).toMatch(/Travellers aboard: 2/)
+    expect(t).toContain(questText('statusAboard', { n: 2 }))
   })
   it('a tap on a row of the menu picks it (the same layout the drawing uses)', () => {
     const rows = questRows(base({ tasks: [1] })).rows, lay = villageMenuLayout(1280, 720, rows.length, false)

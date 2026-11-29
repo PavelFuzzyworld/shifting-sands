@@ -106,7 +106,7 @@ describe('a loss scene (black, then the village)', () => {
 describe('a yield scene', () => {
   it('with coins taken: the lumber and the coin icon; without: just the lumber', () => {
     const some = winBeats('yielded', 25)[0]!, none = winBeats('yielded', 0)[0]!
-    expect(some.text).toMatch(/colours/); expect(some.sub).toContain('25 \uE000'); expect(some.sub).not.toMatch(/\{|coins/)
+    expect(some.text).toContain(outcomeText('yielded')); expect(some.sub).toContain('25 \uE000'); expect(some.sub).not.toMatch(/\{|coins/)
     expect(none.sub).toBe(outcomeText('yieldedNone')); expect(none.sub).not.toMatch(/\uE000|\d/)
   })
 })

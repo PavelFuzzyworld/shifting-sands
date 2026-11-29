@@ -7,35 +7,34 @@
 # with *, { or [, a colon followed by a space, a # after a space). The long texts (after >-) never need quotes.
 # A {placeholder} may appear more than once in a line, or not at all; keep its name exactly as it is.
 
-
 # The names: each world takes its own shuffle of this list, one name per houseboat village. Keep the list a list of names.
 names:
-  - "*Driftwood Row*"
-  - "*Lantern Walk*"
-  - "*Gull Landing*"
-  - "*Rope and Reed*"
-  - "*Low Moorings*"
-  - "*Old Pelican*"
-  - "*Mossy Keel*"
-  - "*Quiet Berth*"
+  - "Dive Bar"
+  - "Crabcatcher Row"
+  - "The Old Familiar"
+  - "The Rusty Bucket"
+  - "Sandy Berth"
+  - "The Half Pints"
+  - "Lantern Wharf"
+  - "Wander Wharf"
 
 # The keeper's menu.
 text:
-  status: "*A houseboat village*"
-  statusSupplies: "*Supplies aboard: {n}*"
-  statusNoSupplies: "*No supplies aboard*"
-  statusPays: "*The keeper pays {gross} {coin} for them*"
-  sleepDesc: "*Sleep on a houseboat until morning.*"
-  sell: "*Sell supplies*"
-  sellNote: "*+{gross} {coin}*"
+  status: "A houseboat village"
+  statusSupplies: "Supplies aboard: {n}"
+  statusNoSupplies: "No supplies aboard"
+  statusPays: "The keeper pays {gross} {coin} for them"
+  sleepDesc: "Sleep on a houseboat until morning."
+  sell: "Sell supplies"
+  sellNote: "+{gross} {coin}"
   sellDesc: >-
-    *Sell {n} supplies: +{profit} {coin} profit ({pct} %), before your crew’s cut. The keeper only buys.*
-  sellNothing: "*Nothing to sell*"
-  sellNothingDesc: "*The keeper buys the supplies you bring from the villages. You have none aboard.*"
-  news: "*News*"
-  newsDesc: "*Hear what the keeper has heard of the villages.*"
-  newsNone: "*Nothing has reached the houseboats yet.*"
-  newsIntro: "*News at {place}:*"
-  newsLine: "*{village}: {state}*"
-  newsReply: "*Thank you.*"
-  newsNoLost: "*Nobody from there is lost*"
+    Sell {n} supplies: +{profit} {coin} profit ({pct} %), before your crew’s cut. The keeper only buys.
+  sellNothing: "Nothing to sell"
+  sellNothingDesc: "The keeper buys the supplies you bring from the villages. You have none aboard."
+  news: "News"
+  newsDesc: "Hear what the keeper has heard of the villages."
+  newsNone: "Nothing has reached the houseboats yet."
+  newsIntro: "News at {place}:"
+  newsLine: "{village}: {state}"
+  newsReply: "Thank you."
+  newsNoLost: "Nobody from there is lost"

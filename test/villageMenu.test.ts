@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { villageText } from '../src/content/village.ts'
 import { menuButtons, menuSafe, touchLayout, type Rect } from '../src/input/touch.ts'
 import { pickRect } from '../src/sim/uiKit.ts'
 import { questCap, QUEST_ROWS_MAX } from '../src/sim/quests.ts'
@@ -24,8 +25,8 @@ describe('village status lines', () => {
     expect(closed[0]).toMatch(/^Your purse/); expect(closed[1]).toMatch(/^Not trading yet/); expect(closed[2]).toMatch(/^Aboard/)
   })
   it('people, lost / home, trading, goods (Q683: no dock slot line)', () => {
-    expect(statusLines(base)).toEqual(['People: 12', 'Home again: 1 of 2 lost', 'No trade until everyone is home'])
-    expect(statusLines({ ...base, lost: 0, trading: true, goods: 4, shipped: 9 })).toEqual(['People: 12', 'Nobody from here is lost', 'Trading', 'Goods in store: 4 (shipped 9)'])
+    expect(statusLines(base)).toEqual([villageText('statusPeople', { n: 12 }), villageText('statusHome', { n: 1, lost: 2 }), villageText('statusNoTrade')])
+    expect(statusLines({ ...base, lost: 0, trading: true, goods: 4, shipped: 9 })).toEqual([villageText('statusPeople', { n: 12 }), villageText('statusNoLost'), villageText('statusTrading'), villageText('statusGoods', { n: 4, shipped: 9 })])
   })
 })
 

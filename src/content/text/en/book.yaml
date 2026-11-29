@@ -35,7 +35,7 @@ bookText:
   fromInHold: "from {village}, in the hold"
   spotEmpty: "empty" # a Mate's working spot nobody holds
   pickBack: "Back"
-  pickStatus: "Who works this spot?" # the Crew tab's picker: the travellers aboard who are not working
+  pickStatus: "Who works this spot?" # the Crew tab's picker: the travelers aboard who are not working
   crewStatus: "Working spots: {n} of {cap}"
   eachToss: "{size} each · hold to toss one" # the lumber row's note while there is lumber: holding Cross tosses one load
   personnelNone: "Nobody else yet"
@@ -44,7 +44,7 @@ bookText:
   you: "you"
   missing: "missing in the desert"
   waitingAt: "waiting at {village}"
-  riding: "on a trade ship to {village}" # a traveller on a trade ship
+  riding: "on a trade ship to {village}" # a traveler on a trade ship
   shipStatusDinghy: "Your dinghy"
   shipStatusSailboat: "Your sailboat"
   shipStatusShip: "Your sand ship"

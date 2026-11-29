@@ -1,5 +1,6 @@
 // Q505 "Limited time only, 100% off": every tier free at every dock; a ship too small is greyed with the reason; the large pirate band follows a T4.
 import { describe, expect, it } from 'vitest'
+import { villageText } from '../src/content/village.ts'
 import { dockTiers, shipOffers, switchBlock, TIER_ORDER, wantsLargeBand } from '../src/sim/shipSwitch.ts'
 import { shipRowId, tierOfRow, statusLines, type VillageInfo } from '../src/sim/villageMenu.ts'
 import { parentScreen, screenChoices, shipChoices } from '../src/sim/visit.ts'
@@ -41,7 +42,7 @@ describe('Q505 ship switching', () => {
     expect(shipChoices(sh('dinghy', { travellers: 0, timber: 0 })).map((r) => [r.id, r.hidden])).toEqual([['shipT1', undefined], ['shipT2', undefined], ['shipT3', undefined], ['shipT4', undefined]]) // (the dinghy: all four, none hidden)
     const info: VillageInfo = { name: 'X', slot: 0, slots: 3, people: 10, lost: 0, home: 0, trading: true, aboardHere: 0, ships: sh('sailboat', { travellers: 0, timber: 0 }) }
     expect(screenChoices('ships', info).filter((r) => !r.hidden).map((r) => r.id)).toEqual(['shipT2', 'shipT3', 'shipT4', 'back'])
-    expect(screenChoices('ships', info).at(-1)!.desc).toBe('Return to the harbour master.')
+    expect(screenChoices('ships', info).at(-1)!.desc).toBe(villageText('descBackHarbour'))
     expect(screenChoices('harbour', info).map((r) => r.id)).toContain('ships')
     expect(parentScreen('ships')).toBe('harbour')
     for (const v of TIER_ORDER) expect(tierOfRow(shipRowId(v))).toBe(v)

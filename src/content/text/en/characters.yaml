@@ -16,73 +16,72 @@
 
 characterWords:
   harold:
-    name: "*Harold*"
-    title: "*Storekeeper*"
+    name: "Harold"
+    title: "Storekeeper"
 character:
-  hireLabel: "*{name} · {title}*"
-  crewNote: "*{name} · {title} · Lv {lv} · {done}/{next} jobs · {cut} %*"
-  crewNoteMax: "*{name} · {title} · Lv {lv} · {done} jobs · {cut} %*"
-  crewNoteTouch: "*{name} · Lv {lv} · {done}/{next} · {cut} %*"
-  crewNoteMaxTouch: "*{name} · Lv {lv} · {done} · {cut} %*"
-  perkSkill: "*{skill} +{n} while working*"
-  perkJobs: "*gives jobs*"
-  perkNew: "*{perk}*"
-  descPerk: "*{perk}.* "            # ends with a space: the traits follow it, so keep the space
-  subjHouseCat: "*a house cat*"
-  subjChubs: "*Chubs*"
-  subjLighthouse: "*a lighthouse*"
-  subjTrain: "*a train*"
-  subjShip: "*a trade ship*"
-  subjHerd: "*a herd*"
-  subjGhost: "*the ghost ship*"
-  subjLions: "*lions*"
-  subjTigers: "*tigers*"
-  subjSandfish: "*sand fish*"
-  haroldRow: "*Harold*"
-  haroldRowDesc: "*Harold has a favour to ask*"
-  haroldShowRow: "*Show Harold*"
-  haroldShowDesc: "*Show Harold the photo of Chubs*"
+  hireLabel: "{name} · {title}"
+  crewNote: "{name} · {title} · Lv {lv} · {done}/{next} jobs · {cut} %"
+  crewNoteMax: "{name} · {title} · Lv {lv} · {done} jobs · {cut} %"
+  crewNoteTouch: "{name} · Lv {lv} · {done}/{next} · {cut} %"
+  crewNoteMaxTouch: "{name} · Lv {lv} · {done} · {cut} %"
+  perkSkill: "{skill} +{n} while working"
+  perkJobs: "gives jobs"
+  perkNew: "{perk}"
+  descPerk: "{perk}. " # ends with a space: the traits follow it, so keep the space
+  subjHouseCat: "a house cat"
+  subjChubs: "Chubs"
+  subjLighthouse: "a lighthouse"
+  subjTrain: "a train"
+  subjShip: "a trade ship"
+  subjHerd: "a herd"
+  subjGhost: "the ghost ship"
+  subjLions: "lions"
+  subjTigers: "tigers"
+  subjSandfish: "sand fish"
+  haroldRow: "Harold"
+  haroldRowDesc: "Harold has a favor to ask"
+  haroldShowRow: "Show Harold"
+  haroldShowDesc: "Show Harold the photo of Chubs"
   haroldAsk1: >-
-    *Ah, a sailor! Have you seen Chubs? Orange and white, big as a loaf of bread. He lives with the cats round
-    the village.*
+    Have you seen the huge orange and white cat, Chubs? He hangs with the other house cats.
   haroldAsk2: >-
-    *I would love a picture of him, but I have nothing to take one with. Here, take my camera. Look through
-    your spyglass ({button}) and press the photo button.*
-  haroldAsk3: "*Photograph Chubs and bring the picture back to me.*"
-  haroldAskReply: "*I will find Chubs*"
-  haroldThanks1: "*There he is! Look at that face. Chubs, my boy!*"
+    I would love a picture of him, but can't leave the store. Here, take my camera and bring me a photo of Chubs. Look through your spyglass ({button}) and press the photo button.
+  haroldAsk3: "Photograph Chubs and bring the picture back to me."
+  haroldAskReply: "I will find Chubs"
+  haroldThanks1: "There he is! Look at that face. Chubs, my boy!"
   haroldThanks2: >-
-    *Keep the camera. Take a picture of anything you like. And here is something for your trouble: {n} {coin}.*
-  haroldThanksReply: "*Glad you like it*"
-  questChubs: "*Photograph Chubs for Harold*"
-  questChubsNote: "*a big orange and white cat; look through the spyglass ({button}) and take the photo*"
-  questShow: "*Show Harold the photo*"
-  questShowNote: "*at the Store*"
-  toastChubs: "*Got Chubs! Show Harold the photo.*"
-  toastSet: "*{what} is marked on your map*"
-  subjEdith: "*Edith*"
-  subjStatue: "*a statue*"
-  haroldEdithRow: "*Harold*"
-  haroldEdithRowDesc: "*Harold has a story to tell*"
-  haroldShowEdithRow: "*Show Harold*"
-  haroldShowEdithDesc: "*Show Harold the photo of Edith*"
+    Thanks! Keep the camera, use it to photograph anything you like.
+    Here is something for your trouble: {n} {coin}.
+  haroldThanksReply: "Glad you like it"
+  questChubs: "Photograph Chubs for Harold"
+  questChubsNote: "a big orange and white cat; look through the spyglass ({button}) and take the photo"
+  questShow: "Show Harold the photo"
+  questShowNote: "at the Store"
+  toastChubs: "Got Chubs! Show Harold the photo."
+  toastSet: "{what} is marked on your map"
+  subjEdith: "Edith"
+  subjStatue: "a statue"
+  haroldEdithRow: "Harold"
+  haroldEdithRowDesc: "Harold has a story to tell"
+  haroldShowEdithRow: "Show Harold"
+  haroldShowEdithDesc: "Show Harold the photo of Edith"
   haroldEdith1: >-
-    *That picture of Chubs got me thinking. Have you ever heard of Edith? A stone lady on a plinth, taller
-    than two men.*
+    If you're interested in the desert, you might like to see Edith. She is a stone lady on a plinth, taller than two men.
   haroldEdith2: >-
-    *She stood out in the open dunes before the sand took her. I have marked her place on your map.*
+    She would come out of the sand once in a while, so I took to calling her "Naked Edith!".
+    Take a photo of her and bring it back to me, would you? I've marked her spot on your map.
   haroldEdith3: >-
-    *They say she comes up for air now and then. Only now and then. Bring me a picture of her and there are
-    {n} {coin} in it for you.*
-  haroldEdithReply: "*I will watch for her*"
+    She's shy, she only comes out of the sand now and then.
+    Bring me a photo of her, and there are {n} {coin} in it for you.
+  haroldEdithReply: "I will watch for her"
   haroldEdithThanks1: >-
-    *Edith! I never thought I would see her face again. Standing tall in the sand, just as I remember.*
-  haroldEdithThanks2: "*As promised: {n} {coin}. Thank you, sailor.*"
-  haroldEdithThanksReply: "*She is a fine lady*"
-  questEdith: "*Photograph Edith for Harold*"
-  questEdithNote: "*a statue buried in the dunes; she only shows now and then*"
+    Edith! She's still so beautiful. And so many folds.
+  haroldEdithThanks2: "As promised: {n} {coin}. Thank you, sailor."
+  haroldEdithThanksReply: "She is a fine lady"
+  questEdith: "Photograph Edith for Harold"
+  questEdithNote: "a statue buried in the dunes; she only shows now and then"
   questEdithNote2: >-
-    *her head came up as a dune trough passed; at about one trough in three, more of her shows*
-  questShowEdith: "*Show Harold the photo of Edith*"
-  toastEdithPeek: "*A stone head in the sand: Edith! The Logbook has a note.*"
-  toastEdith: "*Got Edith! Show Harold the photo.*"
+    her head came out as a dune rolled by, maybe she will show again
+  questShowEdith: "Show Harold the photo of Edith"
+  toastEdithPeek: "A stone head in the sand: Edith! The Logbook has a note."
+  toastEdith: "Got Edith! Show Harold the photo."

@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { PHOTO_FLASH, decidePhoto, decideShutter, flashAlpha, photoNames, shutterReady, subjectKeyOf } from '../src/sim/photoUi.ts'
+import { characterText } from '../src/content/characters.ts'
 import { decide, type Frame } from '../src/input/controlMode.ts'
 import { retakeFooter } from '../src/input/bindings.ts'
 import { getIslands } from '../src/sim/islands.ts'
@@ -46,8 +47,9 @@ describe('Q678 the shutter and the free photo\'s names', () => {
     expect(photoNames({ key: 'pirate:small:1', name: 'a small pirate ship' }, 'Saltwick')).toEqual({ name: 'A small pirate ship near Saltwick', short: 'Small pirate · Saltwick' })
     expect(photoNames({ key: 'v:2', name: 'Saltwick' }, 'Sunken Keel')).toEqual({ name: 'Saltwick' })
     expect(photoNames({ key: 'lh:0', name: 'a lighthouse' }, '')).toEqual({ name: 'A lighthouse' })
-    expect(photoNames({ key: 'edith', name: 'a statue' }, 'Saltwick')).toEqual({ name: 'A statue near Saltwick', short: 'Statue · Saltwick' }) // (Q715: before Harold names her)
-    expect(photoNames({ key: 'edith', name: 'Edith' }, 'Saltwick')).toEqual({ name: 'Edith' }) // (after: her own name)
+    const statue = photoNames({ key: 'edith', name: characterText('subjStatue') }, 'Saltwick') // (Q715: before Harold names her)
+    expect(statue.name.toLowerCase()).toContain(characterText('subjStatue').toLowerCase()); expect(statue.name).toContain('Saltwick'); expect(statue.short).toContain('Saltwick')
+    expect(photoNames({ key: 'edith', name: characterText('subjEdith') }, 'Saltwick')).toEqual({ name: characterText('subjEdith') }) // (after: her own name)
     expect(photoNames(undefined, 'Sunken Keel')).toEqual({ name: 'A view near Sunken Keel', short: 'View · Sunken Keel' })
     expect(photoNames(undefined, '')).toEqual({ name: 'A view' })
   })

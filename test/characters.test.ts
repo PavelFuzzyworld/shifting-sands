@@ -26,7 +26,7 @@ describe('Harold is placed (Q660 S2)', () => {
       const people = villagersOf(seed, h.vi, w.villages[h.vi]!.village)
       expect(speakerOf(seed, h.vi, people, 'shopkeeper')!.key, `seed ${seed}`).toBe(h.key)
       expect([...chars]).toEqual([[h.key, 'harold']]); expect(buildCharacters(w)).toEqual(chars)
-      expect(characterNames(chars).get(h.key)).toEqual({ name: 'Harold', title: 'Storekeeper' })
+      expect(characterNames(chars).get(h.key)).toEqual({ name: CHARACTER_WORDS.harold!.name, title: CHARACTER_WORDS.harold!.title })
       expect(hireOrder(seed, h.vi, people, []).some((p) => p.key === h.key), `seed ${seed}`).toBe(false) // (a speaker never comes aboard)
       expect(castOf(w)).toEqual(buildCast(w)); expect(fullCastOf(w).size).toBe(castOf(w).size)
     }
@@ -106,10 +106,10 @@ describe("Harold's stage, the camera and the save (Q660 S2)", () => {
 describe("Harold's rows, words and the flow in main.ts (Q660 S2)", () => {
   const info = (stage: HaroldStage): Pick<VillageInfo, 'harold'> => ({ harold: { stage } })
   it('the Store offers his favour at stage 0, Show Harold at stage 2, Edith\'s story at 3 and Show Harold again at 6; nothing in between, nothing for another village', () => {
-    expect(haroldChoices(info(0).harold).map((r) => [r.id, r.label])).toEqual([['haroldAsk', 'Harold']])
-    expect(haroldChoices(info(2).harold).map((r) => [r.id, r.label])).toEqual([['haroldShow', 'Show Harold']])
-    expect(haroldChoices(info(3).harold).map((r) => [r.id, r.label, r.desc])).toEqual([['haroldEdith', 'Harold', 'Harold has a story to tell']])
-    expect(haroldChoices(info(6).harold).map((r) => [r.id, r.label, r.desc])).toEqual([['haroldShowEdith', 'Show Harold', 'Show Harold the photo of Edith']])
+    expect(haroldChoices(info(0).harold).map((r) => [r.id, r.label])).toEqual([['haroldAsk', characterText('haroldRow')]])
+    expect(haroldChoices(info(2).harold).map((r) => [r.id, r.label])).toEqual([['haroldShow', characterText('haroldShowRow')]])
+    expect(haroldChoices(info(3).harold).map((r) => [r.id, r.label, r.desc])).toEqual([['haroldEdith', characterText('haroldEdithRow'), characterText('haroldEdithRowDesc')]])
+    expect(haroldChoices(info(6).harold).map((r) => [r.id, r.label, r.desc])).toEqual([['haroldShowEdith', characterText('haroldShowEdithRow'), characterText('haroldShowEdithDesc')]])
     for (const st of [1, 4, 5, 7] as const) expect(haroldChoices(info(st).harold)).toEqual([])
     expect(haroldChoices(undefined)).toEqual([])
     expect(VISIT_HOLD.has('haroldEdith')).toBe(true); expect(VISIT_HOLD.has('haroldShowEdith')).toBe(false) // (taking on a quest is held, showing a photo is a press, as for Chubs)
@@ -125,21 +125,21 @@ describe("Harold's rows, words and the flow in main.ts (Q660 S2)", () => {
     const v = { name: 'Saltwick', x: 100, z: 200 }, cats = { x: 90, z: 210 }
     expect(haroldRows(0, v, cats, 'Y')).toEqual([]); expect(haroldRows(3, v, cats, 'Y')).toEqual([]); expect(haroldRows(7, v, cats, 'Y', { x: 5, z: 6 })).toEqual([])
     const one = haroldRows(1, v, cats, 'Y')
-    expect(one.map((r) => [r.id, r.kind, r.label, r.target])).toEqual([['harold:chubs', 'harold', 'Photograph Chubs for Harold', cats]]); expect(one[0]!.note).toContain('(Y)')
+    expect(one.map((r) => [r.id, r.kind, r.label, r.target])).toEqual([['harold:chubs', 'harold', characterText('questChubs'), cats]]); expect(one[0]!.note).toContain('(Y)')
     expect(haroldRows(1, v, undefined, 'Y')[0]!.target).toEqual({ x: 100, z: 200 }) // (no cats yet: his village)
     const two = haroldRows(2, v, cats, 'Y')
-    expect(two.map((r) => [r.id, r.label, r.target])).toEqual([['harold:show', 'Show Harold the photo', { x: 100, z: 200 }]]); expect(two[0]!.what).toBe('Saltwick')
+    expect(two.map((r) => [r.id, r.label, r.target])).toEqual([['harold:show', characterText('questShow'), { x: 100, z: 200 }]]); expect(two[0]!.what).toBe('Saltwick')
     // Q715: Edith (waypoint at her place; the clue once her head was seen), then Show Harold the photo of Edith (his village)
     const edith = { x: 300, z: -60 }, four = haroldRows(4, v, cats, 'Y', edith), five = haroldRows(5, v, cats, 'Y', edith)
-    expect(four.map((r) => [r.id, r.kind, r.label, r.target, r.what])).toEqual([['harold:edith', 'harold', 'Photograph Edith for Harold', edith, 'Edith']])
-    expect(five.map((r) => r.id)).toEqual(['harold:edith']); expect(five[0]!.note).not.toBe(four[0]!.note); expect(five[0]!.note).toMatch(/one trough in three/)
+    expect(four.map((r) => [r.id, r.kind, r.label, r.target, r.what])).toEqual([['harold:edith', 'harold', characterText('questEdith'), edith, characterText('subjEdith')]])
+    expect(five.map((r) => r.id)).toEqual(['harold:edith']); expect(five[0]!.note).not.toBe(four[0]!.note); expect(five[0]!.note).toBe(characterText('questEdithNote2')) // (the words are Pavel's: compare by id, Q776)
     expect(haroldRows(4, v, cats, 'Y')).toEqual([]) // (no Edith on this world: no row)
-    expect(haroldRows(6, v, cats, 'Y', edith).map((r) => [r.id, r.label, r.target])).toEqual([['harold:showEdith', 'Show Harold the photo of Edith', { x: 100, z: 200 }]])
+    expect(haroldRows(6, v, cats, 'Y', edith).map((r) => [r.id, r.label, r.target])).toEqual([['harold:showEdith', characterText('questShowEdith'), { x: 100, z: 200 }]])
   })
   it('the words: his talk hands over the camera and names the spyglass button; the subjects read right', () => {
     expect(characterText('haroldAsk2', { button: 'Y' })).toMatch(/take my camera.*\(Y\)/)
-    expect(characterText('haroldThanks2', { n: 25 })).toContain('25 \uE000'); expect(characterText('questChubs')).toBe('Photograph Chubs for Harold'); expect(characterText('questShow')).toBe('Show Harold the photo')
-    expect(characterText('subjChubs')).toBe('Chubs'); expect(characterText('subjHouseCat')).toBe('a house cat')
+    expect(characterText('haroldThanks2', { n: 25 })).toContain('25 \uE000'); expect(characterText('questChubs')).not.toMatch(/[{}]/); expect(characterText('questShow')).not.toMatch(/[{}]/)
+    expect(characterText('subjChubs').length).toBeGreaterThan(0); expect(characterText('subjHouseCat').length).toBeGreaterThan(0)
   })
   it('main.ts: the camera comes with the ask (stage 1), Chubs advances it (stage 2), the money is paid ONLY on Show Harold (stage 3), the rows exist per stage, and nothing is paid by itself', () => {
     const src = readFileSync('src/main.ts', 'utf8'), tuning = TUNING.characterRoles.harold

@@ -200,7 +200,7 @@ describe("Harold's favour income (Q660 S2)", () => {
     const r = earn(emptyPurse(), 'harold', 25, 0, 1, [])
     expect(r.purse.ledger.at(-1)!.kind).toBe('harold'); expect(decodePurse(encodePurse(r.purse)).ledger.at(-1)).toMatchObject({ kind: 'harold', gross: 25, kept: 25 })
     const old = decodePurse(JSON.stringify({ v: 1, coins: 15, hires: [], ledger: [[9, 15, 15, -1]] })) // (index 9 was 'photo' and still is)
-    expect(old.ledger[0]!.kind).toBe('photo'); expect(moneyText('photo')).toBe('A photo job'); expect(moneyText('harold')).toBe("Harold's favour")
+    expect(old.ledger[0]!.kind).toBe('photo'); expect(moneyText('photo')).not.toMatch(/[{}]/); expect(moneyText('harold')).not.toMatch(/[{}]/); expect(moneyText('harold')).not.toBe(moneyText('photo'))
     expect(decodePurse(JSON.stringify({ v: 1, coins: 1, hires: [], ledger: [[10, 25, 25, -1]] })).ledger[0]!.kind).toBe('harold')
   })
 })
