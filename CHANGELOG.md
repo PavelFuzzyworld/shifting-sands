@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A rift now swallows your ship when you sail into its lip fast (5 m/s or more): a short fall, a card "The abyss swallowed you / and spat you back", and you wake docked at the nearest village you have found that has a dock. The hull takes 1 damage (never below 1); nothing else is lost and no time passes. Slower touches still bounce, and other ships still bounce. A fight in progress ends as if you had left it, a race ends with no medal, and with no village to wake at you wake beside the rift (Pavel 2026-11-28, Q758).
 - The About tab's What's new row opens this version's developer-diary page on GitHub (docs/releases/), in every build (Pavel 2026-11-28).
 - Trees, villages and other things that stand inside a dust storm are no longer drawn while you see the storm from outside, so nothing shows through the soft wall (lighthouse towers and their beams stay); the same goes for other ships and their lights, trains, wrecks, finds, animals, cats, people and village lamps (your own ship and crew always stay), and the spyglass and the camera cannot pick out what the storm hides; once you (or the camera) are inside, everything is drawn again under the fog (Q760). The Almanac's storm picture changes on the next bake.
 - The lighthouse beam now stops where the ground, a mesa or a big rock or wall blocks it (it used to run on through hills and outcrops), the light pool is held back before the cut, and the beam looks like a real one: soft-edged, one warm colour, widening with distance and fading smoothly, instead of stacked hard bands (Q763, Q764).

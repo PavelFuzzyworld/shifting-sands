@@ -5,6 +5,7 @@ export type OutcomeTextId =
   | 'sunk' | 'sunkSub' | 'surrender' | 'robbedSub' | 'robbedMendSub' | 'fullSub' | 'fullMendSub' | 'sparedSub' | 'noCargoSub' | 'drawn' | 'drawnSub' | 'yielded' | 'yieldedSub' | 'yieldedNone'
   | 'lostOverrun' | 'lostTimber' | 'lostGoods' | 'lostBoth' | 'lostCoins' | 'lostNoTimber' | 'lostScattered' | 'wake' | 'wakeSub'
   | 'foundSome' | 'foundNone' | 'lostSome' | 'lostNone' | 'nobodyAboard'
+  | 'swallowed' | 'swallowedSub' | 'swallowWake' | 'swallowWakeRift' | 'swallowHurt'
   | 'hintNext' | 'hintSkip' | 'hintKeys' | 'skip' | 'tapNext'
 
 export const OUTCOME_TEXT: Record<OutcomeTextId, string> = {
@@ -36,6 +37,11 @@ export const OUTCOME_TEXT: Record<OutcomeTextId, string> = {
   lostSome: '{m} are lost in the desert',
   lostNone: 'Nobody is lost in the desert',
   nobodyAboard: 'You were alone aboard',
+  swallowed: 'The abyss swallowed you', // (Q758: a ship that goes into a rift fast; placeholders like the rest)
+  swallowedSub: 'and spat you back',
+  swallowWake: 'You wake in {village}',
+  swallowWakeRift: 'You wake beside the rift', // (no village with a dock to wake at)
+  swallowHurt: 'The hull took 1 damage',
   hintNext: 'next',
   hintSkip: 'skip',
   hintKeys: 'Enter: next    Backspace: skip',

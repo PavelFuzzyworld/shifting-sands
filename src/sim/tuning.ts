@@ -511,7 +511,7 @@ export const TUNING = {
     gapMax: 14,
   },
   rifts: {
-    /** Rifts (Q258): dark canyons in the badlands and flats, fixed by the seed. No death: the ship slides along the lip and bounces like off a rock. How many; length (m) and HALF-width (m) of a rift (the ends pinch over `taper` m); depth of the floor below the ground (m); the flat floor's share of the half-width; the wall's curve (1 = straight, higher = steeper at the lip); the lip's width (share of the half-width) and its raised height (m). Not in the T panel (the layout is cached per seed). */
+    /** Rifts (Q258): dark canyons in the badlands and flats, fixed by the seed. A slow ship (and every NPC ship) slides along the lip and bounces like off a rock; the PLAYER's ship that goes into the lip fast is swallowed (Q758, below). How many; length (m) and HALF-width (m) of a rift (the ends pinch over `taper` m); depth of the floor below the ground (m); the flat floor's share of the half-width; the wall's curve (1 = straight, higher = steeper at the lip); the lip's width (share of the half-width) and its raised height (m). Not in the T panel (the layout is cached per seed). */
     count: 2,
     lenMin: 260,
     lenMax: 460,
@@ -533,6 +533,15 @@ export const TUNING = {
     fogColor: [0.97, 0.98, 1] as readonly number[],
     fogTile: 45,
     fogDrift: 0.7,
+    /** Q758 (Pavel 2026-11-28: the rifts swallow a boat that falls into them, 1 hull damage, you wake at the nearest village): the player's ship is swallowed when it touches the lip at `swallowSpeed` m/s or more AND moves into it faster than `swallowMin` m/s (slower touches bounce as before); `swallowHit` hull points are lost (never below 1). The fall: `fallTime` s (= the black's fade-in), the ship slides `fallIn` m into the rift, drops `fallDepth` m, noses down `fallPitch` rad and rolls `fallRoll` rad. */
+    swallowSpeed: 5,
+    swallowMin: 0.3,
+    swallowHit: 1,
+    fallTime: 1.2,
+    fallIn: 8,
+    fallDepth: 12,
+    fallPitch: 0.7,
+    fallRoll: 0.15,
     fogRange: 1400,
     /** Only in these biomes (the mean weight along the path must reach biomeShare). */
     biomes: ['badlands', 'flats'] as readonly string[],

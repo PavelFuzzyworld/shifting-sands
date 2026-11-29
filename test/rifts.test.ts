@@ -240,3 +240,81 @@ describe('rifts: seeds 1-30 (SOAK; else 1-8) (reviewer 2026-11-13)', () => {
     }
   }, ciTime(180_000))
 })
+
+describe('rifts: a fast player ship into the lip is flagged for the swallow (Q758)', () => {
+  const seed = BASE_SEED
+  /** Drives a ship from 40 m outside the first rift's widest point: straight at it ('into'), away from it after starting right at the lip ('away'), or along the lip's tangent starting at the lip ('along'), at `speed` m/s (coasting under swallowSpeed so it does not speed up). Returns whether `s.rift` was ever set, whether the hull touched the lip, and the flag. */
+  function drive(speed: number, mode: 'into' | 'away' | 'along' = 'into', gap = 40): { flagged: boolean; touched: boolean; rift?: { x: number; z: number; nx: number; nz: number; vn: number }; minD: number; hw: number; cx: number; cz: number } {
+    const w = getWorld(seed), rift = getRifts(seed)[0]!
+    const i = rift.hw.indexOf(Math.max(...rift.hw)), cx = rift.x[i]!, cz = rift.z[i]!, hw = rift.hw[i]!
+    const start = hw + (mode === 'into' ? gap : 3.5) // (away / along: right at the lip, touching or nearly)
+    const tx = rift.x[i + 1]! - rift.x[i - 1]!, tz = rift.z[i + 1]! - rift.z[i - 1]!, tl = Math.hypot(tx, tz)
+    const dirs = mode === 'into' ? Array.from({ length: 16 }, (_, a) => [Math.cos(a), Math.sin(a)]) : [[-tz / tl, tx / tl], [tz / tl, -tx / tl]] // (the sides of the line, across it)
+    for (const [dx, dz] of dirs as [number, number][]) {
+      const sx = cx + dx * start, sz = cz + dz * start
+      if (mode === 'into' && riftNear(seed, sx, sz, 5)) continue
+      const ship = newShip(sx, sz, Math.atan2(dx, dz))
+      const v = mode === 'into' ? [-dx, -dz] : mode === 'away' ? [dx, dz] : [-dz, dx]
+      ship.vx = v[0]! * speed; ship.vz = v[1]! * speed
+      let flagged = false, touched = false, flag: typeof ship.rift, minD = Infinity
+      for (let k = 0; k < 60 * 6 && !flagged; k++) {
+        stepShip(ship, speed < K.swallowSpeed ? { steer: 0, gearDelta: 0, brake: 0, throttle: 0 } : { steer: 0, gearDelta: 0, brake: 0 }, { dx: 1, dz: 0, speed: 0 }, seed, 1 / 60, w.hash)
+        if (ship.rift) { flagged = true; flag = { ...ship.rift } }
+        const d = Math.hypot(ship.x - cx, ship.z - cz)
+        minD = Math.min(minD, d)
+        touched ||= d < hw + 6 // (the bow circle reaches ahead of the centre)
+      }
+      return { flagged, touched, rift: flag, minD, hw, cx, cz }
+    }
+    throw new Error('no clear approach')
+  }
+  it('driving fast into the lip sets s.rift: the contact point on the lip, an outward unit normal and the speed into it', () => {
+    const r = drive(20)
+    expect(r.flagged).toBe(true)
+    expect(Math.hypot(r.rift!.nx, r.rift!.nz)).toBeCloseTo(1, 5)
+    expect(r.rift!.vn).toBeGreaterThan(K.swallowMin)
+    expect((r.rift!.x - r.cx) * r.rift!.nx + (r.rift!.z - r.cz) * r.rift!.nz).toBeGreaterThan(0) // outward = away from the rift's centre line
+  })
+  it('the speed boundary: just under swallowSpeed bounces, at it is swallowed', () => {
+    const under = drive(K.swallowSpeed - 0.3, 'into', 5), at = drive(K.swallowSpeed + 0.3, 'into', 5) // (5 m out: it touches at once, before drag has eaten the speed)
+    expect(under.flagged).toBe(false)
+    expect(under.touched).toBe(true) // (it really reached the lip and bounced)
+    expect(under.minD).toBeGreaterThan(under.hw * 0.9)
+    expect(at.flagged).toBe(true)
+  })
+  it('moving away from the lip it starts at never sets it', () => {
+    const r = drive(20, 'away')
+    expect(r.touched || r.minD < r.hw + 6).toBe(true) // (it starts at the lip)
+    expect(r.flagged).toBe(false)
+  })
+  it('a fast glance along the lip (inward speed under swallowMin) does not set it', () => {
+    const r = drive(20, 'along')
+    expect(r.touched).toBe(true)
+    expect(r.flagged).toBe(false)
+  })
+  it('a house, tower or rock is never a rift: it does not set it', () => {
+    const w = getWorld(seed), rock = w.colliders.find((c) => (c.kind === 'house' || c.kind === 'tower' || c.kind === 'rock') && c.r > 1)!
+    const ship = newShip(rock.x + rock.r + 12, rock.z, Math.atan2(1, 0))
+    ship.vx = -20
+    let flagged = false, hit = 0
+    for (let k = 0; k < 60 * 3; k++) { stepShip(ship, { steer: 0, gearDelta: 0, brake: 0 }, { dx: 1, dz: 0, speed: 0 }, seed, 1 / 60, w.hash); flagged ||= !!ship.rift; hit = Math.max(hit, ship.impact) }
+    expect(hit).toBeGreaterThan(0) // (it really hit the thing)
+    expect(flagged).toBe(false)
+  })
+  it('a narrow crack (no collider) is never flagged', () => {
+    const w = getWorld(seed)
+    let tested = 0
+    for (const rift of getRifts(seed)) for (let j = 1; j + 1 < rift.x.length && !tested; j++) {
+      const hw = rift.hw[j]!
+      if (hw < 0.5 || hw >= COLLIDE_HW || rift.hw.slice(Math.max(0, j - 1), j + 2).some((h) => h >= COLLIDE_HW)) continue
+      const tx = rift.x[j + 1]! - rift.x[j - 1]!, tz = rift.z[j + 1]! - rift.z[j - 1]!, tl = Math.hypot(tx, tz), nx = -tz / tl, nz = tx / tl
+      const ship = newShip(rift.x[j]! + nx * 25, rift.z[j]! + nz * 25, Math.atan2(nx, nz))
+      ship.vx = -nx * 20; ship.vz = -nz * 20
+      let flagged = false
+      for (let k = 0; k < 60 * 4; k++) { stepShip(ship, { steer: 0, gearDelta: 0, brake: 0 }, { dx: 1, dz: 0, speed: 0 }, seed, 1 / 60, w.hash); flagged ||= !!ship.rift }
+      expect(flagged, `rift ${rift.index} point ${j}`).toBe(false)
+      tested++
+    }
+    expect(tested).toBeGreaterThan(0)
+  })
+})

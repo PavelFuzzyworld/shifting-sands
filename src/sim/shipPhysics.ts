@@ -49,6 +49,8 @@ export interface ShipState {
   speedMul?: number
   /** Q657 S2: the crew's Pilot skill: multiplies the turn rate (1 = none). */
   turnMul?: number
+  /** Q758: set by resolveShip (reset every call) when the hull touched a rift's lip this tick at TUNING.rifts.swallowSpeed or more, moving into it faster than swallowMin: where (the hull's edge), the outward unit normal and the speed into it. The caller (src/main.ts) swallows the ship. */
+  rift?: { x: number; z: number; nx: number; nz: number; vn: number }
   /** Q558 S4: seconds spent in a storm (the wobble's phase; not saved). */
   galeT?: number
 }

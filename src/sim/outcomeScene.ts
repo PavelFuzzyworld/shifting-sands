@@ -98,6 +98,14 @@ export function winBeats(kind: SceneKind, n = 0, mend?: { a: number; b: number; 
   }
 }
 
+/** Q758: the beats of a ship swallowed by a rift: one over the black (the abyss swallowed you / spat you back), then the wake (in `village`, or beside the rift when it is undefined; the hull's point only when one was really lost). `dark` is 1. */
+export function swallowBeats(village: string | undefined, hurt: boolean): OutBeat[] {
+  return [
+    { text: outcomeText('swallowed'), sub: outcomeText('swallowedSub') },
+    { text: village === undefined ? outcomeText('swallowWakeRift') : outcomeText('swallowWake', { village }), ...(hurt ? { sub: outcomeText('swallowHurt') } : {}) },
+  ]
+}
+
 /** What the loss's summary line says: `at` = the names of the villages people wait at (the first two are named), `pickedUp` / `lost` as in scatter.ts. */
 export interface LossInfo { /** Q750: coins a ship of the pirate line took (the price of a full repair of the sunk hull; 0 or none = nothing). */ coins?: number; hadTimber: boolean; /** Q662 slice 3: supplies were aboard. */ hadGoods?: boolean; village: string; pickedUp: number; lost: number; at: readonly string[] }
 

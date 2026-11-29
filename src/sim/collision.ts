@@ -167,6 +167,7 @@ export function resolveShip(h: ColliderHash, s: ShipState, dt = 1 / 60, groundOf
   const [fx, fz] = forward(s.heading)
   const broken: Collider[] = []
   s.broken = broken
+  s.rift = undefined
   const speed0 = Math.hypot(s.vx, s.vz)
   if (s.shipCool) s.shipCool = Math.max(0, s.shipCool - dt)
   let shipImpact = 0, shipContact = false
@@ -211,6 +212,7 @@ export function resolveShip(h: ColliderHash, s: ShipState, dt = 1 / 60, groundOf
         const vn = (s.vx - ovx) * nx + (s.vz - ovz) * nz
         if (o.kind !== 'ship') { const tx = (s.vx - ovx) - vn * nx, tz = (s.vz - ovz) - vn * nz; scrape = Math.max(scrape, Math.hypot(tx, tz)) } // before the velocity changes
         if (o.kind === 'ship') { shipContact = true; if (vn < 0) shipImpact = Math.max(shipImpact, -vn) }
+        if (o.kind === 'rift' && -vn > TUNING.rifts.swallowMin && speed0 >= TUNING.rifts.swallowSpeed && (!s.rift || -vn > s.rift.vn)) s.rift = { x: cx - nx * H.radius, z: cz - nz * H.radius, nx, nz, vn: -vn } // Q758: fast into a rift's lip: the caller swallows the ship (the bounce below still happens: a swallow it does not take, e.g. a docked ship, behaves as before)
         if (vn < 0) {
           if (o.kind !== 'ship') impact = Math.max(impact, -vn)
           // Sliding (Q229): only the speed INTO the rock is removed. A scrape (impact under slideBelow) is a pure slide: no bounce, nothing lost along the

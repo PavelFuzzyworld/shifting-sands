@@ -105,16 +105,17 @@ describe('Q558 S5: the drop check (region, solids)', () => {
 describe('Q558 S5: while carried (main.ts)', () => {
   it('the sim keeps speed 0: no wake, trail, sand fish, sound or traders\' circles under the airborne ship', () => {
     expect(main).toMatch(/sim\.x = p\.x; sim\.z = p\.z; sim\.vx = 0; sim\.vz = 0/)
-    expect(main).toMatch(/if \(!carry && paintTrails\(trails, fv, wdt\)\)/)
-    expect(main).toMatch(/updateSandFish\(carry \? 0 : wdt\)/)
-    expect(main).toMatch(/circles: carry \? \[\] : ph\.offs/)
+    expect(main).toMatch(/if \(!carry && !fall && paintTrails\(trails, fv, wdt\)\)/)
+    expect(main).toMatch(/updateSandFish\(carry \|\| fall \? 0 : wdt\)/)
+    expect(main).toMatch(/circles: carry \|\| fall \? \[\] : ph\.offs/)
   })
   it('one shown pose (the sim\'s plus the carry\'s lift / yaw / pitch / roll) serves the cannons, crew, lanterns, the dinghy / sailboat and its logo', () => {
-    expect(main).toMatch(/const shownPose = \(y: number\)[^\n]*carryPoseNow\.yaw[^\n]*carryPoseNow\.pitch[^\n]*carryPoseNow\.roll/)
+    expect(main).toMatch(/const shownPose = \(y: number\)[^\n]*poseOff\(\)\?\.yaw[^\n]*poseOff\(\)\?\.pitch[^\n]*poseOff\(\)\?\.roll/)
+    expect(main).toMatch(/const poseOff = [^\n]*carry \? carryPoseNow : fall \? fallShown/) // (Q758: a rift's fall shares the offset)
     expect(main).toMatch(/const shipPoseNow = [^\n]*=> shownPose\(ship\.pos3D\.y\)/)
     expect(main).toMatch(/const pose = shipPoseNow\(\)/)
     expect(main).toMatch(/updateShipLanterns\(shipPoseNow\(\),/)
-    expect(main).toMatch(/const dinghyItem = \(\): FleetItem => \{\n\s*const pose = shownPose\(heightAt\(SEED, sim\.x, sim\.z\) - sinkNow\(\) \+ \(carry \? carryPoseNow\.lift : 0\)\)[\s\S]*?\.\.\.pose, vx: sim\.vx/) // (Q750: the fight's sink is added to it)
+    expect(main).toMatch(/const dinghyItem = \(\): FleetItem => \{\n\s*const pose = shownPose\(heightAt\(SEED, sim\.x, sim\.z\) - sinkNow\(\) \+ \(poseOff\(\)\?\.lift \?\? 0\)\)[\s\S]*?\.\.\.pose, vx: sim\.vx/) // (Q750: the fight's sink is added to it)
     expect(main).toMatch(/add\('player', dinghyItem\(\)\.p/) // (the logo rides the dinghy's pose)
   })
   it('the spyglass flight also blocks a Fury (furyOk has !glassFly)', () => {
@@ -140,8 +141,8 @@ describe('Q558 S5: hull, cargo and the rest (main.ts)', () => {
   })
   it('input is locked while carried (the ship is kinematic, stepShip is skipped) and the camera follows the ship', () => {
     expect(main).toMatch(/const shipKin = \(\): boolean => [^\n]*\|\| !!carry/)
-    expect(main).toMatch(/else if \(carry\) stepCarryNow\(wdt\)[^\n]*\n\s+else if \(!trainKinematic\(trainDock\)/)
-    expect(main).toMatch(/ship\.pos3D = vec3\(sim\.x, heightAt\(SEED, sim\.x, sim\.z\) - sinkNow\(\) \+ \(carry \? carryPoseNow\.lift : 0\), sim\.z\)/)
+    expect(main).toMatch(/else if \(carry\) stepCarryNow\(wdt\)[^\n]*\n\s+else if \(fall\) stepFallNow\(\)[^\n]*\n\s+else if \(!trainKinematic\(trainDock\)/)
+    expect(main).toMatch(/ship\.pos3D = vec3\(sim\.x, heightAt\(SEED, sim\.x, sim\.z\) - sinkNow\(\) \+ \(poseOff\(\)\?\.lift \?\? 0\), sim\.z\)/)
   })
   it('a save mid-carry keeps the DROP spot (and the Fury\'s carried flag is saved at once): a reload never lifts twice or lands in a rock', () => {
     expect(main).toMatch(/carry \? \{ \.\.\.sim, x: carry\.x1, z: carry\.z1, vx: 0, vz: 0 \} : sim,/)

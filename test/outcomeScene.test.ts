@@ -1,6 +1,6 @@
 // Q395: the outcome scene's state machine (src/sim/outcomeScene.ts): the timing of the lines, skipping one at a time or all, the wake, the black, and the words.
 import { describe, expect, it } from 'vitest'
-import { LOSS_DARK_BEATS, lossDarkBeats, beatAlpha, beatLength, lossBeats, newOutScene, sceneBlack, sceneKindOf, stepOutcome, winBeats } from '../src/sim/outcomeScene.ts'
+import { LOSS_DARK_BEATS, lossDarkBeats, beatAlpha, beatLength, lossBeats, newOutScene, sceneBlack, sceneKindOf, stepOutcome, swallowBeats, winBeats } from '../src/sim/outcomeScene.ts'
 import { outcomeText } from '../src/content/outcome.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 
@@ -155,5 +155,36 @@ describe('a full hold still patches the hull from the pirate\'s lumber (Pavel 20
     const { winBeats } = await import('../src/sim/outcomeScene.ts')
     expect(winBeats('cargoFull', 0, { a: 6, b: 10, d: 4 })[0]!.sub).toMatch(/stays on the sand.*patch your hull: \+4 \(6 → 10\)/)
     expect(winBeats('cargoFull', 0)[0]!.sub).toMatch(/stays on the sand/)
+  })
+})
+
+describe('a swallow scene (Q758)', () => {
+  it('has two beats, the first over the black; the second names the village and (only when a point was lost) the hull', () => {
+    const b = swallowBeats('Dune', true)
+    expect(b).toHaveLength(2)
+    expect(b[0]).toEqual({ text: outcomeText('swallowed'), sub: outcomeText('swallowedSub') })
+    expect(b[1]).toEqual({ text: outcomeText('swallowWake', { village: 'Dune' }), sub: outcomeText('swallowHurt') })
+    expect(swallowBeats('Dune', false)[1]!.sub).toBeUndefined()
+    expect(swallowBeats(undefined, true)[1]!.text).toBe(outcomeText('swallowWakeRift'))
+    expect(newOutScene(b, 1).dark).toBe(1)
+  })
+  it('the whole scene fits TUNING.cine.max, and the world changes (wake) exactly once, after the dark beat', () => {
+    const s = newOutScene(swallowBeats('Dune', true), 1)
+    let wakes = 0, t = 0, done = false
+    while (!done && t < 20) { const r = stepOutcome(s, 1 / 60, undefined); t += 1 / 60; if (r.wake) { wakes++; expect(t).toBeGreaterThan(TUNING.pirates.scene.beat) } done = r.done }
+    expect(done).toBe(true)
+    expect(wakes).toBe(1)
+    expect(t).toBeLessThanOrEqual(TUNING.cine.max)
+  })
+  it('skipping all (after the debounce) wakes once and ends; the black is full before the wake', () => {
+    const s = newOutScene(swallowBeats('Dune', false), 1)
+    run(s, 1.5)
+    expect(sceneBlack(s)).toBe(1)
+    const r = stepOutcome(s, 1 / 60, 'all')
+    expect(r).toEqual({ wake: true, done: true })
+    expect(stepOutcome(s, 1 / 60, 'all').wake).toBe(false)
+  })
+  it('the words have no dev wording', () => {
+    for (const id of ['swallowed', 'swallowedSub', 'swallowWake', 'swallowWakeRift', 'swallowHurt'] as const) expect(outcomeText(id, { village: 'X' })).not.toMatch(/Q\d|TODO|debug/i)
   })
 })

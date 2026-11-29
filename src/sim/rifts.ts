@@ -1,5 +1,5 @@
-// Rifts (Q258): dark canyons cut into the badlands and flats, fixed by the seed. No death in this game, so a rift behaves like a
-// rock: the ship slides along its lip and bounces (a chain of circle colliders, one per 4 m of the centre line). The ground is
+// Rifts (Q258): dark canyons cut into the badlands and flats, fixed by the seed. Slow touches and every NPC ship: a rift behaves like a
+// rock (the player's ship that touches the lip fast is swallowed, Q758, src/sim/riftFall.ts): the ship slides along its lip and bounces (a chain of circle colliders, one per 4 m of the centre line). The ground is
 // carved (`riftsInto`, called by `heightAt` after the islands): a flat floor, a steep wall, and a low raised lip. Pure; imports no
 // terrain (terrain.ts imports this). Placement follows the islands pattern: built once per seed, binned (32 m cells) for the lookups.
 import { biomeWeightsAt, BIOMES } from './biomes.ts'

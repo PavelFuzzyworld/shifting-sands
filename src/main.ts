@@ -238,6 +238,7 @@ import { TIER_ORDER, type StormTier } from './sim/stormTiers.ts'
 import { drawLightning, setLightning, BOLT_LIFE, type BoltShape, type RingShape } from './render/lightning.ts'
 import { stormText } from './content/storms.ts'
 import { newLightning, stepLightning, lightningRand, stormHull } from './sim/lightning.ts'
+import { fallPose, lipPose, startFall, stepFall, swallowAllowed, swallowHull, wakeCandidates, type Fall, type FallPose } from './sim/riftFall.ts'
 import { carryPose, dropCheck, pickChance, startCarry, stepCarry, type Carry, type CarryPose } from './sim/furyCarry.ts'
 import { strikeLevel } from './audio/lightningSound.ts'
 import { stormApproach } from './audio/stormDrums.ts'
@@ -275,7 +276,7 @@ import { nextHop, riderSpot, stepRiders } from './sim/ownWayHome.ts'
 import { markMoving, stepFolk, syncFolk } from './sim/folk.ts'
 import { oweOwnWay, payOwed, scatterHome } from './sim/ownReward.ts'
 import { applyScatter, emptyScatter, scatterPeople, strayedSite, waitingAt, type ScatterResult, type ScatterState } from './sim/scatter.ts'
-import { beatAlpha, lossBeats, lossDarkBeats, newOutScene, sceneBlack, sceneKindOf, stepOutcome, winBeats, type OutScene, type SceneSkip } from './sim/outcomeScene.ts'
+import { beatAlpha, lossBeats, lossDarkBeats, newOutScene, sceneBlack, sceneKindOf, stepOutcome, swallowBeats, winBeats, type OutScene, type SceneSkip } from './sim/outcomeScene.ts'
 import { drawOutcome, outcomeSkipRect } from './ui/outcome.ts'
 import { createJumpWatch } from './sim/jumpWatch.ts'
 import { consumeRelocation, noteRelocation } from './sim/relocations.ts'
@@ -397,7 +398,7 @@ let vesselLights: VesselLights | undefined
 let fleetItems: (FleetItem | undefined)[] = []
 /** Q374 / Q403: the player's dinghy or sailboat as a fleet item (the row boat the skiffs use, or the sailboat's own hull), at the sim's pose and tilt. It is not in `fleetItems`: the map, the debug list and the crews' loop never see it as a trader. */
 const dinghyItem = (): FleetItem => {
-  const pose = shownPose(heightAt(SEED, sim.x, sim.z) - sinkNow() + (carry ? carryPoseNow.lift : 0))
+  const pose = shownPose(heightAt(SEED, sim.x, sim.z) - sinkNow() + (poseOff()?.lift ?? 0))
   if (fight && battleView) { const k = battleView.sinkOf('you:0'); pose.y -= k.drop; pose.roll += k.roll; pose.pitch += k.pitch } // (Q750: the sailboat is drawn by this item, not the mounted ship: when a line ship sinks it, it goes down like any hull in a fight)
   return { id: 'player', hull: vesselCls().hull ?? 'row', loaded: false, p: { ...pose, vx: sim.vx, vz: sim.vz } }
 }
@@ -546,6 +547,12 @@ const bolts: BoltShape[] = [], ringViews: RingShape[] = []
 let flashK = 0, flashT = 0
 let carry: Carry | undefined
 const carryPoseNow: CarryPose = { x: 0, z: 0, vx: 0, vz: 0, lift: 0, yaw: 0, pitch: 0, roll: 0 }
+/** Q758: the ship falling into a rift (src/sim/riftFall.ts; not saved: the swallow's save is the wake berth), the pose it is shown in (the carry's shape: `lift` is below the ground here, `pitch` nose down) and the scratch for the fall's own pose. */
+let fall: Fall | undefined
+const fallShown: CarryPose = { x: 0, z: 0, vx: 0, vz: 0, lift: 0, yaw: 0, pitch: 0, roll: 0 }
+const fallScratch: FallPose = { x: 0, z: 0, drop: 0, pitch: 0, roll: 0 }
+/** The offset a Fury's carry or a rift's fall puts on the shown ship (height above the ground, yaw, pitch, roll), or undefined. */
+const poseOff = (): CarryPose | undefined => (carry ? carryPoseNow : fall ? fallShown : undefined)
 const stormPuffs: Puff[] = []
 const wallView = { camY: 0, shell: 0 } // (reused every frame)
 const wallGround = (x: number, z: number): number => heightAt(SEED, x, z) // Q736 review: each wall column stands on the ground at its own slot
@@ -638,7 +645,7 @@ let charStates: ReadonlyMap<CharacterId, CharState> = new Map()
 /** Q678: the shutter's flash: `photoFlash` = seconds since the shutter (-1: no flash). Photos are taken in the spyglass (src/sim/photoUi.ts decides what a shot is). */
 let photoFlash = -1
 let photoFlashHold = false // (screenshots: keeps the flash on screen)
-let outScene: { s: OutScene; loss?: ScatterResult; /** Q750: the coins a ship of the pirate line takes at the wake (the price of a full repair of the sunk hull). */ fine?: number } | undefined
+let outScene: { s: OutScene; loss?: ScatterResult; /** Q750: the coins a ship of the pirate line takes at the wake (the price of a full repair of the sunk hull). */ fine?: number; /** Q758: the scene of a ship swallowed by a rift: the village it wakes at (undefined: on the lip), its berth and the pose the run is saved at until the wake. */ swallow?: { vi: number | undefined; slot: number; /** The berth chosen at the swallow (the wake and the saved run agree on it); undefined: no village, on the lip. */ frame?: ReturnType<typeof dockFrame>; pose: { x: number; z: number; heading: number } } } | undefined
 let shipGuns: ShipGuns | undefined
 /** Q239 (gates redesign): the race gates' view (src/render/raceGates.ts). */
 let raceGates: RaceGates | undefined
@@ -702,7 +709,7 @@ let fireworks = newFireworks()
 /** For the screenshot hook: Interact is pressed for this many more ticks. */
 let forceInteract = 0
 const takeForceInteract = (): boolean => (forceInteract > 0 ? (forceInteract--, true) : false)
-const shipKin = (): boolean => kinematic(dock) || trainKinematic(trainDock) || !!dockBuild || !!vig || !!tour || !!sight || !!carry // (Q536: a tour or a sighting scene owns the camera: no interact hold, shout or dock offer starts under it)
+const shipKin = (): boolean => kinematic(dock) || trainKinematic(trainDock) || !!dockBuild || !!vig || !!tour || !!sight || !!carry || !!fall // (Q536: a tour or a sighting scene owns the camera: no interact hold, shout or dock offer starts under it)
 /** A cinematic plays (docking, leaving, coming alongside, leaving the train): the letterbox, Skip and Pause only. */
 const anyCine = (): boolean => cinematic(dock) || trainCinematic(trainDock) || !!dockBuild || !!vig || !!tour || !!sight
 /** A hub menu is up: the village menu (docked) or the train menu (locked). */
@@ -876,11 +883,12 @@ let camSaved = ''
 const rideNowSave = (): RideSave | undefined => (trainRiding(trainDock) || (trainDock.phase === 'coupling' && !!trainDock.slot)) && (trainDock.train === 0 || trainDock.train === 1) ? { train: trainDock.train, side: trainDock.side } : undefined
 function saveRunNow(): void {
   if (!persistent || !world || titleUp || introPending) return // (Q475: nor before the intro's reply: a reload replays it) (Q373: nothing is written while the main menu is up: a first visit that is closed there stays a first visit)
+  const swallowing = outScene?.swallow && outScene.s.woke === undefined ? outScene.swallow : undefined // (Q758: swallowed and not woken yet: the run is saved at the wake berth, the hull already reduced: a reload mid-card puts the ship stopped there with the dock phase idle (no visit, no step-off) and the card is not played again)
   const sp = savePose(dock, sim), tp = trainsState ? trainSavePose(trainDock, trainsState) : undefined // (Q312: a lock on a train saves the ship beside the car at the train's speed: a reload never lands in the cinematic or the menu)
   const riding = trainRiding(trainDock), camera = sp.still || (tp && !riding) || (shipKin() && !riding) || tour || sight || !cam ? undefined : cameraToSave(cam, sim.heading) // (Q597 review: riding, the camera is the player's: kept like free sailing's)
   camSaved = camera ? `${camera.yawRel.toFixed(3)}|${camera.pitch.toFixed(3)}|${camera.distance.toFixed(1)}` : ''
   const ride = rideNowSave() ?? pendingRide // (Q597, Pavel 2026-11-22: a reload puts the boat back in the train it rides; a save before the ride is resumed keeps it)
-  saveRun(world.seed, tp ? { ...sim, x: tp.x, z: tp.z, heading: tp.heading, vx: tp.vx, vz: tp.vz } : sp.still ? { ...sim, x: sp.x, z: sp.z, heading: sp.heading, vx: 0, vz: 0 } : carry ? { ...sim, x: carry.x1, z: carry.z1, vx: 0, vz: 0 } : sim, dayTime, camera, playerHull, ride, sandTime())
+  saveRun(world.seed, swallowing ? { ...sim, x: swallowing.pose.x, z: swallowing.pose.z, heading: swallowing.pose.heading, vx: 0, vz: 0 } : tp ? { ...sim, x: tp.x, z: tp.z, heading: tp.heading, vx: tp.vx, vz: tp.vz } : sp.still ? { ...sim, x: sp.x, z: sp.z, heading: sp.heading, vx: 0, vz: 0 } : carry ? { ...sim, x: carry.x1, z: carry.z1, vx: 0, vz: 0 } : sim, dayTime, camera, playerHull, ride, sandTime())
 }
 /** The run saved at most once a second while the camera has changed since (the 5 s periodic save is too slow for an orbit). */
 let camSaveT = 0
@@ -1017,7 +1025,7 @@ function setVillage(sc: Scene | undefined, buildSets = true): void {
   storms = !world ? newStorms(0) : sc ? newStorms(world.seed) : (persistent ? loadStorms(world.seed) : undefined) ?? newStorms(world.seed) // free sailing carries on from the save; Utopia and scenes start fresh and are never saved
   if (world && stormsOn && !sc) withRegion(storms, world.seed) // Q518: the perpetual storm over the pirate line's cut-off region (free sailing and Utopia; a scene asks for it with storm.at 'region')
   stormsPending = sc?.storm?.at; stormsPendingTier = sc?.storm?.tier ?? 'dust'; stormHere = 0; stormNear = 0; setStormLight(0); stormWarnT = 0
-  lightning = newLightning(); carry = undefined; bolts.length = 0; ringViews.length = 0; flashK = 0 // (Q558 S5)
+  lightning = newLightning(); carry = undefined; dropFall(); bolts.length = 0; ringViews.length = 0; flashK = 0 // (Q558 S5)
   findsOn = !!world && TUNING.finds.enabled && (sc ? !!sc.finds : true)
   finds = persistent && world && !sc ? loadFinds(world.seed) : emptyFinds(); findsPending = sc?.finds
   digRun = undefined; findOfferNow = undefined; findView?.clearPose()
@@ -1160,7 +1168,7 @@ function updateTraffic(dt = 1 / 60): void { // dt 0 = time frozen: nobody moves,
   runnersNow = trainsState ? runnerPoses(trainsState) : []
   runnersNear.length = 0
   for (const r of runnersNow) if (Math.hypot(r.x - sim.x, r.z - sim.z) <= T.fullRange + 150) runnersNear.push(r)
-  const ph = playerHullOf(sim), trafficPlayer = { x: sim.x, z: sim.z, vx: sim.vx, vz: sim.vz, heading: sim.heading, circles: carry ? [] : ph.offs.map((off) => ({ off, r: ph.radius })) } // (Q443: the real hull, not a cover circle)
+  const ph = playerHullOf(sim), trafficPlayer = { x: sim.x, z: sim.z, vx: sim.vx, vz: sim.vz, heading: sim.heading, circles: carry || fall ? [] : ph.offs.map((off) => ({ off, r: ph.radius })) } // (Q443: the real hull, not a cover circle)
   const subN = Math.max(1, Math.round(dt * 60)) // (Q400: a sleep tick is longer than a frame: the traders and skiffs are still stepped in frame-sized steps, so they cover the whole night at their own speed)
   if (dt > 0) for (let k = 0; k < subN; k++) { stepTraffic(traffic, { seed: SEED, routes: world?.routes ?? [], player: trafficPlayer, hash: staticColliders, skiffs: piratesOn && pirates.ships.length ? [...(skiffsOn ? skiffs.skiffs : []), ...pirates.ships.filter((q) => q.state !== 'beaten')] : skiffsOn ? skiffs.skiffs : undefined, runners: runnersNear, trains: piratesOn ? [...trainDiscsNow, ...pirates.ships.filter((q) => q.state === 'beaten').map((q) => ({ x: q.x, z: q.z, vx: 0, vz: 0, r: WRECK_R }))] : trainDiscsNow, dockLevel: (vi) => world?.villages[vi]?.village.docks.length ?? 3, playerDock: world && (kinematic(dock) || dock.phase === 'waiting') && world.villages[dock.vi] ? { village: dock.vi, berths: blockingBerths(world.villages[dock.vi]!.village, dock.slot), queued: dock.phase === 'waiting' } : undefined, storm: stormView() }, dt / subN); stepRidersNow() } // (Q550: the people finding their own way home look at the berths after every step)
   if (skiffsPending) { skiffsPending = false; skiffs = fillSkiffs(SEED, skiffCtx()) }
@@ -3063,7 +3071,7 @@ function stepGlassView(act: Actions): void {
 const battleScale = (): number => (touchWidgets() && touchDom ? touchDom.layout().scale : Math.max(0.5, Math.min(mainCanvasSize.x / 1280, mainCanvasSize.y / 720)))
 const aimLayoutNow = (entries?: readonly StripId[], ships = 2): AimLayout => { const t = touchWidgets() && touchDom ? touchDom.layout() : undefined; return aimLayout(mainCanvasSize.x, mainCanvasSize.y, battleScale(), !!t, 0, entries, ships) }
 /** Q558 S5: the pose the boat is SHOWN in: the sim's, plus the Fury's carry (yaw, pitch, roll) while it lifts the ship; `y` is the shown height (its lift included). The one source for the crew, the lanterns, the cannons, the sail logo and the dinghy / sailboat. */
-const shownPose = (y: number): { x: number; z: number; heading: number; pitch: number; roll: number; y: number } => ({ x: sim.x, z: sim.z, heading: sim.heading + (carry ? carryPoseNow.yaw : 0), pitch: sim.pitch + (carry ? carryPoseNow.pitch : 0), roll: sim.roll + (carry ? carryPoseNow.roll : 0), y })
+const shownPose = (y: number): { x: number; z: number; heading: number; pitch: number; roll: number; y: number } => ({ x: sim.x, z: sim.z, heading: sim.heading + (poseOff()?.yaw ?? 0), pitch: sim.pitch + (poseOff()?.pitch ?? 0), roll: sim.roll + (poseOff()?.roll ?? 0), y })
 const shipPoseNow = (): { x: number; z: number; heading: number; pitch: number; roll: number; y: number } => shownPose(ship.pos3D.y)
 const pirateShipId = (p: Pirate): string => `pir:${p.id}`
 /** The ships' flat poses for the fight's rules. */
@@ -3121,7 +3129,7 @@ function closeAim(): void {
 function endBattle(): void {
   if (fight) { battleView?.end(); playerLogoView?.set(playerLogo); const own = fight.aim?.own ?? fight.show?.own; if (own) { cam.target = ship; cam.yaw = own.yaw; cam.pitch = own.pitch; cam.distance = own.distance } }
   if (persistent && world) clearLossPending(world.seed) // (the loss scene is abandoned with the rest: a stale marker would start a loss out of nowhere after a reload)
-  fight = undefined; fightStarted = false; blackout = undefined; outScene = undefined; freeze.battle = false; sleepTarget = undefined // (review: a sleep cut short by New game / Exit / a scene must not leave its target behind)
+  fight = undefined; fightStarted = false; blackout = undefined; outScene = undefined; dropFall(); freeze.battle = false; sleepTarget = undefined // (review: a sleep cut short by New game / Exit / a scene must not leave its target behind)
 }
 /** Q518 / Q750: the sailboat and the dinghy cannot fight back, but the pirate line's ships still meet the sailboat (and fire on it): the same free-of-docks-and-menus rules as `canFight` without the guns. */
 function canMeet(): boolean {
@@ -3311,6 +3319,56 @@ function wakeUp(): void {
   if (f) { jumpWatch.respawn('player'); dockAt(dock, f); applyDockPose({ ...f.moor, vx: 0, vz: 0 }); dockCam = { yaw: f.moor.heading, pitch: 0.4, distance: dockPole() }; cam.snap() }
   saveRunNow()
 }
+/** Q758: may a rift swallow the ship now? Like `furyOk` (free sailing: no scene, menu, map, dock or train phase in the way) but also in a fight (it ends as if the player left it) and in a race (it ends), and with or without storms. */
+const swallowOk = (): boolean => swallowAllowed({ world: !!world, blackout: !!blackout, outScene: !!outScene, title: titleUp, paused: pause.paused, map: pause.map, quests: questsOpen, kin: shipKin(), vig: !!vig, tour: !!tour, dockBuild: !!dockBuild, boarding: !!boarding, landing: !!landing, cine: anyCine(), menu: anyMenu(), frozen: freeze.frozen, glass: glass.on, glassFly: !!glassFly, dockPhase: dock.phase, trainPhase: trainDock.phase, fightOver: !!fight?.f.over, fightResolving: !!fight?.resolving })
+/** Q758 (Pavel 2026-11-28): the ship went into a rift's lip fast and is swallowed: 1 hull point (never below 1; the dinghy has no hull), a fight ends as a Leave (no loss), a race ends silently, the fall, the black and the card; the wake is at the nearest found village with a built dock (village 0 always counts) or, with none, on the lip. Nothing else is lost, no time passes and the Logbook says nothing. The run is saved at once (the wake berth, the hull reduced). */
+function startSwallow(hit: { x: number; z: number; nx: number; nz: number }): void {
+  if (!world) return
+  if (fight) { const F = fight; endEngage(F.pirate, 'escaped'); savePiratesNow(); playerHull = hullKept(F.f, playerHull); if (persistent) clearFight(world.seed); endBattle() } // (the Leave outcome: the pirate falls back to patrolling; the hull stays as the fight left it)
+  if (race) endRace()
+  endLook(); stopRumble(); rumblePulse(0.7, 1, 600)
+  audio.thump({ gain: TUNING.audio.thump, f0: 70, f1: 30, ms: 500 })
+  const vs = world.villages.map((w, vi) => ({ vi, x: w.village.cx, z: w.village.cz, docks: w.village.docks.length, found: SCENE !== undefined || UTOPIA || discovery.found.includes(vi) }))
+  let vi: number | undefined, f: ReturnType<typeof arrivalFrame>
+  for (const c of wakeCandidates(hit.x, hit.z, vs)) { const fr = arrivalFrame(c); if (fr) { vi = c; f = fr; break } }
+  const sw = swallowHull(playerHull, hasHull(playerVessel))
+  playerHull = sw.hull
+  fall = startFall({ x: sim.x, z: sim.z }, hit, heightAt(SEED, sim.x, sim.z) - sinkNow()) // (from the ship's centre, not the hull's edge: no pop at the start; the contact only gives the way in and the lip's pose)
+  outScene = { s: newOutScene(swallowBeats(vi === undefined ? undefined : world.villages[vi]!.name, sw.hurt), 1), swallow: { vi, slot: f?.slot ?? -1, frame: f, pose: f ? { x: f.moor.x, z: f.moor.z, heading: f.moor.heading } : lipPose(hit, playerHullOf(sim).radius) } }
+  blackout = { t: 0, done: false, loss: true }
+  saveRunNow()
+}
+/** Q758: the fall is over or abandoned (the wake, a new world, a fight ended by another way in): no offsets on the shown ship and the camera back on it. */
+function dropFall(): void {
+  if (!fall) return
+  fall = undefined
+  fallShown.lift = fallShown.pitch = fallShown.roll = fallShown.yaw = 0
+  cam.target = ship
+}
+/** Q758: one tick of the fall (the ship does not sail): the pose along the slide and the drop, the camera held at the rim. */
+function stepFallNow(): void {
+  if (!fall) return
+  stepFall(fall, 1 / 60)
+  const p = fallPose(fall, fallScratch)
+  sim.x = p.x; sim.z = p.z; sim.vx = 0; sim.vz = 0; sim.impact = 0 // (the ship falls, it does not sail: no speed for the wake, the trail, the sound or the traders)
+  fallShown.lift = fall.y0 - p.drop - (heightAt(SEED, sim.x, sim.z) - sinkNow()) // (an absolute height: the ground drops away below it)
+  fallShown.pitch = p.pitch; fallShown.roll = p.roll; fallShown.yaw = 0
+  cam.target = vec3(fall.x0, fall.y0 + 2, fall.z0)
+  jumpWatch.respawn('player')
+}
+/** Q758, under the black: the ship is put at the berth of the village chosen (docked, as the wake after a loss but nothing lost) or, with none, on the lip facing away; the camera goes back to the ship. */
+function wakeFromRift(o: NonNullable<NonNullable<typeof outScene>['swallow']>): void {
+  dropFall()
+  endLook(); resetDock(); sim.vx = 0; sim.vz = 0; sim.impact = 0; sim.rift = undefined
+  jumpWatch.respawn('player')
+  const f = o.frame
+  if (f) { dockAt(dock, f); applyDockPose({ ...f.moor, vx: 0, vz: 0 }); dockCam = { yaw: f.moor.heading, pitch: 0.4, distance: dockPole() } }
+  else { applyDockPose({ ...o.pose, vx: 0, vz: 0 }); cam.yaw = sim.heading } // (on the lip: the camera looks the way the ship faces, away from the rift)
+  ship.pos3D = vec3(sim.x, heightAt(SEED, sim.x, sim.z) - sinkNow(), sim.z); ship.rotation3D = vec3(-sim.pitch, sim.heading + Math.PI, sim.roll)
+  cam.snap()
+  audio.thump({ gain: TUNING.audio.thump * 0.5, f0: 90, f1: 50, ms: 250 })
+  saveRunNow()
+}
 /** Q395: one tick of the outcome scene: the next line (Cross / Enter / E / Space, a tap or click), or all of it (Circle / Backspace, the SKIP button); the loss's wake happens when its black lines are done. */
 function stepOutScene(act: Actions): void {
   const o = outScene!, touch = touchWidgets()
@@ -3320,8 +3378,8 @@ function stepOutScene(act: Actions): void {
   if (skip) uiPlay('select')
   const r = stepOutcome(o.s, 1 / 60, skip)
   clearMessages() // (the scene says it all)
-  if (r.wake) wakeUp()
-  if (r.done) { outScene = undefined; blackout = undefined }
+  if (r.wake) { if (o.swallow) wakeFromRift(o.swallow); else wakeUp() }
+  if (r.done) { const sw = o.swallow; outScene = undefined; blackout = undefined; if (sw?.frame && sw.vi !== undefined && dock.phase === 'docked') { noWelcome = true; onDockEvent({ type: 'docked', vi: sw.vi, slot: sw.slot }); noWelcome = false } } // (Q758: the arrival of a real docking, travellers bound here step off, but never a first visit's welcome)
 }
 /** Q400, under the black of sleeping at a dock: the WHOLE world lives through the night (Pavel, 2026-11-17: "let's keep everything moving, including ships, trains, and pirates"): each frame runs world ticks of TUNING.sleep.step s
  *  (`worldTick`: the traders, skiffs, pirates, trains, villagers, animals, the clock) for up to TUNING.sleep.budgetMs, and the screen stays black until the morning is reached. A test scene's clock does not run, so there it only jumps. */
@@ -5644,6 +5702,10 @@ async function gameInit(): Promise<void> {
     homecoming: () => ({ aboard: [...rescued], home: [...homeList], landing, hint: landHint, villages: (world?.villages ?? []).map((_, vi) => ({ vi, people: agentPeople[vi]?.length ?? 0, agents: agents.villages[vi]?.agents.length ?? 0, ...(villageProgress(SEED, vi, { home: homeList })) })), homes: strandedList.map((s) => s.home), piers: (world?.villages ?? []).map((w) => { const v = w.village, pier = ofKind(v, 'pierEnd')[0], st = pier ? standsOf(v, pier)[0] : undefined; return st ? { x: st.x, y: st.y, z: st.z } : undefined }) }),
     /** For screenshots and checks: the stranded camps, who is aboard, who is boarding, and what Interact would do now. */
     /** The rifts of this scene's seed (Q258), for the screenshots: the widest point of each. */
+    /** Q758: starts the swallow now at the ship's place, as if it had gone into a lip it faces (tools and tests). */
+    swallow: () => { if (fall || outScene) return false; const [fx, fz] = forward(sim.heading); startSwallow({ x: sim.x, z: sim.z, nx: -fx, nz: -fz }); return true },
+    /** Q758: the swallow's state for checks: the fall, the hull, the scene, the dock, where the ship is. */
+    riftFall: () => ({ fall: fall ? { t: fall.t, dur: fall.dur, lift: fallShown.lift } : null, hull: playerHull, scene: outScene?.swallow ? { vi: outScene.swallow.vi, woke: outScene.s.woke !== undefined, i: outScene.s.i, black: sceneBlack(outScene.s), text: outScene.s.beats[outScene.s.i]?.text, sub: outScene.s.beats[outScene.s.i]?.sub } : null, dock: dock.phase, dockVi: dock.vi, x: sim.x, z: sim.z, speed: Math.hypot(sim.vx, sim.vz), villages: world ? world.villages.map((w, vi) => ({ vi, x: w.village.cx, z: w.village.cz, docks: w.village.docks.length })) : [] }),
     rifts: () => getRifts(SEED).map((r) => { const i = r.hw.indexOf(Math.max(...r.hw)); return { x: r.x[i]!, z: r.z[i]!, hw: r.hw[i]!, index: r.index } }),
     /** The Ridge Line (Q260) of this scene's world, for the screenshots: the line's ends and middle, the trains and the passengers' census. */
     trains: () => trainsState ? { trains: trainsState.trains.map((t) => ({ kind: t.kind, x: Math.round(t.x), z: Math.round(t.z), v: Math.round(trainSpeed(t) * 100) / 100, wx: Math.round(t.wx), wz: Math.round(t.wz), plan: t.plan ? t.plan.pts.length / 4 : 0 })), runners: trainsState.runners.map((r) => ({ vi: r.vi, ph: r.ph, x: Math.round(r.x), z: Math.round(r.z), v: Math.round(r.v * 10) / 10 })), census: census(trainsState), clock: Math.round(trainsState.clock) } : undefined,
@@ -6331,8 +6393,10 @@ function gameUpdateBody(): void {
     if (dr.pose) applyDockPose(dr.pose)
     else if (tr.pose) { applyDockPose(tr.pose); if (trainLapse > 0 || tr.events.some((e) => e.type === 'aborted')) jumpWatch.respawn('player') } // (Q639: the catch-up's ship was carried tick by tick; the lapse's end is a declared relocation all the same)
     else if (carry) stepCarryNow(wdt) // (Q558 S5: a Fury has the ship: it does not sail)
+    else if (fall) stepFallNow() // (Q758: a rift has the ship)
     else if (!trainKinematic(trainDock) && !glass.on && !fight?.aim && !fight?.show && !freeze.scene) { const mine = fight ? shipOf(fight.f, 'you:0') : undefined, pm = skillMuls(mine ? mine.skills : crewNow()).speed; sim.speedMul = pm; sim.turnMul = pm; stepShip(sim, vig || dockBuild || dock.phase === 'waiting' ? { steer: 0, gearDelta: 0, brake: 1, boost: 0, throttle: 0 } : fight?.on ? { ...input, throttle: (input.throttle ?? 0) * (shipOf(fight.f, 'you:0') ? sailMulOf(shipOf(fight.f, 'you:0')!) : 1) } : input, windNow(), SEED, 1 / 60, colliders, shipGaleNow()) } // (Q347: during a scene the controls are off and the ship brakes to a stop; Q657 S2: the Pilot sets speedMul / turnMul: the crew's, or in a fight the fight's saved skills, the one source gunnery reads too)
     stepRaceNow(racePrev, input.boost ?? 0, wdt > 0 ? 1 / 60 : 0)
+    { const hit = sim.rift; sim.rift = undefined; if (hit && !fall && swallowOk()) startSwallow(hit) } // Q758: the player's ship that went into a rift's lip fast (an NPC ship never gets here: it bounces)
     if (!carry && wdt > 0 && furyOk()) { const f = furyCoreAt(storms, sim.x, sim.z); if (f && !f.carried && lightningRand(lightning) < pickChance(wdt)) beginCarry(f) } // Q558 S5: the unlucky ship in a Fury's core, once per Fury
     for (const e of dr.events) onDockEvent(e)
     if (world) { const h = takeHail(traffic, world.routes, dock.phase === 'waiting', anyCine() || anyMenu()); if (h) notify(dockText('hail', { village: world.villages[originOf(world.routes[h.route]!, h.leg)]?.name }), 4) } // Q455: a leaving ship the parked boat holds hails once (nothing moves the boat)
@@ -6342,7 +6406,7 @@ function gameUpdateBody(): void {
     holdHintT = Math.max(0, holdHintT - 1 / 60)
     catchBlack = catchBlackStep(catchBlack, trainDock, 1 / 60) // Q639: black before the lapse begins, back after the cut
   }
-  updateSandFish(carry ? 0 : wdt) // (after the ship's step: the school follows where the ship is now)
+  updateSandFish(carry || fall ? 0 : wdt) // (after the ship's step: the school follows where the ship is now)
   simTime += wdt
   fellBroken()
   pickUpLogsNow(dock.phase === 'idle' && !vig && !dockBuild && !fight && !pause.paused && wdt > 0)
@@ -6352,8 +6416,8 @@ function gameUpdateBody(): void {
   const hit = hitPulse(sim.impact, feelT, hitState, haptics.muted)
   if (hit) rumblePulse(hit.strong, hit.weak, hit.ms)
   // The Kenney model faces +Z (hence the +PI yaw), so a positive X rotation tips the bow DOWN: negate the sim's nose-up pitch.
-  ship.rotation3D = vec3(-sim.pitch - (carry ? carryPoseNow.pitch : 0), sim.heading + Math.PI + (carry ? carryPoseNow.yaw : 0), sim.roll + (carry ? carryPoseNow.roll : 0))
-  ship.pos3D = vec3(sim.x, heightAt(SEED, sim.x, sim.z) - sinkNow() + (carry ? carryPoseNow.lift : 0), sim.z) // (Q558 S5: carried by a Fury, the ship hangs in the air and wobbles)
+  ship.rotation3D = vec3(-sim.pitch - (poseOff()?.pitch ?? 0), sim.heading + Math.PI + (poseOff()?.yaw ?? 0), sim.roll + (poseOff()?.roll ?? 0))
+  ship.pos3D = vec3(sim.x, heightAt(SEED, sim.x, sim.z) - sinkNow() + (poseOff()?.lift ?? 0), sim.z) // (Q758: a rift's fall too; Q558 S5: carried by a Fury, the ship hangs in the air and wobbles)
   if (fight && battleView) { const k = battleView.sinkOf('you:0'); ship.pos3D = vec3(sim.x, ship.pos3D.y - k.drop, sim.z); ship.rotation3D = vec3(-sim.pitch + k.pitch, sim.heading + Math.PI, sim.roll + k.roll) } // (a sinking ship drops and tips)
   updateShipLanternsNow(1 / 60)
   updateRaceGatesNow()
@@ -6394,7 +6458,7 @@ function gameUpdateBody(): void {
   shipFx?.update(fv, 1 / 60, windNow())
   lap('fx')
   erodeTrails(trails, wdt, trailWear) // Q438: dust and storms fill the furrows in faster
-  if (!carry && paintTrails(trails, fv, wdt)) trailsDirty = true // (Q558 S5: no furrow under a ship in the air)
+  if (!carry && !fall && paintTrails(trails, fv, wdt)) trailsDirty = true // (Q558 S5: no furrow under a ship in the air)
   if (paintAnimals()) trailsDirty = true
   trailView?.update()
   lap('trails')
