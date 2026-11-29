@@ -16,61 +16,61 @@
 # with *, { or [, a colon followed by a space, a # after a space). The long texts (after >-) never need quotes.
 # A {placeholder} may appear more than once in a line, or not at all; keep its name exactly as it is.
 bookTabNames:
-  quests: "*Quests*"
-  news: "*Log*"
-  almanac: "*Almanac*"
-  photos: "*Photos*"
-  inventory: "*Inventory*"
-  personnel: "*Crew*"
-  purse: "*Purse*"
-  ship: "*Ship*"
-  races: "*Races*"
-  villages: "*Villages*"
+  quests: "Quests"
+  news: "Log"
+  almanac: "Almanac"
+  photos: "Photos"
+  inventory: "Inventory"
+  personnel: "Crew"
+  purse: "Purse"
+  ship: "Ship"
+  races: "Races"
+  villages: "Villages"
 bookText:
-  holdToss: "*toss*"  # the footer's word for holding Cross / Enter on a lumber or supplies row ("hold: toss")
-  inventoryStatus: "*Seats: {s} of {seats} · Hold: {n} of {cap}*"  # people sit in the seats; the hold is for cargo
-  inventoryOver: "*Seats: {s} of {seats} · Hold: {n} of {cap}: over capacity, nothing new fits*"
-  timber: "*Lumber x{n}*"
-  each: "*{size} each*"
-  fromInHold: "*from {village}, in the hold*"
-  spotEmpty: "*empty*"  # a Mate's working spot nobody holds
-  pickBack: "*Back*"
-  pickStatus: "*Who works this spot?*"  # the Crew tab's picker: the travellers aboard who are not working
-  crewStatus: "*Working spots: {n} of {cap}*"
-  eachToss: "*{size} each · hold to toss one*"  # the lumber row's note while there is lumber: holding Cross tosses one load
-  personnelNone: "*Nobody else yet*"
-  from: "*from {village}*"
-  andMoreRows: "*and {n} more*"
-  you: "*you*"
-  missing: "*missing in the desert*"
-  waitingAt: "*waiting at {village}*"
-  riding: "*on a trade ship to {village}*"  # a traveller on a trade ship
-  shipStatusDinghy: "*Your dinghy*"
-  shipStatusSailboat: "*Your sailboat*"
-  shipStatusShip: "*Your sand ship*"
-  shipStatusShipSmall: "*Your small sand ship*"
-  shipStatusShipLarge: "*Your large sand ship*"
-  vessel: "*Vessel*"
-  vesselDinghy: "*Dinghy*"
-  vesselSailboat: "*Sailboat*"
-  vesselShip: "*Sand ship*"
-  vesselShipSmall: "*Small sand ship*"
-  vesselShipLarge: "*Large sand ship*"
-  logo: "*Sail logo*"
-  logoNote: "*{emblem}, {colour}*"
-  speed: "*Top speed*"
-  speedNote: "*{speed} m/s*"
-  speedNoteSkill: "*{speed} m/s · Pilot +{pct} %*"  # the Pilot's bonus, shown only above level 1
-  room: "*Room*"
-  roomNote: "*{n} seats · hold {cap}*"
-  roomNoteSkill: "*{n} seats · hold {cap} (+{x} Engineer)*"  # the crew's Engineer adds hold room
-  roomNoteSkillTouch: "*{n} seats · hold {cap} (+{x} E)*"  # a phone's note: at most 26 characters
-  roomNoSeatsSkillTouch: "*no seats · hold {cap} (+{x} E)*"  # a phone's note: at most 26 characters
-  roomNoSeats: "*no seats · hold {cap}*"
-  roomNoSeatsSkill: "*no seats · hold {cap} (+{x} Engineer)*"
-  hull: "*Hull*"
-  work: "*Working spots*"
-  workNote: "*{n} of {cap}*"  # working spots taken (the captain's, and anyone assigned) of all of them
-dinghyRole: "*Rower*"
-captainRole: "*Captain*"
-mateRole: "*Mate*"
+  holdToss: "toss" # the footer's word for holding Cross / Enter on a lumber or supplies row ("hold: toss")
+  inventoryStatus: "Seats: {s} of {seats} · Hold: {n} of {cap}" # people sit in the seats; the hold is for cargo
+  inventoryOver: "Seats: {s} of {seats} · Hold: {n} of {cap}: over capacity, nothing new fits"
+  timber: "Lumber x{n}"
+  each: "{size} each"
+  fromInHold: "from {village}, in the hold"
+  spotEmpty: "empty" # a Mate's working spot nobody holds
+  pickBack: "Back"
+  pickStatus: "Who works this spot?" # the Crew tab's picker: the travellers aboard who are not working
+  crewStatus: "Working spots: {n} of {cap}"
+  eachToss: "{size} each · hold to toss one" # the lumber row's note while there is lumber: holding Cross tosses one load
+  personnelNone: "Nobody else yet"
+  from: "from {village}"
+  andMoreRows: "and {n} more"
+  you: "you"
+  missing: "missing in the desert"
+  waitingAt: "waiting at {village}"
+  riding: "on a trade ship to {village}" # a traveller on a trade ship
+  shipStatusDinghy: "Your dinghy"
+  shipStatusSailboat: "Your sailboat"
+  shipStatusShip: "Your sand ship"
+  shipStatusShipSmall: "Your small sand ship"
+  shipStatusShipLarge: "Your large sand ship"
+  vessel: "Vessel"
+  vesselDinghy: "Dinghy"
+  vesselSailboat: "Sailboat"
+  vesselShip: "Sand ship"
+  vesselShipSmall: "Small sand ship"
+  vesselShipLarge: "Large sand ship"
+  logo: "Sail logo"
+  logoNote: "{emblem}, {colour}"
+  speed: "Top speed"
+  speedNote: "{speed} m/s"
+  speedNoteSkill: "{speed} m/s · Pilot +{pct} %" # the Pilot's bonus, shown only above level 1
+  room: "Room"
+  roomNote: "{n} seats · hold {cap}"
+  roomNoteSkill: "{n} seats · hold {cap} (+{x} Engineer)" # the crew's Engineer adds hold room
+  roomNoteSkillTouch: "{n} seats · hold {cap} (+{x} E)" # a phone's note: at most 26 characters
+  roomNoSeatsSkillTouch: "no seats · hold {cap} (+{x} E)" # a phone's note: at most 26 characters
+  roomNoSeats: "no seats · hold {cap}"
+  roomNoSeatsSkill: "no seats · hold {cap} (+{x} Engineer)"
+  hull: "Hull"
+  work: "Working spots"
+  workNote: "{n} of {cap}" # working spots taken (the captain's, and anyone assigned) of all of them
+dinghyRole: "Rower"
+captainRole: "Captain"
+mateRole: "Mate"

@@ -5,7 +5,7 @@ import { DEFAULT_SETTINGS, clampStrength, clampVolume, decodeSettings, encodeSet
 import { DEVICE_MODES, MENU_ITEMS, TOUCH_MENU_ITEMS, VALUE_ROWS, shownControls, shownFamily, menuItems, newMenu, soundRows, stepCount, stepIndex, stepMenu, stepStates, tabOf, type MenuInput, type MenuItem, type MenuState } from '../src/sim/pauseMenu.ts'
 import { menuLabel, menuValue } from '../src/ui/pauseMenu.ts'
 import { INSTRUMENT_ORDER, MUSIC_AREAS } from '../src/sim/musicArea.ts'
-import { MUSIC_INSTRUMENT_TEXT } from '../src/content/about.ts'
+import { MUSIC_AREA_NAME, MUSIC_INSTRUMENT_MENU, MUSIC_INSTRUMENT_TEXT } from '../src/content/about.ts'
 
 describe('settings', () => {
   it('defaults: rumble at 100 %, invert look on, controls panel shown', () => {
@@ -338,8 +338,8 @@ describe('sound settings (Q195)', () => {
     expect(DEFAULT_SETTINGS.musicRegions.dunes).toBe('harp') // (the default object is never changed in place)
     expect(step('musicForest', { adjust: 1 }).musicRegions.forest).toBe('strings') // (oboe -> strings, Q778)
     expect(step('musicForest', { adjust: 1 }, { ...DEFAULT_SETTINGS, musicRegions: { ...DEFAULT_SETTINGS.musicRegions, forest: 'harpsichord' } }).musicRegions.forest).toBe('piano') // (wraps)
-    expect(menuValue('musicInstrument', DEFAULT_SETTINGS, undefined, false)).toBe('By region'); expect(menuValue('musicInstrument', one, undefined, false)).toBe('Oboe')
-    expect(menuValue('musicGreen', DEFAULT_SETTINGS, undefined, false)).toBe('Flute'); expect(menuLabel('musicGreen')).toBe('Green land'); expect(menuLabel('musicInstrument')).toBe('Instrument')
+    expect(menuValue('musicInstrument', DEFAULT_SETTINGS, undefined, false)).toBe(MUSIC_INSTRUMENT_MENU.regions); expect(menuValue('musicInstrument', one, undefined, false)).toBe(MUSIC_INSTRUMENT_TEXT.oboe)
+    expect(menuValue('musicGreen', DEFAULT_SETTINGS, undefined, false)).toBe(MUSIC_INSTRUMENT_TEXT.flute); expect(menuLabel('musicGreen')).toBe(MUSIC_AREA_NAME.green); expect(menuLabel('musicInstrument')).toBe(MUSIC_INSTRUMENT_MENU.row)
     expect(stepCount('musicInstrument')).toBe(25); expect(stepCount('musicBadlands')).toBe(24); expect(stepIndex('musicBadlands', DEFAULT_SETTINGS, at('musicBadlands'))).toBe(2)
     expect(stepStates('musicFlats', DEFAULT_SETTINGS, at('musicFlats')).map((x) => x.s.musicRegions.flats)).toEqual([...INSTRUMENT_ORDER])
     // Q778: 24 instruments: each has a label (short, so the value column holds it on the phone too), and every one shows as a region's value and as the single choice

@@ -2416,7 +2416,7 @@ function unlockAlmanac(id: AlmanacId, notice = false): void {
   saveAlmanacNow()
   if (notice && (!SCENE || SCENE.almanac)) almanacPending.push(id)
 }
-/** Q547: when nothing else is up (no cinematic, scene, fight, menu but the village / train menu, conversation), ONE message for the newest unlock waiting ("Almanac: new entry: ..."); the older ones wait in the list as 'new'. Opening the Logbook while it shows opens that entry (openQuests). */
+/** Q547: when nothing else is up (no cinematic, scene, fight, menu but the village / train menu, conversation), ONE message for the newest unlock waiting ("Almanac, new entry: ..."); the older ones wait in the list as 'new'. Opening the Logbook while it shows opens that entry (openQuests). */
 function stepAlmanacNotice(): void {
   if (!almanacPending.length || !world || glass.on || sight || tour || sightWant || tourWant !== undefined || anyCine() || fight || questsOpen || pause.paused || pause.map || titleUp || talk || blackout || outScene || boarding || landing || introPending || anyMenu()) return // (Q544 review: not over the village list or the train menu either: e.g. skiffs seen during the intro would pop up over the dial; it waits until you sail)
   if (almanacNotice && noticeShowing(msgs, almanacNotice.msg)) return // (one notice at a time: the next waits for this one to go)

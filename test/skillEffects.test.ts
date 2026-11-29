@@ -1,5 +1,6 @@
 // Q657 S2 (Pavel 2026-11-24): what the skills DO: Pilot (speed, acceleration, turning), Fighter (hit, Hail, the hand-over), Trader (income), Engineer (cargo, repairs), the working Mates' cut, and how the Crew tab shows them.
 import { describe, expect, it } from 'vitest'
+import { bookText } from '../src/content/book.ts'
 import { BASE_SKILLS, cutOf, engineerCargo, fighterHailBonus, fighterHitBonus, handOverMul, haggledCut, incomeFx, personSkills, repairPointPrice, traderMul, type SkillSet } from '../src/sim/skills.ts'
 import { decodePurse, earn, emptyPurse, encodePurse, repairQuote, yieldCoins, yieldShareOf } from '../src/sim/purse.ts'
 import { hailChance, hitChance } from '../src/sim/fightRules.ts'
@@ -121,7 +122,7 @@ describe('the Crew tab', () => {
   })
   it('the picker names a traveller\'s first trait after the village', () => {
     const rows = bookInfoRows('personnel', info({ travellers: folk, mates: [], crewPick: 0 }))
-    expect(rows.find((r) => r.id === 'pick:7')!.note).toBe('from Dune · Haggler'); expect(rows.find((r) => r.id === 'pick:8')!.note).toBe('from Bay · Greenhorn')
+    expect(rows.find((r) => r.id === 'pick:7')!.note).toBe(`${bookText('from', { village: 'Dune' })} · Haggler`); expect(rows.find((r) => r.id === 'pick:8')!.note).toBe(`${bookText('from', { village: 'Bay' })} · Greenhorn`)
   })
   it('the Skills screen shows the crew\'s level and who it is from (a Mate who beats you)', () => {
     const breakdown = crewBreakdown([{ who: 'you', name: 'You', skills: S(2, 1, 1, 1) }, { who: 'mate', name: 'Ada', skills: S(1, 1, 4, 1) }])

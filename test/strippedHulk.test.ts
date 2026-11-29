@@ -10,6 +10,7 @@ import { OUTCOME_ONGOING } from '../src/sim/shotReport.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 import { getWorld } from '../src/sim/world.ts'
 import { winBeats } from '../src/sim/outcomeScene.ts'
+import { shotWords } from '../src/content/battle.ts'
 
 const w = getWorld(1), K = TUNING.pirates
 const band = () => { const st = spawnPirates(1, w.routes); return { st, p: st.ships.find((q) => !q.leg)! } }
@@ -104,6 +105,6 @@ describe('an escape ends the fight\'s News entry', () => {
     expect(end).toBeDefined()
     const outcome = OUTCOME_IDS.indexOf(outcomeId((end as { outcome: Parameters<typeof outcomeId>[0] }).outcome))
     expect(outcome).toBe(5); expect(outcome).not.toBe(OUTCOME_ONGOING)
-    expect(eventLine({ kind: 'fight', v: 0, n: outcome }, ['Sandhaven'])).toBe('Fight near Sandhaven: you escaped')
+    expect(eventLine({ kind: 'fight', v: 0, n: outcome }, ['Sandhaven'])).toBe(shotWords('fightGroup', { village: 'Sandhaven', outcome: shotWords('out5') }))
   })
 })

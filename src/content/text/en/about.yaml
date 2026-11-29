@@ -82,25 +82,25 @@ musicInstrument:
   choir: Choir
   flute: Flute
   oboe: Oboe
-  strings: "*Strings*"
-  violin: "*Violin*"
-  cello: "*Cello*"
-  pizzicato: "*Pizzicato*"
-  guitar: "*Guitar*"
-  sitar: "*Sitar*"
-  panflute: "*Pan flute*"
-  ocarina: "*Ocarina*"
-  kalimba: "*Kalimba*"
-  accordion: "*Accordion*"
-  clarinet: "*Clarinet*"
-  bassoon: "*Bassoon*"
-  horn: "*Horn*"
-  recorder: "*Recorder*"
-  celesta: "*Celesta*"
-  musicbox: "*Music box*"
-  vibraphone: "*Vibraphone*"
-  marimba: "*Marimba*"
-  harpsichord: "*Harpsichord*"
+  strings: "Strings"
+  violin: "Violin"
+  cello: "Cello"
+  pizzicato: "Pizzicato"
+  guitar: "Guitar"
+  sitar: "Sitar"
+  panflute: "Pan flute"
+  ocarina: "Ocarina"
+  kalimba: "Kalimba"
+  accordion: "Accordion"
+  clarinet: "Clarinet"
+  bassoon: "Bassoon"
+  horn: "Horn"
+  recorder: "Recorder"
+  celesta: "Celesta"
+  musicbox: "Music box"
+  vibraphone: "Vibraphone"
+  marimba: "Marimba"
+  harpsichord: "Harpsichord"
 musicArea:
   dunes: Dunes
   flats: Flats
@@ -124,7 +124,7 @@ about:
       Gondellied; Schubert, Impromptu D 899 No. 3. Public domain; Mutopia Project scores by Stelios Samelis,
       Chris Sawer, Stjepan Brbot and Ph. Raynaud.
     - "3D models, button glyphs, menu art, icons, and menu sounds: Kenney (kenney.nl), CC0."
-    - "Controller drawings: \"Controller style 1, 3 and 5\" by xUMR (OpenGameArt), CC BY 4.0."
+    - 'Controller drawings: "Controller style 1, 3 and 5" by xUMR (OpenGameArt), CC BY 4.0.'
     - "Engine: LittleJS by Frank Force (MIT)."
     - >-
       Mendelssohn, Venetian Boat Song Op. 19 No. 6: score by Ryan Prince, Mutopia Project, CC BY 3.0. Piano:
@@ -142,7 +142,7 @@ about:
     - >-
       Live music: spessasynth by spessasus (github.com/spessasus/spessasynth_lib), Apache License 2.0.
     - >-
-      *The instruments other than the piano* (the music changes instrument by area): FluidR3_GM soundfont,
+      The instruments other than the piano (the music changes instrument by area): FluidR3_GM soundfont,
       Copyright 2000-2002, 2008 Frank Wen, 2008 Toby Smithe, MIT License.
   source: Source code
   diary: What's new

@@ -18,6 +18,7 @@ import { holdCap } from '../src/sim/hold.ts'
 import { SKILLS_TEXT, repairMention, SKILL_MENTION_TEXT, hireRaiseSentence, skillSay } from '../src/content/skills.ts'
 import { crewBreakdown } from '../src/sim/skillView.ts'
 import { COIN } from '../src/content/money.ts'
+import { bookText } from '../src/content/book.ts'
 import { mulberry32 } from '../src/sim/rng.ts'
 import type { VillageInfo } from '../src/sim/villageMenu.ts'
 
@@ -141,15 +142,15 @@ describe('the dock, store and Ship tab (slice 4)', () => {
   })
   it('the Ship tab names the Pilot\'s share of the top speed and the Engineer\'s extra room, only above their levels', () => {
     const b: BookInfo = { vessel: 'ship', timber: 0, holdCap: 12, travellers: [], logo: { icon: 'crown_a', colour: 'crimson' }, topSpeed: 28, crew: S(1, 1, 1, 1) }, row = (x: Partial<BookInfo>, id: string) => bookInfoRows('ship', { ...b, ...x }).find((r) => r.id === id)!.note
-    expect(row({}, 'speed')).toBe('28 m/s'); expect(row({}, 'room')).toBe('8 seats · hold 12')
+    expect(row({}, 'speed')).toBe(bookText('speedNote', { speed: 28 })); expect(row({}, 'room')).toBe(bookText('roomNote', { n: 8, cap: 12 }))
     const pct = skillEffects('pilot', 3, { vessel: 'ship' }).find((e) => e.id === 'pilotSpeed')!.v.pct
-    expect(row({ crew: S(3, 1, 1, 1) }, 'speed')).toBe(`28 m/s · Pilot +${pct} %`)
-    expect(engineerCargo({ engineer: 4 })).toBe(1); expect(row({ crew: S(1, 1, 1, 4) }, 'room')).toBe('8 seats · hold 12 (+1 Engineer)')
-    expect(row({ crew: S(1, 1, 1, 3) }, 'room')).toBe('8 seats · hold 12')
+    expect(row({ crew: S(3, 1, 1, 1) }, 'speed')).toBe(bookText('speedNoteSkill', { speed: 28, pct }))
+    expect(engineerCargo({ engineer: 4 })).toBe(1); expect(row({ crew: S(1, 1, 1, 4) }, 'room')).toBe(bookText('roomNoteSkill', { n: 8, cap: 12, x: 1 }))
+    expect(row({ crew: S(1, 1, 1, 3) }, 'room')).toBe(bookText('roomNote', { n: 8, cap: 12 }))
   })
   it('the dinghy has no hold, so the Engineer adds no room there; a phone\'s Room note is at most 26 characters on every ship', () => {
     const b: BookInfo = { vessel: 'dinghy', timber: 0, holdCap: 0, travellers: [], logo: { icon: 'crown_a', colour: 'crimson' }, topSpeed: 9, crew: S(1, 1, 1, 5) }
-    expect(bookInfoRows('ship', b).find((r) => r.id === 'room')!.note).toBe('no seats · hold 0')
+    expect(bookInfoRows('ship', b).find((r) => r.id === 'room')!.note).toBe(bookText('roomNoSeats', { cap: 0 }))
     for (const vessel of ['sailboat', 'shipSmall', 'ship', 'shipLarge'] as const) for (const touch of [false, true]) {
       const cap = holdCap(vessel, 1), n = bookInfoRows('ship', { ...b, vessel, holdCap: cap, touch, crew: S(1, 1, 1, 4) }).find((r) => r.id === 'room')!.note!
       expect(n).toContain('+1'); if (touch) expect(n.length, n).toBeLessThanOrEqual(26)

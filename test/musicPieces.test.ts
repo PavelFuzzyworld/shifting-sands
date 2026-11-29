@@ -1,7 +1,7 @@
 // The Music tab's piece list (Pavel, 2026-11-18; on the Sound tab before Q735): the playlist with pieces switched off, the saved off-set, the rows, Select all / Deselect all.
 import { describe, expect, it } from 'vitest'
 import { decodeMusicResume, encodeMusicResume, nextEnabledTrack } from '../src/audio/mix.ts'
-import { TRACKS } from '../src/content/about.ts'
+import { MUSIC_MENU_TEXT, TRACKS } from '../src/content/about.ts'
 import { DEFAULT_SETTINGS, decodeSettings, encodeSettings } from '../src/settings.ts'
 import { MENU_TABS, layoutRows, maxTabRows, menuItems, followScroll, layoutTail, menuBounds, menuLayout, menuPanel, menuSpareRect, menuPick, menuRow, newMenu, showPieces, stepMenu, trackItem, type MenuInput, type MenuItem } from '../src/sim/pauseMenu.ts'
 import { rowKind } from '../src/sim/pauseMenuRows.ts'
@@ -91,12 +91,12 @@ describe('toggling pieces', () => {
     expect(press(trackItem(k)).musicOn).toBe(true) // (the Music row is untouched)
   })
   it('Select all / Deselect all: any piece off turns all on, else all off; the label says which', () => {
-    expect(menuValue('musicAll', DEFAULT_SETTINGS, undefined, false)).toBe('Deselect all')
+    expect(menuValue('musicAll', DEFAULT_SETTINGS, undefined, false)).toBe(MUSIC_MENU_TEXT.deselectAll)
     const all = press('musicAll')
     expect(all.musicOff).toEqual(stems)
-    expect(menuValue('musicAll', all, undefined, false)).toBe('Select all')
+    expect(menuValue('musicAll', all, undefined, false)).toBe(MUSIC_MENU_TEXT.selectAll)
     const some = { ...DEFAULT_SETTINGS, musicOff: [stems[2]!] }
-    expect(menuValue('musicAll', some, undefined, false)).toBe('Select all')
+    expect(menuValue('musicAll', some, undefined, false)).toBe(MUSIC_MENU_TEXT.selectAll)
     expect(press('musicAll', some).musicOff).toEqual([])
     expect(press('musicAll', all).musicOff).toEqual([])
   })

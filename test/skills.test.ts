@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { BASE_SKILLS, SKILL_IDS, addPoint, crewSkills, cutOf, decodeSkills, effectiveSkills, encodeSkills, haggledCut, personSkills, pointsLeft, pointsSpent, skillsKey, traitsOf, type SkillSet } from '../src/sim/skills.ts'
 import { BOOK_RESPEC_ROW, BOOK_SKILL_ADD_ROW, BOOK_SKILL_ROW, bookInfoRows, bookInfoStatus, canAddPoint, crewAfterPoint, skillPageLines, type BookInfo } from '../src/sim/book.ts'
 import { TUNING } from '../src/sim/tuning.ts'
+import { CAPTAIN_ROLE } from '../src/content/book.ts'
 import { TRAIT_NAMES, SKILL_NAMES, skillEffectText } from '../src/content/skills.ts'
 import { almanacPages } from '../src/sim/almanac.ts'
 import { crewBreakdown, skillEffects } from '../src/sim/skillView.ts'
@@ -91,7 +92,7 @@ describe('the save', () => {
 describe('the Logbook\'s Crew tab', () => {
   it('the Captain row opens the Skills screen: it says the points left, then the crew\'s skills on one line', () => {
     const cap = (s: SkillSet) => bookInfoRows('personnel', info({ skills: s })).find((r) => r.id === 'crew:0')!
-    expect(cap(BASE_SKILLS)).toMatchObject({ label: 'Captain', note: '6 points to spend', enabled: true })
+    expect(cap(BASE_SKILLS)).toMatchObject({ label: CAPTAIN_ROLE, note: '6 points to spend', enabled: true })
     expect(cap(S(2, 2, 2, 2)).note).toBe('2 points to spend')
     expect(cap(S(5, 1, 2, 1)).note).toBe('1 point to spend')
     expect(cap(S(5, 2, 2, 1)).note).toBe('P5 F2 T2 E1')

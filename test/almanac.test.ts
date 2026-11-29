@@ -13,10 +13,9 @@ const some = (u: string[], n: string[] = []): AlmanacState => ({ unlocked: u as 
 const measureFake = (size: number) => (s: string): number => s.length * size * 0.55
 
 describe('entries and their save', () => {
-  it('every id has a title (up to 22 characters) and a text of a few short paragraphs; the pirates entry says sailboats are ignored', () => {
-    for (const id of ALMANAC_ORDER) { const e = ALMANAC_TEXT[id]; expect(e.title.length, id).toBeGreaterThan(0); expect(e.title.length, id).toBeLessThanOrEqual(22); expect(e.text.length, id).toBeGreaterThan(150); expect(e.text.length, id).toBeLessThan(500) }
+  it('every id has a title (up to 22 characters) and a text (under 500 characters); the words themselves are Pavel\'s (Q776), so no test pins them', () => {
+    for (const id of ALMANAC_ORDER) { const e = ALMANAC_TEXT[id]; expect(e.title.length, id).toBeGreaterThan(0); expect(e.title.length, id).toBeLessThanOrEqual(22); expect(e.text.trim().length, id).toBeGreaterThan(0); expect(e.text.length, id).toBeLessThan(500) }
     expect(Object.keys(ALMANAC_TEXT).sort()).toEqual([...ALMANAC_ORDER].sort())
-    expect(ALMANAC_TEXT.pirates.text).toMatch(/ignore .*sailboat/i)
   })
   it('unlock is idempotent: the first time returns the new state (unread), a repeat returns undefined', () => {
     const a = unlock(emptyAlmanac(), 'cats')!
@@ -52,8 +51,8 @@ describe('the list', () => {
   it('shows only the unlocked entries in ALMANAC_ORDER, an unread one noted "new" (no Close row, Q696)', () => {
     const s = some(['finds', 'villages', 'trains'], ['trains'])
     const { rows } = almanacRows(s)
-    expect(rows.map((r) => r.label)).toEqual(['Villages', 'Trains', 'Finds in the sand'])
-    expect(rows.map((r) => r.note)).toEqual([undefined, 'new', undefined])
+    expect(rows.map((r) => r.label)).toEqual([ALMANAC_TEXT.villages.title, ALMANAC_TEXT.trains.title, ALMANAC_TEXT.finds.title])
+    expect(rows.map((r) => r.note)).toEqual([undefined, almanacText('new'), undefined])
     expect(rows.map((r) => r.entry)).toEqual(['villages', 'trains', 'finds'])
     expect(rows.every((r) => r.enabled)).toBe(true)
     expect(almanacRows(emptyAlmanac()).rows.map((r) => r.kind)).toEqual(['none']) // (nothing found: one greyed row, never zero rows)
@@ -66,8 +65,8 @@ describe('the list', () => {
     expect(almanacRows(emptyAlmanac()).rows.map((r) => [r.id, r.enabled])).toEqual([['empty', false]])
   })
   it('the status line counts the entries found', () => {
-    expect(almanacStatus(some(['villages', 'cats']))).toBe(`Entries found: 2 of ${ALMANAC_ORDER.length}`)
-    expect(almanacText('statusEntry', { title: 'Trains', n: 1, of: 2 })).toBe('Trains (1/2)')
+    expect(almanacStatus(some(['villages', 'cats']))).toBe(almanacText('status', { n: 2, of: ALMANAC_ORDER.length }))
+    expect(almanacText('statusEntry', { title: ALMANAC_TEXT.trains.title, n: 1, of: 2 })).toBe(`${ALMANAC_TEXT.trains.title} (1/2)`)
   })
 })
 
@@ -178,8 +177,9 @@ describe('the notice (Q547)', () => {
     expect(noticeShowing(crowded, nid)).toBe(false) // (pushed out of the stack)
   })
   it('the notice text names the entry and the button', () => {
-    expect(almanacText('notice', { title: 'Big cats', button: 'Q' })).toBe('Almanac: new entry: Big cats. Open with Q')
-    expect(almanacText('noticeTouch', { title: 'Big cats' })).toBe('New in the Almanac: Big cats') // (touch: the short one)
+    const n = almanacText('notice', { title: 'Big cats', button: 'Q' }), t = almanacText('noticeTouch', { title: 'Big cats' })
+    expect(n).toContain('Big cats'); expect(n).toContain('Q'); expect(n).not.toMatch(/[{}]/)
+    expect(t).toContain('Big cats'); expect(t).not.toMatch(/[{}]/) // (touch: the short one, no button: it is on screen)
   })
 })
 

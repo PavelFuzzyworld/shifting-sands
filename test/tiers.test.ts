@@ -4,6 +4,7 @@ import { sailsOfHull, speedMul } from '../src/sim/battle.ts'
 import { decodeFightState, encodeFight, newDuel, playerShip, shipOf } from '../src/sim/fight.ts'
 import { hullsAfter } from '../src/sim/fightSave.ts'
 import { bookInfoRows, type BookInfo } from '../src/sim/book.ts'
+import { bookText, CAPTAIN_ROLE, MATE_ROLE, DINGHY_ROLE } from '../src/content/book.ts'
 import { clampHull, hullMax, needsRepair } from '../src/sim/encounter.ts'
 import { joinedCrew, strandedSites } from '../src/sim/stranded.ts'
 import { hullOf } from '../src/sim/collision.ts'
@@ -204,10 +205,10 @@ describe('review fixes (Q497 1T)', () => {
   it('Q608 / Q636: the Crew tab lists the captain (you) and one Mate row per working spot (1 on the small ship, 3 on the large); the sailboat has 1, the dinghy none', () => {
     const b = (vessel: BookInfo['vessel']): BookInfo => ({ vessel, timber: 0, holdCap: 10, travellers: [], logo: { icon: 'crown_a', colour: 'crimson' }, topSpeed: 17 })
     const rows = (v: BookInfo['vessel']) => bookInfoRows('personnel', b(v))
-    expect(rows('shipSmall').map((r) => [r.id, r.label, r.note])).toEqual([['crew:0', 'Captain', 'you'], ['spot:0', 'Mate', 'empty']])
+    expect(rows('shipSmall').map((r) => [r.id, r.label, r.note])).toEqual([['crew:0', CAPTAIN_ROLE, bookText('you')], ['spot:0', MATE_ROLE, bookText('spotEmpty')]])
     expect(rows('shipLarge').map((r) => r.note)).toEqual(['you', 'empty', 'empty', 'empty'])
     expect(rows('sailboat').map((r) => r.note)).toEqual(['you', 'empty'])
-    expect(rows('dinghy').map((r) => r.label)).toEqual(['Rower'])
+    expect(rows('dinghy').map((r) => r.label)).toEqual([DINGHY_ROLE])
   })
 })
 

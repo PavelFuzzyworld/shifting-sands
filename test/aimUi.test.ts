@@ -6,6 +6,7 @@ import { NO_INPUT, choiceOf, entryAction, entryState, holdShare, newAimUi, norma
 import { newHoldList } from '../src/sim/holdList.ts'
 import { act, newDuel, newFight, pirateShip, playerShip, shipOf, stepFight, type Fight, type Poses } from '../src/sim/fight.ts'
 import { TUNING } from '../src/sim/tuning.ts'
+import { battleText } from '../src/content/battle.ts'
 import type { Part } from '../src/sim/battle.ts'
 
 const P: Poses = { 'you:0': { x: 0, z: 0, heading: 0 }, 'pir:0': { x: 30, z: 0, heading: 0 }, 'pir:1': { x: 38, z: 14, heading: 0 } }
@@ -272,11 +273,11 @@ describe('Q591 slice 5: the strip as menu rows', () => {
     const rows = stripRows(c, ui)
     expect(rows.map((r) => r.id)).toEqual(stripOf(f, 'you:0'))
     expect(rows.every((r) => r.choose === 'hold')).toBe(true)
-    expect(rows.slice(1, 3)).toMatchObject([{ id: 'defence', label: 'Defence', value: { text: 'Brace' } }, { id: 'interact', label: 'Interact', value: { text: 'Hail' } }])
-    expect(rows[0]).toMatchObject({ id: 'cannons', value: { text: 'Round shot' } })
+    expect(rows.slice(1, 3)).toMatchObject([{ id: 'defence', label: battleText('defence'), value: { text: battleText('brace') } }, { id: 'interact', label: battleText('interact'), value: { text: battleText('hail') } }])
+    expect(rows[0]).toMatchObject({ id: 'cannons', value: { text: battleText('ammoRound') } })
     expect(rows.at(-1)).toMatchObject({ id: 'leave', back: true, enabled: true })
     for (const r of rows) expect(r.enabled, r.id).toBe(rowEnabled(c, ui, r.id as never))
-    ui.ammo = 'chain'; expect(stripRows(c, ui)[0]!.value!.text).not.toBe('Round shot')
+    ui.ammo = 'chain'; expect(stripRows(c, ui)[0]!.value!.text).not.toBe(battleText('ammoRound'))
   })
 })
 
@@ -339,7 +340,7 @@ describe('Q637: Defence and Interact are value rows (Pavel 2026-11-22/23: \"hail
   })
   it('the row text is the chosen choice; the description is the chosen choice\'s (Brace / Patch / Hail / Yield)', () => {
     const { c, ui } = setup(); ui.defence = 'patch'; ui.interact = 'yield'
-    expect(stripRows(c, ui).filter((r) => r.value).map((r) => r.value!.text)).toEqual(['Round shot', 'Patch', 'Yield'])
+    expect(stripRows(c, ui).filter((r) => r.value).map((r) => r.value!.text)).toEqual([battleText('ammoRound'), battleText('patch'), battleText('yield')]) // (the words are Pavel's: compare by id, Q776)
   })
   it('a changed choice drops the hold and latches it: a ring filling on Brace cannot finish as Patch (release, then a full new hold)', () => {
     const { f, c, ui } = setup(); shipOf(f, 'you:0')!.stats.hull = 4; ui.entry = 'defence'

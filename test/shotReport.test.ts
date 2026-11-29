@@ -4,6 +4,7 @@ import { act, newDuel, shipOf, stepFight, type Fight, type FightEvent, type Pose
 import { decodeEventLog, encodeEventLog, eventLine, eventRows, groupLines, type LogEvent } from '../src/sim/eventLog.ts'
 import { EFFECT_BITS, GROUP_ITEMS_MAX, OUTCOME_ONGOING, VOLLEY_WINDOW, groupAddAct, groupAddShot, newGroup, packGroup, unpackGroup, type FightGroup, actText, addLanded, newVolleys, packReport, reportOfShot, shotText, takeVolleys, unpackReport, mergeReports, type ShotReport } from '../src/sim/shotReport.ts'
 import type { Shot } from '../src/sim/fightRules.ts'
+import { shotWords as W } from '../src/content/battle.ts'
 
 const side: Poses = { 'you:0': { x: 0, z: 0, heading: 0 }, 'pir:0': { x: 30, z: 0, heading: 0 } }
 type PartName = 'hull' | 'sails' | 'gun' | 'crew'
@@ -24,37 +25,39 @@ describe('the landed event carries the numbers', () => {
     const { e, f } = landed('hull', { hit: true }), t = shipOf(f, 'pir:0')!.stats
     expect(e.before).toBe(10); expect(e.after).toBe(t.hull); expect(e.before - e.after).toBe(e.shot.damage); expect(e.moraleLost).toBe(1)
     const r = reportOfShot(e.shot, 'you', e.before, e.after, e.moraleLost)
-    expect(shotText(r)).toMatch(new RegExp(`^(Hit|Heavy hit)! Their hull -${e.shot.damage} \\(10 → ${t.hull}\\)`))
+    const fill = (lead: 'leadYou' | 'leadYouCrit') => W('youHit', { lead: W(lead), part: W('partHull'), d: e.shot.damage, a: 10, b: t.hull })
+    expect([fill('leadYou'), fill('leadYouCrit')]).toContain(shotText(r))
   })
   it('a sail hit: the sails\' points drop; a crew hit: one crew, morale', () => {
-    const s = landed('sails', { hit: true }); expect(s.e.before - s.e.after).toBeGreaterThan(0); expect(shotText(reportOfShot(s.e.shot, 'you', s.e.before, s.e.after, s.e.moraleLost))).toMatch(/Their sails -1 \(4 → 3\)/)
-    const c = landed('crew', { hit: true }); expect([c.e.before, c.e.after, c.e.moraleLost]).toEqual([3, 2, 2]); expect(shotText(reportOfShot(c.e.shot, 'you', 3, 2, 2))).toBe('Hit! Their crew -1 (3 → 2), morale -2')
-    const g = landed('gun', { hit: true }); expect([g.e.before, g.e.after]).toEqual([2, 1]); expect(shotText(reportOfShot(g.e.shot, 'you', 2, 1, 0))).toBe('Hit! Their guns -1 (2 → 1)')
+    const s = landed('sails', { hit: true }); expect(s.e.before - s.e.after).toBeGreaterThan(0); expect(shotText(reportOfShot(s.e.shot, 'you', s.e.before, s.e.after, s.e.moraleLost))).toBe(W('youHit', { lead: W('leadYou'), part: W('partSails'), d: 1, a: 4, b: 3 }))
+    const c = landed('crew', { hit: true }); expect([c.e.before, c.e.after, c.e.moraleLost]).toEqual([3, 2, 2]); expect(shotText(reportOfShot(c.e.shot, 'you', 3, 2, 2))).toBe(W('youHit', { lead: W('leadYou'), part: W('partCrew'), d: 1, a: 3, b: 2 }) + W('moraleLost', { m: 2 }))
+    const g = landed('gun', { hit: true }); expect([g.e.before, g.e.after]).toEqual([2, 1]); expect(shotText(reportOfShot(g.e.shot, 'you', 2, 1, 0))).toBe(W('youHit', { lead: W('leadYou'), part: W('partGun'), d: 1, a: 2, b: 1 }))
   })
   it('a miss changes nothing', () => {
-    const m = landed('hull', { hit: false }); expect(m.e.before).toBe(m.e.after); expect(shotText(reportOfShot(m.e.shot, 'you', m.e.before, m.e.after, 0))).toBe('Missed their hull')
+    const m = landed('hull', { hit: false }); expect(m.e.before).toBe(m.e.after); expect(shotText(reportOfShot(m.e.shot, 'you', m.e.before, m.e.after, 0))).toBe(W('youMiss', { part: W('partHull') }))
   })
 })
 
 describe('the words', () => {
   it('each side, miss, hit, heavy hit, volley, sail gone, fire', () => {
-    expect(shotText(rep({ hits: 0, after: 10 }))).toBe('Missed their hull')
-    expect(shotText(rep({ by: 'them', hits: 0, part: 'sails', after: 10 }))).toBe('They missed your sails')
-    expect(shotText(rep({ balls: 3, hits: 0, after: 10 }))).toBe('All 3 shots missed their hull')
-    expect(shotText(rep({ by: 'them', balls: 2, hits: 0, after: 10 }))).toBe('All 2 of their shots missed')
-    expect(shotText(rep())).toBe('Hit! Their hull -3 (10 → 7)')
-    expect(shotText(rep({ crits: 1, before: 7, after: 2 }))).toBe('Heavy hit! Their hull -5 (7 → 2)')
-    expect(shotText(rep({ by: 'them', before: 12, after: 9 }))).toBe('They hit your hull -3 (12 → 9)')
-    expect(shotText(rep({ by: 'them', crits: 1, before: 12, after: 7 }))).toBe('They hit your hull hard -5 (12 → 7)')
-    expect(shotText(rep({ balls: 3, hits: 2, before: 10, after: 5 }))).toBe('Hit 2 of 3! Their hull -5 (10 → 5)')
-    expect(shotText(rep({ part: 'sails', before: 2, after: 0, effects: EFFECT_BITS.sailLost }))).toBe('Hit! Their sails -2 (2 → 0) A sail is gone.')
-    expect(shotText(rep({ before: 2, after: 0, effects: EFFECT_BITS.fire }))).toBe('Hit! Their hull -2 (2 → 0) Fire!')
-    expect(shotText(rep({ part: 'gun', before: 0, after: 0 }))).toBe('Hit their guns, nothing left to damage')
+    const hull = W('partHull'), sails = W('partSails'), lead = W('leadYou'), crit = W('leadYouCrit'), them = W('leadThem')
+    expect(shotText(rep({ hits: 0, after: 10 }))).toBe(W('youMiss', { part: hull }))
+    expect(shotText(rep({ by: 'them', hits: 0, part: 'sails', after: 10 }))).toBe(W('themMiss', { part: sails }))
+    expect(shotText(rep({ balls: 3, hits: 0, after: 10 }))).toBe(W('youMissMany', { n: 3, part: hull }))
+    expect(shotText(rep({ by: 'them', balls: 2, hits: 0, after: 10 }))).toBe(W('themMissMany', { n: 2, part: hull }))
+    expect(shotText(rep())).toBe(W('youHit', { lead, part: hull, d: 3, a: 10, b: 7 }))
+    expect(shotText(rep({ crits: 1, before: 7, after: 2 }))).toBe(W('youHit', { lead: crit, part: hull, d: 5, a: 7, b: 2 }))
+    expect(shotText(rep({ by: 'them', before: 12, after: 9 }))).toBe(W('themHit', { lead: them, part: hull, hard: '', d: 3, a: 12, b: 9 }))
+    expect(shotText(rep({ by: 'them', crits: 1, before: 12, after: 7 }))).toBe(W('themHit', { lead: W('leadThemCrit'), part: hull, hard: W('hardTail'), d: 5, a: 12, b: 7 }))
+    expect(shotText(rep({ balls: 3, hits: 2, before: 10, after: 5 }))).toBe(W('youHitMany', { lead, h: 2, n: 3, part: hull, d: 5, a: 10, b: 5 }))
+    expect(shotText(rep({ part: 'sails', before: 2, after: 0, effects: EFFECT_BITS.sailLost }))).toBe(W('youHit', { lead, part: sails, d: 2, a: 2, b: 0 }) + W('sailGone'))
+    expect(shotText(rep({ before: 2, after: 0, effects: EFFECT_BITS.fire }))).toBe(W('youHit', { lead, part: hull, d: 2, a: 2, b: 0 }) + W('fire'))
+    expect(shotText(rep({ part: 'gun', before: 0, after: 0 }))).toBe(W('youNoEffect', { part: W('partGun') }))
   })
   it('Patch, Brace and Hail', () => {
-    expect(actText('patchYou', { a: 9, b: 11 })).toBe('Hull +2 (9 → 11)')
-    expect(actText('braceYou')).toMatch(/brace/); expect(actText('themBrace' as never)).toBeTruthy()
-    expect(actText('hailRefused', { pct: 34 })).toBe('They refuse (34 %)'); expect(actText('hailWon', { pct: 34 })).toBe('They lower their flag (34 %)')
+    expect(actText('patchYou', { a: 9, b: 11 })).toBe(W('youPatch', { d: 2, a: 9, b: 11 }))
+    expect(actText('braceYou')).toBe(W('youBrace')); expect(actText('themBrace' as never)).toBeTruthy()
+    expect(actText('hailRefused', { pct: 34 })).toBe(W('hailRefused', { pct: 34 })); expect(actText('hailWon', { pct: 34 })).toBe(W('hailWon', { pct: 34 }))
   })
 })
 
@@ -109,9 +112,9 @@ describe('a fight is ONE log entry (a battle group)', () => {
     const g = mk(); g.outcome = 0
     const e: LogEvent = { kind: 'fight', v: 1, n: 0, d: packGroup(g) }, log: LogEvent[] = [{ kind: 'found', v: 1 }, e]
     expect(decodeEventLog(encodeEventLog(log), 2)).toEqual(log)
-    expect(eventLine(e, names)).toBe('Fight near Sandhaven: you won')
-    expect(eventLine({ ...e, n: OUTCOME_ONGOING }, names)).toBe('Fight near Sandhaven: in progress')
-    expect(groupLines(e)).toEqual(['You hit 2 of 3, they hit 1 of 1', 'Their hull 10 → 5, yours 12 → 11', 'Hit 2 of 3! Their hull -5 (10 → 5)', 'They hit your hull -3 (12 → 9)', 'Hull +2 (9 → 11)', 'They refuse (34 %)'])
+    expect(eventLine(e, names)).toBe(W('fightGroup', { village: 'Sandhaven', outcome: W('out0') }))
+    expect(eventLine({ ...e, n: OUTCOME_ONGOING }, names)).toBe(W('fightGroup', { village: 'Sandhaven', outcome: W('fightOngoing') }))
+    expect(groupLines(e)).toEqual([W('groupBalls', { yh: 2, yn: 3, th: 1, tn: 1 }), W('groupHulls', { ta: 10, tb: 5, ya: 12, yb: 11 }), W('youHitMany', { lead: W('leadYou'), h: 2, n: 3, part: W('partHull'), d: 5, a: 10, b: 5 }), W('themHit', { lead: W('leadThem'), part: W('partHull'), hard: '', d: 3, a: 12, b: 9 }), W('youPatch', { d: 2, a: 9, b: 11 }), W('hailRefused', { pct: 34 })])
     expect(decodeEventLog('[1,[13,1,0,-1,-1,[1,2]]]', 2)).toEqual([]) // (a group with broken numbers is dropped)
     expect(decodeEventLog('[1,[13,1,0]]', 2)).toEqual([])
     expect(decodeEventLog('[1,[0,1,-1,-1,-1,[1,2]]]', 2)).toEqual([{ kind: 'found', v: 1 }]) // (details on a kind that has none are not kept)
@@ -120,9 +123,9 @@ describe('a fight is ONE log entry (a battle group)', () => {
     const g = mk(), log: LogEvent[] = [{ kind: 'found', v: 1 }, { kind: 'fight', v: 1, n: 0, d: packGroup(g) }, { kind: 'dockBuilt', v: 1 }]
     const closed = eventRows(log, names)
     expect(closed.rows.map((r) => r.kind)).toEqual(['entry', 'group', 'entry'])
-    expect(closed.rows[1]!.label).toBe('+ Fight near Sandhaven: you won')
+    expect(closed.rows[1]!.label).toBe('+ ' + W('fightGroup', { village: 'Sandhaven', outcome: W('out0') }))
     const opened = eventRows(log, names, 1)
     expect(opened.rows.map((r) => r.kind)).toEqual(['entry', 'group', 'child', 'child', 'child', 'child', 'child', 'child', 'entry'])
-    expect(opened.rows[1]!.label).toBe('- Fight near Sandhaven: you won'); expect(opened.rows[2]!.label.trim()).toBe('You hit 2 of 3, they hit 1 of 1')
+    expect(opened.rows[1]!.label).toBe('- ' + W('fightGroup', { village: 'Sandhaven', outcome: W('out0') })); expect(opened.rows[2]!.label.trim()).toBe(W('groupBalls', { yh: 2, yn: 3, th: 1, tn: 1 }))
   })
 })

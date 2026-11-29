@@ -125,7 +125,7 @@ const battle: Group = {
   cards: [
     trainCard('passenger', 'Train: Express'), trainCard('cargo', 'Train: Freight'),
     { id: 'battle:strip', title: 'Battle strip', sub: 'value rows: Left / Right pick the option', rows: (['cannons', 'defence', 'interact', 'leave'] as const).map((e): Row => ({ id: e, label: battleText(e), way: e === 'leave' ? 'hold' : 'value-hold', enabled: true, ...(e === 'cannons' ? { only: 'a ship with cannons' } : {}) })) },
-    { id: 'battle:yield', title: 'Yield?', rows: questionRows().map((r) => rowOf(holdSpec, r)) },
+    { id: 'battle:yield', title: 'Give up?', rows: questionRows().map((r) => rowOf(holdSpec, r)) },
     { id: 'battle:loot', title: 'Outcome: loot', rows: outcomeRows('loot').map((r) => rowOf(holdSpec, r)) },
     { id: 'battle:continue', title: 'Outcome: continue', rows: outcomeRows('continue').map((r) => rowOf(holdSpec, r)) },
   ],
