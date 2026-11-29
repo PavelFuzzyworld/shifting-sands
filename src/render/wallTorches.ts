@@ -10,6 +10,8 @@ const STICK_W = 0.13, HEAD_W = 0.24, HEAD_H = 0.32
 /** How far (m) the stick's tip is above the flame point (the flame burns 0.4 m above the point: it starts at the head's top). */
 const TIP = 0.3
 let objs: EngineObject3D[] = []
+/** Q760: each torch's parts with their own scales, and where it stands (a torch inside a storm is not drawn, like the wall it hangs on). */
+let torches: { x: number; z: number; parts: { o: EngineObject3D; scale: ReturnType<typeof vec3> }[]; hidden: boolean }[] = []
 /** The three meshes, built once and shared by every torch (the stick is one metre long: each torch scales it to its length). */
 let meshes: { stick: ReturnType<typeof buildCylinder>; plate: ReturnType<typeof buildBox>; head: ReturnType<typeof buildCylinder> } | undefined
 
@@ -17,6 +19,7 @@ let meshes: { stick: ReturnType<typeof buildCylinder>; plate: ReturnType<typeof 
 export function setWallTorches(points: readonly TorchPoint[]): void {
   for (const o of objs) o.destroy()
   objs = []
+  torches = []
   meshes ??= { stick: buildCylinder(STICK_W, 1, 6), plate: buildBox(vec3(0.36, 0.36, 0.12)), head: buildCylinder(HEAD_W, HEAD_H, 8) }
   for (const p of points) {
     const s = p.stick
@@ -30,8 +33,20 @@ export function setWallTorches(points: readonly TorchPoint[]): void {
     plate.rotation3D = vec3(0, yaw, 0)
     const head = new EngineObject3D(vec3(p.x, p.y + TIP - HEAD_H / 2, p.z), meshes.head, undefined, PITCH)
     objs.push(stick, plate, head)
+    torches.push({ x: p.x, z: p.z, parts: [stick, plate, head].map((o) => ({ o, scale: o.scale3D })), hidden: false })
   }
 }
 
 /** For tests / debugging: how many parts are standing. */
 export const wallTorchParts = (): number => objs.length
+
+/** Q760: hides the torches `hidden` says stand inside a storm (scaled to nothing) and shows the rest again. Returns how many are hidden. */
+export function maskWallTorches(hidden: (x: number, z: number) => boolean): number {
+  let n = 0
+  for (const t of torches) {
+    const want = hidden(t.x, t.z)
+    if (want !== t.hidden) { t.hidden = want; for (const q of t.parts) q.o.scale3D = want ? vec3(0, 0, 0) : q.scale }
+    if (want) n++
+  }
+  return n
+}

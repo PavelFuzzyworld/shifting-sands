@@ -11,7 +11,7 @@ import { hashString } from './rng.ts'
 import { compass8 } from './waypoint.ts'
 import { projectToShell, wallShade } from './stormLook.ts'
 import { TIER_ORDER, furyAllowed, rollTier, tierIndex, tierSpec, type StormTier } from './stormTiers.ts'
-import { cutOffRegion, inRegion, linePointInto, nearestOnLine, regionDepth, regionStormStrength, type Region } from './pirateLine.ts'
+import { cutOffRegion, inRegion, lineDistance, linePointInto, nearestOnLine, regionDepth, regionStormStrength, type Region } from './pirateLine.ts'
 
 export interface Storm {
   id: number
@@ -301,6 +301,86 @@ function edgeDistance(s: Storm, px: number, pz: number): number {
   if (h === 0) return -R
   return Math.hypot(ax, az) * (1 - edge(s, Math.atan2(v, u)) / h)
 }
+
+// ---------- Q760: what lies inside a storm is not drawn ----------
+/** What is hidden by the storms now (Q760, Pavel 2026-11-28: "some details like trees are showing up through the storm. can we just not render those objects that are inside the storm?"): the wall is soft, so anything standing inside it
+ *  (trees, villages, ships...) showed through. `prepareStormHide` fills it once a frame (nothing allocated) from the storms and the two eyes (the camera and the ship), `hiddenByStorm` answers for a point. A MOVING storm hides only while it is
+ *  seen from outside (neither the camera nor the ship inside it: from inside the fog does the work and everything is drawn), once its wall is there (growth x tier peak at `hideAt`), at ANY distance (Pavel's answer), what lies `hideMargin` m or more
+ *  inside its edge (so nothing pops at the rim). The perpetual region storm (Q518) hides what lies deeper in than its wall (`wallSize` / 3 + `hideMargin` m past the line) while camera and ship are both outside the region. */
+export interface StormHide {
+  /** The moving storms hiding now (the first `n` entries; the array is reused). */
+  storms: Storm[]
+  n: number
+  /** Each one's bounding radius (m): nothing farther from its centre is inside it. */
+  bound: number[]
+  /** The region storm, when it hides. */
+  region: Region | undefined
+  /** A number that changes when the set of hiding storms does (ids; the region); the masks are refreshed at once when it does. */
+  sig: number
+}
+export const newStormHide = (): StormHide => ({ storms: [], n: 0, bound: [], region: undefined, sig: 0 })
+
+/** Fills `h` for this frame and returns its `sig`. `cam` and `ship` are the two eyes (world x, z). */
+export function prepareStormHide(h: StormHide, st: Storms, camX: number, camZ: number, shipX: number, shipZ: number): number {
+  const K = TUNING.storms
+  let n = 0, sig = 0
+  for (let i = 0; i < st.list.length; i++) {
+    const s = st.list[i]!
+    if (stormGrowth(s) * tierSpec(s.tier).peak < K.hideAt) continue
+    if (edgeDistance(s, camX, camZ) <= 0 || edgeDistance(s, shipX, shipZ) <= 0) continue
+    h.storms[n] = s
+    h.bound[n] = stormRadius(s) * K.elong * (1 + K.edgeNoise) + 20
+    n++
+    sig = (Math.imul(sig, 31) + s.id + 1) | 0
+  }
+  h.n = n
+  const r = st.region
+  h.region = r && !inRegion(r, camX, camZ) && !inRegion(r, shipX, shipZ) ? r : undefined
+  if (h.region) sig = (Math.imul(sig, 31) + 7919) | 0
+  h.sig = sig
+  return sig
+}
+
+/** Is (x, z) inside a hiding MOVING storm by `hideMargin` m or more? */
+export function hiddenByMoving(h: StormHide, x: number, z: number): boolean {
+  const m = TUNING.storms.hideMargin
+  for (let i = 0; i < h.n; i++) {
+    const s = h.storms[i]!, dx = x - s.x, dz = z - s.z, b = h.bound[i]!
+    if (dx * dx + dz * dz > b * b) continue
+    if (edgeDistance(s, x, z) <= -m) return true
+  }
+  return false
+}
+/** Is (x, z) deeper in the region than its wall (the region never moves: a place's answer never changes, so a caller may keep it)? Ignores whether the region hides now. */
+export const deepInRegion = (r: Region, x: number, z: number): boolean => inRegion(r, x, z) && lineDistance(r, x, z) > TUNING.storms.wallSize / 3 + TUNING.storms.hideMargin
+/** Is (x, z) hidden by a storm now? */
+export const hiddenByStorm = (h: StormHide, x: number, z: number): boolean => hiddenByMoving(h, x, z) || (!!h.region && deepInRegion(h.region, x, z))
+
+/** Could anything in the box be hidden by a MOVING storm now? */
+export function stormHideTouchesMoving(h: StormHide, x0: number, z0: number, x1: number, z1: number): boolean {
+  for (let i = 0; i < h.n; i++) {
+    const s = h.storms[i]!, b = h.bound[i]!
+    const dx = Math.max(x0 - s.x, 0, s.x - x1), dz = Math.max(z0 - s.z, 0, s.z - z1)
+    if (dx * dx + dz * dz <= b * b) return true
+  }
+  return false
+}
+/** Could anything in the box be hidden by the region storm now (it hides, and the box meets the region's box)? */
+export const stormHideTouchesRegion = (h: StormHide, x0: number, z0: number, x1: number, z1: number): boolean => { const r = h.region; return !!r && x1 >= r.box.x0 && x0 <= r.box.x1 && z1 >= r.box.z0 && z0 <= r.box.z1 }
+/** Could anything in the box (x0, z0)-(x1, z1) be hidden by a storm now? (A quick no for a whole set of instances.) */
+export const stormHideTouchesBox = (h: StormHide, x0: number, z0: number, x1: number, z1: number): boolean => stormHideTouchesMoving(h, x0, z0, x1, z1) || stormHideTouchesRegion(h, x0, z0, x1, z1)
+
+/** Whether a refresh of the masks is due (Q760): `active` = some storm hides now, `any` = something is masked now. Pure state: call `stormHideDue` once a frame with this frame's signature, `stormHideDone` after refreshing, `stormHideReset` when the world is rebuilt (the next call refreshes). */
+export interface StormHideClock { sig: number; t: number; any: boolean; force: boolean }
+export const newStormHideClock = (): StormHideClock => ({ sig: 0, t: 0, any: false, force: true })
+export function stormHideDue(c: StormHideClock, sig: number, active: boolean, every: number): boolean {
+  if (c.force) return true
+  if (!active && !c.any) { c.t = 0; return false } // (nothing hides and nothing is masked: nothing to do)
+  if (sig !== c.sig) return true
+  return ++c.t >= every
+}
+export function stormHideDone(c: StormHideClock, sig: number, anyMasked: boolean): void { c.sig = sig; c.t = 0; c.any = anyMasked; c.force = false }
+export const stormHideReset = (c: StormHideClock): void => { c.force = true }
 
 /** Whether the player can see the storm: its edge within `sight` m, which dust (0..1) shortens by sightDust (inside counts). */
 export const stormInSight = (s: Storm, px: number, pz: number, dust: number): boolean => edgeDistance(s, px, pz) <= TUNING.storms.sight * (1 - TUNING.storms.sightDust * dust)

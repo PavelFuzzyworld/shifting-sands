@@ -84,6 +84,18 @@ export function nearestOnLine(r: Region, x: number, z: number): { d: number; s: 
   return best
 }
 
+/** The distance (m) from (x, z) to the line, nothing allocated (`nearestOnLine` makes an object per call; the storm hide asks for every prop instance). */
+export function lineDistance(r: Region, x: number, z: number): number {
+  let best = Infinity
+  for (let i = 1; i < r.line.length; i++) {
+    const a = r.line[i - 1]!, b = r.line[i]!, vx = b[0] - a[0], vz = b[1] - a[1], l2 = vx * vx + vz * vz
+    const t = l2 > 0 ? Math.max(0, Math.min(1, ((x - a[0]) * vx + (z - a[1]) * vz) / l2)) : 0
+    const dx = x - (a[0] + vx * t), dz = z - (a[1] + vz * t), d2 = dx * dx + dz * dz
+    if (d2 < best) best = d2
+  }
+  return Math.sqrt(best)
+}
+
 /** Is (x, z) on the south-west side of the line (inside the region's outline)? */
 export function inRegion(r: Region, x: number, z: number): boolean {
   const b = r.box

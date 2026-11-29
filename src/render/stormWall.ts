@@ -3,6 +3,7 @@
 // Q439: the wall of a dust storm seen from outside (src/sim/storms.ts says where the puffs are): big soft cloud quads (two crossed upright quads per puff, fixed in the world since Q736), NOT additive (dust, not light). Q558 S1 / Q580 (Pavel, 2026-11-27): it USED TO BE a sky layer drawn before
 // the opaque scene with no depth test (replaced by Q734 above); it is still drawn with no fog, so the fog cannot turn it into the fog's own colour (the Q580 bug: a puff 600 m away was past the fog's end). Each puff has its own shade of
 // brown (dark at the foot, light on top, boiling with the storm's age) at the day's brightness and a lumpy cloud texture of its own. Far puffs are kept inside the camera's far plane (src/sim/stormLook.ts projectToShell).
+// Q760: what stands INSIDE a storm is not drawn while the wall is seen from outside (src/sim/storms.ts StormHide, src/render/propSets.ts stormMask), so nothing shows through the soft puffs.
 // No allocation per frame: the puffs are copied into preallocated arrays.
 import { Color, TextureInfo, render3D, vec2, vec3 } from 'littlejsengine'
 import { CAPS } from '../sim/quality.ts'

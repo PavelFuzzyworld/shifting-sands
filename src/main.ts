@@ -74,7 +74,7 @@ import { holdCap, holdUsed, noRoomWhy, roomFor, timberCapFor, type HoldContents 
 import { tossOne } from './sim/toss.ts'
 import { dropLog, fellOutcome, hulkLogSpots, logYaw, pickupRoom, pickUpLogs, type Log } from './sim/logs.ts'
 import { timberGot, timberLeft } from './content/timber.ts'
-import { setWallTorches } from './render/wallTorches.ts'
+import { maskWallTorches, setWallTorches } from './render/wallTorches.ts'
 import { drawLanterns, lightsOn, updateLanterns, type LanternPoint } from './render/lanterns.ts'
 import { drawHighlights, updateHighlights } from './render/highlights.ts'
 import { buildHighlights, type Highlight } from './sim/highlights.ts'
@@ -232,7 +232,7 @@ import { edithShown, edithSite, nextPeak, swellPeriod, firstPeak, type EdithSite
 import { inRegion, isLineBand } from './sim/pirateLine.ts'
 import { WRECK_R, wreckLie, lineOfSight, canSee, battleSeedOf, beginEngage, endEngage, pirateColliders, pirateMarks, pirateHull, salvageWreck, stripHulk, repairedHull, spawnPirates, syncLargeBand, stepPirates, updateSight, inSight, wreckNear, type Pirate, type PirateCtx, type Pirates } from './sim/pirates.ts'
 import { stormEta, type StormView } from './sim/stormShelter.ts'
-import { newStorms, sceneStorms, stormsInSight, withRegion, spawnStormComing, spawnStormOnTop, stepStorms, stormMarks, stormArrival, stormGale, zoneGale, stormStrengthAt, stormToWarn, stormWallPuffs, furyCoreAt, stormStrengthOf, type Gale, type Puff, type Storm, type Storms } from './sim/storms.ts'
+import { newStorms, sceneStorms, stormsInSight, withRegion, spawnStormComing, spawnStormOnTop, stepStorms, stormMarks, stormArrival, stormGale, zoneGale, stormStrengthAt, stormToWarn, stormWallPuffs, newStormHide, prepareStormHide, hiddenByStorm, newStormHideClock, stormHideDue, stormHideDone, stormHideReset, furyCoreAt, stormStrengthOf, type Gale, type Puff, type Storm, type Storms } from './sim/storms.ts'
 import { TIER_ORDER, type StormTier } from './sim/stormTiers.ts'
 import { drawLightning, setLightning, BOLT_LIFE, type BoltShape, type RingShape } from './render/lightning.ts'
 import { stormText } from './content/storms.ts'
@@ -503,6 +503,27 @@ const zoneGaleNow: Gale = { s: 0, dx: 0, dz: 0 } // Q750: the merged one for the
 const shipGaleNow = (): Gale | undefined => {
   if (!stormsOn || vig || dockBuild || dock.phase === 'waiting' || race || freeze.frozen) return undefined
   return zoneGale(storms, sim.x, sim.z, playerVessel, fight?.on ? undefined : stormGale(storms, sim.x, sim.z, galeNow), zoneGaleNow)
+}
+/** Q760: what lies inside a moving storm is not drawn while the wall is seen from outside (src/sim/storms.ts StormHide; src/render/propSets.ts stormMask). Prepared once a frame from the camera and the ship; the masks are refreshed every TUNING.storms.hideEvery frames, or at once when the set of storms hiding changes, and on every fresh build of a set (so a new tile never flashes). */
+const stormHide = newStormHide()
+const stormClock = newStormHideClock()
+let stormHideOn = true // (the test hook __spike.stormHide(false) draws everything as before Q760)
+let stormHideMs = 0, stormHideMsMax = 0 // (the last and the longest refresh, ms, for __spike.stormHideStats)
+const maskedBuf: PropSets[] = [] // (reused: the sets' list is rebuilt on every refresh)
+const maskedSets = (): PropSets[] => { maskedBuf.length = 0; for (const p of propSets.values()) maskedBuf.push(p); for (const p of stumpSets.values()) maskedBuf.push(p); for (const p of villageSets.values()) maskedBuf.push(p); for (const c of cropState.values()) maskedBuf.push(c.ps); if (logSets) maskedBuf.push(logSets); return maskedBuf }
+function stormMask(ps: PropSets | undefined): void { if (ps && (stormHide.n || stormHide.region || ps.maskedCount())) ps.stormMask(stormHide) }
+/** The village wall torches hang on the walls: they are hidden with the places they stand at. */
+const maskTorches = (): number => maskWallTorches((x, z) => hiddenByStorm(stormHide, x, z))
+function refreshStormHide(): void {
+  const c = render3D.camera.pos
+  const sig = stormsOn && stormHideOn ? prepareStormHide(stormHide, storms, c.x, c.z, sim.x, sim.z) : (stormHide.n = 0, stormHide.region = undefined, 0)
+  if (!stormHideDue(stormClock, sig, stormHide.n > 0 || !!stormHide.region, TUNING.storms.hideEvery)) return
+  const t0 = performance.now()
+  let masked = 0
+  for (const ps of maskedSets()) { stormMask(ps); masked += ps.maskedCount() }
+  masked += maskTorches()
+  stormHideDone(stormClock, sig, masked > 0)
+  stormHideMs = performance.now() - t0; stormHideMsMax = Math.max(stormHideMsMax, stormHideMs)
 }
 let stormHere = 0, stormNear = 0, stormNearT = 0, stormWarnT = 0, stormKeyT = 0, stormKeyFired = false
 let stormsPendingTier: StormTier = 'dust' // Q558 S5: the tier a scene's storm has
@@ -903,6 +924,7 @@ function setVillage(sc: Scene | undefined, buildSets = true): void {
   aliveVillages = new Set()
   lanternPoints = []
   setWallTorches([])
+  stormHide.n = 0; stormHide.region = undefined; stormHideReset(stormClock) // (Q760: a rebuilt world starts with no masks; the next frame works them out again)
   lanternVillages = []
   for (const ps of propSets.values()) ps.destroy()
   propSets.clear()
@@ -1055,14 +1077,14 @@ function updatePropSets(budget = TUNING.props.tilesPerFrame): void {
 /** Builds (or rebuilds) the instanced sets of one prop tile, leaving out the camp props of travellers who have gone (`campGone`). */
 function buildStumpSet(t: { key: string; revealed: readonly Placed[] }): void {
   stumpSets.get(t.key)?.destroy(); stumpSets.delete(t.key)
-  if (catalog && t.revealed.length) stumpSets.set(t.key, buildPropSets(catalog, t.revealed))
+  if (catalog && t.revealed.length) { const ps = buildPropSets(catalog, t.revealed); stumpSets.set(t.key, ps); stormMask(ps) }
 }
 function buildTileSets(t: { key: string; props: readonly Placed[]; mounds: readonly Placed[]; stumps: ReadonlyMap<unknown, Placed>; revealed: readonly Placed[] }): void {
   if (!catalog) return
   const props = campGoneKeys.size ? t.props.filter((p) => !campGoneKeys.has(`${p.model}|${p.x}|${p.z}`)) : t.props
   dropTileSets(t.key)
   const own = t.revealed.length ? [...t.stumps.values()].filter((p) => !t.revealed.includes(p)) : [...t.stumps.values()]
-  if (props.length || own.length) propSets.set(t.key, buildPropSets(catalog, [...props, ...t.mounds, ...own]))
+  if (props.length || own.length) { const ps = buildPropSets(catalog, [...props, ...t.mounds, ...own]); propSets.set(t.key, ps); stormMask(ps) }
   const ps = propSets.get(t.key), list = ps ? [...props, ...own.filter((s) => !s.hidden)].map(riderOf).filter((r): r is Rider => !!r) : [] // (the tile's shown stumps ride too; a hidden one would be shown by a pose)
   if (ps && list.length) { const r = { ps, list, t: 0 }; riders.set(t.key, r); if (sandTime() !== 0) poseRiders(r, sandTime()) } // (Q681: on the live sand from the start)
   buildStumpSet(t)
@@ -4159,7 +4181,7 @@ function updateCrops(vi: number, v: Village, gs: { growth: number[] } | undefine
   const g = v.garden
   let st = cropState.get(vi)
   if (!g || !gs || !catalog || !aliveVillages.has(vi)) { if (st) { st.ps.destroy(); cropState.delete(vi) } return }
-  if (!st) { const placed = cropPlacements(g); st = { ps: buildPropSets(catalog, placed.flat(2)), placed, stage: g.cells.map(() => 0) }; cropState.set(vi, st) }
+  if (!st) { const placed = cropPlacements(g); st = { ps: buildPropSets(catalog, placed.flat(2)), placed, stage: g.cells.map(() => 0) }; cropState.set(vi, st); stormMask(st.ps) }
   g.cells.forEach((_, c) => {
     const now = stageOf(gs.growth[c] ?? 0), was = st!.stage[c]!
     if (now === was) return
@@ -4548,6 +4570,7 @@ function refreshLogView(): void {
   if (!catalog || !logs.length) return
   const k = TUNING.logs.scale
   logSets = buildPropSets(catalog, logs.map((l): Placed => ({ model: 'nature-log', x: l.x, y: heightAt(SEED, l.x, l.z) + 0.04 * k, z: l.z, yaw: logYaw(l), scale: k })))
+  stormMask(logSets)
   logsSand = sandTime(); logsDrift = logs.some((l) => heightParts(SEED, l.x, l.z).gainMove > 1e-4) // (Q681: rebuilt on the live sand as the dunes move, rideSand)
 }
 const saveLogsNow = (): void => { if (persistent && world) saveLogs(world.seed, logs) }
@@ -4602,11 +4625,12 @@ function updateVillageSets(): void {
   const changed = next.size !== aliveVillages.size || [...next].some((i) => !aliveVillages.has(i))
   aliveVillages = next
   for (const [i, ps] of villageSets) if (!aliveVillages.has(i)) { ps.destroy(); villageSets.delete(i); const cs = cropState.get(i); if (cs) { cs.ps.destroy(); cropState.delete(i) } } // (the crops' instanced sets go with the village's)
-  for (const i of aliveVillages) if (!villageSets.has(i)) villageSets.set(i, buildPropSets(catalog, world.villages[i]!.village.placements))
+  for (const i of aliveVillages) if (!villageSets.has(i)) { const ps = buildPropSets(catalog, world.villages[i]!.village.placements); villageSets.set(i, ps); stormMask(ps) }
   if (changed) { // rebuilt only when the set of alive villages changes
     lanternVillages = [...aliveVillages].map((i) => world!.villages[i]!.village)
     lanternPoints = lanternVillages.flatMap((v) => v.lanterns)
     setWallTorches(lanternPoints)
+    maskTorches()
   }
 }
 /** Free sailing starts at the home village's dock, facing out to sea. */
@@ -5558,6 +5582,12 @@ async function gameInit(): Promise<void> {
     /** For screenshots and checks (Q235): the dust override (0..1; no argument = live weather) and the dust level now. */
     setDust: (d?: number) => { dustOverride = d; daylight = applyDaylight(dayTime, true, localDust(), camDistNow()) },
     dust: () => ({ now: currentDust(), override: dustOverride, weather: { ...weather }, motes: dustMoteCount(), storm: stormHere, local: localDust() }),
+    /** Q760: test hook: false draws everything as before Q760 (screenshots' BEFORE pictures); true is the game's own. */
+    stormHide: (on: boolean) => { stormHideOn = on; stormHideReset(stormClock) },
+    /** Q760: how long the last / the longest refresh of the storm masks took (ms). */
+    stormHideStats: () => ({ ms: stormHideMs, max: stormHideMsMax }),
+    /** Q760: how many prop instances (trees, rocks, houses, crops, logs) the storms are hiding now, for checks and screenshots. */
+    stormHidden: () => maskedSets().reduce((n, ps) => n + ps.maskedCount(), 0),
     storms: () => ({ on: stormsOn, here: stormHere, region: !!storms.region, puffs: stormPuffs.length, puff0: stormPuffs[0] ? { ...stormPuffs[0] } : null, strengthAt: (x: number, z: number) => stormStrengthAt(storms, x, z), list: storms.list.map((t) => ({ ...t })), next: storms.next }),
     spawnStorm: (kind: 'coming' | 'top', tier: StormTier = 'dust') => { if (!stormsOn) return false; if (kind === 'top') spawnStormOnTop(storms, sim.x, sim.z, windNow(), tier); else spawnStormComing(storms, sim, windNow(), tier); return true },
     /** Q558 S5: the Fury's state for checks and screenshots: the pick-up (`carry`), the rings waiting, the bolts drawn, the flash. `lift` starts the pick-up now (once per Fury); `strike(dx, dz)` puts a ring that far from the ship (the bolt falls TUNING.fury.ringTime s later). */
@@ -6012,6 +6042,7 @@ function gameUpdateBody(): void {
   if (act.scrub !== 0) { dayTime += act.scrub * TUNING.day.scrubSpeed / 60; advanceTrails(trails, Math.max(0, act.scrub) * TUNING.day.scrubSpeed / 60); advanceSand(Math.max(0, act.scrub) * TUNING.day.scrubSpeed / 60); /* (Q681: a forward scrub drifts the dunes; backward leaves them) */ if (!SCENE) dayTime = Math.max(0, dayTime) }
   if (act.stepScene !== 0) stepScene(act.stepScene)
   daylight = applyDaylight(dayTime, false, localDust(), camDistNow())
+  refreshStormHide() // Q760
   if (stormsOn && (storms.list.length || storms.region)) { const c = render3D.camera.pos; wallView.camY = c.y; wallView.shell = TUNING.stormLook.shell; setStormWall(stormWallPuffs(storms, c.x, c.z, wallGround, Math.round(TUNING.storms.wallPuffs * CAPS.particleScale), stormPuffs, wallView), wallBright(baseDaylight()), 1 - stormHere) } else setStormWall(stormPuffs, 1, 0) // Q439: the storm seen from outside
   { // Q558 S5: the Fury's lightning as drawn: the rings waiting (on the dunes' tops), the bolts falling, the flash fading (real frames: a bolt stays in view while time is frozen), the fleet tossed
     const vis = TUNING.fury.seen, c = render3D.camera.pos

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Trees, villages and other things that stand inside a dust storm are no longer drawn while you see the storm from outside, so nothing shows through the soft wall (lighthouse towers and their beams stay); once you (or the camera) are inside, everything is drawn again under the fog (Q760). The Almanac's storm picture changes on the next bake.
+- The lighthouse beam now stops where the ground, a mesa or a big rock or wall blocks it (it used to run on through hills and outcrops), the light pool is held back before the cut, and the beam looks like a real one: soft-edged, one warm colour, widening with distance and fading smoothly, instead of stacked hard bands (Q763, Q764).
+
 - The music no longer starts on the piano before switching to the instrument of where you are: on a computer the first piece waits a moment (8 s at most) for the area instruments to load.
 - The pause menu's Game tab has a Reset settings row (press twice): it puts every setting back to the game's defaults, forgets the remembered quality level and the music's place, and leaves the saved game alone (Q759).
 

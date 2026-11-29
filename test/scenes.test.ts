@@ -104,7 +104,7 @@ describe('the pirate scenes (Q376 slice 2)', () => {
     expect(clear).toBe(true) // (some way along the lane it is in sight)
   })
   it('the storm and find scenes (Q439, Q440) are declared: storm-coming, storm-inside, storm-after, find-chest, find-wreck', () => {
-    expect(SCENES.filter((s) => s.storm).map((s) => [s.name, s.storm!.at])).toEqual([['pirate-line', 'region'], ['storm-coming', 'coming'], ['storm-inside', 'inside'], ['storm-fury', 'wall'], ['storm-wall', 'wall']])
+    expect(SCENES.filter((s) => s.storm).map((s) => [s.name, s.storm!.at])).toEqual([['pirate-line', 'region'], ['storm-coming', 'coming'], ['storm-inside', 'inside'], ['storm-fury', 'wall'], ['storm-wall', 'wall'], ['storm-wall-trees', 'wall']])
     expect(SCENES.filter((s) => s.finds).map((s) => [s.name, s.finds])).toEqual([['storm-after', 'after'], ['find-chest', 'chest'], ['find-wreck', 'wreck']])
     expect(scene('storm-wall')).toMatchObject({ seed: 1, world: true, props: true, dust: 0.3, time: { at: 'noon' } }) // (Q558 S1 / Q580: thin everyday dust under the wall; the Almanac's picture is taken here)
     expect(scene('storm-fury').storm).toEqual({ at: 'wall', tier: 'fury' }) // (Q558 S5)

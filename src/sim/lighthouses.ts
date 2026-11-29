@@ -343,3 +343,84 @@ export function sightHidden(seed: number, cx: number, cy: number, cz: number, to
   }
   return !!hash && colliderBlocks(seed, hash, cx, cy, cz, to)
 }
+
+// ---- Where the beam stops (Q763) ----
+
+/** The top (m) of a collider as something a level beam cannot pass through, or undefined when it never blocks (the beacon's rules: small circles, palms (unless `occludes`), ships and rifts do not; a collider without a `top` stands as high as its kind over the ground). */
+function blockerTop(seed: number, o: Collider): number | undefined {
+  if ((o.r < 1.5 && !o.occludes) || (o.kind === 'palm' && !o.occludes) || o.kind === 'ship' || o.kind === 'rift') return undefined
+  if (o.top !== undefined) return o.top
+  const h = OCCLUDER_HEIGHT[o.kind]
+  return h === undefined ? undefined : heightAt(seed, o.x, o.z) + h
+}
+
+/** Is the level beam at height `y` over (x, z) in the ground or a mesa's body (not `ownMesa`'s)? */
+function beamInGround(seed: number, x: number, z: number, y: number, ownMesa: number): boolean {
+  const K = TUNING.lighthouses
+  let top = heightAt(seed, x, z) + 0.5
+  for (const m of mesasOf(seed)) if (ownMesa !== m.index && Math.hypot(x - m.x, z - m.z) < m.radius * 0.5) top = Math.max(top, m.height + K.mesaBulk)
+  return y < top
+}
+
+/** Where along the level ray (from (px, pz) in direction (c, s), over `len` m, at height `y`) it first enters a blocking collider of `hash` (a segment-against-circle test, so a small rock between two samples counts), as a distance from (px, pz), or Infinity. Colliders within OWN_RADIUS of the lamp (lx, lz) never block. */
+function colliderEntry(seed: number, hash: ColliderHash, px: number, pz: number, c: number, s: number, len: number, y: number, lx: number, lz: number): number {
+  let best = Infinity
+  for (const o of nearby(hash, px + c * len / 2, pz + s * len / 2, len / 2 + 1)) {
+    if (Math.hypot(o.x - lx, o.z - lz) < OWN_RADIUS) continue
+    const top = blockerTop(seed, o)
+    if (top === undefined || y > top) continue
+    const fx = px - o.x, fz = pz - o.z, b = fx * c + fz * s, q = fx * fx + fz * fz - o.r * o.r, disc = b * b - q
+    if (disc < 0) continue
+    const sq = Math.sqrt(disc), t0 = -b - sq, t1 = -b + sq
+    if (t1 < 0 || t0 > len) continue
+    best = Math.min(best, Math.max(0, t0))
+  }
+  return best
+}
+
+/**
+ * How far (m) lighthouse `l`'s beam, level at the lamp's height and pointing along compass angle `angle`, reaches before the ground, a mesa's body or a big rock / village wall / tower (the colliders of `hash`, by the far beacon's rules: `blockerTop`) stops it, at most `TUNING.lighthouses.beamLen` (Q763, Pavel 2026-11-28: "right now the lighthouse beacon goes right through terrain, like a large rock outcropping"). Marched in `losStep` m steps from `OWN_RADIUS` out: the ground at each step's end (then the last step is halved `cutRefine` times so the cut sits on the edge) and every collider against the whole step as a segment against its circle (a small rock between two samples cuts it too, at its near edge). Pure; about (beamLen - 15) / losStep height samples, no allocation but the collider lookups.
+ */
+export function beamCut(seed: number, l: Lighthouse, angle: number, hash?: ColliderHash): number {
+  const K = TUNING.lighthouses, lamp = lampPos(l), c = Math.cos(angle), s = Math.sin(angle), own = l.source === 'mesa' ? l.ref : -1
+  let clear = OWN_RADIUS
+  while (clear < K.beamLen) {
+    const d = Math.min(K.beamLen, clear + K.losStep)
+    const hit = hash ? colliderEntry(seed, hash, lamp.x + c * clear, lamp.z + s * clear, c, s, d - clear, lamp.y, lamp.x, lamp.z) : Infinity
+    let end = Infinity
+    if (beamInGround(seed, lamp.x + c * d, lamp.z + s * d, lamp.y, own)) {
+      let lo = clear, hi = d
+      for (let i = 0; i < K.cutRefine; i++) { const mid = (lo + hi) / 2; if (beamInGround(seed, lamp.x + c * mid, lamp.z + s * mid, lamp.y, own)) hi = mid; else lo = mid }
+      end = lo
+    }
+    const stop = Math.min(clear + hit, end)
+    if (stop < Infinity) return Math.max(OWN_RADIUS, stop)
+    clear = d
+  }
+  return K.beamLen
+}
+
+/** One lighthouse's beam cut as the renderer keeps it: the eased length drawn, the target it eases to, the seconds until the target is re-measured, and the frame it was last stepped in. */
+export interface CutState { len: number; target: number; wait: number; frame: number }
+
+/**
+ * Steps a lighthouse's cut state by `dt` s (real time) and returns the length to draw: the target is re-measured with `measure` (the expensive `beamCut`) only every `TUNING.lighthouses.cutEvery` s, the length eases toward it (`easeBeamLength`), and the FIRST time a state is made (`st` undefined) the length is the target at once (a beam coming into range is not seen growing from 0). Stepping twice in one `frame` does nothing the second time. Pure apart from `measure`.
+ */
+export function stepCutState(st: CutState | undefined, frame: number, dt: number, measure: () => number): CutState {
+  if (!st) { const m = measure(); return { len: m, target: m, wait: TUNING.lighthouses.cutEvery, frame } }
+  if (st.frame === frame) return st
+  st.frame = frame
+  st.wait -= dt
+  if (st.wait <= 0) { st.target = measure(); st.wait = TUNING.lighthouses.cutEvery }
+  st.len = easeBeamLength(st.len, st.target, dt)
+  return st
+}
+
+/** Eases the drawn beam length `cur` toward `target` (m): it shortens at once at `cutEase` m/s x 3 and grows back at `cutEase` m/s, so a rock's edge sweeping past is a quick soft step, not a jump. */
+export function easeBeamLength(cur: number, target: number, dt: number): number {
+  const up = TUNING.lighthouses.cutEase * dt
+  return target > cur ? Math.min(target, cur + up) : Math.max(target, cur - up * 3)
+}
+
+/** The light pool's distance (m) along the beam: `poolDist`, but never past the cut (a margin `cutFade` / 2 before it), so the pool does not light ground behind a blocking rock; at least 1 m. */
+export const poolDistance = (cut: number): number => Math.max(1, Math.min(TUNING.lighthouses.poolDist, cut - TUNING.lighthouses.cutFade / 2))
