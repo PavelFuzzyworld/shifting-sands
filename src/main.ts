@@ -110,7 +110,7 @@ import { raceLine, type RaceLineView } from './sim/raceLine.ts'
 import { bestSplits, formatDelta, keepSplits, splitDelta, withSplits } from './sim/raceSplits.ts'
 import { raceCue, RACE_CUE_GAP, type RaceCueId } from './audio/raceSounds.ts'
 import { loadRaces, saveRaces, clearRaces, loadPhotoRequests, savePhotoRequests, clearPhotoRequests } from './mapStore.ts'
-import { acceptPhotoRequest, creditPhoto, currentPhotoRung, emptyPhotoBook, HOMED, kindOfSubject, ladderOf, photoInfoFor, photoQuestRows, showPhotoRequest, type PhotoBook, type PhotoKind, type PhotoPlace, type PhotoReqInfo } from './sim/photoRequests.ts' // Q342: the Mayors' photo requests
+import { acceptPhotoRequest, creditPhoto, currentPhotoRung, distinctDoable, emptyPhotoBook, HOMED, kindOfSubject, ladderOf, photoInfoFor, photoQuestRows, showPhotoRequest, type Doable, type PhotoBook, type PhotoGiver, type PhotoKind, type PhotoPlace, type PhotoReqInfo } from './sim/photoRequests.ts' // Q342: the Mayors' photo requests
 import { photoReqText } from './content/photoRequests.ts'
 import { exploredMarinas, getMarinas, marinaAtVi, marinaDockSource, marinaNear, marinaOfVi, marinaSourceAt, marinaVi, resetMarinaCache, toWorld as marinaPoint, type Marina } from './sim/marinas.ts'
 import { marinaNewsLines, marinaNewsTalk, marinaSale, marinaSaleInfo, sellAtMarina } from './sim/marinaVisit.ts'
@@ -2138,10 +2138,14 @@ function photoKindsNow(): ReadonlySet<PhotoKind> {
   return kinds
 }
 const photoLadderNow = (vi: number): ReturnType<typeof ladderOf> => (world ? ladderOf(world.seed, vi, photoKindsNow()) : [])
+/** Q789: the Mayors who compete for photo kinds, in village order: no two of them ask for the same kind (`photoOffers`). Pavel 2026-11-29 ("Found villages only"): only villages the player has FOUND (and the one docked at, or last docked at: found anyway), so a village not found yet holds no kind and fewer Mayors are left without a job; a request in play always counts (`photoOffers` keeps it). The photo-mayor / photo-show scenes show ONE Mayor's ladder: only that Mayor takes part there. */
+const photoGiversNow = (): PhotoGiver[] => (world ? world.villages.flatMap((_, i) => ((SCENE?.photoReq && SCENE.photoReq.at !== 'ruins' ? i === SCENE.photoReq.village : discovery.found.includes(i) || dock.vi === i || photoBook.requests.some((r) => r.giver === mayorKey(i) && r.state !== 'paid')) ? [{ giver: mayorKey(i), ladder: photoLadderNow(i) }] : [])) : [])
+/** Q789: what Mayor `vi` may offer now: doable, and no other Mayor asks for it. */
+const photoDoableFor = (vi: number): Doable => distinctDoable(photoBook, mayorKey(vi), photoGiversNow(), photoDoableNow)
 /** The Mayor's open photo request at village `vi`, or none: not without Harold's camera, not at a houseboat village. */
 function photoInfoNow(vi: number): PhotoReqInfo | undefined {
   if (!world || !cameraNow() || marinaOfVi(vi) !== undefined) return undefined
-  return photoInfoFor(photoBook, mayorKey(vi), photoLadderNow(vi), photoDoableNow)
+  return photoInfoFor(photoBook, mayorKey(vi), photoLadderNow(vi), photoDoableFor(vi))
 }
 /** Q342 (Pavel 2026-11-27: "if a quest can't be completed yet, it should probably not appear"): can a photo of `kind` be taken in the world NOW? A trade ship is sailing, a train runs, a pirate ship is out, the ghost is haunting this world, the herds / big cats / house cats exist, the fallen lighthouse exists (Q785); the sand fish follow any fast ship, so always. The ladder is seed-fixed; this only decides which rung the Mayor offers. */
 const photoDoableNow = (kind: PhotoKind): boolean => {
@@ -2162,10 +2166,10 @@ const giverVillage = (giver: string): number | undefined => { const m = /^mayor:
 /** Q342: accepts the Mayor's open rung; its quest row points at where the subject is found. */
 function photoAskRow(): void {
   if (!world) return
-  const g = mayorKey(dock.vi), b = acceptPhotoRequest(photoBook, g, photoLadderNow(dock.vi), photoDoableNow)
+  const g = mayorKey(dock.vi), b = acceptPhotoRequest(photoBook, g, photoLadderNow(dock.vi), photoDoableFor(dock.vi))
   if (b === photoBook) return
   photoBook = b; savePhotoReqNow()
-  const kind = currentPhotoRung(b, g, photoLadderNow(dock.vi), photoDoableNow)?.rung.kind
+  const kind = currentPhotoRung(b, g, photoLadderNow(dock.vi), () => false)?.rung.kind // (the rung just accepted is in play)
   if (kind && HOMED.has(kind)) activateQuest(`pq:take:${g}:`, '', true) // (a roaming subject has no place to go to: no waypoint)
 }
 /** Q342: shows the taken photo: the Mayor pays (crew cuts apply: `earnCoins`), the next rung opens. */

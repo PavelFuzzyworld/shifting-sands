@@ -63,6 +63,28 @@ export function currentPhotoRung(b: PhotoBook, giver: string, ladder: readonly R
   return open
 }
 
+/** One giver of photo requests and its ladder (src/main.ts: every real village's Mayor, in village order). */
+export interface PhotoGiver { giver: string; ladder: readonly Rung[] }
+/** Q789 (Pavel 2026-11-29: "two different mayors just asked me for photos of big cats. let's make sure that different characters give out different quests"): what every giver offers or has in play, with NO kind twice.
+ * First every request already in play (accepted or taken) keeps its kind; then, in `givers` order, each other giver offers its lowest unpaid rung that is doable and whose kind nobody has yet.
+ * A giver whose remaining kinds are all in use offers nothing for now (its rung waits, like a rung that is not doable). Old saves with the same kind in play twice keep both. */
+export function photoOffers(b: PhotoBook, givers: readonly PhotoGiver[], doable: Doable = () => true): Map<string, { index: number; rung: Rung; state: 'open' | PhotoState }> {
+  const out = new Map<string, { index: number; rung: Rung; state: 'open' | PhotoState }>(), used = new Set<PhotoKind>()
+  for (const g of givers) { const c = currentPhotoRung(b, g.giver, g.ladder, () => false); if (c) { out.set(g.giver, c); used.add(c.rung.kind) } } // (nothing doable: only a rung in play comes back)
+  for (const g of givers) {
+    if (out.has(g.giver)) continue
+    const c = currentPhotoRung(b, g.giver, g.ladder, (k) => doable(k) && !used.has(k))
+    if (c) { out.set(g.giver, c); used.add(c.rung.kind) }
+  }
+  return out
+}
+/** Q789: the `Doable` for `giver` that keeps out every kind the OTHER givers offer or have in play (`photoOffers`): with it, `currentPhotoRung` / `acceptPhotoRequest` / `photoInfoFor` pick the same rung `photoOffers` gives this giver. */
+export function distinctDoable(b: PhotoBook, giver: string, givers: readonly PhotoGiver[], doable: Doable = () => true): Doable {
+  const others = new Set<PhotoKind>()
+  for (const [g, c] of photoOffers(b, givers, doable)) if (g !== giver) others.add(c.rung.kind)
+  return (k) => doable(k) && !others.has(k)
+}
+
 /** Accepts the open rung (a new book; the same book when there is none or it is not open). */
 export function acceptPhotoRequest(b: PhotoBook, giver: string, ladder: readonly Rung[], doable: Doable = () => true): PhotoBook {
   const c = currentPhotoRung(b, giver, ladder, doable)

@@ -41,8 +41,7 @@ describe('main.ts wiring (Q342)', () => {
     expect(src).toMatch(/photoKindsMemo\?\.world === world/)
   })
   it('the Mayor offers only what can be photographed NOW: the live predicate goes into the info, the accept and the waypoint step; sand fish are always doable', () => {
-    expect(src).toContain('photoInfoFor(photoBook, mayorKey(vi), photoLadderNow(vi), photoDoableNow)')
-    expect(src).toContain('acceptPhotoRequest(photoBook, g, photoLadderNow(dock.vi), photoDoableNow)')
+    expect(src).toContain('const photoDoableFor = (vi: number): Doable => distinctDoable(photoBook, mayorKey(vi), photoGiversNow(), photoDoableNow)') // (Q789: the info and the accept go through it, below)
     const d = src.slice(src.indexOf('const photoDoableNow'), src.indexOf('const photoDoableNow') + 900)
     expect(d).toMatch(/case 'ship': return traffic\.ships\.some\(\(t\) => !\/\^\(pirate\|ghost\)\/\.test\(t\.hull\)\)/); expect(d).toContain("case 'sandfish': return true"); expect(d).toContain('case \'ghost\': return ghostOn')
   })
@@ -54,6 +53,11 @@ describe('main.ts wiring (Q342)', () => {
   it('the ghost, the big cats and the sand fish are photo candidates; pirates stay glass-only', () => {
     const cands = src.slice(src.indexOf('function photoCandidates'), src.indexOf('const capFirst'))
     expect(cands).toContain("key: 'ghost'"); expect(cands).toContain('`bigcat:${k.id}`'); expect(cands).toContain("key: 'sandfish'"); expect(cands).not.toContain('pirate:')
+  })
+  it('Q789: the Mayor row and accepting use the distinct offers of every real Mayor', () => {
+    expect(src).toContain('photoInfoFor(photoBook, mayorKey(vi), photoLadderNow(vi), photoDoableFor(vi))')
+    expect(src).toContain('acceptPhotoRequest(photoBook, g, photoLadderNow(dock.vi), photoDoableFor(dock.vi))')
+    expect(src).toMatch(/const photoGiversNow = [^\n]*discovery\.found\.includes\(i\)/) // (Pavel 2026-11-29: "Found villages only")
   })
   it('Q785: only the fallen lighthouse is a photo-request subject (credit, kinds, doable, waypoint) and the glass names it apart', () => {
     expect(src).toMatch(/if \(kind === 'lh' && !lighthouseList\[Number\(key\.slice\(3\)\)\]\?\.broken\) return/)

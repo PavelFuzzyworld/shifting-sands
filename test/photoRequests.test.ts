@@ -1,7 +1,7 @@
 // The Mayors' photo requests (Q342; Pavel 2026-11-27: a ladder like the race requests, any photo of the right subject counts): the ladder, the flow (accept -> photo AFTER accepting -> show -> pay once -> next rung), the night rung, the Mayor's row, the Quests rows.
 import { describe, expect, it } from 'vitest'
 import { photoReqText, photoWhat } from '../src/content/photoRequests.ts'
-import { acceptPhotoRequest, creditPhoto, currentPhotoRung, emptyPhotoBook, KIND_ORDER, kindOfSubject, ladderOf, NIGHT_OK, photoChoices, photoInfoFor, photoQuestRows, showPhotoRequest, type PhotoBook, type PhotoKind, type PhotoPlace } from '../src/sim/photoRequests.ts'
+import { acceptPhotoRequest, creditPhoto, currentPhotoRung, distinctDoable, emptyPhotoBook, photoOffers, type PhotoGiver, type Rung, KIND_ORDER, kindOfSubject, ladderOf, NIGHT_OK, photoChoices, photoInfoFor, photoQuestRows, showPhotoRequest, type PhotoBook, type PhotoKind, type PhotoPlace } from '../src/sim/photoRequests.ts'
 import { mayorKey } from '../src/sim/raceRequests.ts'
 import { screenChoices, visitHeld, visitSpec, VISIT_HOLD } from '../src/sim/visit.ts'
 import { allQuests, questNextStep, questRows, removedQuestKey, type QuestWorld } from '../src/sim/quests.ts'
@@ -144,6 +144,45 @@ describe('only what can be photographed now is offered (Pavel 2026-11-27: "if a 
   it('a paid ladder offers nothing whatever is doable', () => {
     const paid: PhotoBook = { requests: ladder.map((r, i) => ({ giver: G, rung: i, kind: r.kind, night: r.night, state: 'paid' as const })) }
     expect(currentPhotoRung(paid, G, ladder)).toBeUndefined(); expect(photoInfoFor(paid, G, ladder)).toBeUndefined()
+  })
+})
+
+describe('Q789: no two Mayors ask for the same kind (Pavel 2026-11-29: "let\'s make sure that different characters give out different quests")', () => {
+  const R = (kind: PhotoKind): Rung => ({ kind, night: false, pay: 1 })
+  const A: PhotoGiver = { giver: 'mayor:0', ladder: [R('bigcat'), R('herd'), R('ship')] }, B: PhotoGiver = { giver: 'mayor:1', ladder: [R('bigcat'), R('train')] }, C: PhotoGiver = { giver: 'mayor:2', ladder: [R('bigcat')] }
+  const all = [A, B, C]
+  it('the first Mayor in order gets the shared kind; the next offers its next rung; one with nothing left offers nothing', () => {
+    const o = photoOffers(emptyPhotoBook(), all)
+    expect(o.get('mayor:0')!.rung.kind).toBe('bigcat'); expect(o.get('mayor:1')!.rung.kind).toBe('train'); expect(o.has('mayor:2')).toBe(false)
+    expect(photoInfoFor(emptyPhotoBook(), B.giver, B.ladder, distinctDoable(emptyPhotoBook(), B.giver, all))!.kind).toBe('train')
+    expect(photoInfoFor(emptyPhotoBook(), C.giver, C.ladder, distinctDoable(emptyPhotoBook(), C.giver, all))).toBeUndefined()
+  })
+  it('a request in play keeps its kind whatever the order: accepting big cats at the second Mayor moves the first one on', () => {
+    const b = acceptPhotoRequest(emptyPhotoBook(), C.giver, C.ladder) // (accepted before the rule, or while the others had moved on)
+    const o = photoOffers(b, all)
+    expect(o.get('mayor:2')!.state).toBe('accepted'); expect(o.get('mayor:0')!.rung.kind).toBe('herd'); expect(o.get('mayor:1')!.rung.kind).toBe('train')
+    expect(acceptPhotoRequest(b, A.giver, A.ladder, distinctDoable(b, A.giver, all)).requests.at(-1)!.kind).toBe('herd')
+  })
+  it('once paid, the kind is free again for the others', () => {
+    let b = acceptPhotoRequest(emptyPhotoBook(), A.giver, A.ladder, distinctDoable(emptyPhotoBook(), A.giver, all))
+    b = creditPhoto(b, 'bigcat', false, (g) => all.find((x) => x.giver === g)!.ladder); b = showPhotoRequest(b, A.giver, A.ladder)!.book
+    const o = photoOffers(b, all)
+    expect(o.get('mayor:0')!.rung.kind).toBe('herd'); expect(o.get('mayor:1')!.rung.kind).toBe('bigcat'); expect(o.has('mayor:2')).toBe(false)
+  })
+  it('with a partial doable and an accepted request, distinctDoable picks the rung photoOffers gives every Mayor', () => {
+    const doable = (k: PhotoKind): boolean => k !== 'herd'
+    const b = acceptPhotoRequest(emptyPhotoBook(), A.giver, A.ladder, distinctDoable(emptyPhotoBook(), A.giver, all, doable)) // (A takes big cats)
+    const o = photoOffers(b, all, doable)
+    expect(o.get('mayor:0')!.rung.kind).toBe('bigcat'); expect(o.get('mayor:1')!.rung.kind).toBe('train'); expect(o.has('mayor:2')).toBe(false)
+    for (const g of all) expect(currentPhotoRung(b, g.giver, g.ladder, distinctDoable(b, g.giver, all, doable))?.index).toBe(o.get(g.giver)?.index)
+  })
+  it('every real world: the offers never repeat a kind (seeds 1-20, 10 Mayors, everything doable)', () => {
+    const have = new Set<PhotoKind>(KIND_ORDER)
+    for (let seed = 1; seed <= 20; seed++) {
+      const gs = Array.from({ length: 10 }, (_, vi) => ({ giver: mayorKey(vi), ladder: ladderOf(seed, vi, have) })), kinds = [...photoOffers(emptyPhotoBook(), gs).values()].map((c) => c.rung.kind)
+      expect(new Set(kinds).size, `seed ${seed}`).toBe(kinds.length)
+      for (const g of gs) { const c = currentPhotoRung(emptyPhotoBook(), g.giver, g.ladder, distinctDoable(emptyPhotoBook(), g.giver, gs)); expect(c?.index, `${seed}:${g.giver}`).toBe(photoOffers(emptyPhotoBook(), gs).get(g.giver)?.index) }
+    }
   })
 })
 
