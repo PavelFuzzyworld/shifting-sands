@@ -539,7 +539,7 @@ export default {
       },
       "look": {
         "share": "World map",
-        "dpad": "Look around: up/down =  previous / next view; left = lanterns; right = music",
+        "dpad": "Look around: up/down = previous / next view; left = lanterns; right = music",
         "r1": "Logbook",
         "options": "Pause menu",
         "east": "Look around: hold 0.5 s to go back",
