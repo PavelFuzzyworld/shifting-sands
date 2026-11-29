@@ -540,7 +540,7 @@ function refreshStormHide(): void {
 }
 let stormHere = 0, stormNear = 0, stormNearT = 0, stormWarnT = 0, stormKeyT = 0, stormKeyFired = false
 let stormsPendingTier: StormTier = 'dust' // Q558 S5: the tier a scene's storm has
-let debugTier: StormTier = 'dust' // Q558 S5: the tier the debug storm key makes (L1 + L2 / ` + I cycles it)
+let debugTier: StormTier = 'dust' // Q558 S5: the tier the debug storm key makes (L1 + D-pad up / ` + I cycles it)
 /** Q558 S5 / Q452 the Fury: the lightning schedule (src/sim/lightning.ts; not saved), the bolts falling (drawn for BOLT_LIFE s), the screen flash (0..1, fades over TUNING.fury.flash s) and the pick-up in progress (src/sim/furyCarry.ts; the ship is carried to its drop spot, a save mid-carry keeps the drop spot). */
 let lightning = newLightning()
 const bolts: BoltShape[] = [], ringViews: RingShape[] = []
@@ -6133,9 +6133,9 @@ function gameUpdateBody(): void {
   else { if (l1T > 0 && l1T <= TUNING.input.l1Tap && !l1Used) { padOverlay = !padOverlay } l1T = 0; l1Used = false } // (no toast on the toggle: Pavel 2026-11-18, the overlay itself shows it)
   if (act.mode === 'debug') debugSeen = true
   if (act.toggleMapReveal) toggleMapReveal() // Q565
-  if (act.debugStorm) { stormKeyT += 1 / 60; if (!stormKeyFired && stormKeyT >= TUNING.storms.debugHold) { stormKeyFired = true; if (stormsOn) { spawnStormOnTop(storms, sim.x, sim.z, windNow(), debugTier); notify(stormText('debugHere', { tier: debugTier }), 2) } else notify(stormText('debugOff'), 2) } } // Q439: L1 + L3 / ` + G held 1 s: a storm on top of you
+  if (act.debugStorm) { stormKeyT += 1 / 60; if (!stormKeyFired && stormKeyT >= TUNING.storms.debugHold) { stormKeyFired = true; if (stormsOn) { spawnStormOnTop(storms, sim.x, sim.z, windNow(), debugTier); notify(stormText('debugHere', { tier: debugTier }), 2) } else notify(stormText('debugOff'), 2) } } // Q439: L1 + D-pad down / ` + G held 1 s: a storm on top of you
   else { if (stormKeyT > 0 && !stormKeyFired) { if (stormsOn) { spawnStormComing(storms, sim, windNow(), debugTier); notify(stormText('debugComing', { tier: debugTier }), 2) } else notify(stormText('debugOff'), 2) } stormKeyT = 0; stormKeyFired = false } // a press: one coming
-  if (act.cycleStormTier) { debugTier = TIER_ORDER[(TIER_ORDER.indexOf(debugTier) + 1) % TIER_ORDER.length]!; notify(stormText('debugTier', { tier: debugTier }), 2) } // Q558 S5: L1 + L2 / ` + I
+  if (act.cycleStormTier) { debugTier = TIER_ORDER[(TIER_ORDER.indexOf(debugTier) + 1) % TIER_ORDER.length]!; notify(stormText('debugTier', { tier: debugTier }), 2) } // Q558 S5: L1 + D-pad up / ` + I
   // Debug (L1 / ` held): time scrub (Square / Circle, `,` `.`), scene stepping (D-pad left / right, `[` `]`).
   if (act.scrub !== 0) { dayTime += act.scrub * TUNING.day.scrubSpeed / 60; advanceTrails(trails, Math.max(0, act.scrub) * TUNING.day.scrubSpeed / 60); advanceSand(Math.max(0, act.scrub) * TUNING.day.scrubSpeed / 60); /* (Q681: a forward scrub drifts the dunes; backward leaves them) */ if (!SCENE) dayTime = Math.max(0, dayTime) }
   if (act.stepScene !== 0) stepScene(act.stepScene)
@@ -6527,7 +6527,7 @@ function gameUpdateBody(): void {
   fovShownNow = fovShown
   render3D.camera.fov = fovShown * Math.PI / 180
   // Zoom: D-pad down / '-' / wheel down = out, D-pad up / '=' / wheel up = in (multiplicative, so it feels even).
-  const dpadZoom = !glass.on // the D-pad up / down zoom in play and in debug mode alike (the spyglass zooms itself)
+  const dpadZoom = !glass.on && !gamepadIsDown(PAD_BUTTON.l1) // the D-pad up / down zoom in play (the spyglass zooms itself; with L1 held they are the debug storm keys, Pavel 2026-11-28)
   const zoomOut = ((dpadZoom && gamepadIsDown(PAD_BUTTON.dpadDown)) || keyIsDown('Minus') ? 1 : 0) - ((dpadZoom && gamepadIsDown(PAD_BUTTON.dpadUp)) || keyIsDown('Equal') ? 1 : 0)
   const factor = Math.exp(zoomOut * TUNING.camera.zoomSpeed / 60 + mouseWheel * TUNING.camera.wheelZoom) / touchOut.zoom // fingers apart = closer (the spyglass zooms itself: its own pinch and wheel)
   if (ownCut) { ownCut = false; if (!kin) cutCamera({ yaw: sim.heading, pitch: cam.pitch, distance: cam.distance }) } // (Q436: an undocking cut short: straight behind the ship)

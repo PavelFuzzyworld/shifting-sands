@@ -64,19 +64,23 @@ describe('control modes', () => {
     expect(decide(frame({ dock: 'menu', held: ['debug'], pressed: ['mapAlt'] })).openMap).toBe(false)
     expect(decide(frame({ map: true, pressed: ['mapAlt'] })).closeMap).toBe(true)
   })
-  it('debug (L1 / `): L3 / G (held) is the dust storm key; it does nothing in play, paused or on the map', () => {
+  it('debug (L1 / `): D-pad down / G (held) is the dust storm key; it does nothing in play, paused, on the map or on any screen where the D-pad has its own job', () => {
     expect(decide(frame({ held: ['debug', 'storm'] }))).toMatchObject({ mode: 'debug', debugStorm: true })
     expect(decide(frame({ held: ['storm'] })).debugStorm).toBe(false)
     expect(decide(frame({ held: ['debug'] })).debugStorm).toBe(false)
     expect(decide(frame({ paused: true, held: ['debug', 'storm'] })).debugStorm).toBe(false)
     expect(decide(frame({ map: true, held: ['debug', 'storm'] })).debugStorm).toBe(false)
+    for (const o of [{ dock: 'menu' as const }, { dock: 'cinematic' as const }, { look: true }, { glass: true }, { battle: 'aim' as const }, { quests: true }, { title: true }]) { // (Pavel 2026-11-28: the storm keys are L1 + D-pad down / up; screens where the D-pad has its own job never make a storm)
+      expect(decide(frame({ ...o, held: ['debug', 'storm'] })).debugStorm, JSON.stringify(o)).toBe(false)
+      expect(decide(frame({ ...o, held: ['debug'], pressed: ['stormTier'] })).cycleStormTier, JSON.stringify(o)).toBe(false)
+    }
   })
   it('debug (L1 / `): Options / O toggles the pirates; the storm tier key; they do nothing in play, on the map or in the menu', () => {
     expect(decide(frame({ held: ['debug'], pressed: ['peace'] }))).toMatchObject({ mode: 'debug', togglePirates: true })
-    expect(decide(frame({ held: ['debug'], pressed: ['stormTier'] }))).toMatchObject({ mode: 'debug', cycleStormTier: true }) // (Q558 S5: L1 + L2 / ` + I picks the storm key's tier)
+    expect(decide(frame({ held: ['debug'], pressed: ['stormTier'] }))).toMatchObject({ mode: 'debug', cycleStormTier: true }) // (Q558 S5: L1 + D-pad up / ` + I picks the storm key's tier)
     expect(decide(frame({ pressed: ['stormTier'] })).cycleStormTier).toBe(false)
     expect(decide(frame({ paused: true, held: ['debug'], pressed: ['stormTier'] })).cycleStormTier).toBe(false)
-    expect(PHYSICAL.pressed.stormTier).toEqual({ pad: 'l2', keys: ['KeyI'] })
+    expect(PHYSICAL.pressed.stormTier).toEqual({ pad: 'dpadUp', keys: ['KeyI'] }) // (Pavel 2026-11-28: was L2)
     expect(decide(frame({ pressed: ['peace'] })).togglePirates).toBe(false)
     expect(decide(frame({ map: true, held: ['debug'], pressed: ['peace'] })).togglePirates).toBe(false)
     expect(decide(frame({ paused: true, pressed: ['peace'] })).togglePirates).toBe(false)
@@ -220,7 +224,7 @@ describe('analog triggers and the physical button table', () => {
   it('pins the Standard Gamepad indices', () => {
     expect(PAD_BUTTON).toEqual({ cross: 0, circle: 1, square: 2, triangle: 3, l1: 4, r1: 5, l2: 6, r2: 7, share: 8, options: 9, l3: 10, r3: 11, dpadUp: 12, dpadDown: 13, dpadLeft: 14, dpadRight: 15, touchpad: 17 })
   })
-  it('maps the physical controls to the logical ones as designed (and L3 only to the debug storm)', () => {
+  it('maps the physical controls to the logical ones as designed (L3 unused; the debug storm keys on the D-pad, Pavel 2026-11-28)', () => {
     const P = PHYSICAL
     expect(P.held.debug).toEqual({ pad: 'l1', keys: ['Backquote'] })
     expect(P.pressed.freeze?.pad).toBe('cross')
@@ -240,8 +244,8 @@ describe('analog triggers and the physical button table', () => {
     expect(P.pressed.glass).toEqual({ pad: 'r3', keys: ['KeyY'] })
     expect(P.pressed.glassIn).toEqual({ pad: 'dpadUp', keys: ['Equal'] }); expect(P.pressed.glassOut).toEqual({ pad: 'dpadDown', keys: ['Minus'] })
     expect(P.pressed.lookReset).toEqual({ pad: 'r3', keys: [] })
-    for (const [c, e] of [...Object.entries(P.held), ...Object.entries(P.pressed)]) if (c !== 'storm') expect(e!.pad).not.toBe('l3')
-    expect(P.held.storm).toEqual({ pad: 'l3', keys: ['KeyG'] })
+    for (const [, e] of [...Object.entries(P.held), ...Object.entries(P.pressed)]) expect(e!.pad).not.toBe('l3') // (Pavel 2026-11-28: L3 is free again; the storm key is L1 + D-pad down)
+    expect(P.held.storm).toEqual({ pad: 'dpadDown', keys: ['KeyG'] })
   })
 })
 

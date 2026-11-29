@@ -252,10 +252,8 @@ export const PAD_DEBUG_CONTROLS: readonly PadControl[] = [
   { slot: 'north', label: 'Ludicrous speed (hold)', works: true },
   { slot: 'west', label: 'Time of day back (hold)', works: true },
   { slot: 'east', label: 'Time of day forward (hold; drifts the dunes too)', works: true },
-  { slot: 'dpad', label: 'Scene (left / right), zoom (up / down)', works: true },
+  { slot: 'dpad', label: 'Scene (left / right); storm tier (up); storm (down: press = coming, hold 1 s = on top)', works: true }, // (Pavel 2026-11-28: the storm keys moved here from L2 / L3)
   { slot: 'share', label: 'Send a picture to Claude', works: true }, // (Q614: was the debug info text)
-  { slot: 'lstick', label: 'Storm: press L3 = one coming, hold 1 s = on top of you', works: true },
-  { slot: 'l2', label: 'Storm tier for L3: Squall / Dust storm / Haboob / Fury (press; brakes too)', works: true }, // (Q558 S5)
   { slot: 'options', label: 'Pirates leave you alone on / off', works: true },
 ]
 

@@ -52,7 +52,7 @@ describe('controls table', () => {
     for (const c of PAD_CONTROLS) expect(c.label, c.slot).not.toMatch(/gear|afterburner|ludicrous/i)
     for (const k of KEY_CONTROLS) expect(k.label).not.toMatch(/gear|afterburner|ludicrous/i)
   })
-  it('pins the debug rows: Cross freeze time, Triangle ludicrous speed, D-pad scenes, Square / Circle time, Share send to Claude (Q614); and L3 only for the dust storm', () => {
+  it('pins the debug rows: Cross freeze time, Triangle ludicrous speed, D-pad scenes, Square / Circle time, Share send to Claude (Q614); and the storm keys on the D-pad up / down (Pavel 2026-11-28: were L2 / L3)', () => {
     const row = (slot: string) => PAD_DEBUG_CONTROLS.find((c) => c.slot === slot)!
     expect(row('south').label).toMatch(/freeze/i)
     expect(row('north').label).toMatch(/ludicrous/i)
@@ -61,10 +61,11 @@ describe('controls table', () => {
     expect(row('east').label).toMatch(/time.*forward/i)
     expect(row('share').label).toMatch(/Claude/)
     for (const t of [/burn/i, /perfect world/i, /next dock/i]) { expect(PAD_DEBUG_CONTROLS.map((c) => c.label).join(), String(t)).not.toMatch(t); expect(KEY_DEBUG_CONTROLS.map((k) => k.label).join(), String(t)).not.toMatch(t) } // (Q751: removed)
-    expect(row('dpad').label).not.toMatch(/dust/i)
+    expect(row('dpad').label).not.toMatch(/dust cycle/i) // (Q751: removed)
+    expect(row('dpad').label).toMatch(/storm tier.*\(up\).*storm \(down/i)
     expect(row('l1').label).toMatch(/debug/i)
     for (const c of PAD_CONTROLS) expect(c.label).not.toMatch(/\bL3\b/)
-    expect(row('lstick').label).toMatch(/storm/i)
+    expect(PAD_DEBUG_CONTROLS.find((c) => c.slot === 'lstick' || c.slot === 'l2')).toBeUndefined() // (the storm keys left L3 / L2)
     expect(KEY_DEBUG_CONTROLS.map((k) => k.label).join()).toMatch(/storm/i)
     expect(KEY_DEBUG_CONTROLS.map((k) => k.label).join()).toMatch(/Freeze.*Ludicrous.*scene.*Time of day/i)
   })

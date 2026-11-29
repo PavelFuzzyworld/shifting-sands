@@ -5,7 +5,7 @@
 //           Q346 (Pavel 2026-11-16): R1 opens the Quests menu, reset camera moved from R1 to R3, and the pad no longer sets the minimap (D-pad right and R3 used to): range and north up are pause-menu rows; the keys V and Z still do it.
 //           Triangle (C) show / hide the controls panel, touchpad map, Options pause, Cross (E / Enter) interact (take a stranded traveller aboard). Square: planned, no function.
 //   debug : L1 (or the ` key) held. Cross = freeze / unfreeze time (a press toggle), Triangle = ludicrous speed, D-pad left / right = previous / next scene,
-//           Square / Circle = time of day back / forward, the D-pad up / down zoom as in play, Share = (local runs) send a picture to Claude (Q614, src/main.ts; was the debug info text). The debug buttons have no function without L1 (the pause menu's Scene row is the one other way to step scenes).
+//           Square / Circle = time of day back / forward, D-pad up = the debug storm's tier, D-pad down = a debug storm (Pavel 2026-11-28: were L1 + L2 / L1 + L3; so the D-pad does not zoom with L1 held), Share = (local runs) send a picture to Claude (Q614, src/main.ts; was the debug info text). The debug buttons have no function without L1 (the pause menu's Scene row is the one other way to step scenes).
 //   Esc (Pavel, 2026-11-15) is the second pause key and the 'step back' key: play / debug / the docking scene it pauses (like P), in the pause menu it resumes, on the map it closes the map, in the village menu it goes to Undock (like Backspace; P / Options still pause there). It never skips a docking scene (Backspace / Circle do).
 //   menu  : the pause menu (Options / P / Esc, map closed): D-pad up / down (Up / Down, W / S) select a row, D-pad left / right (Left / Right, A / D) change its value,
 //           Cross (Enter, Space) activates, Circle or Options (P) resumes (Circle first cancels a pending Version confirm; Options / P always resume).
@@ -38,8 +38,8 @@ export type Ctl =
   | 'sceneBack' | 'sceneFwd' // pressed: D-pad left / right, `[` `]` (debug only)
   | 'mapReveal'    // pressed: touchpad, M (debug only, Q565): the maps fully revealed / as discovered
   | 'peace'        // pressed: Options, O (debug only, so L1 + Options does not pause): pirates leave you alone on / off (Q441)
-  | 'stormTier'    // pressed: L2, I (debug only, Q558 S5): the tier the storm key makes, Squall / Dust storm / Haboob / Fury (src/main.ts; L2 is also the brake: a press brakes for a moment)
-  | 'storm'        // held: L3, G (debug only): a press = a dust storm coming, a hold of TUNING.storms.debugHold s = one on top of you (Q439; src/main.ts times it)
+  | 'stormTier'    // pressed: D-pad up, I (debug only, Q558 S5; Pavel 2026-11-28: was L2): the tier the storm key makes, Squall / Dust storm / Haboob / Fury (src/main.ts)
+  | 'storm'        // held: D-pad down, G (debug only; Pavel 2026-11-28: was L3): a press = a dust storm coming, a hold of TUNING.storms.debugHold s = one on top of you (Q439; src/main.ts times it)
   | 'map'          // pressed: touchpad, M (opens the map; closes it again)
   | 'mapAlt'       // pressed: Share / View (Xbox) / Minus (Nintendo): the world map for pads without a touchpad (Q419, 2026-11-18); with L1 held it sends a picture to Claude in a local run (Q614, src/main.ts)
   | 'mapClose'     // pressed: Circle, Backspace (closes the map; only means something there)
@@ -153,9 +153,9 @@ export interface Actions {
   /** The village screen's input (only filled in 'dock' mode): `move` (up / down) and `hold` (Cross / Enter / Space held) for the village list (Q583; Circle / Backspace / Esc do nothing there since Q591, Pavel 2026-11-22: the held Back row goes up a level); the train menu is a hold list too (Q584, `move` + `hold`; Circle does nothing there); the sail logo screen is one of the village list's (Q591 slice 3: `adjust` = Left / Right on its value rows). Q591 slice 3 removed `select` and `back` (no village or train screen chooses by a press or backs out with Circle any more). */
   dockMenu: { move: -1 | 0 | 1; /** Q380: left / right on a row with a value (the logo's Emblem and Colour): -1 / +1. */ adjust?: -1 | 0 | 1
     /** Q583: Cross / Enter / Space is held now (the village list and, Q584, the train menu: held 0.6 s it chooses the focused row; since Q591 the sail logo screen too). */ hold?: boolean }
-  /** Q439 debug: the dust storm key (L1 + L3, ` + G) is held; src/main.ts times a press (one coming) against a hold (one on top of you). */
+  /** Q439 debug: the dust storm key (L1 + D-pad down, ` + G) is held; src/main.ts times a press (one coming) against a hold (one on top of you). */
   debugStorm: boolean
-  /** Q558 S5 debug: L2 / I cycles the tier the storm key makes (Squall, Dust storm, Haboob, Fury). */
+  /** Q558 S5 debug: D-pad up / I (Pavel 2026-11-28: was L2) cycles the tier the storm key makes (Squall, Dust storm, Haboob, Fury). */
   cycleStormTier: boolean
   /** Q441 debug: pirates leave the player alone on / off (L1 + Options, ` + O). */
   togglePirates: boolean
@@ -212,14 +212,14 @@ export const PHYSICAL: { held: Partial<Record<Ctl, { pad?: keyof typeof PAD_BUTT
     doHold: { pad: 'cross', keys: ['Enter', 'Space'] },
     scrubBack: { pad: 'square', keys: ['Comma'] },
     scrubFwd: { pad: 'circle', keys: ['Period'] },
-    storm: { pad: 'l3', keys: ['KeyG'] },
+    storm: { pad: 'dpadDown', keys: ['KeyG'] }, // (with L1 held; Pavel 2026-11-28: was L1 + L3)
     lookHold: { pad: 'circle', keys: ['Backspace'] }, // (Q630: Circle is unused in play: held while riding a train it is look-around)
   },
   pressed: {
     sceneBack: { pad: 'dpadLeft', keys: ['BracketLeft'] },
     sceneFwd: { pad: 'dpadRight', keys: ['BracketRight'] },
     freeze: { pad: 'cross', keys: ['KeyB'] },
-    stormTier: { pad: 'l2', keys: ['KeyI'] },
+    stormTier: { pad: 'dpadUp', keys: ['KeyI'] }, // (with L1 held; Pavel 2026-11-28: was L1 + L2)
     peace: { pad: 'options', keys: ['KeyO'] },
     glass: { pad: 'r3', keys: ['KeyY'] },
     glassIn: { pad: 'dpadUp', keys: ['Equal'] },
