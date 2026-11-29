@@ -10,6 +10,7 @@ import { OUTCOME_ONGOING } from '../src/sim/shotReport.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 import { getWorld } from '../src/sim/world.ts'
 import { winBeats } from '../src/sim/outcomeScene.ts'
+import { outcomeText } from '../src/content/outcome.ts'
 import { shotWords } from '../src/content/battle.ts'
 
 const w = getWorld(1), K = TUNING.pirates
@@ -31,8 +32,8 @@ describe('the repair', () => {
     expect([K.stripRepair, K.salvageRepair, K.hulkRespawn]).toEqual([4, 2, 900])
   })
   it('the surrender scene says the repair; without one it says only the cargo', () => {
-    expect(winBeats('robbed', 2, { a: 6, b: 10, d: 4 })[0]!.sub).toBe('You took their cargo: 2 lumber. Their stores patch your hull: +4 (6 → 10)')
-    expect(winBeats('robbed', 2)[0]!.sub).toBe('You took their cargo: 2 lumber')
+    expect(winBeats('robbed', 2, { a: 6, b: 10, d: 4 })[0]!.sub).toBe(outcomeText('robbedMendSub', { n: 2, d: 4, a: 6, b: 10 }))
+    expect(winBeats('robbed', 2)[0]!.sub).toBe(outcomeText('robbedSub', { n: 2 }))
   })
 })
 

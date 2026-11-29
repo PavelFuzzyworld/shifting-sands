@@ -175,7 +175,7 @@ describe('the train hint (Q312, Q315: say why, never a false hold to come alongs
     for (const s of ['match', 'side', 'busy'] as const) expect(canHoldTrain({ state: s })).toBe(false)
     expect(canHoldTrain(undefined)).toBe(false)
     for (const s of ['ok', 'match', 'side', 'busy'] as const) expect(trainText(trainHint(s), { train: 'The Silver Express' }).length).toBeGreaterThan(5)
-    expect(trainText('hold', { train: 'The Silver Express' })).toBe('Hold to come alongside The Silver Express')
+    expect(trainText('hold', { train: 'The Silver Express' })).toBe(TRAIN_TEXT.hold.replace('{train}', 'The Silver Express'))
     for (const s of ['match', 'side', 'busy'] as const) expect(trainText(trainHint(s))).not.toMatch(/^Hold/) // (a reason never says Hold to ...)
     expect(Object.values(TRAIN_TEXT).some((t) => /\bcar\b/i.test(t)), 'no player-facing train text names a car (Q329: the train is one entity)').toBe(false)
     expect([touchLabel('board'), touchLabel('dock'), touchLabel('land'), touchLabel('train'), touchLabel(undefined)]).toEqual([TOUCH_LABEL.board, TOUCH_LABEL.dock, TOUCH_LABEL.land, TOUCH_LABEL.train, TOUCH_LABEL.board])

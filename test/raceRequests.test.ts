@@ -1,5 +1,6 @@
 // Race requests (Q239; Pavel 2026-11-26): races pay no coins; the Mayor's ladder (Bronze, Silver, Gold) pays 10 / 20 / 35 once each, accept -> win AFTER accepting -> report. The records, the Mayor's rows and the Quests rows.
 import { describe, expect, it } from 'vitest'
+import { medalName, raceClock, raceText } from '../src/content/races.ts'
 import { acceptRequest, anyRaced, bestsText, currentRung, emptyRaceBook, LADDER, mayorKey, payFor, raceInfoFor, raceQuestRows, recordOf, reportRequest, targetsText, withRecord, wonRequests, type RaceBook } from '../src/sim/raceRequests.ts'
 import { parRule, raceRule, type Medal } from '../src/sim/raceRule.ts'
 import { raceChoices } from '../src/sim/raceVisit.ts'
@@ -81,29 +82,29 @@ describe('the Mayor\'s rows', () => {
     const i = info(emptyRaceBook())
     expect(i.course).toBe('Saltwick course'); expect(i.vessel).toBe('sailboat'); expect(i.medal).toBe(0); expect(i.best).toBeUndefined()
     expect(i.targets.map((t) => t.medal)).toEqual([3, 2, 1]); expect(i.targets).toEqual(raceRule().targets(c, 'sailboat'))
-    expect(targetsText(i.targets)).toMatch(/^Gold \d+:\d\d\.\d · Silver \d+:\d\d\.\d · Bronze \d+:\d\d\.\d$/)
+    expect(targetsText(i.targets)).toBe(raceText('rowNote', { gold: raceClock(i.targets.find((t) => t.medal === 3)!.time), silver: raceClock(i.targets.find((t) => t.medal === 2)!.time), bronze: raceClock(i.targets.find((t) => t.medal === 1)!.time) }))
   })
   it('the Mayor screen: the race row after the timber row and before the news; then the request (open: held accept), accepted (greyed), won (held report); all HELD', () => {
     let b = emptyRaceBook()
     const ids = (): string[] => screenChoices('mayor', village(b)).map((r) => r.id)
     expect(ids()).toEqual(['task', 'race', 'raceAsk', 'news', 'back'])
     const ask = screenChoices('mayor', village(b)).find((r) => r.id === 'raceAsk')!
-    expect(ask.enabled).toBe(true); expect(ask.label).toBe('Request: Bronze on the course'); expect(ask.note).toContain('10')
+    expect(ask.enabled).toBe(true); expect(ask.label).toBe(raceText('askRow', { medal: 1 })); expect(ask.note).toContain('10')
     b = acceptRequest(b, G, 1)
     const acc = screenChoices('mayor', village(b)).find((r) => r.id === 'raceAsk')!
     expect(acc.enabled).toBe(false)
     b = win(b, 1)
     expect(ids()).toEqual(['task', 'race', 'raceReport', 'news', 'back'])
     const rep = screenChoices('mayor', village(b)).find((r) => r.id === 'raceReport')!
-    expect(rep.enabled).toBe(true); expect(rep.label).toBe('I won Bronze on the course'); expect(rep.note).toContain('10')
+    expect(rep.enabled).toBe(true); expect(rep.label).toBe(raceText('reportRow', { medal: 1 })); expect(rep.note).toContain('10')
     for (const id of ['race', 'raceAsk', 'raceReport']) { expect(VISIT_HOLD.has(id), id).toBe(true); expect(visitHeld(id)).toBe(true) }
     const spec = visitSpec('mayor', village(b)); expect(spec.rows.filter((r) => r.id.startsWith('race')).every((r) => r.choose === 'hold')).toBe(true)
   })
   it('the race row\'s description has the best (or says none yet); no rows in the shout form, at a village without a course or a houseboat village', () => {
     const rows = raceChoices(info(emptyRaceBook()))
-    expect(rows[0]!.desc).toContain('not finished'); expect(rows[0]!.label).toBe('Race the Saltwick course')
+    expect(rows[0]!.desc).toContain(raceText('rowNoBest')); expect(rows[0]!.label).toBe(raceText('row', { course: 'Saltwick course' }))
     const b = win(emptyRaceBook(), 2)
-    expect(raceChoices(raceInfoFor(b, c, 'Saltwick', 'sailboat'))[0]!.desc).toContain('Silver')
+    expect(raceChoices(raceInfoFor(b, c, 'Saltwick', 'sailboat'))[0]!.desc).toContain(medalName(2))
     expect(screenChoices('mayor', village(emptyRaceBook(), { shout: true })).map((r) => r.id)).not.toContain('race')
     expect(raceChoices(undefined)).toEqual([])
     expect(screenChoices('mayor', village(emptyRaceBook(), { race: undefined })).map((r) => r.id)).toEqual(['task', 'news', 'back'])
@@ -123,7 +124,7 @@ describe('Quests tab rows', () => {
     expect(rows[0]!.label).toBe('Win Bronze on the Saltwick course')
     b = win(b, 1)
     rows = raceQuestRows(b, courses)
-    expect(rows[0]).toMatchObject({ id: `race:tell:${G}:1`, target: vil }); expect(rows[0]!.label).toBe('Tell the Mayor about your Bronze')
+    expect(rows[0]).toMatchObject({ id: `race:tell:${G}:1`, target: vil }); expect(rows[0]!.label).toBe(raceText('questTell', { medal: 1 }))
     expect(raceQuestRows(reportRequest(b, G, 1)!.book, courses)).toEqual([])
     expect(raceQuestRows(b, [])).toEqual([])
   })
@@ -143,7 +144,7 @@ describe('the Logbook\'s Races tab', () => {
     const { racesRows, raceCourseOfRow, BOOK_RACE_ROW, bookTabName } = await import('../src/sim/book.ts')
     const rows = racesRows([{ vi: 1, course: 'Saltwick course', medal: 2, bests: 'Sailboat 1:02.3' }, { vi: 3, course: 'Gale course', medal: 0, bests: 'Dinghy 2:00.0' }])
     expect(rows.map((r) => r.id)).toEqual(['course:1', 'course:3']); expect(rows.every((r) => r.enabled)).toBe(true)
-    expect(rows[0]).toMatchObject({ label: 'Saltwick course', note: 'Silver · Sailboat 1:02.3' }); expect(rows[1]!.note).toBe('no medal yet · Dinghy 2:00.0')
+    expect(rows[0]).toMatchObject({ label: 'Saltwick course', note: raceText('tabRowNote', { medal: 2, bests: 'Sailboat 1:02.3' }) }); expect(rows[1]!.note).toBe(`${raceText('tabRowNoBest')} · Dinghy 2:00.0`)
     expect(raceCourseOfRow('course:3')).toBe(3); expect(raceCourseOfRow('village:3')).toBeUndefined(); expect(BOOK_RACE_ROW.test('course:12')).toBe(true)
     expect(racesRows([]).map((r) => r.id)).toEqual(['empty']); expect(racesRows([])[0]!.enabled).toBe(false)
     expect(bookTabName('races').length).toBeGreaterThan(0) // (the words are Pavel's, Q776)

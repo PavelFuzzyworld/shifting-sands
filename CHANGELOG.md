@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- All the game's text is rewritten by its author (Pavel 2026-11-28): menus, talks, the Logbook, the Almanac, the fights, the messages, the names of people and places. People now include non-binary characters with gender-neutral names, and the text uses American spelling.
 - The Almanac's entries and the words of the sea fight are rewritten (Pavel 2026-11-28). In a fight, Yield is now called Give up, and the fight's results are told in the past tense ("The pirate ship went down").
 - 19 more instruments for the music (Q778; Pavel 2026-11-28: "can you please also add a few more instruments to the game? i'd like to start experimenting with different combinations"): strings, violin, cello, pizzicato strings, guitar, sitar, pan flute, ocarina, kalimba, accordion, clarinet, bassoon, horn, recorder, celesta, music box, vibraphone, marimba and harpsichord, in the Sound tab's Instrument row and each region's row (24 in all). They play on the live synth only for now (the soundfont grows from 1.1 to 5.3 MB); on a phone or with Music engine = Recorded they play the piano, and Now playing says Piano. Old saves are unchanged.
 - The music listening page (Q777): on a local run the main menu has a last row, Music listening page, that opens the dev page (tools/music-listen/) so pieces and instruments can be compared with the controller; it never appears in a production build.

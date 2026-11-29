@@ -8,6 +8,7 @@ import { buildHighlights, HIGHLIGHT_STYLE } from '../src/sim/highlights.ts'
 import { hudLayout } from '../src/sim/hudLayout.ts'
 import { touchLayout } from '../src/input/touch.ts'
 import { TOUCH_LABEL, touchLabel } from '../src/content/dock.ts'
+import { raceText } from '../src/content/races.ts'
 import { decodeEventLog, encodeEventLog, eventLine } from '../src/sim/eventLog.ts'
 import { bookTabs } from '../src/sim/book.ts'
 
@@ -85,7 +86,7 @@ describe('the HUD, the highlight, the log', () => {
   it('a race log entry round-trips and reads with the village, the medal and the time; an unknown kind index is dropped', () => {
     const log = [{ kind: 'race' as const, v: 1, n: 3, of: 612 }]
     expect(decodeEventLog(encodeEventLog(log), 4)).toEqual(log)
-    expect(eventLine(log[0]!, ['A', 'Saltwick'])).toBe('Raced the Saltwick course: Gold, 1:01.2')
+    expect(eventLine(log[0]!, ['A', 'Saltwick'])).toBe(raceText('logLine', { village: 'Saltwick', medal: 3, time: 61.2 }))
     expect(decodeEventLog(JSON.stringify([1, [99, 1], [0, 1]]), 4)).toEqual([{ kind: 'found', v: 1 }])
   })
 })

@@ -59,9 +59,9 @@ describe('sail logos', () => {
 
   it('the logo screen: its status lines (not on the shout form)', () => {
     const info: VillageInfo = { name: 'V', slot: 0, slots: 1, people: 3, lost: 0, home: 0, trading: true, aboardHere: 0, logo: { icon: 'star', colour: 'teal', editing: true } }
-    expect(statusLines(info).join(' ')).toContain('Star')
-    expect(statusLines(info).join(' ')).toContain('Teal')
-    expect(statusLines({ ...info, slot: -1, shout: true }).join(' ')).not.toContain('Star')
+    expect(statusLines(info).join(' ')).toContain(ICON_NAMES.star)
+    expect(statusLines(info).join(' ')).toContain(COLOUR_NAMES.teal)
+    expect(statusLines({ ...info, slot: -1, shout: true }).join(' ')).not.toContain(ICON_NAMES.star)
   })
 
   it('every icon and colour has a name in src/content/logo.ts', () => {
@@ -75,7 +75,7 @@ describe('sail logos', () => {
     expect(screenChoices('harbour', { ...base, slot: -1, shout: true }).some((r) => r.id === 'logo')).toBe(false)
     const logo = screenChoices('logo', { ...base, logo: { icon: 'star', colour: 'teal', editing: true } }) // (Q591: a village-list screen under the Harbour master)
     expect(logo.map((r) => r.id)).toEqual(['logoIcon', 'logoColour', 'back'])
-    expect(logo[0]!.label).toContain('Star'); expect(logo[0]!.value?.text).toContain('Star'); expect(logo[1]!.label).toContain('Teal')
+    expect(logo[0]!.label).toContain(ICON_NAMES.star); expect(logo[0]!.value?.text).toContain(ICON_NAMES.star); expect(logo[1]!.label).toContain(COLOUR_NAMES.teal)
     expect(screenChoices('logo', { ...base, dinghy: true })).toEqual([{ id: 'back', label: expect.any(String), desc: expect.any(String), enabled: true }]) // (the dinghy has no sail logo: only Back; the game never opens it)
     expect(parentScreen('logo')).toBe('harbour')
   })

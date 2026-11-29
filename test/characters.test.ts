@@ -170,7 +170,7 @@ describe('the words and rows (Q660)', () => {
   const crewRow = (b: Partial<BookInfo>) => bookInfoRows('personnel', { vessel: 'ship', timber: 0, holdCap: 12, travellers: [], logo: { icon: 'crown_a', colour: 'crimson' }, topSpeed: 28, ...b }).find((r) => r.id === 'spot:0')!
   it('the Inn row of a character: name and title, the perk first in the description, the cut in the note', () => {
     const rows = hireChoices({ offers: [{ name: 'Pat', title: 'Navigator', perk: 'Pilot +1 while working', traits: [], skills: sk, cut: 7 }, { name: 'Bo', traits: ['Haggler'], skills: sk, cut: 7 }], free: 2, editing: true })
-    expect(rows[0]!.label).toBe('Pat · Navigator'); expect(rows[0]!.desc).toContain('Pilot +1 while working. ')
+    expect(rows[0]!.label).toBe(skillsText('hireLabel', { name: 'Pat', trait: 'Navigator' })); expect(rows[0]!.desc).toContain('Pilot +1 while working. ')
     expect(rows[0]!.note).toContain('7 %')
     expect(rows[1]!.label).toBe(skillsText('hireLabel', { name: 'Bo', trait: 'Haggler' })); expect(rows[1]!.desc).not.toContain('while working')
   })

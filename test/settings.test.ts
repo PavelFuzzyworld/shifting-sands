@@ -6,6 +6,7 @@ import { DEVICE_MODES, MENU_ITEMS, TOUCH_MENU_ITEMS, VALUE_ROWS, shownControls, 
 import { menuLabel, menuValue } from '../src/ui/pauseMenu.ts'
 import { INSTRUMENT_ORDER, MUSIC_AREAS } from '../src/sim/musicArea.ts'
 import { MUSIC_AREA_NAME, MUSIC_INSTRUMENT_MENU, MUSIC_INSTRUMENT_TEXT } from '../src/content/about.ts'
+import { PANEL_MODE_NAMES } from '../src/content/menu.ts'
 
 describe('settings', () => {
   it('defaults: rumble at 100 %, invert look on, controls panel shown', () => {
@@ -192,8 +193,8 @@ describe('pause menu', () => {
     step({ select: true }); expect(m.panel).toBe('debug')
     step({ adjust: 1 }); expect(m.panel).toBe('auto')
     step({ adjust: -1 }); expect(m.panel).toBe('debug')
-    expect(menuValue('controlsView', S, undefined, false, false, 0, false, 'running', 'regular')).toBe('Regular')
-    expect(menuValue('controlsView', S, undefined, false)).toBe('Auto')
+    expect(menuValue('controlsView', S, undefined, false, false, 0, false, 'running', 'regular')).toBe(PANEL_MODE_NAMES.regular)
+    expect(menuValue('controlsView', S, undefined, false)).toBe(PANEL_MODE_NAMES.auto)
     expect(VALUE_ROWS.has('controlsView')).toBe(true) // arrows only on a tap or click
     const tap = stepMenu({ ...m, sel: 0 }, { ...none, pick: 2, pickSide: 0 }, S, rows); expect(tap.settings).toEqual(S) // away from the arrows: only selects
     expect(shownControls('regular', 99)).toBe('regular'); expect(shownControls('debug', 0)).toBe('debug')

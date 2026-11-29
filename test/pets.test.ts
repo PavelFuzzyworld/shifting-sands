@@ -1,5 +1,6 @@
 // Q660 S2: the house cats (src/sim/pets.ts): where they live, Chubs, how they rest / roam / flee, the lazy far groups, and the optional `pets` part of the agents save.
 import { describe, expect, it } from 'vitest'
+import { photoText } from '../src/content/photos.ts'
 import { readFileSync } from 'node:fs'
 import { decodeAgents, encodeAgents, newWorldAgents } from '../src/sim/agents.ts'
 import { haroldOf } from '../src/sim/characters.ts'
@@ -167,7 +168,7 @@ describe('the test scene (Q660 S2)', () => {
 describe('what the cats are called and where the game shows them (Q660 S2)', () => {
   it('a photo of Chubs is just Chubs; a house cat is named after the village near it', () => {
     expect(photoNames({ key: 'chubs', name: 'Chubs' }, 'Saltwick')).toEqual({ name: 'Chubs' })
-    expect(photoNames({ key: 'pet:1', name: 'a house cat' }, 'Saltwick').name).toBe('A house cat near Saltwick')
+    expect(photoNames({ key: 'pet:1', name: 'a house cat' }, 'Saltwick').name).toBe(photoText('near', { what: 'A house cat', village: 'Saltwick' }))
   })
   it('main.ts: the cats are subjects (pet:<group> and chubs), run on the counting clock, are drawn, saved with the agents and shown on the maps', () => {
     const src = readFileSync('src/main.ts', 'utf8')

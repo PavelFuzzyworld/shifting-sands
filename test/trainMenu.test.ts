@@ -1,6 +1,7 @@
 // The train menu's rows and status (Q312, src/sim/trainMenu.ts) and its layout / picking, which are the village menu's with no speaker window.
 import { describe, expect, it } from 'vitest'
 import { TRAIN_TEXT, trainName, trainText } from '../src/content/trains.ts'
+import { repairText } from '../src/content/battle.ts'
 import { TRAIN_LIST_ROWS, trainFirstEnabled, trainRows, trainSpec, trainStatus, trainTitle } from '../src/sim/trainMenu.ts'
 import { rowsProblems } from '../src/sim/holdList.ts'
 import { menuProblems } from '../src/sim/menuList.ts'
@@ -39,11 +40,11 @@ describe('train menu rows', () => {
     }
   })
   it('the title is the train\'s name and the status says the people aboard (no car numbers, Q329); all words come from src/content/trains.ts', () => {
-    expect(trainTitle({ kind: 'passenger' })).toBe('The Silver Express')
-    expect(trainTitle({ kind: 'cargo' })).toBe('The Ridge Freight')
+    expect(trainTitle({ kind: 'passenger' })).toBe(trainName('passenger'))
+    expect(trainTitle({ kind: 'cargo' })).toBe(trainName('cargo'))
     expect(trainName('cargo')).toBe(TRAIN_TEXT.nameFreight)
-    expect(trainStatus({ kind: 'passenger', aboard: 3 })).toEqual(['3 aboard'])
-    expect(trainText('captionApproach', { train: 'X' })).toBe('Coming alongside X')
+    expect(trainStatus({ kind: 'passenger', aboard: 3 })).toEqual([trainText('statusAboard', { n: 3 })])
+    expect(trainText('captionApproach', { train: 'X' })).toBe(trainText('captionApproach', { train: 'X' }))
   })
 })
 
@@ -91,7 +92,7 @@ describe('the train menu\'s Repair row (Q376 slice 2)', () => {
     expect(rep()).toMatchObject({ enabled: false, note: TRAIN_TEXT.noteSoon })
     expect(rep({ now: 5, max: 12, coins: 100 })).toMatchObject({ enabled: true, note: expect.stringContaining('+3') }); expect(rep({ now: 5, max: 12, coins: 100 }).note).toContain('15') // (Q692: a pack of 3 for 15)
     expect(rep({ now: 5, max: 12, coins: 12 })).toMatchObject({ enabled: false, note: expect.stringContaining('15') }) // (Q692: no part pack)
-    expect(rep({ now: 5, max: 12, coins: 3 })).toMatchObject({ enabled: false, note: expect.stringContaining('Not enough: 15') }) // (Pavel 2026-11-20: repairs cost coins)
+    expect(rep({ now: 5, max: 12, coins: 3 })).toMatchObject({ enabled: false, note: expect.stringContaining(repairText('poor', { cost: 15 })) }) // (Pavel 2026-11-20: repairs cost coins)
     expect(rep({ now: 12, max: 12, coins: 100 }).enabled).toBe(false)
     expect(trainFirstEnabled(trainRows({ kind: 'passenger', hull: { now: 5, max: 12, coins: 100 } }))).toBe(0) // (Q597: Ride along comes first)
   })

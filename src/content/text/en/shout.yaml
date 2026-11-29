@@ -7,11 +7,11 @@
 # Keep the quotes around the short lines ("*Villages*" becomes "Villages"): without them some lines break or are cut short (a line starting
 # with *, { or [, a colon followed by a space, a # after a space). The long texts (after >-) never need quotes.
 # A {placeholder} may appear more than once in a line, or not at all; keep its name exactly as it is.
-hint: "*Hold to shout to {village}*"
-holdTap: "*Hold to shout*"
-tooFast: "*Slow down to shout*"
-status: "*No dock: you shout up to the wall*"
-ask: "*We will rebuild our dock: bring us lumber*"
-built: "*{village} rebuilt its dock: you can dock there now*"
-timberAboard: "*Lumber aboard: {n}*"
-buildDone: "*{village} has a dock again*"
+hint: "Hold to shout to {village}"
+holdTap: "Hold to shout"
+tooFast: "Slow down to shout"
+status: "No dock: you shout up to the wall"
+ask: "We will rebuild our dock: bring us lumber"
+built: "{village} rebuilt its dock: you can dock there now"
+timberAboard: "Lumber aboard: {n}"
+buildDone: "{village} has a dock again"

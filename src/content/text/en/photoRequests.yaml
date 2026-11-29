@@ -12,38 +12,38 @@
 # A {placeholder} may appear more than once in a line, or not at all; keep its name exactly as it is.
 
 photoReq:
-  askRow: "*Photo request: {what}*"
+  askRow: "Photo request: {what}"
   askDesc: >-
-    *The Mayor would like a photograph of {what}. Accept first, then take it through your spyglass: a photo
-    taken before you accept does not count.*
-  askNote: "*Pays {pay} {coin}*"
+    The Mayor would like a photograph of {what}. Accept first, then take it through your spyglass: a photo
+    taken before you accept does not count.
+  askNote: "Pays {pay} {coin}"
   askAcceptedDesc: >-
-    *You have taken this request. Photograph {what} through your spyglass, then come back and show the Mayor.*
-  showRow: "*Show the photo of {what}*"
-  showDesc: "*Show the Mayor your photo of {what}.*"
-  showNote: "*Pays {pay} {coin}*"
-  questTake: "*Photograph {what}*"
-  questTakeNote: "*For the Mayor of {village}: {hint}*"
-  questShow: "*Show the photo of {what}*"
-  questShowNote: "*The Mayor of {village} pays when you show it*"
-  toastTaken: "*A photo for the Mayor of {village}*"
+    You have taken this request. Photograph {what} through your spyglass, then come back and show the Mayor.
+  showRow: "Show the photo of {what}"
+  showDesc: "Show the Mayor your photo of {what}."
+  showNote: "Pays {pay} {coin}"
+  questTake: "Photograph {what}"
+  questTakeNote: "For the Mayor of {village}: {hint}"
+  questShow: "Show the photo of {what}"
+  questShowNote: "The Mayor of {village} pays when you show it"
+  toastTaken: "A photo for the Mayor of {village}"
 what:
-  lh: "*a lighthouse*"
-  ship: "*a trade ship*"
-  train: "*a train*"
-  herd: "*a herd*"
-  pet: "*a house cat*"
-  bigcat: "*big cats*"
-  sandfish: "*sand fish*"
-  pirate: "*a pirate ship*"
-  ghost: "*the ghost ship*"
+  lh: "a lighthouse"
+  ship: "a trade ship"
+  train: "a train"
+  herd: "a herd"
+  pet: "a house cat"
+  bigcat: "big cats"
+  sandfish: "sand fish"
+  pirate: "a pirate ship"
+  ghost: "the ghost ship"
 hint:
-  lh: "*lighthouses stand on the coasts and islands*"
-  ship: "*trade ships call at the docks and sail the trade lanes*"
-  train: "*the trains run along the Ridge Line*"
-  herd: "*herds graze on the green pastures*"
-  pet: "*house cats lounge in the villages*"
-  bigcat: "*lions and tigers roam the dunes*"
-  sandfish: "*sand fish follow a fast ship over the dunes*"
-  pirate: "*pirate ships patrol the trade lanes*"
-  ghost: "*the ghost ship drifts over open water at night*"
+  lh: "lighthouses stand on the coasts and islands"
+  ship: "trade ships call at the docks and sail the trade lanes"
+  train: "the trains run along the dune ridges"
+  herd: "herds graze on the green pastures"
+  pet: "house cats lounge in the villages"
+  bigcat: "lions and tigers roam the dunes"
+  sandfish: "sand fish follow a fast ship over the dunes"
+  pirate: "pirate ships patrol the trade lanes"
+  ghost: "the ghost ship only shows up at night"

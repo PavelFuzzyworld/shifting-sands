@@ -11,98 +11,98 @@
 
 # The Game tab's Version row: its label, the name of each copy, and the value while it waits for a second press ({other} = the copy it switches to).
 channel:
-  label: "*Version*"
-  stable: "*Stable*"
-  next: "*Upcoming*"
-  dev: "*Dev build*"
-  confirm: "*Press again: {other}*"
-  confirmCompact: "*Again: {other}*"
+  label: "Version"
+  stable: "Stable"
+  next: "Upcoming"
+  dev: "Dev build"
+  confirm: "Press again: {other}"
+  confirmCompact: "Again: {other}"
 
 # The Game tab's Reset settings row: the label, a short label, and the value while it waits for a second press.
 resetSettings:
-  label: "*Reset settings*"
-  labelCompact: "*Reset settings*"
-  confirm: "*Press again*"
-  confirmCompact: "*Again*"
+  label: "Reset settings"
+  labelCompact: "Reset settings"
+  confirm: "Press again"
+  confirmCompact: "Again"
 
 # The pause menu's tab names.
 menuTabNames:
-  game: "*Game*"
-  sound: "*Sound*"
-  music: "*Music*"
-  controls: "*Controls*"
-  display: "*Display*"
-  about: "*About*"
+  game: "Game"
+  sound: "Sound"
+  music: "Music"
+  controls: "Controls"
+  display: "Display"
+  about: "About"
 
 # The Controls tab's 'Controls shown' row values (Auto alternates every few seconds).
 panelModeNames:
-  auto: "*Auto*"
-  regular: "*Regular*"
-  debug: "*Debug*"
+  auto: "Auto"
+  regular: "Regular"
+  debug: "Debug"
 
 # The Controls tab's 'Controller shown' row values.
 deviceModeNames:
-  connected: "*Connected*"
-  playstation: "*PlayStation*"
-  xbox: "*Xbox*"
-  nintendo: "*Nintendo*"
-  keyboard: "*Keyboard*"
+  connected: "Connected"
+  playstation: "PlayStation"
+  xbox: "Xbox"
+  nintendo: "Nintendo"
+  keyboard: "Keyboard"
 
 # The big label over the controls panel. {button} = the button to hold in play.
 panelLabel:
-  regular: "*Regular controls*"
-  debugPad: "*Debug controls (hold {button} in play)*"
-  debugKeys: "*Debug controls (hold ` in play)*"
+  regular: "Regular controls"
+  debugPad: "Debug controls (hold {button} in play)"
+  debugKeys: "Debug controls (hold ` in play)"
 
 # The loading screen: its title and the line under the bar for each startup step.
 loading:
-  title: "*Shifting Sands*"
+  title: "Shifting Sands"
   steps:
-    images: "*Unpacking the sails*"
-    ship: "*Rigging your ship*"
-    models: "*Carving the boats and houses*"
-    world: "*Building the villages*"
-    logos: "*Painting the sails*"
-    terrain: "*Shaping the dunes*"
-    settle: "*Waking the desert*"
+    images: "Unpacking the sails"
+    ship: "Rigging your ship"
+    models: "Carving the boats and houses"
+    world: "Building the villages"
+    logos: "Painting the sails"
+    terrain: "Shaping the dunes"
+    settle: "Waking the desert"
 
 # The main menu (title screen). rows = the row labels. resumeRow = the Resume row: its label, a space, the place. rideRow = the label, a colon, the train's name.
 # fullscreenRefused = shown when the browser refused fullscreen; confirmNew = the New game row while it waits for a second press (a saved world is erased);
 # comingSoon = a toast for modes that are not built yet; rideFailed = a toast when the chosen train cannot take the boat.
 title:
-  title: "*Shifting Sands*"
+  title: "Shifting Sands"
   rows:
-    resume: "*Resume from*"
-    ride: "*Ride a train*"
-    new: "*New game*"
-    freeRoam: "*Free roam*"
-    race: "*Race*"
-    fullscreen: "*Fullscreen*"
-    utopia: "*Free sail - Utopia*"
-    musicListen: "*Music listening page*"
-  fullscreenRefused: "*The browser did not allow fullscreen: click the row or press Enter*"
-  confirmNew: "*Press again: start over (your saved world is erased)*"
-  comingSoon: "*Coming soon*"
-  rideRow: "*{label}: {name}*"
-  resumeRow: "*{label} {name}*"
-  lastLocation: "*last location*"
-  rideFailed: "*The train cannot take you aboard now*"
+    resume: "Resume from"
+    ride: "Ride a train"
+    new: "New game"
+    freeRoam: "Free roam"
+    race: "Race"
+    fullscreen: "Fullscreen"
+    utopia: "Free sail - Utopia"
+    musicListen: "Music listening page"
+  fullscreenRefused: "The browser did not allow fullscreen: click the row or press Enter"
+  confirmNew: "Press again: start over (your saved world is erased)"
+  comingSoon: "Coming soon"
+  rideRow: "{label}: {name}"
+  resumeRow: "{label} {name}"
+  lastLocation: "last location"
+  rideFailed: "The train cannot take you aboard now"
 
 # Fast travel. row / rowCompact = the pause menu's Game-tab row (the village's name sits between arrows); mapHint = the map's readout while the cursor is on a village with a dock;
 # here / noDock / fight / scene = the Logbook's Villages tab notes on a greyed row (the village you are docked at; a found village with no dock built; a fight is on or waiting;
 # something else is going on); hold = the note on a village you can travel to; status = the tab's line while there is one; empty = nothing found yet.
 travel:
-  row: "*Travel to*"
-  rowCompact: "*Travel*"
-  mapHint: "*Hold: travel to {village}*"
-  hold: "*hold to travel*"
-  mark: "*waypoint*"
-  status: "*Hold a village to travel there, free*"
-  here: "*you are here*"
-  noDock: "*no dock yet*"
-  fight: "*not during a fight*"
-  scene: "*not right now*"
-  empty: "*No villages found yet*"
+  row: "Travel to"
+  rowCompact: "Travel"
+  mapHint: "Hold: travel to {village}"
+  hold: "hold to travel"
+  mark: "waypoint"
+  status: "Hold a village to travel there, free"
+  here: "you are here"
+  noDock: "no dock yet"
+  fight: "not during a fight"
+  scene: "not right now"
+  empty: "No villages found yet"
 
 # On touch a held button or row says so (the finger covers it): shown after a held row's label.
-holdMark: "*(hold)*"
+holdMark: "(hold)"

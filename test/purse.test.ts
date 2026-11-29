@@ -4,7 +4,8 @@ import { describe, expect, it } from 'vitest'
 import { bookInfoRows, bookInfoStatus, BOOK_TABS, isInfoTab, type BookInfo } from '../src/sim/book.ts'
 import { decodePurse, earn, emptyPurse, encodePurse, fullRepairCost, loseCoins, purseKey, repairQuote, sellTrade, spend, splitIncome, yieldCoins, type Hire, type Purse } from '../src/sim/purse.ts'
 import { TUNING } from '../src/sim/tuning.ts'
-import { COIN, MONEY_TEXT, moneyText, withCoin } from '../src/content/money.ts'
+import { eventText } from '../src/content/events.ts'
+import { MONEY_TEXT, moneyText, withCoin } from '../src/content/money.ts'
 import type { VillageInfo } from '../src/sim/villageMenu.ts'
 import { screenChoices } from '../src/sim/visit.ts'
 import { decodeEventLog, encodeEventLog, eventLine } from '../src/sim/eventLog.ts'
@@ -137,7 +138,7 @@ describe('selling timber (Q410: only to build a dock right away)', () => {
   it('"timber sold" is a log kind that saves and reads right', () => {
     const log = [{ kind: 'timberSold' as const, v: 1, n: 15 }]
     expect(decodeEventLog(encodeEventLog(log), 4)).toEqual(log)
-    expect(eventLine(log[0]!, ['A', 'Brink'])).toBe(`Lumber sold at Brink: +15 ${COIN}`)
+    expect(eventLine(log[0]!, ['A', 'Brink'])).toBe(withCoin(eventText('timberSold', { village: 'Brink', n: 15 })))
   })
 })
 

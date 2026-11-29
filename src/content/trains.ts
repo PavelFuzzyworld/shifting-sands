@@ -25,7 +25,7 @@ export function fillTrain(template: string, v: { train?: string; n?: number; m?:
 /** The text of `id` with its variables filled. */
 export const trainText = (id: TrainTextId, v: { train?: string; n?: number; m?: number } = {}): string => fillTrain(TRAIN_TEXT[id], v)
 
-/** The train's name: 'The Silver Express' / 'The Ridge Freight'. */
+/** The train's name: 'The Dusty Express' / 'The Ridge Runner'. */
 export const trainName = (kind: 'passenger' | 'cargo'): string => TRAIN_TEXT[kind === 'passenger' ? 'nameExpress' : 'nameFreight']
 
 /** Q630: the name of a look-around view (shown for a few seconds after a cut). */

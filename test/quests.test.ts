@@ -44,7 +44,7 @@ describe('quest rows (Q346)', () => {
     const all = allQuests(base({ rescue }))
     expect(all.map((r) => r.id)).toEqual(['rescue:1', 'rescue:2']) // A is whole again, D is not found
     expect(all[0]).toMatchObject({ kind: 'rescueBring', target: { x: 1000, z: 0 } })
-    expect(all[0]!.note).toMatch(/dock/) // B has no dock yet
+    expect(all[0]!.note).toBe(questText('rescueNoDock')) // B has no dock yet
     expect(all[1]).toMatchObject({ kind: 'rescueFind', enabled: false })
     const seen = allQuests(base({ rescue, camps: [{ x: 5000, z: 0, home: 2 }, { x: 2500, z: 0, home: 2 }, { x: 900, z: 10, home: 1 }] }))
     expect(seen[1]).toMatchObject({ kind: 'rescueFind', enabled: true, target: { x: 2500, z: 0 } }) // the nearer of C's two camps

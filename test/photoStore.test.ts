@@ -1,5 +1,6 @@
 // Q660 slice S1c: the kept photos (src/sim/photoShelf.ts, src/photoStore.ts): one per subject, at most 40, the oldest dropped, newest first, a store that fails keeps the game going; the Logbook's Photos tab rows; the capture's crop and the wiring in main.ts.
 import { describe, expect, it } from 'vitest'
+import { photoText } from '../src/content/photos.ts'
 import { readFileSync } from 'node:fs'
 import { makeStore, type PhotoDb, type PhotoRec } from '../src/photoStore.ts'
 import { captureSeam, cropTo169, requestPhotoCapture, takeIfWanted } from '../src/photoCapture.ts'
@@ -145,7 +146,7 @@ describe('the Photos tab (Logbook)', () => {
     expect(rows.every((r) => r.enabled)).toBe(true); expect(rows[0]).toMatchObject({ kind: 'photo', photo: 'v:1' })
     const withShort = [{ key: 'lh:0', name: 'A lighthouse near Saltwick', short: 'Lighthouse · Saltwick', order: 0 }, { key: 'v:1', name: "Gale's End", order: 1 }]
     expect(shelfRows(withShort, true, true).map((r) => r.label).slice(0, 2)).toEqual(["Gale's End", 'Lighthouse · Saltwick']); expect(shelfRows(withShort).map((r) => r.label).slice(0, 2)).toEqual(["Gale's End", 'A lighthouse near Saltwick'])
-    const none = shelfRows([]); expect(none.map((r) => r.id)).toEqual(['none']); expect(none[0]!.enabled).toBe(false); expect(none[0]!.label).toMatch(/no photos/i)
+    const none = shelfRows([]); expect(none.map((r) => r.id)).toEqual(['none']); expect(none[0]!.enabled).toBe(false); expect(none[0]!.label).toBe(photoText('none'))
     expect(shelfRows([], false)[0]!.label).not.toBe(none[0]!.label)
   })
 })
@@ -195,7 +196,7 @@ describe('Q678 the roll: free photos', () => {
     await store.put(1, ROLL_NEW, 'A view', blob('c'))
     await store.put(1, 'lh:0', 'A lighthouse', blob('d')) // (a retake of a subject replaces it)
     expect(keys(db)).toEqual(['lh:0', 'roll:2', 'roll:1'])
-    expect(db.rows.get('1|roll:1')!.name).toBe('A view near Saltwick')
+    expect(db.rows.get('1|roll:1')!.name).toBe(photoText('view', { village: 'Saltwick' }))
   })
   it('Q676: the roll has its own cap of 30: the 31st free photo is refused, nothing is dropped, and subject photos are never pushed out by free ones', async () => {
     const db = fake(), store = makeStore(db)

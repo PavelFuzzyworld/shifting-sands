@@ -8,43 +8,43 @@
 # with *, { or [, a colon followed by a space, a # after a space). The long texts (after >-) never need quotes.
 # A {placeholder} may appear more than once in a line, or not at all; keep its name exactly as it is.
 
-sunk: "*The pirate ship goes down*"
-sunkSub: "*Its wreck is left on the sand*"
-surrender: "*The pirates surrender*"
-robbedSub: "*You took their cargo: {n} lumber*"
-robbedMendSub: "*You took their cargo: {n} lumber. Their stores patch your hull: +{d} ({a} → {b})*"
-fullSub: "*Your hold is full: their lumber stays on the sand by their ship*"
+sunk: "The pirate ship goes down"
+sunkSub: "Its wreck is left on the sand"
+surrender: "The pirates surrender"
+robbedSub: "You took their cargo: {n} lumber"
+robbedMendSub: "You took their cargo: {n} lumber. Their stores patch your hull: +{d} ({a} → {b})"
+fullSub: "Your hold is full: their lumber stays on the sand by their ship"
 fullMendSub: >-
-  *Your hold is full: their lumber stays on the sand by their ship. Their stores patch your hull: +{d} ({a} →
-  {b})*
-sparedSub: "*You let them go*"
-noCargoSub: "*They have nothing left to take*"
-drawn: "*Neither ship can go on*"
-drawnSub: "*The pirates limp away*"
-yielded: "*You strike your colors*"
-yieldedSub: "*The pirates take your cargo and {n} {coin}, and let you sail on*"
-yieldedNone: "*The pirates take your cargo and let you sail on*"
-lostOverrun: "*Your ship sinks*"                             # a loss is a sinking
-lostTimber: "*Your lumber goes down with her*"
-lostGoods: "*Your supplies go down with her*"
-lostBoth: "*Your lumber and supplies go down with her*"
-lostCoins: "*It costs you {n} {coin}*"
-lostNoTimber: "*Your hold was empty*"                        # shown only when coins are lost
-lostScattered: "*Your passengers are scattered across the sands*" # only when travelers were aboard
-wake: "*You wake in {village}*"
-wakeSub: "*Your ship is lost. A sailboat waits at the dock*"
-foundSome: "*{n} of your people were picked up and are waiting at {villages}*"
-foundNone: "*Nobody was picked up*"
-lostSome: "*{m} are lost in the desert*"
-lostNone: "*Nobody is lost in the desert*"
-nobodyAboard: "*You were alone aboard*"
-swallowed: "*The abyss swallowed you*"                       # a ship that goes into a rift fast
-swallowedSub: "*and spat you back*"
-swallowWake: "*You wake in {village}*"
-swallowWakeRift: "*You wake beside the rift*"                # when there is no village with a dock to wake at
-swallowHurt: "*The hull took 1 damage*"
-hintNext: "*next*"
-hintSkip: "*skip*"
-hintKeys: "*Enter: next    Backspace: skip*"                 # on a computer: the keys, with the spaces between them
-skip: "*SKIP*"                                               # the touch button
-tapNext: "*tap to go on*"                                    # on a phone
+  Your hold is full: their lumber stays on the sand by their ship. Their stores patch your hull: +{d} ({a} →
+  {b})
+sparedSub: "You let them go"
+noCargoSub: "They have nothing left to take"
+drawn: "Neither ship can go on"
+drawnSub: "The pirates limp away"
+yielded: "You strike your colors"
+yieldedSub: "The pirates take your cargo and {n} {coin}, and let you sail on"
+yieldedNone: "The pirates take your cargo and let you sail on"
+lostOverrun: "Your ship sinks" # a loss is a sinking
+lostTimber: "Your lumber goes down with her"
+lostGoods: "Your supplies go down with her"
+lostBoth: "Your lumber and supplies go down with her"
+lostCoins: "It costs you {n} {coin}"
+lostNoTimber: "Your hold was empty" # shown only when coins are lost
+lostScattered: "Your passengers are scattered across the sands" # only when travelers were aboard
+wake: "You wake in {village}"
+wakeSub: "Your ship is lost. A sailboat waits at the dock"
+foundSome: "{n} of your people were picked up and are waiting at {villages}"
+foundNone: "Nobody was picked up"
+lostSome: "{m} are lost in the desert"
+lostNone: "Nobody is lost in the desert"
+nobodyAboard: "You were alone aboard"
+swallowed: "The abyss swallowed you" # a ship that goes into a rift fast
+swallowedSub: "and spat you back"
+swallowWake: "You wake in {village}"
+swallowWakeRift: "You wake beside the rift" # when there is no village with a dock to wake at
+swallowHurt: "The hull took 1 damage"
+hintNext: "next"
+hintSkip: "skip"
+hintKeys: "Enter: next    Backspace: skip" # on a computer: the keys, with the spaces between them
+skip: "SKIP" # the touch button
+tapNext: "tap to go on" # on a phone

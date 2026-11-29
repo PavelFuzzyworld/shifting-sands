@@ -133,7 +133,7 @@ nonBinaryNames:
   - "Skyler"
   - "Taylor"
 roleTitle:
-  mayor: "*Mayor*"
-  shopkeeper: "*Storekeeper*"
-  mechanic: "*Mechanic*"
-  keeper: "*Keeper*"
+  mayor: "Mayor"
+  shopkeeper: "Storekeeper"
+  mechanic: "Mechanic"
+  keeper: "Keeper"

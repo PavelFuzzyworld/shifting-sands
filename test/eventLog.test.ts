@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { EVENT_LOG_MAX, decodeEventLog, encodeEventLog, eventLine, eventRows, eventStatus, logEvent, openAfterAdd, type LogEvent } from '../src/sim/eventLog.ts'
-import { EVENT_TEXT } from '../src/content/events.ts'
+import { EVENT_TEXT, eventPageText, eventText } from '../src/content/events.ts'
 
 const names = ['Home', 'Sandhaven', 'Dry Wells']
 
@@ -40,7 +40,7 @@ describe('the event log (Q354)', () => {
     const empty = eventRows([], names)
     expect(empty.rows.map((r) => r.kind)).toEqual(['empty'])
     expect(empty.rows[0]!.enabled).toBe(false)
-    expect(eventStatus(log)).toEqual(['Newest first']); expect(eventStatus([])[0]).toMatch(/listed here/)
+    expect(eventStatus(log)).toEqual([eventPageText('status')]); expect(eventStatus([])[0]).toBe(eventPageText('statusEmpty'))
     expect(eventRows(Array.from({ length: 300 }, (): LogEvent => ({ kind: 'found', v: 0 })), names).rows).toHaveLength(300)
   })
 })
@@ -49,7 +49,7 @@ describe('the pirate sighting entry (Q376 slice 2)', () => {
   it('"Pirate sighted near <village>" is a kind of its own that saves, loads and reads right, and a village outside the world is dropped', () => {
     const log: LogEvent[] = [{ kind: 'found', v: 1 }, { kind: 'pirateSighted', v: 2 }]
     expect(decodeEventLog(encodeEventLog(log), 3)).toEqual(log)
-    expect(eventLine({ kind: 'pirateSighted', v: 2 }, ['A', 'B', 'Dry Wells'])).toBe('Pirate sighted near Dry Wells')
+    expect(eventLine({ kind: 'pirateSighted', v: 2 }, ['A', 'B', 'Dry Wells'])).toBe(eventText('pirateSighted', { village: 'Dry Wells' }))
     expect(decodeEventLog(encodeEventLog(log), 2)).toEqual([{ kind: 'found', v: 1 }])
   })
 })
@@ -58,13 +58,13 @@ describe('the scatter entries (Q395)', () => {
   it('Q403: "stepped off" is a kind of its own that saves, loads and reads right', () => {
     const log: LogEvent[] = [{ kind: 'steppedOff', v: 2, n: 3 }]
     expect(decodeEventLog(encodeEventLog(log), 5)).toEqual(log)
-    expect(eventLine(log[0]!, ['A', 'B', 'Cobalt'])).toBe('Stepped off at Cobalt: 3')
+    expect(eventLine(log[0]!, ['A', 'B', 'Cobalt'])).toBe(eventText('steppedOff', { village: 'Cobalt', n: 3 }))
   })
   it('"scattered" and "crew back" are kinds of their own that save, load and read right', () => {
     const log: LogEvent[] = [{ kind: 'scattered', v: 1, n: 2, of: 3 }, { kind: 'crewBack', v: 2 }]
     expect(decodeEventLog(encodeEventLog(log), 3)).toEqual(log)
-    expect(eventLine(log[0]!, ['A', 'Dry Wells', 'C'])).toBe('Scattered: 2 picked up, 3 lost')
-    expect(eventLine(log[1]!, ['A', 'B', 'Dry Wells'])).toBe('Crew back aboard at Dry Wells')
+    expect(eventLine(log[0]!, ['A', 'Dry Wells', 'C'])).toBe(eventText('scattered', { n: 2, of: 3 }))
+    expect(eventLine(log[1]!, ['A', 'B', 'Dry Wells'])).toBe(eventText('crewBack', { village: 'Dry Wells' }))
   })
 })
 

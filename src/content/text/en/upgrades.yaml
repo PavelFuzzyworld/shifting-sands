@@ -11,39 +11,39 @@
 # A {placeholder} may appear more than once in a line, or not at all; keep its name exactly as it is.
 
 shipNames:
-  sailboat: "*Sailboat*"
-  small: "*Small ship*"
-  medium: "*Medium ship*"
-  large: "*Large ship*"
+  sailboat: "Sailboat"
+  small: "Small ship"
+  medium: "Medium ship"
+  large: "Large ship"
 fitting:
   hold:
-    name: "*Hold*"
-    about: "*More room below deck for lumber, goods and people.*"
+    name: "Hold"
+    about: "More room below deck for lumber, goods and people."
   berths:
-    name: "*Berths*"
-    about: "*More seats: paying passengers need one, travelers ride in one.*"
+    name: "Berths"
+    about: "More seats: paying passengers need one, travelers ride in one."
   rigging:
-    name: "*Rigging*"
-    about: "*Better sails: a higher top speed and quicker acceleration.*"
+    name: "Rigging"
+    about: "Better sails: a higher top speed and quicker acceleration."
   keel:
-    name: "*Keel and rudder*"
-    about: "*Turns tighter.*"
+    name: "Keel and rudder"
+    about: "Turns tighter."
   plating:
-    name: "*Hull plating*"
-    about: "*More hull points.*"
+    name: "Hull plating"
+    about: "More hull points."
   crowsNest:
-    name: "*Crow's nest*"
-    about: "*See further: pirates, camps and the map.*"
+    name: "Crow's nest"
+    about: "See further: pirates, camps and the map."
   lanterns:
-    name: "*Lanterns*"
-    about: "*Brighter lanterns that reach further at night.*"
+    name: "Lanterns"
+    about: "Brighter lanterns that reach further at night."
   crewCabin:
-    name: "*Crew cabin*"
-    about: "*One more working spot, for one more hire.*"
+    name: "Crew cabin"
+    about: "One more working spot, for one more hire."
 oneOff:
   anchor:
-    name: "*Sand anchor and bunks*"
-    about: "*Anchor and sleep out in the open desert.*"
+    name: "Sand anchor and bunks"
+    about: "Anchor and sleep out in the open desert."
   horn:
-    name: "*Horn*"
-    about: "*Drives big cats away from a herd.*"
+    name: "Horn"
+    about: "Drives big cats away from a herd."

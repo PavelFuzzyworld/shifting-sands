@@ -1,5 +1,6 @@
 // The Mayors' photo requests (Q342; Pavel 2026-11-27: a ladder like the race requests, any photo of the right subject counts): the ladder, the flow (accept -> photo AFTER accepting -> show -> pay once -> next rung), the night rung, the Mayor's row, the Quests rows.
 import { describe, expect, it } from 'vitest'
+import { photoReqText, photoWhat } from '../src/content/photoRequests.ts'
 import { acceptPhotoRequest, creditPhoto, currentPhotoRung, emptyPhotoBook, KIND_ORDER, kindOfSubject, ladderOf, NIGHT_OK, photoChoices, photoInfoFor, photoQuestRows, showPhotoRequest, type PhotoBook, type PhotoKind, type PhotoPlace } from '../src/sim/photoRequests.ts'
 import { mayorKey } from '../src/sim/raceRequests.ts'
 import { screenChoices, visitHeld, visitSpec, VISIT_HOLD } from '../src/sim/visit.ts'
@@ -151,16 +152,16 @@ describe('the Mayor\'s row and the Quests rows', () => {
   it('open = held accept with the pay in the note; accepted = greyed; taken = held show; paid = none; held rows', () => {
     let b = emptyPhotoBook()
     const rows = (): { id: string; label: string; enabled: boolean; note?: string }[] => screenChoices('mayor', village(photoInfoFor(b, G, ladder))).filter((r) => r.id.startsWith('photo'))
-    const open = rows(); expect(open.map((r) => r.id)).toEqual(['photoAsk']); expect(open[0]!.enabled).toBe(true); expect(open[0]!.label).toMatch(/^Photo request: /); expect(open[0]!.note).toContain(String(first.pay))
+    const open = rows(); expect(open.map((r) => r.id)).toEqual(['photoAsk']); expect(open[0]!.enabled).toBe(true); expect(open[0]!.label).toBe(photoReqText('askRow', { what: photoWhat(first.kind, first.night) })); expect(open[0]!.note).toContain(String(first.pay))
     b = acceptPhotoRequest(b, G, ladder); expect(rows()[0]).toMatchObject({ id: 'photoAsk', enabled: false })
-    b = creditPhoto(b, first.kind, true, lf); const show = rows(); expect(show.map((r) => r.id)).toEqual(['photoShow']); expect(show[0]!.enabled).toBe(true); expect(show[0]!.label).toMatch(/^Show the photo of /)
+    b = creditPhoto(b, first.kind, true, lf); const show = rows(); expect(show.map((r) => r.id)).toEqual(['photoShow']); expect(show[0]!.enabled).toBe(true); expect(show[0]!.label).toBe(photoReqText('showRow', { what: photoWhat(first.kind, first.night) }))
     for (const id of ['photoAsk', 'photoShow']) { expect(VISIT_HOLD.has(id), id).toBe(true); expect(visitHeld(id)).toBe(true) }
     expect(visitSpec('mayor', village(photoInfoFor(b, G, ladder))).rows.filter((r) => r.id.startsWith('photo')).every((r) => r.choose === 'hold')).toBe(true)
   })
   it('the row comes after the lumber row and before the news; the night request says so; none in the shout form or without info', () => {
     const info = photoInfoFor(emptyPhotoBook(), G, ladder)!
     expect(screenChoices('mayor', village(info)).map((r) => r.id)).toEqual(['task', 'photoAsk', 'news', 'back'])
-    expect(photoChoices({ kind: 'lh', night: true, pay: 18, state: 'open' })[0]!.label).toBe('Photo request: a lighthouse at night')
+    expect(photoChoices({ kind: 'lh', night: true, pay: 18, state: 'open' })[0]!.label).toBe(photoReqText('askRow', { what: photoWhat('lh', true) }))
     expect(screenChoices('mayor', { ...village(info), shout: true }).some((r) => r.id.startsWith('photo'))).toBe(false)
     expect(screenChoices('mayor', village(undefined)).some((r) => r.id.startsWith('photo'))).toBe(false)
   })
@@ -175,11 +176,11 @@ describe('the Mayor\'s row and the Quests rows', () => {
   const row = (rung: number, state: 'accepted' | 'taken' | 'paid'): PhotoBook['requests'][number] => ({ giver: G, rung, kind: lad[rung]!.kind, night: lad[rung]!.night, state })
   it('accepted -> a take row at the subject (or the village), taken -> a show row at the village; paid / unknown giver -> none; the ids are not `photo:`', () => {
     const take = photoQuestRows({ requests: [row(0, 'accepted')] }, places)
-    expect(take.map((r) => r.id)).toEqual([`pq:take:${G}:0`]); expect(take[0]!.target).toEqual({ x: 5, z: 6 }); expect(take[0]!.label).toBe('Photograph a lighthouse'); expect(take[0]!.note).toContain('Saltwick')
+    expect(take.map((r) => r.id)).toEqual([`pq:take:${G}:0`]); expect(take[0]!.target).toEqual({ x: 5, z: 6 }); expect(take[0]!.label).toBe(photoReqText('questTake', { what: photoWhat('lh', false) })); expect(take[0]!.note).toContain('Saltwick')
     const show = photoQuestRows({ requests: [row(0, 'paid'), row(1, 'taken')] }, places)
-    expect(show.map((r) => r.id)).toEqual([`pq:show:${G}:1`]); expect(show[0]!.target).toEqual({ x: 100, z: 200 }); expect(show[0]!.label).toBe('Show the photo of a trade ship at night')
+    expect(show.map((r) => r.id)).toEqual([`pq:show:${G}:1`]); expect(show[0]!.target).toEqual({ x: 100, z: 200 }); expect(show[0]!.label).toBe(photoReqText('questShow', { what: photoWhat('ship', true) }))
     const roam = photoQuestRows({ requests: [row(0, 'paid'), row(1, 'accepted')] }, places)
-    expect(roam[0]!.label).toBe('Photograph a trade ship at night'); expect(roam[0]!.target).toEqual({ x: 100, z: 200 }) // (a roaming kind: the village, never a home; accepting sets no waypoint: src/main.ts)
+    expect(roam[0]!.label).toBe(photoReqText('questTake', { what: photoWhat('ship', true) })); expect(roam[0]!.target).toEqual({ x: 100, z: 200 }) // (a roaming kind: the village, never a home; accepting sets no waypoint: src/main.ts)
     expect(photoQuestRows({ requests: [row(0, 'paid'), row(1, 'paid'), row(2, 'paid')] }, places)).toEqual([])
     expect(photoQuestRows({ requests: [{ ...row(0, 'accepted'), giver: 'mayor:9' }] }, places)).toEqual([])
     expect([...take, ...show].every((r) => r.kind === 'photoReq' && r.enabled && !removedQuestKey(`${r.id}|photoReq`))).toBe(true)

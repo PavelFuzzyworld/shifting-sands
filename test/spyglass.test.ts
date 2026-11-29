@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { aimAt, centredSubject, easeFov, endGlass, glassEye, glassFov, glassLayout, groundHit, glassTurn, newGlass, pickCone, pinchZoom, startGlass, stepZoom, turnGlass, viewDir, type GlassCand } from '../src/sim/spyglass.ts'
 import { readFileSync } from 'node:fs'
 import { SKILL_NAMES } from '../src/content/skills.ts'
-import { glassCrewLine, glassText } from '../src/content/spyglass.ts'
+import { GLASS_TEXT, glassCrewLine, glassText } from '../src/content/spyglass.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 
 const K = TUNING.spyglass
@@ -130,7 +130,7 @@ describe('Q677 what is centred', () => {
   })
   it('the words: the zoom, the name line, the crew line', () => {
     expect(glassText('zoom', { n: 3 })).toBe('3x')
-    expect(glassText('nameLine', { what: 'A lighthouse', n: 212 })).toBe('A lighthouse · 212 m')
+    expect(glassText('nameLine', { what: 'A lighthouse', n: 212 })).toBe(GLASS_TEXT.nameLine.replace('{what}', 'A lighthouse').replace('{n}', '212'))
     expect(glassCrewLine({ pilot: 3, fighter: 1, engineer: 2 })).toBe(`${SKILL_NAMES.pilot} 3 · ${SKILL_NAMES.fighter} 1 · ${SKILL_NAMES.engineer} 2`)
   })
 })

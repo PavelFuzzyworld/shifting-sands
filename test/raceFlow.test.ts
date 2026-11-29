@@ -1,5 +1,6 @@
 // What a race changes in free sailing (Q239): offers off while running, the quit hold, the HUD line, void and break rules, the finish.
 import { describe, expect, it } from 'vitest'
+import { raceText } from '../src/content/races.ts'
 import { forward, right } from '../src/sim/axes.ts'
 import { worldToMini } from '../src/sim/minimapView.ts'
 import { armRace, stepRace } from '../src/sim/race.ts'
@@ -31,11 +32,11 @@ describe('offers and the quit hold', () => {
 describe('the HUD timer, voiding and breaking', () => {
   it('armed: what to do and how far (Pavel\'s play-test: a bare "Start" did not say); running: time, mark and distance; the last target: the finish gate', () => {
     const r = armRace(1, 'sailboat'), k = c.marks.length - 2
-    expect(raceHudText(r, c, 151.4)).toBe('Sail through the start gate · 151 m')
+    expect(raceHudText(r, c, 151.4)).toBe(raceText('hudStart', { dist: 151.4 }))
     r.phase = 'running'; r.next = 1; r.t = 24.66
-    expect(raceHudText(r, c, 80)).toBe(`0:24.6 · Mark 1 of ${k} · 80 m`)
+    expect(raceHudText(r, c, 80)).toBe(raceText('hudMark', { time: 24.66, n: 1, k, dist: 80 }))
     r.next = k + 1; r.t = 61.2
-    expect(raceHudText(r, c, 12.6)).toBe('1:01.2 · Finish gate · 13 m')
+    expect(raceHudText(r, c, 12.6)).toBe(raceText('hudFinish', { time: 61.2, dist: 12.6 }))
   })
   it('the debug boost or a frozen time voids the run; a plain run is not voided', () => {
     const a = armRace(1, 'sailboat'); raceVoids(a, 0, false); expect(a.voided).toBe(false)

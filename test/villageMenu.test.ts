@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { moneyText } from '../src/content/money.ts'
+import { shoutText } from '../src/content/shout.ts'
+import { tradeText } from '../src/content/trade.ts'
 import { villageText } from '../src/content/village.ts'
 import { menuButtons, menuSafe, touchLayout, type Rect } from '../src/input/touch.ts'
 import { pickRect } from '../src/sim/uiKit.ts'
@@ -12,18 +14,18 @@ describe('village status lines', () => {
   it("'Lumber aboard' only where the village asked for lumber (Q538), in the shout form and docked", () => {
     for (const shout of [true, false]) {
       const i = { ...base, shout, timber: { aboard: 3, asked: false } }
-      expect(statusLines(i).some((l) => l.includes('Lumber aboard')), `shout ${shout}`).toBe(false)
-      expect(statusLines({ ...i, timber: { aboard: 3, asked: true } }).some((l) => l.includes('Lumber aboard: 3')), `shout ${shout} asked`).toBe(true)
+      expect(statusLines(i).some((l) => l.includes(shoutText('timberAboard', { n: 3 }))), `shout ${shout}`).toBe(false)
+      expect(statusLines({ ...i, timber: { aboard: 3, asked: true } }).some((l) => l === shoutText('timberAboard', { n: 3 })), `shout ${shout} asked`).toBe(true)
     }
   })
   it('Q686 (Pavel 2026-11-24: "in a store there is no indication of how many coins I have"): the Store status starts with the purse', () => {
     const trade = { open: true, missing: 0, buy: { n: 0, cost: 0 } as never, coins: 150, sale: { n: 0, gross: 0, profit: 0, pct: 0 }, back: { n: 0, capital: 0 }, aboard: 8, used: 8, cap: 8, editing: true }
     const lines = statusLines({ ...base, trade })
     expect(lines[0]!.startsWith(moneyText('purseStatus', { n: 150 }))).toBe(true)
-    expect(lines[1]).toMatch(/^Aboard: 8 supplies/)
+    expect(lines[1]).toBe(tradeText('statusAboard', { n: 8, used: 8, cap: 8 }))
     const closed = statusLines({ ...base, trade: { ...trade, open: false, missing: 2 } })
     expect(closed).toHaveLength(5) // (desktop shows exactly 5 status lines: STATUS_LINES_DESKTOP)
-    expect(closed[0]).toMatch(/^Your purse/); expect(closed[1]).toMatch(/^Not trading yet/); expect(closed[2]).toMatch(/^Aboard/)
+    expect(closed[0]!.startsWith(moneyText('purseStatus', { n: 150 }))).toBe(true); expect(closed[1]).toBe(tradeText('statusClosed', { n: 2 })); expect(closed[2]).toBe(tradeText('statusAboard', { n: 8, used: 8, cap: 8 }))
   })
   it('people, lost / home, trading, goods (Q683: no dock slot line)', () => {
     expect(statusLines(base)).toEqual([villageText('statusPeople', { n: 12 }), villageText('statusHome', { n: 1, lost: 2 }), villageText('statusNoTrade')])

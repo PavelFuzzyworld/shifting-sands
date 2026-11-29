@@ -28,10 +28,10 @@ describe('a win scene (over the world)', () => {
     expect(beatAlpha(s)).toBeLessThan(0.5)
   })
   it('the words say what happened (and the loot count)', () => {
-    expect(winBeats('sunk')[0]!.text).toMatch(/goes down/)
-    expect(winBeats('robbed', 2)[0]!.sub).toMatch(/2 lumber/)
-    expect(winBeats('spared')[0]!.sub).toMatch(/let them go/i)
-    expect(winBeats('cargoFull')[0]!.sub).toMatch(/full/i)
+    expect(winBeats('sunk')[0]!.text).toBe(outcomeText('sunk'))
+    expect(winBeats('robbed', 2)[0]!.sub).toBe(outcomeText('robbedSub', { n: 2 }))
+    expect(winBeats('spared')[0]!.sub).toBe(outcomeText('sparedSub'))
+    expect(winBeats('cargoFull')[0]!.sub).toBe(outcomeText('fullSub'))
     expect(winBeats('drawn')[0]!.text.length).toBeGreaterThan(5)
   })
   it('SKIP ends it at once; a beat skip on a one-beat scene ends it too (but not in the first moments: the press that closed the outcome screen is still down)', () => {
@@ -45,12 +45,12 @@ describe('a loss scene (black, then the village)', () => {
   const beats = lossBeats(info)
   it('has 3 lines over the black, then 2 at the village', () => {
     expect(beats.length).toBe(5); expect(LOSS_DARK_BEATS).toBe(3)
-    expect(beats[0]!.text).toMatch(/sinks/i); expect(beats.map((b) => b.text).join(' ')).not.toMatch(/overrun|pirates/i); expect(beats[1]!.text).toMatch(/lumber/i); expect(beats[2]!.text).toMatch(/scattered/i)
-    expect(beats[3]!.text).toMatch(/Dune/); expect(beats[3]!.sub).toMatch(/ship is lost/)
-    expect(beats[4]!.text).toMatch(/2 of your people.*Dune and Reed/); expect(beats[4]!.sub).toMatch(/3 are lost in the desert/)
+    expect(beats[0]!.text).toBe(outcomeText('lostOverrun')); expect(beats[1]!.text).toBe(outcomeText('lostTimber')); expect(beats[2]!.text).toBe(outcomeText('lostScattered'))
+    expect(beats[3]!.text).toBe(outcomeText('wake', { village: 'Dune' })); expect(beats[3]!.sub).toBe(outcomeText('wakeSub'))
+    expect(beats[4]!.text).toBe(outcomeText('foundSome', { n: 2, villages: 'Dune and Reed' })); expect(beats[4]!.sub).toBe(outcomeText('lostSome', { m: 3 }))
   })
   it('says the ship is lost (Pavel 2026-11-20: you wake in a sailboat, the ship destroyed, nothing mends it for free)', () => {
-    expect(beats.map((b) => `${b.text} ${b.sub ?? ''}`).join(' ')).toMatch(/ship is lost/i)
+    expect(beats.map((b) => `${b.text} ${b.sub ?? ''}`).join(' ')).toContain(outcomeText('wakeSub'))
     for (const b of beats) expect(`${b.text} ${b.sub ?? ''}`).not.toMatch(/mended|repaired/i)
   })
   it('the black fades in, the world changes ONCE after the 3 black lines, then the black goes and the 2 lines show', () => {
@@ -106,7 +106,7 @@ describe('a loss scene (black, then the village)', () => {
 describe('a yield scene', () => {
   it('with coins taken: the lumber and the coin icon; without: just the lumber', () => {
     const some = winBeats('yielded', 25)[0]!, none = winBeats('yielded', 0)[0]!
-    expect(some.text).toContain(outcomeText('yielded')); expect(some.sub).toContain('25 \uE000'); expect(some.sub).not.toMatch(/\{|coins/)
+    expect(some.text).toContain(outcomeText('yielded')); expect(some.sub).toBe(outcomeText('yieldedSub', { n: 25 })); expect(some.sub).not.toMatch(/\{/)
     expect(none.sub).toBe(outcomeText('yieldedNone')); expect(none.sub).not.toMatch(/\uE000|\d/)
   })
 })
@@ -114,16 +114,16 @@ describe('a yield scene', () => {
 describe('the summary line', () => {
   it('names up to two villages, then "and elsewhere"; says nobody when nobody was picked up or lost', () => {
     expect(lossBeats({ ...info, at: ['A', 'B', 'C'] })[4]!.text).toMatch(/A, B and elsewhere/)
-    expect(lossBeats({ ...info, pickedUp: 0, at: [] })[4]!.text).toMatch(/Nobody was picked up/)
-    expect(lossBeats({ ...info, lost: 0 })[4]!.sub).toMatch(/Nobody is lost/)
+    expect(lossBeats({ ...info, pickedUp: 0, at: [] })[4]!.text).toBe(outcomeText('foundNone'))
+    expect(lossBeats({ ...info, lost: 0 })[4]!.sub).toBe(outcomeText('lostNone'))
     expect(lossBeats(info)[1]!.sub).toBeUndefined(); expect(lossBeats({ ...info, coins: 0 })[1]!.sub).toBeUndefined()
-    expect(lossBeats({ ...info, coins: 30 })[1]!.sub).toMatch(/costs you 30/) // (Q750: a ship sunk by the pirate line pays a full repair)
+    expect(lossBeats({ ...info, coins: 30 })[1]!.sub).toBe(outcomeText('lostCoins', { n: 30 })) // (Q750: a ship sunk by the pirate line pays a full repair)
     const alone = { ...info, pickedUp: 0, lost: 0, at: [] }
     expect(lossBeats(alone).map((b) => b.text)).not.toContain(lossBeats(info)[2]!.text) // (Q608: alone aboard: no scattering line)
-    expect(lossBeats(alone)).toHaveLength(4); expect(lossBeats(alone)[3]!.text).toMatch(/alone/)
+    expect(lossBeats(alone)).toHaveLength(4); expect(lossBeats(alone)[3]!.text).toBe(outcomeText('nobodyAboard'))
     expect([lossDarkBeats(alone), lossDarkBeats(info)]).toEqual([2, LOSS_DARK_BEATS])
-    expect(lossBeats(info)[2]!.text).toMatch(/passengers/); expect(lossBeats(info)[2]!.text).not.toMatch(/crew/)
-    expect(lossBeats({ ...info, hadTimber: false })[1]!.text).toMatch(/scattered/); expect(lossBeats({ ...info, hadTimber: false, coins: 30 })[1]!.text).toMatch(/empty/) // (Pavel 2026-11-28: an empty hold and no fine has no beat)
+    expect(lossBeats(info)[2]!.text).toBe(outcomeText('lostScattered'))
+    expect(lossBeats({ ...info, hadTimber: false })[1]!.text).toBe(outcomeText('lostScattered')); expect(lossBeats({ ...info, hadTimber: false, coins: 30 })[1]!.text).toBe(outcomeText('lostNoTimber')) // (Pavel 2026-11-28: an empty hold and no fine has no beat)
     expect(lossDarkBeats({ ...info, hadTimber: false })).toBe(2); expect(lossDarkBeats({ ...info, pickedUp: 0, lost: 0, hadTimber: false })).toBe(1); expect(lossDarkBeats({ ...info, hadTimber: false, coins: 30 })).toBe(3)
     expect(lossBeats({ ...info, hadGoods: true })[1]!.text).toBe(outcomeText('lostBoth')); expect(lossBeats({ ...info, hadTimber: false, hadGoods: true })[1]!.text).toBe(outcomeText('lostGoods')); expect(lossBeats(info)[1]!.text).toBe(outcomeText('lostTimber')) // (Q662 slice 3: what was aboard)
   })
@@ -133,7 +133,7 @@ describe('the dark beats of a loss scene (Q754)', () => {
   it('end exactly at the wake in every combination of travellers, cargo and fine', () => {
     for (const alone of [false, true]) for (const hadTimber of [false, true]) for (const coins of [0, 30]) {
       const i = { ...info, hadTimber, coins, ...(alone ? { pickedUp: 0, lost: 0, at: [] } : {}) }
-      expect(lossBeats(i).findIndex((b) => /You wake/.test(b.text)), JSON.stringify({ alone, hadTimber, coins })).toBe(lossDarkBeats(i))
+      expect(lossBeats(i).findIndex((b) => b.text === outcomeText('wake', { village: 'Dune' })), JSON.stringify({ alone, hadTimber, coins })).toBe(lossDarkBeats(i))
     }
   })
 })

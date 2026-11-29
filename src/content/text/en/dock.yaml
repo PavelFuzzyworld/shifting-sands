@@ -12,7 +12,7 @@ dock:
   hold: "Hold to dock at {village}" # no dock number: only the village matters
   tooFast: "Slow down to dock"
   noPath: "No clear way to the dock from here: sail out in front of the harbor"
-  noPathClose: "Too close to the dock to turn: sail clear into open water first"
+  noPathClose: "Too close to the dock to turn: sail clear into open desert first"
   busy: "Finish boarding or landing first"
   taken: "The dock is in use: slow down to get in line"
   tapReminder: "Hold to dock"

@@ -10,33 +10,33 @@
 # Keep the quotes around the short lines ("*Villages*" becomes "Villages"): without them some lines break or are cut short (a line starting
 # with *, { or [, a colon followed by a space, a # after a space). The long texts (after >-) never need quotes.
 # A {placeholder} may appear more than once in a line, or not at all; keep its name exactly as it is.
-welcomeFirst1: "*Welcome to {village}! We have not had a visitor from the sea in a long time.*"
-welcomeFirst2: "*Tie up and stay as long as you like. Ask for anything you need.*"
+welcomeFirst1: "Welcome to {village}! We have not had a visitor from the sea in a long time."
+welcomeFirst2: "Tie up and stay as long as you like. Ask for anything you need."
 welcomeFirst3: >-
-  *Once {village} is back on its feet, you will be able to trade here, repair your boat and more.*
-welcomeAgain: "*Welcome back to {village}!*"
-welcomeReply: "*Thank you.*"
+  Once {village} is back on its feet, you will be able to trade here, repair your boat and more.
+welcomeAgain: "Welcome back to {village}!"
+welcomeReply: "Thank you."
 introLine1: >-
-  *There you are! We found you on the sand after the storm, more dust than person. Welcome to {village}.*
+  There you are! We found you on the sand after the storm, more dust than person. Welcome to {village}.
 introLine2: >-
-  *Do you remember your name? Where you came from? No? Rest easy; the storm took a lot of us by surprise, and
-  it took more than a few memories.*
+  Do you remember your name? Where you came from? No? Rest easy; the storm took a lot of us by surprise, and
+  it took more than a few memories.
 introLine3: >-
-  *The sand has swallowed the old harbors and the other villages are cut off. But the sea of sand is not
-  empty. Somebody out there will know who you are.*
+  The sand has swallowed the old harbors and the other villages are cut off. But the sea of sand is not
+  empty. Somebody out there will know who you are.
 introLine4: >-
-  *Take the sailboat at the pier: it is yours now. Sail out, find some answers, and come back whenever you
-  need a friend.*
-introReply: "*I will find out.*"
-testAsk: "*A test conversation with several replies. What would you like to do?*"
-testMore: "*There is nothing more to tell: this conversation only tests the replies.*"
-testMoreReply: "*Tell me more*"
-testPay: "*Pay 1000 coins*"
-testPayNote: "*too dear*"
-testAgain: "*Ask again*"
-testBye: "*Goodbye*"
-next: "*next*"
-finish: "*finish line*"
-showAll: "*show all*"
-reply: "*reply*"
-pause: "*pause*"
+  Take the sailboat at the pier: it is yours now. Sail out, find some answers, and come back whenever you
+  need a friend.
+introReply: "I will find out."
+testAsk: "A test conversation with several replies. What would you like to do?"
+testMore: "There is nothing more to tell: this conversation only tests the replies."
+testMoreReply: "Tell me more"
+testPay: "Pay 1000 coins"
+testPayNote: "too dear"
+testAgain: "Ask again"
+testBye: "Goodbye"
+next: "next"
+finish: "finish line"
+showAll: "show all"
+reply: "reply"
+pause: "pause"

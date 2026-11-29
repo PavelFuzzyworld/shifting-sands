@@ -1,6 +1,7 @@
 // Q505 "Limited time only, 100% off": every tier free at every dock; a ship too small is greyed with the reason; the large pirate band follows a T4.
 import { describe, expect, it } from 'vitest'
 import { villageText } from '../src/content/village.ts'
+import { TIER_NAMES, vesselText } from '../src/content/vessel.ts'
 import { dockTiers, shipOffers, switchBlock, TIER_ORDER, wantsLargeBand } from '../src/sim/shipSwitch.ts'
 import { shipRowId, tierOfRow, statusLines, type VillageInfo } from '../src/sim/villageMenu.ts'
 import { parentScreen, screenChoices, shipChoices } from '../src/sim/visit.ts'
@@ -33,10 +34,10 @@ describe('Q505 ship switching', () => {
     const sh = (current: 'sailboat' | 'shipLarge' | 'dinghy', aboard: { travellers: number; timber: number }) => ({ current, offers: shipOffers(current, aboard), travellers: aboard.travellers, used: 0, cap: 8, editing: true })
     const rows = shipChoices(sh('sailboat', { travellers: 0, timber: 0 })), shown = rows.filter((r) => r.hidden === undefined)
     expect(rows.map((r) => r.id)).toEqual(['shipT1', 'shipT2', 'shipT3', 'shipT4']) // (Q591 slice 4: every tier; the one sailed is a hidden row, for the dev view)
-    expect(rows[0]).toMatchObject({ id: 'shipT1', hidden: 'current', enabled: false, note: 'Sailing it now' })
+    expect(rows[0]).toMatchObject({ id: 'shipT1', hidden: 'current', enabled: false, note: vesselText('shipsCurrent') })
     expect(shown.map((r) => r.id)).toEqual(['shipT2', 'shipT3', 'shipT4'])
-    expect(shown[0]).toMatchObject({ label: 'T2 Small ship', enabled: true }); expect(shown[0]!.note).toContain('guns'); expect(shown[0]!.desc).toContain('Small ship')
-    expect(shipChoices(sh('shipLarge', { travellers: 0, timber: 6 }))[0]).toMatchObject({ id: 'shipT1', enabled: false, note: `Hold too full: 12 / ${TUNING.tiers.sailboat.hold}` })
+    expect(shown[0]).toMatchObject({ label: `T2 ${TIER_NAMES.shipSmall}`, enabled: true }); expect(shown[0]!.note).toContain(vesselText('shipsNoteGuns', { speed: TUNING.tiers.shipSmall.speed, cap: TUNING.tiers.shipSmall.hold })); expect(shown[0]!.desc).toContain(TIER_NAMES.shipSmall)
+    expect(shipChoices(sh('shipLarge', { travellers: 0, timber: 6 }))[0]).toMatchObject({ id: 'shipT1', enabled: false, note: vesselText('shipsHold', { used: 12, cap: TUNING.tiers.sailboat.hold }) })
     expect(shipChoices(sh('shipLarge', { travellers: 6, timber: 0 }))[0]).toMatchObject({ enabled: true }) // (Q608: 4 seated, 2 in the hold)
     expect(shipChoices(sh('shipLarge', empty)).filter((r) => r.hidden).map((r) => r.id)).toEqual(['shipT4'])
     expect(shipChoices(sh('dinghy', { travellers: 0, timber: 0 })).map((r) => [r.id, r.hidden])).toEqual([['shipT1', undefined], ['shipT2', undefined], ['shipT3', undefined], ['shipT4', undefined]]) // (the dinghy: all four, none hidden)
@@ -50,7 +51,7 @@ describe('Q505 ship switching', () => {
   })
   it('the village screen shows the deal on the status block while the Ships screen is open; no press-to-choose rows (Q584)', () => {
     const base: VillageInfo = { name: 'X', slot: 0, slots: 3, people: 10, lost: 0, home: 0, trading: true, aboardHere: 0, ships: { current: 'ship', offers: shipOffers('ship', empty), travellers: 0, used: 0, cap: 12, editing: true } }
-    expect(statusLines(base)[1]).toBe('You sail: Medium ship')
+    expect(statusLines(base)[1]).toBe(vesselText('shipsYours', { name: TIER_NAMES.ship }))
   })
 })
 

@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { PHOTO_FLASH, decidePhoto, decideShutter, flashAlpha, photoNames, shutterReady, subjectKeyOf } from '../src/sim/photoUi.ts'
+import { PHOTO_SHORT, photoText } from '../src/content/photos.ts'
 import { characterText } from '../src/content/characters.ts'
 import { decide, type Frame } from '../src/input/controlMode.ts'
 import { retakeFooter } from '../src/input/bindings.ts'
@@ -43,15 +44,15 @@ describe('Q678 the shutter and the free photo\'s names', () => {
     expect(shutterReady(false, true, false)).toBe(false); expect(shutterReady(true, false, false)).toBe(false); expect(shutterReady(true, true, true)).toBe(false)
   })
   it('names: a centred thing with its nearest village, a village by itself, a pirate\'s short label, a view near the village, a view in a world with none', () => {
-    expect(photoNames({ key: 'ship:3', name: 'a trade ship' }, 'Saltwick')).toEqual({ name: 'A trade ship near Saltwick', short: 'Trade ship · Saltwick' })
-    expect(photoNames({ key: 'pirate:small:1', name: 'a small pirate ship' }, 'Saltwick')).toEqual({ name: 'A small pirate ship near Saltwick', short: 'Small pirate · Saltwick' })
+    expect(photoNames({ key: 'ship:3', name: 'a trade ship' }, 'Saltwick')).toEqual({ name: photoText('near', { what: 'A trade ship', village: 'Saltwick' }), short: photoText('shortNear', { what: PHOTO_SHORT.ship, village: 'Saltwick' }) })
+    expect(photoNames({ key: 'pirate:small:1', name: 'a small pirate ship' }, 'Saltwick')).toEqual({ name: photoText('near', { what: 'A small pirate ship', village: 'Saltwick' }), short: photoText('shortNear', { what: PHOTO_SHORT['pirate:small'], village: 'Saltwick' }) })
     expect(photoNames({ key: 'v:2', name: 'Saltwick' }, 'Sunken Keel')).toEqual({ name: 'Saltwick' })
-    expect(photoNames({ key: 'lh:0', name: 'a lighthouse' }, '')).toEqual({ name: 'A lighthouse' })
+    expect(photoNames({ key: 'lh:0', name: 'a lighthouse' }, '')).toEqual({ name: 'A lighthouse' }) // (no village: the name as it came, capitalised)
     const statue = photoNames({ key: 'edith', name: characterText('subjStatue') }, 'Saltwick') // (Q715: before Harold names her)
     expect(statue.name.toLowerCase()).toContain(characterText('subjStatue').toLowerCase()); expect(statue.name).toContain('Saltwick'); expect(statue.short).toContain('Saltwick')
     expect(photoNames({ key: 'edith', name: characterText('subjEdith') }, 'Saltwick')).toEqual({ name: characterText('subjEdith') }) // (after: her own name)
-    expect(photoNames(undefined, 'Sunken Keel')).toEqual({ name: 'A view near Sunken Keel', short: 'View · Sunken Keel' })
-    expect(photoNames(undefined, '')).toEqual({ name: 'A view' })
+    expect(photoNames(undefined, 'Sunken Keel')).toEqual({ name: photoText('view', { village: 'Sunken Keel' }), short: photoText('shortView', { village: 'Sunken Keel' }) })
+    expect(photoNames(undefined, '')).toEqual({ name: photoText('viewNone') })
   })
 })
 

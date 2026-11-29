@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { CHANNEL_TEXT } from '../src/content/menu.ts'
 import { channelOf, channelUrl, otherChannel } from '../src/sim/channel.ts'
 import { menuItems, newMenu, stepMenu, MENU_TABS, type MenuInput } from '../src/sim/pauseMenu.ts'
 import { menuValue } from '../src/ui/pauseMenu.ts'
@@ -34,7 +35,7 @@ describe('stable / upcoming versions (Q371)', () => {
   })
   it('the row shows this copy, and the other one while it waits for the second press', () => {
     const v = (confirming: boolean, ch: 'stable' | 'next' | 'dev'): string => menuValue('channel', DEFAULT_SETTINGS, undefined, confirming, false, 0, false, 'running', 'auto', 'connected', ch)
-    expect(v(false, 'stable')).toBe('Stable'); expect(v(false, 'next')).toBe('Upcoming'); expect(v(false, 'dev')).toBe('Dev build')
-    expect(v(true, 'stable')).toBe('Press again: Upcoming'); expect(v(true, 'next')).toBe('Press again: Stable')
+    expect(v(false, 'stable')).toBe(CHANNEL_TEXT.stable); expect(v(false, 'next')).toBe(CHANNEL_TEXT.next); expect(v(false, 'dev')).toBe(CHANNEL_TEXT.dev)
+    expect(v(true, 'stable')).toBe(CHANNEL_TEXT.confirm.replace('{other}', CHANNEL_TEXT.next)); expect(v(true, 'next')).toBe(CHANNEL_TEXT.confirm.replace('{other}', CHANNEL_TEXT.stable))
   })
 })
