@@ -9,7 +9,7 @@ import { FIT_SLACK, MOUND_CIRCLES, moundOf } from '../src/sim/mounds.ts'
 import { footprintCircles, layoutTile, solidPart } from '../src/sim/props.ts'
 import { getWorld } from '../src/sim/world.ts'
 import { setPads } from '../src/sim/terrain.ts'
-import { ciTime } from './soak.ts'
+import { ciTime, CI_PERF } from './soak.ts'
 
 type V3 = [number, number, number]
 const cache = new Map<string, V3[][]>()
@@ -168,7 +168,7 @@ describe('rock mounds: the fitted circles hug the sand patches (Q265)', () => {
     for (let s = 4.01; s <= 6; s += 0.37) for (const m of MODELS) void moundOf(m, s).circlesFor(1) // warm-up
     const t0 = performance.now(); let k = 0
     for (let s = 6.01; s <= 14; s += 0.37) for (const m of MODELS) { moundOf(m, s).circlesFor(s); k++ }
-    expect((performance.now() - t0) / k).toBeLessThan(ciTime(8)) // (2026-11-21: 8.5 ms on the loaded TrueNAS CI runner failed a deploy-check; the slow box gets the CI factor like the other wall-clock bounds)
+    expect((performance.now() - t0) / k).toBeLessThan(8 * CI_PERF) // (2026-11-21: 8.5 ms on the loaded TrueNAS CI runner failed a deploy-check; the slow box gets the CI factor like the other wall-clock bounds: CI_PERF since 2026-11-29)
   })
   it('a full tile build stays cheap (seeds 1-3, 6 x 6 tiles round the origin and every tile of the rock islands): under 25 ms a tile after warm-up on average', () => {
     let total = 0, tiles = 0, worst = 0
@@ -182,7 +182,7 @@ describe('rock mounds: the fitted circles hug the sand patches (Q265)', () => {
       for (const [tx, tz] of list) { const t0 = performance.now(); layoutTile(seed, tx, tz, cs); const d = performance.now() - t0; total += d; tiles++; worst = Math.max(worst, d) }
     }
     if (process.env.FOOTPRINT_LOG) console.log(`tile build: ${(total / tiles).toFixed(2)} ms average over ${tiles} tiles, worst ${worst.toFixed(1)} ms`)
-    expect(total / tiles).toBeLessThan(25)
+    expect(total / tiles).toBeLessThan(25 * CI_PERF) // (CI_PERF: CI 8x, only gross regressions; see test/soak.ts)
     setPads([])
   }, ciTime(120000))
 })

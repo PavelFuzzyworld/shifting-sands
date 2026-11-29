@@ -11,7 +11,7 @@ import { hullColliders } from '../src/sim/traffic.ts'
 import { forward, speedOf } from '../src/sim/shipPhysics.ts'
 import { DOCK_LANE } from '../src/sim/villageSpec.ts'
 import { QUAY_W } from '../src/sim/village.ts'
-import { tier, ciTime } from './soak.ts'
+import { tier, ciTime, CI_PERF } from './soak.ts'
 
 const D = TUNING.dock
 const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a))
@@ -133,7 +133,7 @@ describe('planning a docking', () => {
       }
     }
     expect(plans).toBeGreaterThan(tier(100, 1000))
-    expect(ms, 'slowest plan (ms)').toBeLessThan(250)
+    expect(ms, 'slowest plan (ms)').toBeLessThan(250 * CI_PERF) // (CI_PERF: CI 8x, only gross regressions; see test/soak.ts)
     expect(fails.filter((f) => f.includes('only')), fails.slice(0, 20).join('\n')).toEqual([])
     expect(blockedUndock).toBe(0)
   }, ciTime(240000))

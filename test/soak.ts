@@ -7,3 +7,5 @@ export const tier = <T>(quick: T, full: T): T => (SOAK ? full : quick)
 export const CI_SLOW = process.env.FUZZYWORLD_CI ? 4 : 1
 /** A test's timeout (ms): as written locally, `CI_SLOW` times it in CI. (The default 30 s timeout gets the same factor in vite.config.ts.) */
 export const ciTime = (ms: number): number => ms * CI_SLOW
+/** Wall-clock BOUNDS in speed tests (not timeouts): in CI they only catch gross regressions, the local run is the real guard. 8x: the pavel-lubuntu runner (2026-11-29) ran heightAt about 3 s against the 2.5 s bound and the routes 2.5 s against 2.4 s, with the whole suite in parallel workers. */
+export const CI_PERF = process.env.FUZZYWORLD_CI ? 8 : 1

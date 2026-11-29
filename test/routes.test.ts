@@ -10,7 +10,7 @@ import { placeVillages } from '../src/sim/villagePlacement.ts'
 import { inCutOff } from '../src/sim/pirateLine.ts'
 import { getOutcrops } from '../src/sim/outcrops.ts'
 import { getWorld, resetWorldCache } from '../src/sim/world.ts'
-import { SOAK, tier, ciTime, CI_SLOW } from './soak.ts'
+import { SOAK, tier, ciTime, CI_PERF } from './soak.ts'
 
 const T = TUNING.traffic, W = TUNING.world, V = TUNING.village
 const BAD = BIOMES.indexOf('badlands')
@@ -121,9 +121,9 @@ describe('routes (Q213 stage 1)', () => {
       expect(gap, `seed ${seed} route ${r.index}`).toBeGreaterThanOrEqual(0.5)
     }
   }, ciTime(180_000)) // brute force over every seed's routes: ~30 s alone, over the default 30 s timeout when the machine is busy
-  // CI runs on TrueNAS's 2011 i7-2700K, several times slower per core than the Mac this bound was set on (Q336): there it only catches gross regressions; the local run is the real guard.
-  const ROUTE_MS = 600 * CI_SLOW
-  it('builds routes (with the liner) in under 600 ms per seed (4x that in CI; a cold world, after one warm-up; 350 before Q300: the bigger own areas make seed 2 take about 460 ms)', () => {
+  // CI runs on slow boxes (TrueNAS's 2011 i7-2700K; since 2026-11-29 also pavel-lubuntu), several times slower per core than the Mac this bound was set on (Q336): there it only catches gross regressions; the local run is the real guard.
+  const ROUTE_MS = 600 * CI_PERF // (CI: 8x, only gross regressions; see soak.ts CI_PERF)
+  it('builds routes (with the liner) in under 600 ms per seed (8x that in CI; a cold world, after one warm-up; 350 before Q300: the bigger own areas make seed 2 take about 460 ms)', () => {
     planRoutes(1)
     for (const seed of [1, 2, 3, 4, 5]) {
       resetWorldCache()
@@ -367,6 +367,6 @@ describe('rock villages must be reachable by sailing (Q625)', () => {
   }, ciTime(SOAK ? 600000 : 60000))
   it('the fill is fast: under 100 ms a world (the cell is 12 m)', () => {
     outcropsReached(1)
-    const t = performance.now(); outcropsReached(1); expect(performance.now() - t).toBeLessThan(ciTime(100))
+    const t = performance.now(); outcropsReached(1); expect(performance.now() - t).toBeLessThan(100 * CI_PERF)
   })
 })

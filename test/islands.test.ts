@@ -17,7 +17,7 @@ import { getWorld, islandSpot, placeVillages } from '../src/sim/world.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 import { FLEET_MODELS } from '../src/sim/hulls.ts'
 import { hashString } from '../src/sim/rng.ts'
-import { SOAK, tier, ciTime } from './soak.ts'
+import { SOAK, tier, ciTime, CI_PERF } from './soak.ts'
 
 afterEach(() => { setPads([]); setTerrainOverride(undefined) })
 
@@ -130,7 +130,7 @@ describe('islands: ground', () => {
     let s = 0
     for (let k = 0; k < 470000; k++) s += heightAt(1, (k * 7.3) % 1300 - 650, (k * 3.1) % 1300 - 650)
     expect(Number.isFinite(s)).toBe(true)
-    expect(performance.now() - t0).toBeLessThan(2500)
+    expect(performance.now() - t0).toBeLessThan(2500 * CI_PERF) // (CI: 8x, only gross regressions; see soak.ts CI_PERF)
   })
   it('the map shows island ground in its own colour (no icon)', () => {
     const i = getIslands(1).find((o) => o.kind === 'green')!

@@ -6,6 +6,7 @@ import { DOCK_SLOTS, layoutSeed, layoutVillage, type Village } from '../src/sim/
 import { pathBetween, walkBlockers } from '../src/sim/villagePaths.ts'
 import { CLASS_TABLE, DOCKS_BY_SIZE, DOCK_LANE, dockSides, makeSpec, type SizeClass } from '../src/sim/villageSpec.ts'
 import type { Deck } from '../src/sim/villageSpots.ts'
+import { CI_PERF } from './soak.ts'
 
 const HARBOR: readonly [number, number] = [0, 1]
 const cases: { tag: string; size: SizeClass; shape: Parameters<typeof makeSpec>[1]; along: boolean; mirror: boolean }[] = []
@@ -113,7 +114,7 @@ describe('villages of every class and shape (Q300)', () => {
     pathBetween(v, v.spots[0]!, v.spots[v.spots.length - 1]!)
     const ms = performance.now() - t0
     if (ms > 100) console.warn(`first path of an XL village took ${ms.toFixed(0)} ms`)
-    expect(ms).toBeLessThan(2000)
+    expect(ms).toBeLessThan(2000 * CI_PERF) // (CI_PERF: CI 8x, only gross regressions; see test/soak.ts)
   })
 
   it('village budget (seeds 1-20): every non-home village has at most 2.2x the home village\'s placements and 2 more distinct models; every non-home spec is of a class and shape the table allows', () => {
