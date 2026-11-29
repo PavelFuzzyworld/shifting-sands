@@ -1,5 +1,6 @@
-// PLACEHOLDER (Q304): Pavel rewrites all text before launch. Every player-facing word of the train lock-on (Q312): the trains' names, the hints and the reasons, the captions, the menu's rows and status lines. Keep the ids; change the words freely.
+// THE WORDS ARE IN src/content/text/en/trains.yaml (Q776). Every player-facing word of the train lock-on (Q312): the trains' names, the hints and the reasons, the captions, the menu's rows and status lines.
 // `{train}`, `{n}` and `{m}` are filled by `fillTrain` / `trainText`; the ids are chosen by the pure code (src/sim/dockHint.ts trainHint, src/sim/trainMenu.ts).
+import EN from './text/en.gen.ts'
 export type TrainTextId =
   | 'nameExpress' | 'nameFreight'
   | 'hold' | 'match' | 'side' | 'busy' | 'noRoom' | 'tapReminder'
@@ -14,59 +15,11 @@ export type TrainTextId =
   | 'statusAboard'
   | 'descTrade' | 'descTalk' | 'descPassengers' | 'descCargo' | 'descRepair' | 'descSmuggle' | 'descUndock'
 
-export const TRAIN_TEXT: Record<TrainTextId, string> = {
-  nameExpress: 'The Silver Express',
-  nameFreight: 'The Ridge Freight',
-  hold: 'Hold to come alongside {train}',
-  match: "Match the train's speed and heading",
-  side: 'Draw up alongside the train',
-  busy: 'The train is busy: wait for it to pass',
-  noRoom: 'No room to come alongside here',
-  tapReminder: 'Hold to come alongside',
-  captionApproach: 'Coming alongside {train}',
-  captionUndock: 'Leaving {train}',
-  aborted: 'The train pulled away',
-  catchHold: 'The train is busy: hold to catch up',
-  catchTap: 'Hold to catch up',
-  captionCatch: 'Catching up with {train}',
-  catchGiveUp: 'The train is still busy: try again later',
-  rowRide: 'Ride along',
-  descRide: 'Couple your boat to the end of the train and ride along.',
-  captionCouple: 'Coupling to {train}',
-  captionUncouple: 'Leaving {train}',
-  holdLeave: 'Hold to leave {train}',
-  rideEnded: 'The train sank into the sand',
-  holdLook: 'Hold to look around',
-  viewBoat: 'From your boat',
-  viewTug: 'From the tug',
-  viewTrackside: 'Trackside',
-  lookView: 'view',
-  lookBack: 'hold: back',
-  lookTurn: 'look', // Q701 (Pavel 2026-11-24: show every control of the view): the right stick / a mouse drag
-  lookGlass: 'spyglass', // R3 / Y in the boat and tug views (Q697)
-  lookReset: 'turn back', // R3 / R in the trackside view
-  rowTrade: 'Trade',
-  rowTalk: 'Talk',
-  rowPassengers: 'Passengers',
-  rowCargo: 'Cargo',
-  rowRepair: 'Repair',
-  rowSmuggle: 'Smuggle',
-  rowUndock: 'Undock',
-  noteSoon: 'soon',
-  statusAboard: '{n} aboard',
-  // Q584: the description box of the train menu's hold list (what the focused row does)
-  descTrade: 'Buy and sell goods with the train. Coming soon.',
-  descTalk: 'Talk with the people aboard. Coming soon.',
-  descPassengers: 'Take on or drop off passengers. Coming soon.',
-  descCargo: 'Load or unload freight. Coming soon.',
-  descRepair: 'The train crew mend 3 points of your hull, for coins.', // (Q692: one repair = a pack of 3)
-  descSmuggle: 'Strike a quiet deal with the crew. Coming soon.',
-  descUndock: 'Pull away from the train and sail on.',
-}
+export const TRAIN_TEXT: Record<TrainTextId, string> = EN.trains
 
 /** `template` with `{train}`, `{n}` and `{m}` filled. */
 export function fillTrain(template: string, v: { train?: string; n?: number; m?: number } = {}): string {
-  return template.replace('{train}', v.train ?? 'the train').replace('{n}', String(v.n ?? 0)).replace('{m}', String(v.m ?? 0))
+  return template.replaceAll('{train}', v.train ?? 'the train').replaceAll('{n}', String(v.n ?? 0)).replaceAll('{m}', String(v.m ?? 0))
 }
 
 /** The text of `id` with its variables filled. */

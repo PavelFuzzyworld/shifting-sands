@@ -1,0 +1,43 @@
+# Docking: the hints at a dock, the docking scene's captions, and the words on the touch screen's one action button.
+#
+# dock:  {village} is the village's name; {count} is how many of that village's people are aboard. If there is no village name, " at {village}" is dropped.
+# touchLabel:  the one touch button's label, chosen by what pressing it would do right now (keep each to one short word).
+#   When the player must hold the button, the game shows "Hold to <label>" with the first letter made small.
+#
+# Words between asterisks (*like this*) are Claude's placeholders: remove the asterisks when you rewrite them. The game never shows an asterisk.
+# Keep the quotes around the short lines ("*Villages*" becomes "Villages"): without them some lines break or are cut short (a line starting
+# with *, { or [, a colon followed by a space, a # after a space). The long texts (after >-) never need quotes.
+# A {placeholder} may appear more than once in a line, or not at all; keep its name exactly as it is.
+dock:
+  hold: "*Hold to dock at {village}*"  # no dock number: only the village matters
+  tooFast: "*Slow down to dock*"
+  noPath: "*No clear way to the dock from here: sail out in front of the harbor*"
+  noPathClose: "*Too close to the dock to turn: sail clear into open water first*"
+  busy: "*Finish boarding or landing first*"
+  taken: "*The dock is in use: slow down to get in line*"
+  tapReminder: "*Hold to dock*"
+  peopleAboard: "*{count} of their people aboard: bring them home inside*"
+  line: "*Dock in use: hold to get in line at {village}*"
+  lineTap: "*Hold to get in line*"
+  lineCaption: "*Waiting in line at {village}*"
+  lineMakeWay: "*Making way for the ship leaving {village}*"  # the boat moves aside for a ship that cannot leave past it
+  hail: "*The ship leaving {village} asks you to make way*"  # a parked boat holds a leaving ship in its lane: the ship hails once
+  lineGiveUp: "*The dock is still in use: try again later*"
+  docking: "*Docking at {village}*"  # the docking scene's caption
+  leaving: "*Leaving {village}*"
+  dockingMarina: "*Docking at {village}, a houseboat village*"  # docking at a houseboat village names it and says what it is
+touchLabel:
+  board: "*Aboard*"
+  dock: "*Dock*"
+  land: "*Home*"
+  train: "*Train*"
+  shout: "*Shout*"
+  line: "*Line*"
+  leave: "*Leave*"
+  wreck: "*Salvage*"
+  dig: "*Dig*"
+  search: "*Search*"
+  view: "*View*"
+  lookBack: "*Back*"
+  catch: "*Catch*"
+  quitRace: "*Quit*"

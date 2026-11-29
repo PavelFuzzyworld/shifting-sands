@@ -1,0 +1,32 @@
+# Money: the purse's words, the notices when coins come in and the Purse tab of the ship's book.
+# Keep the lines short: a 667 px wide phone shows two columns of rows.
+#
+# {coin} is the coin picture (an icon, not the word "coins"). {n} a number, {kept} the coins the player keeps, {gross} the coins earned
+# before the crew's cut, {cut} the crew's share (earned minus kept), {village} a village name.
+# coinsNote writes \u00A0 between {n} and {coin}: a no-break space, so the number and the coin never split over two lines. Keep it.
+#
+# Words between asterisks (*like this*) are Claude's placeholders: remove the asterisks when you rewrite them. The game never shows an asterisk.
+# Keep the quotes around the short lines ("*Villages*" becomes "Villages"): without them some lines break or are cut short (a line starting
+# with *, { or [, a colon followed by a space, a # after a space). The long texts (after >-) never need quotes.
+# A {placeholder} may appear more than once in a line, or not at all; keep its name exactly as it is.
+
+coins: "*+{kept} {coin}*"
+earned: "*+{kept} {coin}*"
+earnedShared: "*+{gross} {coin} (-{cut} for crew)*"
+purseStatus: "*Your purse: {n} {coin}*"
+purseEmpty: "*No coins earned yet*"
+coinsNote: "*{n}\u00A0{coin}*"
+bounty: "*Reward: {village}*"
+timber: "*Lumber sold: {village}*"
+loot: "*Loot from pirates*"
+salvage: "*Salvage from a wreck*"
+find: "*Found in the sand*"
+photo: "*A photo job*"
+harold: "*Harold's favour*"
+race: "*A race request*"
+robbed: "*Robbed by pirates*"
+repair: "*Hull repairs*"
+goods: "*Supplies bought: {village}*"
+trade: "*Supplies sold: {village}*"
+ledgerNote: "*{kept} {coin}*"
+ledgerShared: "*{gross} {coin} (-{cut} for crew)*"

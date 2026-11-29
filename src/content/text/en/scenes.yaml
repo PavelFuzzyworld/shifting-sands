@@ -1,0 +1,12 @@
+# What people say in the short action scenes.
+#
+# {village} a village name, {other} the far end of a trade route, {speaker} and {train} and {n} are filled by the game when a line uses them.
+#
+# Words between asterisks (*like this*) are Claude's placeholders: remove the asterisks when you rewrite them. The game never shows an asterisk.
+# Keep the quotes around the short lines ("*Villages*" becomes "Villages"): without them some lines break or are cut short (a line starting
+# with *, { or [, a colon followed by a space, a # after a space). The long texts (after >-) never need quotes.
+# A {placeholder} may appear more than once in a line, or not at all; keep its name exactly as it is.
+
+homeCheer: "*{village} cheers its traveller home*"
+shoutCheer: "*The people of {village} come out to the gate*"
+routeOpen: "*A trade route to {other} is open!*"

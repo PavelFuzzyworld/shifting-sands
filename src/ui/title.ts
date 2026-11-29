@@ -40,7 +40,7 @@ export function drawTitle(v: TitleView): void {
   drawPanel({ x: lay.x, y: lay.y, w: lay.w, h: lay.h }, theme, s * (v.touch ? 0.6 : 0.8))
   menuRowRects(lay, v.rows.length).forEach((slot, i) => {
     const gap = (v.touch ? 1 : 2) * s, rect = { x: slot.x, y: slot.y + gap, w: slot.w, h: slot.h - 2 * gap }
-    const id = v.rows[i]!, label = v.state.armed === id ? TITLE_TEXT.confirmNew : id === 'ride' && v.ride ? TITLE_TEXT.rideRow.replace('{label}', TITLE_TEXT.rows.ride).replace('{name}', v.ride.name) : id === 'resume' ? TITLE_TEXT.resumeRow.replace('{label}', TITLE_TEXT.rows.resume).replace('{name}', v.resume?.name ?? TITLE_TEXT.lastLocation) : TITLE_TEXT.rows[id], focus = i === v.state.focus
+    const id = v.rows[i]!, label = v.state.armed === id ? TITLE_TEXT.confirmNew : id === 'ride' && v.ride ? TITLE_TEXT.rideRow.replaceAll('{label}', TITLE_TEXT.rows.ride).replaceAll('{name}', v.ride.name) : id === 'resume' ? TITLE_TEXT.resumeRow.replaceAll('{label}', TITLE_TEXT.rows.resume).replaceAll('{name}', v.resume?.name ?? TITLE_TEXT.lastLocation) : TITLE_TEXT.rows[id], focus = i === v.state.focus
     if ((id === 'ride' && v.ride?.several) || (id === 'resume' && v.resume?.several)) { // (Q640: a value row whose Cross chooses: the arrows at the right end say Left / Right pick the train, as the sail Emblem's)
       const ar = adjustArrows(slot)
       drawRow(rect, label, undefined, focus ? 'focus' : 'normal', theme, s, rect.x + rect.w - ar.l.x + 16 * s)

@@ -1,0 +1,34 @@
+# The event log: its lines, and the list's own words in the ship's book. The log has no times (no quest is time-limited).
+# Keep each line short (about 30 characters with a long village name): on a 667 px wide phone the log has two columns of rows.
+# A fight's entry is worded in battle.yaml and a race's entry in races.yaml, so they have no line here.
+#
+# event:     one line per kind of happening. {village} a village name, {other} another village, {n} and {of} numbers ("2/5"),
+#            {coin} the coin icon.
+# eventPage: the list's title and status lines.
+#
+# Words between asterisks (*like this*) are Claude's placeholders: remove the asterisks when you rewrite them. The game never shows an asterisk.
+# Keep the quotes around the short lines ("*Villages*" becomes "Villages"): without them some lines break or are cut short (a line starting
+# with *, { or [, a colon followed by a space, a # after a space). The long texts (after >-) never need quotes.
+# A {placeholder} may appear more than once in a line, or not at all; keep its name exactly as it is.
+
+event:
+  found: "*Found {village}*"
+  boarded: "*Aboard: a traveller of {village}*"
+  home: "*Home: a traveller of {village} {n}/{of}*"
+  restored: "*{village} is whole again*"
+  timberTask: "*Lumber promised: {village}*"
+  timberLoaded: "*Lumber loaded at {village} ({n})*"
+  dockBuilt: "*Dock built: {village}*"
+  routeOpen: "*Trade route: {village} - {other}*"
+  pirateSighted: "*Pirate sighted near {village}*"
+  scattered: "*Scattered: {n} picked up, {of} lost*"
+  crewBack: "*Crew back aboard at {village}*"
+  steppedOff: "*Stepped off at {village}: {n}*"
+  ownWayHome: "*Made it home on their own: {village} {n}/{of}*"
+  passedThrough: "*A traveller of {other} came through {village}, still on the way home*"
+  timberSold: "*Lumber sold at {village}: +{n} {coin}*"
+eventPage:
+  title: "*Log*"
+  status: "*Newest first*"
+  statusEmpty: "*What you change in the world is listed here*"
+  empty: "*Nothing has happened yet*"

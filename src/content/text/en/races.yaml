@@ -1,0 +1,60 @@
+# Races: the course names, the Mayor's race rows, the lines on screen during a race, the notices and the Logbook's Races tab.
+# No developer wording, and no notice that repeats what is already on screen.
+#
+# race:       the lines. {course} the course's name, {medal} a medal's name, {time} a race time, {n} {k} "mark n of k", {pay} the coins,
+#             {village} a village name, {gold} {silver} {bronze} the target times, {bests} a village's best times, {dist} a distance with its unit (e.g. "120 m"),
+#             {coin} the coin icon.
+# medalNames: the four medal names in order: no medal, Bronze, Silver, Gold.
+#
+# Words between asterisks (*like this*) are Claude's placeholders: remove the asterisks when you rewrite them. The game never shows an asterisk.
+# Keep the quotes around the short lines ("*Villages*" becomes "Villages"): without them some lines break or are cut short (a line starting
+# with *, { or [, a colon followed by a space, a # after a space). The long texts (after >-) never need quotes.
+# A {placeholder} may appear more than once in a line, or not at all; keep its name exactly as it is.
+
+race:
+  row: "*Race the {course}*"
+  rowDesc: >-
+    *Sail the course for a medal: pass the start gate, then every mark in order, then the finish gate. The
+    timer starts at the start gate. You can quit by holding the interact button.*
+  rowNote: "*Gold {gold} · Silver {silver} · Bronze {bronze}*"
+  rowBest: "*Your best: {medal}, {time}*"
+  rowNoBest: "*You have not finished it yet.*"
+  askRow: "*Request: {medal} on the course*"
+  askDesc: >-
+    *The Mayor asks you to win {medal} on the {course}. Accept first, then race: a medal won before you accept
+    does not count.*
+  askNote: "*Pays {pay} {coin}*"
+  askAccepted: "*Request: {medal} on the course*"
+  askAcceptedDesc: "*You have taken this request. Win {medal} on the {course}, then come back and say so.*"
+  reportRow: "*I won {medal} on the course*"
+  reportDesc: "*Tell the Mayor you won {medal} on the {course}.*"
+  reportNote: "*Pays {pay} {coin}*"
+  questWin: "*Win {medal} on the {course}*"
+  questWinNote: "*For the Mayor of {village}: pass the start gate to begin*"
+  questTell: "*Tell the Mayor about your {medal}*"
+  questTellNote: "*The Mayor of {village} pays when you say so*"
+  split: "*Mark {n} of {k}: {time}*"
+  hudStart: "*Sail through the start gate · {dist}*"
+  hudMark: "*{time} · Mark {n} of {k} · {dist}*"
+  hudFinish: "*{time} · Finish gate · {dist}*"
+  quitHint: "*Hold to quit the race*"
+  quitLabel: "*Quit*"
+  lost: "*Missed mark {n} of {k}: race lost*"
+  lostFinish: "*Missed the finish gate: race lost*"
+  wrongWay: "*Wrong way through the gate: it does not count*"
+  far: "*Left the course: race lost*"
+  abandoned: "*Race abandoned*"
+  finished: "*{time}: {medal}!*"
+  finishedBest: "*{time}: {medal}, a new best!*"
+  finishedNone: "*{time}: no medal*"
+  logLine: "*Raced the {village} course: {medal}, {time}*"
+  tab: "*Races*"
+  tabStatus: "*Choose a course to put the waypoint on its start gate*"
+  tabEmpty: "*No race finished yet*"
+  tabRowNote: "*{medal} · {bests}*"
+  tabRowNoBest: "*no medal yet*"
+medalNames:
+  - "*No medal*"
+  - "*Bronze*"
+  - "*Silver*"
+  - "*Gold*"

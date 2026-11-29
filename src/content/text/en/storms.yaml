@@ -1,0 +1,32 @@
+# The moving dust storms: the warnings, the debug messages, the storms' names and the compass words.
+#
+# storm:  {tier} is the storm's name from tierName, {dir} the compass word from dirWords ("A haboob is coming from the north-east").
+#   The debug* lines are for developers (debug mode only); a writer can ignore them.
+# tierName:  the four storm tiers' names as the messages say them, from mildest to worst (keep the ids).
+# dirWords:  the eight compass points as words (keep the ids).
+#
+# Words between asterisks (*like this*) are Claude's placeholders: remove the asterisks when you rewrite them. The game never shows an asterisk.
+# Keep the quotes around the short lines ("*Villages*" becomes "Villages"): without them some lines break or are cut short (a line starting
+# with *, { or [, a colon followed by a space, a # after a space). The long texts (after >-) never need quotes.
+# A {placeholder} may appear more than once in a line, or not at all; keep its name exactly as it is.
+storm:
+  coming: "*A {tier} is coming from the {dir}*"
+  here: "*A {tier} is upon you*"
+  debugComing: "*Debug: {tier} coming*"
+  debugHere: "*Debug: {tier} on top of you*"
+  debugOff: "*Debug: no dust storms here*"
+  debugTier: "*Debug: storms from the key are now: {tier}*"
+tierName:
+  squall: "*squall*"
+  dust: "*dust storm*"
+  haboob: "*haboob*"
+  fury: "*Fury*"
+dirWords:
+  N: "*north*"
+  NE: "*north-east*"
+  E: "*east*"
+  SE: "*south-east*"
+  S: "*south*"
+  SW: "*south-west*"
+  W: "*west*"
+  NW: "*north-west*"

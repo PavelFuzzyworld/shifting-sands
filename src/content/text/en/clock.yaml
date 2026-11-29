@@ -1,0 +1,13 @@
+# The time of day in the HUD: no clock time, just a word like "dusk". One word each, shown small.
+#
+# Words between asterisks (*like this*) are Claude's placeholders: remove the asterisks when you rewrite them. The game never shows an asterisk.
+# Keep the quotes around the short lines ("*Villages*" becomes "Villages"): without them some lines break or are cut short (a line starting
+# with *, { or [, a colon followed by a space, a # after a space). The long texts (after >-) never need quotes.
+# A {placeholder} may appear more than once in a line, or not at all; keep its name exactly as it is.
+dawn: "*Dawn*"
+morning: "*Morning*"
+midday: "*Midday*"
+afternoon: "*Afternoon*"
+dusk: "*Dusk*"
+evening: "*Evening*"
+night: "*Night*"

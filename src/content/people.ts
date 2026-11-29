@@ -1,5 +1,6 @@
-// PLACEHOLDER (Q304): Pavel rewrites all text before launch. Names (Q663: one name each, no surnames) and titles of the people who speak for a village (src/sim/speakers.ts). Keep the ids / table shapes; change the words freely.
-export const FEMALE_NAMES: readonly string[] = ['Mary', 'Patricia', 'Jennifer', 'Linda', 'Elizabeth', 'Barbara', 'Susan', 'Jessica', 'Sarah', 'Karen', 'Nancy', 'Lisa', 'Betty', 'Margaret', 'Sandra', 'Ashley', 'Kimberly', 'Emily', 'Donna', 'Michelle', 'Carol', 'Amanda', 'Dorothy', 'Melissa', 'Deborah', 'Stephanie', 'Rebecca', 'Sharon', 'Laura', 'Cynthia', 'Kathleen', 'Amy', 'Angela', 'Shirley', 'Anna', 'Brenda', 'Pamela', 'Emma', 'Nicole', 'Helen']
-export const MALE_NAMES: readonly string[] = ['James', 'Robert', 'John', 'Michael', 'David', 'William', 'Richard', 'Joseph', 'Thomas', 'Charles', 'Christopher', 'Daniel', 'Matthew', 'Anthony', 'Mark', 'Donald', 'Steven', 'Paul', 'Andrew', 'Joshua', 'Kenneth', 'Kevin', 'Brian', 'George', 'Timothy', 'Ronald', 'Edward', 'Jason', 'Jeffrey', 'Ryan', 'Jacob', 'Gary', 'Nicholas', 'Eric', 'Jonathan', 'Stephen', 'Larry', 'Justin', 'Scott', 'Brandon']
+// THE WORDS ARE IN src/content/text/en/people.yaml (Q776). Names (Q663: one name each, no surnames) and titles of the people who speak for a village (src/sim/speakers.ts).
+import EN from './text/en.gen.ts'
+export const FEMALE_NAMES: readonly string[] = EN.people.femaleNames
+export const MALE_NAMES: readonly string[] = EN.people.maleNames
 /** The title shown over a speaker's name, per role. */
-export const ROLE_TITLE: Record<'mayor' | 'shopkeeper' | 'mechanic' | 'keeper', string> = { mayor: 'Mayor', shopkeeper: 'Storekeeper', mechanic: 'Mechanic', keeper: 'Keeper' }
+export const ROLE_TITLE: Record<'mayor' | 'shopkeeper' | 'mechanic' | 'keeper', string> = EN.people.roleTitle

@@ -1,0 +1,49 @@
+# Upgrades: the names of the ships and the names and one-line descriptions of the fittings the player can buy.
+# (The numbers are in the game; the upgrades page in the docs is made from these names.)
+#
+# shipNames: the four ship sizes, smallest first.
+# fitting:   each fitting: its name and what it does (about).
+# oneOff:    the same for the things that can be bought once.
+#
+# Words between asterisks (*like this*) are Claude's placeholders: remove the asterisks when you rewrite them. The game never shows an asterisk.
+# Keep the quotes around the short lines ("*Villages*" becomes "Villages"): without them some lines break or are cut short (a line starting
+# with *, { or [, a colon followed by a space, a # after a space). The long texts (after >-) never need quotes.
+# A {placeholder} may appear more than once in a line, or not at all; keep its name exactly as it is.
+
+shipNames:
+  sailboat: "*Sailboat*"
+  small: "*Small ship*"
+  medium: "*Medium ship*"
+  large: "*Large ship*"
+fitting:
+  hold:
+    name: "*Hold*"
+    about: "*More room below deck for lumber, goods and people.*"
+  berths:
+    name: "*Berths*"
+    about: "*More seats: paying passengers need one, travellers ride in one.*"
+  rigging:
+    name: "*Rigging*"
+    about: "*Better sails: a higher top speed and quicker acceleration.*"
+  keel:
+    name: "*Keel and rudder*"
+    about: "*Turns tighter.*"
+  plating:
+    name: "*Hull plating*"
+    about: "*More hull points.*"
+  crowsNest:
+    name: "*Crow's nest*"
+    about: "*See further: pirates, camps and the map.*"
+  lanterns:
+    name: "*Lanterns*"
+    about: "*Brighter lanterns that reach further at night.*"
+  crewCabin:
+    name: "*Crew cabin*"
+    about: "*One more working spot, for one more hire.*"
+oneOff:
+  anchor:
+    name: "*Sand anchor and bunks*"
+    about: "*Anchor and sleep out in the open desert.*"
+  horn:
+    name: "*Horn*"
+    about: "*Drives big cats away from a herd.*"

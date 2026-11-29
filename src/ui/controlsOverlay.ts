@@ -110,7 +110,7 @@ function drawPad(family: PadFamily, pressed: (slot: PadSlot) => boolean, dpadDir
     return { c, x: px(p.x), y: py(p.y), size: Math.max(24, p.size * u), left: p.x < 500 }
   })
   const fs = box ? Math.max(11, Math.min(26, box.h / 16)) : Math.max(14, Math.min(20, 52 * u))
-  if (label) bigLabel(debug ? PANEL_LABEL.debugPad.replace('{button}', padButtonName('l1', family)) : PANEL_LABEL.regular, box ? box.x + box.w / 2 : cx, box ? box.y + 6 + labelH / 2 : top - 40 * Math.max(0.6, u * 3), box ? labelH : Math.max(24, Math.min(40, 80 * u)), debug)
+  if (label) bigLabel(debug ? PANEL_LABEL.debugPad.replaceAll('{button}', padButtonName('l1', family)) : PANEL_LABEL.regular, box ? box.x + box.w / 2 : cx, box ? box.y + 6 + labelH / 2 : top - 40 * Math.max(0.6, u * 3), box ? labelH : Math.max(24, Math.min(40, 80 * u)), debug)
   for (const side of [true, false]) {
     const list = rows.filter((r) => r.left === side).sort((a, b) => a.y - b.y || (side ? a.x - b.x : b.x - a.x))
     if (box) { boxCallouts(list, side, family, box, left, artW, labelH, fs, edgeL, edgeR); continue }

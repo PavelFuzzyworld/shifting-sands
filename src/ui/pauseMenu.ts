@@ -97,7 +97,7 @@ export function menuValue(item: MenuItem, s: Settings, scene: string | undefined
     case 'tilt': return s.tiltSteering ? 'On' : 'Off'
     case 'fullscreen': return fullscreen ? 'On' : 'Off'
     case 'scene': return scene === undefined ? (compact ? 'free' : 'free sailing') : compact ? shortName(scene) : scene
-    case 'channel': return confirming ? (compact ? CHANNEL_TEXT.confirmCompact : CHANNEL_TEXT.confirm).replace('{other}', CHANNEL_TEXT[otherChannel(channel)]) : CHANNEL_TEXT[channel]
+    case 'channel': return confirming ? (compact ? CHANNEL_TEXT.confirmCompact : CHANNEL_TEXT.confirm).replaceAll('{other}', CHANNEL_TEXT[otherChannel(channel)]) : CHANNEL_TEXT[channel]
     case 'resetSettings': return confirming ? (compact ? RESET_SETTINGS_TEXT.confirmCompact : RESET_SETTINGS_TEXT.confirm) : ''
     case 'reload': return updateReady() ? updateSummary(true) : '' // Q495: the banner's information (how recent the newest change is, how old the build; no file count, Pavel 2026-11-23)
     default: return '' // a piece's check box

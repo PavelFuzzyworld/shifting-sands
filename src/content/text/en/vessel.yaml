@@ -1,0 +1,44 @@
+# The player's vessel: the sailboat every game sails, taking travellers aboard, the Ships screen at the Harbour master, and the dinghy's one note.
+# {n} = a number, {name} = a traveller's or a ship's name, {village} = a village's name, {used} / {cap} = hold used / hold size,
+# {speed} = m/s, {seats} = seats.
+#
+# Words between asterisks (*like this*) are Claude's placeholders: remove the asterisks when you rewrite them. The game never shows an asterisk.
+# Keep the quotes around the short lines ("*Villages*" becomes "Villages"): without them some lines break or are cut short (a line starting
+# with *, { or [, a colon followed by a space, a # after a space). The long texts (after >-) never need quotes.
+# A {placeholder} may appear more than once in a line, or not at all; keep its name exactly as it is.
+
+vessel:
+  tooSmallBoard: "*Your dinghy is too small to take anyone aboard*"
+  pickUp: "*Take travellers aboard ({n})*"
+  noRoom: "*no room aboard*"
+  noRoomLumber: "*No free seat, and lumber fills the hold: toss lumber in the Logbook*"
+  noRoomGoods: "*No free seat, and supplies fill the hold: toss supplies in the Logbook*"
+  noRoomFull: "*No room aboard: every seat and the hold are taken*"
+  rescued: "*Traveller rescued: {n} aboard*"
+  rescuedHold: "*Traveller rescued: riding in the hold*"
+  allAboard: "*Every stranded traveller is aboard*"
+  tookAboard: "*{name} is aboard again*"
+  tookAboardMany: "*{n} travellers are aboard again*"
+  passedThrough: "*{name} is here, still on the way home to {village}*"
+  ownWayHome: "*{name} made it home to {village}*"
+  shipsRow: "*Ships*"
+  shipsTitle: "*Limited time only, 100% off*"
+  shipsDeal: "*Every ship is free: try them all*"
+  shipsYours: "*You sail: {name}*"
+  shipsAboard: "*Aboard: {n} travellers, hold {used} / {cap}*"
+  shipsRule: "*Switch up or down at any dock*"
+  shipsNote: "*{speed} m/s, hold {cap}*"
+  shipsNoteGuns: "*{speed} m/s, hold {cap}, guns*"
+  shipsHold: "*Hold too full: {used} / {cap}*"
+  shipsCurrent: "*Sailing it now*"
+  shipsDesc: "*Swap your ship for the {name}: {seats} seats. Free today.*"
+  shipsDescGuns: "*Swap your ship for the {name}: {seats} seats, cannons. Free today.*"
+  letGo: "*Your hand heads home to {village}*"
+  letGoMany: "*{n} hands head home*"
+
+# The ship names on the Ships screen, smallest first.
+tierNames:
+  sailboat: "*Sailboat*"
+  shipSmall: "*Small ship*"
+  ship: "*Medium ship*"
+  shipLarge: "*Large ship*"

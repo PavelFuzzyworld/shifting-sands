@@ -1,5 +1,6 @@
-// PLACEHOLDER TEXT (Q304): the words of the Quests menu (Q346). Pavel rewrites ALL of this before launch; keep the ids, change the words.
-// `{village}`, `{n}`, `{home}`, `{lost}` and `{cap}` are filled by `questText`.
+// The words of the Quests menu (Q346) (Q304).
+// THE WORDS ARE IN src/content/text/en/quests.yaml (Q776); this file holds the ids and the fill helper. `{village}`, `{n}`, `{home}`, `{lost}` and `{cap}` are filled by `questText`.
+import EN from './text/en.gen.ts'
 export type QuestTextId =
   | 'title' | 'none' | 'noneNote'
   | 'timberBring' | 'timberCut' | 'timberCutAt' | 'timberNoForest'
@@ -8,36 +9,7 @@ export type QuestTextId =
   | 'waypointOn' | 'more' | 'statusTimber' | 'statusTimberFull' | 'statusAboard' | 'statusNone'
   | 'toastSet' | 'toastActive' | 'toastRemoved' | 'toastDone' | 'toastDoneTail' | 'toastMoved' | 'toastMovedTail'
 
-export const QUEST_TEXT: Record<QuestTextId, string> = {
-  title: 'Quests',
-  none: 'No quests yet',
-  noneNote: 'shout to a village with no dock',
-  timberBring: 'Bring lumber to {village}',
-  timberCut: 'Cut lumber for {village}',
-  timberCutAt: 'felled trees give lumber: sail through them fast',
-  timberNoForest: 'no forest or log known',
-  crewPick: 'Pick up {name} at {village}',
-  travellerPickNote: 'dock there: Take travellers aboard',
-  rescueBring: 'Bring {n} home to {village}',
-  rescueNoDock: 'they need a dock there',
-  rescueFind: "Find {village}'s lost",
-  rescueCount: '{home}/{lost} home',
-  rescueUnseen: 'none seen yet',
-  waypointOn: 'waypoint set',
-  more: '{n} more not shown',
-  statusTimber: 'Lumber aboard: {n}', // (Q494, Pavel 2026-11-20: no "n of cap": it read like a fixed maximum)
-  statusTimberFull: 'Lumber aboard: {n} (hold full)',
-  statusAboard: 'Travellers aboard: {n}',
-  statusNone: 'Choose a quest to set a waypoint there',
-  toastSet: 'Waypoint: {village}',
-  /** Q381: a quest just taken that has a destination: it becomes the active quest (its waypoint is set). {button} = the Quests button on this device. */
-  toastActive: 'New quest: {village} is marked on your map. Press {button} for the Logbook',
-  toastRemoved: 'Waypoint removed',
-  toastDone: 'Quest step done: waypoint cleared',
-  toastDoneTail: ' (waypoint cleared)',
-  toastMoved: 'Waypoint moved on: {village}',
-  toastMovedTail: ' (waypoint: {village})',
-}
+export const QUEST_TEXT: Record<QuestTextId, string> = EN.quests
 
 export const questText = (id: QuestTextId, v: { button?: string; village?: string; name?: string; n?: number; home?: number; lost?: number; cap?: number } = {}): string =>
-  QUEST_TEXT[id].replace('{button}', v.button ?? 'Logbook').replace('{village}', v.village ?? 'the village').replace('{name}', v.name ?? 'someone').replace('{n}', String(v.n ?? 0)).replace('{home}', String(v.home ?? 0)).replace('{lost}', String(v.lost ?? 0)).replace('{cap}', String(v.cap ?? 0))
+  QUEST_TEXT[id].replaceAll('{button}', v.button ?? 'Logbook').replaceAll('{village}', v.village ?? 'the village').replaceAll('{name}', v.name ?? 'someone').replaceAll('{n}', String(v.n ?? 0)).replaceAll('{home}', String(v.home ?? 0)).replaceAll('{lost}', String(v.lost ?? 0)).replaceAll('{cap}', String(v.cap ?? 0))

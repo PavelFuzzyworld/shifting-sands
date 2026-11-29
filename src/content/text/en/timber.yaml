@@ -1,0 +1,13 @@
+# Cutting timber from felled trees and picking up lumber logs.
+# {gain} = loads just taken aboard, {n} = loads aboard now. A tree that falls with no room for its timber drops a log you can see, and the game says so (left / leftMany).
+# gotFull is used when that load filled the hold, so the player knows why the next log stays on the ground.
+#
+# Words between asterisks (*like this*) are Claude's placeholders: remove the asterisks when you rewrite them. The game never shows an asterisk.
+# Keep the quotes around the short lines ("*Villages*" becomes "Villages"): without them some lines break or are cut short (a line starting
+# with *, { or [, a colon followed by a space, a # after a space). The long texts (after >-) never need quotes.
+# A {placeholder} may appear more than once in a line, or not at all; keep its name exactly as it is.
+
+got: "*+{gain} lumber ({n})*"
+gotFull: "*+{gain} lumber ({n}, hold full)*"
+left: "*Tree felled: no room aboard, the log stays on the sand*"
+leftMany: "*{gain} trees felled: no room aboard, the logs stay on the sand*"

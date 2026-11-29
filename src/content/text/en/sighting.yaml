@@ -1,0 +1,13 @@
+# The big white title of a first sighting (a village, a pirate ship, a train, a race course). The title has two lines: the small head over the big name.
+# The name is the village's name, the train's name, or the course's name (a pirate ship's is pirateName).
+#
+# Words between asterisks (*like this*) are Claude's placeholders: remove the asterisks when you rewrite them. The game never shows an asterisk.
+# Keep the quotes around the short lines ("*Villages*" becomes "Villages"): without them some lines break or are cut short (a line starting
+# with *, { or [, a colon followed by a space, a # after a space). The long texts (after >-) never need quotes.
+# A {placeholder} may appear more than once in a line, or not at all; keep its name exactly as it is.
+
+villageHead: "*You've just discovered*"
+pirateHead: "*You've just seen*"
+pirateName: "*a pirate ship*"
+trainHead: "*You've just discovered sand train*"
+courseHead: "*Your race:*"

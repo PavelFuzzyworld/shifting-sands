@@ -1,0 +1,91 @@
+# The map legend: one label per mark and per ground colour, and the toasts of the legend key.
+# The table of which rows exist and their colours is in the code; only the words are here.
+#
+# Words between asterisks (*like this*) are Claude's placeholders: remove the asterisks when you rewrite them. The game never shows an asterisk.
+# Keep the quotes around the short lines ("*Villages*" becomes "Villages"): without them some lines break or are cut short (a line starting
+# with *, { or [, a colon followed by a space, a # after a space). The long texts (after >-) never need quotes.
+# A {placeholder} may appear more than once in a line, or not at all; keep its name exactly as it is.
+
+legend:
+  ship: "*Your ship (points where it heads)*"
+  village: >-
+    *Village you have found (bigger house = bigger village; the disc beside it: its sail logo)*
+  villageCount: "*Name 1/2: of its lost people, 1 is home*"
+  aboard: "*One of its people is on your ship*"
+  stranded: "*Stranded traveller (pick up)*"
+  route: "*Trade route (villages found)*"
+  trader: "*Trade ship*"
+  pirate: "*Pirate ship in sight (it fades when you lose sight of it)*"
+  storm: "*Dust storm, darker = stronger (only while in sight)*"
+  pirateRoute: "*Route where pirates were seen*"
+  trainPassenger: "*Passenger train*"
+  trainCargo: "*Cargo train*"
+  railPlan: "*Where a train is going (its schedule)*"
+  outcrop: "*Rock village*"
+  lighthouse: "*Lighthouse*"
+  find: "*Find in the sand (once seen)*"
+  statue: "*Edith, Harold's statue (once he has told you of her)*"
+  forestPost: "*Forest post*"
+  herd: "*Herd: cows or deer*"
+  cat: "*Big cats*"
+  housecat: "*House cats*"
+  ghost: "*Ghost ship, at night (minimap rim when far)*"
+  waypoint: "*Your waypoint (minimap rim arrow when far)*"
+  cursor: "*Map cursor (map)*"
+  wind: "*Wind direction*"
+  north: "*North*"
+  scale: "*200 m (map)*"
+  marina: "*Houseboat village*"
+  raceCourse: "*Your race course*"
+  fog: "*Not explored yet*"
+  dunes: "*Dunes*"
+  flats: "*Flats*"
+  badlands: "*Badlands*"
+  green: "*Green land*"
+  rim: "*Mountains at the world's edge*"
+  rift: "*Rift (a deep canyon full of fog)*"
+  outcropGround: "*Rock village ground*"
+  forest: "*Forest*"
+  islandGreen: "*Island: grass*"
+  islandWooded: "*Island: wooded*"
+  islandRock: "*Island: rock*"
+  islandSpires: "*Island: rock spires*"
+  islandMesa: "*Island: mesa*"
+
+# The ground colours' short names, written beside a swatch in the legend's compact block (the full wording above is the entry's label).
+groundShort:
+  fog: "*Unexplored*"
+  dunes: "*Dunes*"
+  flats: "*Flats*"
+  badlands: "*Badlands*"
+  green: "*Green land*"
+  rim: "*Mountains*"
+  rift: "*Rift*"
+  outcropGround: "*Rock village*"
+  forest: "*Forest*"
+  islandGreen: "*Isle: grass*"
+  islandWooded: "*Isle: wooded*"
+  islandRock: "*Isle: rock*"
+  islandSpires: "*Isle: spires*"
+  islandMesa: "*Isle: mesa*"
+
+# The legend heading and the ground block's sub-heading.
+heading:
+  title: "*Legend*"
+  ground: "*Ground colours*"
+
+# The toast when the legend key shows or hides it.
+toast:
+  "on": "*Legend shown*"
+  "off": "*Legend hidden*"
+
+# The compass strip's letters, in the order of the eight compass points.
+compass:
+  n: "*N*"
+  ne: "*NE*"
+  e: "*E*"
+  se: "*SE*"
+  s: "*S*"
+  sw: "*SW*"
+  w: "*W*"
+  nw: "*NW*"

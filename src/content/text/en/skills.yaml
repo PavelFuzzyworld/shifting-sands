@@ -1,0 +1,153 @@
+# Skills and traits: what the Logbook's Skills screen, the Inn's hiring rows and the fights' notes say about the crew.
+# Keep the lines short: a phone 667 px wide shows two columns of rows.
+#
+# What each {placeholder} is filled with is said above the group it belongs to; the game puts the number or name in its place.
+#
+# Words between asterisks (*like this*) are Claude's placeholders: remove the asterisks when you rewrite them. The game never shows an asterisk.
+# Keep the quotes around the short lines ("*Villages*" becomes "Villages"): without them some lines break or are cut short (a line starting
+# with *, { or [, a colon followed by a space, a # after a space). The long texts (after >-) never need quotes.
+# A {placeholder} may appear more than once in a line, or not at all; keep its name exactly as it is.
+
+
+# The four skills' names.
+skillNames:
+  pilot: "*Pilot*"
+  fighter: "*Fighter*"
+  trader: "*Trader*"
+  engineer: "*Engineer*"
+
+# One letter for each skill, for a crowded line ('P3 F1 T2 E1').
+skillShort:
+  pilot: "*P*"
+  fighter: "*F*"
+  trader: "*T*"
+  engineer: "*E*"
+
+# The traits: names for a profile of skills, good and bad.
+traitNames:
+  speedDemon: "*Speed demon*"
+  sharpshooter: "*Sharpshooter*"
+  haggler: "*Haggler*"
+  tinkerer: "*Tinkerer*"
+  landlubber: "*Landlubber*"
+  fainthearted: "*Faint-hearted*"
+  softTouch: "*Soft touch*"
+  butterfingers: "*Butterfingers*"
+  allRounder: "*All-rounder*"
+  greenhorn: "*Greenhorn*"
+
+# The Skills screen, the Inn's hiring rows and the Crew tab.
+# {n} = points (or villagers, or hands), {v} = a skill's level, {max} = the top level, {cut} = a cut in % (may end in .5),
+# {name} = a person, {trait} = their first trait, {skills} = 'P3 F1 T2 E1', {traits} = their traits, {village} = a village,
+# {raise} = the sentence of the Would raise lines, {talked} = the ' (talked down...)' note, {raw} = the cut first asked, {skill} = a skill's name,
+# {short} = its letter, {to} / {from} = levels, {list} = the raise items joined by commas, {note} = the note of the row it sits in.
+skills:
+  pointsLeft: "*{n} points to spend*"
+  pointLeft: "*1 point to spend*"
+  statusLeft: "*Skill points to spend: {n}*"
+  statusDone: "*Skills*"
+  traits: "*Traits*"
+  traitsNone: "*none*"
+  back: "*Back*"
+  holdAdd: "*add a point*"
+  add: "*Add a point*"
+  addTouch: "*Add point*"
+  mateNote: "*{name} · {trait} · {cut} %*"
+  mateNoTrait: "*{name} · {cut} %*"
+  respec: "*Respec (buggy, works for free, will be fixed eventually)*"
+  respecNote: "*All points back*"
+  respecTouch: "*Respec (buggy)*"
+  respecTouchNote: "*Works for free, will be fixed eventually · {note}*"
+  respecNone: "*No points spent*"
+  holdRespec: "*respec*"
+  hireRow: "*Hire crew ({n})*"
+  descHireRow: "*Villagers who would sail with you. A hand takes a cut of every income.*"
+  hireLabel: "*{name} · {trait}*"
+  hireNote: "*{skills} · {cut} %*"
+  noSpot: "*No free working spot*"
+  hireLost: "*Bring everyone home first*"
+  descHireLost: >-
+    *{n} of our people are still lost. Nobody here will sail with you until they are all home.*
+  descHireLost1: "*One of our people is still lost. Nobody here will sail with you until they are all home.*"
+  descHire: "*{traits}. {skills}. {raise}Asks {cut} %{talked} of every income. Hold to hire.*"
+  descHireFull: "*No free working spot: free one in the Logbook's Crew tab. {raise}*"
+  hireRaise: "*Would raise your crew's {list}.*"
+  hireNoRaise: "*Would not raise your crew's skills.*"
+  hireRaiseItem: "*{skill} {from} to {to}*"
+  hireTalked: " *(talked down from {raw} %)*"        # starts with a space: it joins the words before it, so keep the space
+  mateRaise: "*+{skill} {to}*"
+  mateRaiseTouch: "*+{short}{to}*"
+  hireStatus: "*Villagers of {village} who would sail with you*"
+  hireStatusSpots: "*Free working spots: {n}*"
+  hireStatusRule: "*A hand takes a cut of every income. Skills: Pilot, Fighter, Trader, Engineer.*"
+  hired: "*{name} joins your crew*"
+  hiredNote: "*{name} · hired · {cut} %*"
+  letGo: "*Let them go*"
+  letGoNote: "*{name} heads home to {village} · hold*"
+  letGoStatus: "*Let {name} go?*"
+  holdLetGo: "*let them go*"
+  goHome: "*{name} goes home*"
+  goHomeMany: "*{n} hands go home*"
+  toast: "*Your skills are in the Logbook, on the Crew tab: you have {n} points to spend.*"
+
+# What a skill does at the crew's level, with the real numbers of this ship. Keep each line short: the Skills screen shows up to three on a desktop, the first on a phone.
+# {pct} = a percentage, {top} = m/s, {s} = seconds, {hit} and {hail} = percentage points, {pts} = trade points,
+# {n} {floor} {price} {base} {at} {cool} = numbers.
+skillEffect:
+  pilotNone: "*No bonus yet: each level adds {pct} % to speed and turning*"
+  pilotSpeed: "*Top speed +{pct} % ({top} m/s on this ship)*"
+  pilotTurn: "*Pick-up and turning +{pct} %*"
+  fighterNone: "*No bonus yet: each level adds {hit} % to hit, faster reloads*"
+  fighterNoGuns: "*No guns on this boat: Fighter helps on a ship with cannons*"
+  fighterHit: "*Cannons +{hit} % to hit; a Hail +{hail} %*"
+  fighterReload: "*Cannons reload {pct} % sooner: {s} s on this ship*"
+  fighterYield: "*Handing over: the pirates take {pct} % of your coins*"
+  traderNone: "*No bonus yet: each level adds {pct} % income, {pts} trade points*"
+  traderIncome: "*Every income pays {pct} % more*"
+  traderTrade: "*A supply trade returns {pts} points more*"
+  traderHaggle: "*Hands ask {n} points less of their cut (not under {floor} %)*"
+  engineerNone: "*No bonus yet: each level cuts repairs {pct} %, cooldowns {cool} %*"
+  engineerRepair: "*Dock repairs: {price} coins a point, not {base}*"
+  engineerCool: "*Brace, Patch and Hail come back {pct} % sooner*"
+  engineerCargo: "*+{n} cargo space*"
+  engineerCargoAt: "*At level {at}: +{n} cargo space*"
+
+# How the Skills screen says where a level comes from.
+# {v} = a level, {max} = the top level, {who} = the names behind it, {name}, {n} = a signed number, {skill}, {effect}, {list}, {own}, {used}, {pct}.
+breakdown:
+  rule: "*The crew uses its best {skill}, plus bonuses (top {max})*"
+  you: "*You*"
+  youLow: "*you*"
+  person: "*{name} {v}*"
+  counts: " *(best)*"                                # starts with a space: it joins the words before it, so keep the space
+  bonus: "*{n} {name}*"
+  capped: "*{n} {name} (at the top)*"
+  part: "*{n} {name} ({used} counts)*"
+  row: "*{v} of {max} · {who}*"
+  rowTouch: "*{v} · {who}*"
+  rowTouchOwn: "*{v} · {who} · you {own}*"
+  touchLine: "*{skill} {v}: {effect}*"
+  touchLeft: "*{n} left · {line}*"
+  pageStatus: "*{skill}: the crew has {v} of {max}*"
+  pageStatusLeft: "*{skill}: the crew has {v} of {max} · {n} to spend*"
+  pageCrew: "*Who works: {list}*"
+  pageBonuses: "*Bonuses: {list}*"
+  pageNow: "*At {v}:*"
+  pageNext: "*With your point, the crew has {v}:*"
+  warnBest: "*Your point: {skill} goes to {own}, but the crew keeps {name}'s {v}*"
+  warnTop: "*Your point: {skill} goes to {own}, but the crew is already at the top*"
+
+# Where the game says a skill changes a number (fights, repairs, sales), only above level 1. Keep each short: the fight's description box shrinks its text when it is long; phones fit a note of 26 characters.
+# {v} = the crew's level, {n} {pct} {pts} {per} {base} = numbers, {coin} = the coin picture (an icon, not the word "coins").
+# {who}: in the fight lines it is the whoOne line below (" (Ada)", brackets and all, or nothing when it is you); in repair and
+# trade it is just the name, or "you", so the brackets are written in the line itself.
+skillMention:
+  fightHit: "*Fighter {v}{who}: +{n} to hit.*"
+  fightReload: "*Reloads {pct} % sooner.*"
+  fightCool: "*Engineer {v}{who}: cooldown -{pct} %.*"
+  fightHail: "*Fighter {v}{who}: +{n} points.*"
+  fightYield: "*Fighter {v}{who} saves {pct} points.*"
+  fightLeave: "*Pilot {v}{who}: +{pct} % speed and turning.*"
+  whoOne: " *({name})*"                              # starts with a space: it joins the words before it, so keep the space
+  repair: "*Engineer {v} ({who}): {per} {coin} a point, not {base}.*"
+  trade: "*Trader {v} ({who}): +{pts} points.*"

@@ -1,0 +1,22 @@
+# Finds: half-buried chests, crates and wrecks the crew dig out or search.
+#
+# {t} is the lumber found. The coins found are added by the game, with the purse's own words and icon (money.yaml).
+#
+# Words between asterisks (*like this*) are Claude's placeholders: remove the asterisks when you rewrite them. The game never shows an asterisk.
+# Keep the quotes around the short lines ("*Villages*" becomes "Villages"): without them some lines break or are cut short (a line starting
+# with *, { or [, a colon followed by a space, a # after a space). The long texts (after >-) never need quotes.
+# A {placeholder} may appear more than once in a line, or not at all; keep its name exactly as it is.
+
+digChest: "*Dig out the chest*"
+digCrate: "*Dig out the crate*"
+searchWreck: "*Search the wreck*"
+tooFast: "*Slow down to dig*"
+digSay: "*Something is under the sand. Dig!*"
+searchSay: "*Careful on the old planks...*"
+gotChest: "*You dug out a chest*"
+gotCrate: "*You dug out a crate: {t} lumber*"
+gotWreck: "*You searched the wreck: {t} lumber*"
+gotCrateNoTimber: "*You dug out a crate*"
+gotWreckNoTimber: "*You searched the wreck*"
+holdFull: "*The hold is full: the lumber stays in the sand*"
+tooSmallTimber: "*This boat has no room for lumber: it stays in the sand*"

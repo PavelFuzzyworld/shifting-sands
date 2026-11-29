@@ -1,0 +1,61 @@
+# The sail logo: the dock menu's row, the logo screen's rows and status lines, and the names of the emblems and colours.
+#
+# logo:        the lines. {icon} is filled with an emblem's name from iconNames, {colour} with a colour's name from colourNames.
+# iconNames:   the name of each emblem (keep the ids on the left).
+# colourNames: the name of each colour (keep the ids on the left).
+#
+# Words between asterisks (*like this*) are Claude's placeholders: remove the asterisks when you rewrite them. The game never shows an asterisk.
+# Keep the quotes around the short lines ("*Villages*" becomes "Villages"): without them some lines break or are cut short (a line starting
+# with *, { or [, a colon followed by a space, a # after a space). The long texts (after >-) never need quotes.
+# A {placeholder} may appear more than once in a line, or not at all; keep its name exactly as it is.
+
+logo:
+  row: "*Change your sail logo*"
+  title: "*Your sail logo*"
+  icon: "*Emblem: {icon}*"
+  colour: "*Colour: {colour}*"
+  descIcon: "*Step to another emblem, one that no village flies.*"
+  descColour: "*Step to another colour, one that no village flies.*"
+  status: "*Your logo flies on your sails*"
+  statusIcon: "*Emblem: {icon}*"
+  statusColour: "*Colour: {colour}*"
+  statusRule: "*Village emblems and colours are taken*"
+iconNames:
+  crown_a: "*Crown*"
+  shield: "*Shield*"
+  sword: "*Sword*"
+  bow: "*Bow*"
+  campfire: "*Campfire*"
+  flag_triangle: "*Pennant*"
+  structure_tower: "*Tower*"
+  structure_church: "*Chapel*"
+  resource_wheat: "*Wheat*"
+  resource_apple: "*Apple*"
+  resource_lumber: "*Logs*"
+  suit_hearts: "*Heart*"
+  suit_spades: "*Spade*"
+  suit_clubs: "*Club*"
+  suit_diamonds: "*Diamond*"
+  chess_knight: "*Knight*"
+  hourglass: "*Hourglass*"
+  pouch: "*Pouch*"
+  flask_full: "*Flask*"
+  book_open: "*Book*"
+  star: "*Star*"
+  gear: "*Gear*"
+  trophy: "*Cup*"
+  target: "*Target*"
+  musicOn: "*Note*"
+colourNames:
+  crimson: "*Crimson*"
+  orange: "*Orange*"
+  gold: "*Gold*"
+  olive: "*Olive*"
+  green: "*Green*"
+  teal: "*Teal*"
+  sky: "*Sky blue*"
+  navy: "*Navy*"
+  purple: "*Purple*"
+  rose: "*Rose*"
+  brown: "*Brown*"
+  black: "*Black*"

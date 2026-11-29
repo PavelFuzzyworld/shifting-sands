@@ -11,4 +11,4 @@ export type AlmanacPageTextId = 'title' | 'status' | 'statusEntry' | 'more' | 'b
 export const ALMANAC_PAGE_TEXT: Record<AlmanacPageTextId, string> = EN.almanac.page
 
 export const almanacText = (id: AlmanacPageTextId, v: { n?: number; of?: number; title?: string; button?: string } = {}): string =>
-  ALMANAC_PAGE_TEXT[id].replace('{n}', String(v.n ?? 0)).replace('{of}', String(v.of ?? 0)).replace('{title}', v.title ?? '').replace('{button}', v.button ?? '')
+  ALMANAC_PAGE_TEXT[id].replaceAll('{n}', String(v.n ?? 0)).replaceAll('{of}', String(v.of ?? 0)).replaceAll('{title}', v.title ?? '').replaceAll('{button}', v.button ?? '')

@@ -1,0 +1,18 @@
+# The spyglass: the touch buttons' labels, the zoom, the names of pirate ships in photos, and the line naming what is in the middle.
+#
+# {n} is a number (the zoom, or the distance in metres); {what} is the name of the thing in the middle.
+# The touch buttons are one word each (touchPhoto only appears with Harold's camera).
+#
+# Words between asterisks (*like this*) are Claude's placeholders: remove the asterisks when you rewrite them. The game never shows an asterisk.
+# Keep the quotes around the short lines ("*Villages*" becomes "Villages"): without them some lines break or are cut short (a line starting
+# with *, { or [, a colon followed by a space, a # after a space). The long texts (after >-) never need quotes.
+# A {placeholder} may appear more than once in a line, or not at all; keep its name exactly as it is.
+touchGlass: "*Glass*"  # the touch button that opens the spyglass
+touchBack: "*Back*"  # the same button while it is open
+touchPhoto: "*Photo*"  # the touch button that takes the photo (only with Harold's camera)
+zoom: "*{n}x*"  # the magnification, at the circle's lower right
+subjPirate: "*a pirate ship*"
+subjPirateSmall: "*a small pirate ship*"
+subjPirateMedium: "*a medium pirate ship*"
+subjPirateLarge: "*a large pirate ship*"
+nameLine: "*{what} · {n} m*"  # what is in the middle, and how far away it is

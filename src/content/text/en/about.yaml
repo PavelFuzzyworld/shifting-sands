@@ -1,0 +1,150 @@
+# The pause menu's About tab, the Music tab's piece list and the "Now playing" line on the pause screen.
+#
+# tracks:  the pieces of music, by file name (keep the ids on the left; their order is the playlist's, one after the other, then round again).
+#          Each has the piece's title, its composer and the score credit shown under the selected piece in the Music tab.
+#          The score line is a licence credit: it must match docs/art-provenance.md (tell Claude if you change one).
+# musicRenderCredit:  the credit every piece shares, shown under the selected piece with its own score line.
+# musicMenu:  the Music tab's rows to pick all pieces or none (the "Compact" words are for a small phone screen).
+# musicInstrument:  the instruments' names. They name the instrument in "Now playing" and in the Sound tab's Instrument rows,
+#          which have a narrow value column: keep them short (the longest now is 11 letters).
+# musicArea:  the names of the regions the music follows, as on the map legend. "Now playing" joins instrument and region as "Piano · Dunes".
+# musicInstrumentMenu:  the Sound tab's Instrument row, and its value that gives each region its own instrument.
+# about:  the About tab: nowPlaying is the heading of the "Now playing" title; heading and blurb open the tab.
+#   version:  {version} is the game's version number, {build} the build's code (with "-dirty" added for an unfinished build), {date} the build's date.
+#   credits:  one paragraph each, in this order (the code puts them under their section headings, so keep the order and the count):
+#             0 who made the game, 1 the first pieces of music, 2 art and sounds (Kenney), 3 the controller drawings, 4 the engine,
+#             5 the Mendelssohn piece and the piano sound, 6 more music, 7 the text font, 8 the titles font, 9 the live music engine,
+#             10 the instruments other than the piano.
+#   source:  the row that opens the game's code page.   diary:  the row that opens this version's page of the developer diary.
+#   blockedTouch:  shown when a tap on a link was blocked by the browser; {url} is the address to type.
+#   padNote:  tells a pad player to tap or click a link row if nothing opened.
+#
+# Pavel approved these words on 2026-11-28. Words between asterisks (*like this*) were added or changed by Claude since (the new
+# instruments): remove the asterisks when you have checked or rewritten them. The game never shows an asterisk.
+#
+# Keep the quotes around the short lines ("*Villages*" becomes "Villages"): without them some lines break or are cut short (a line starting
+# with *, { or [, a colon followed by a space, a # after a space). The long texts (after >-) never need quotes.
+# A {placeholder} may appear more than once in a line, or not at all; keep its name exactly as it is.
+tracks:
+  reverie:
+    title: Rêverie
+    composer: Claude Debussy
+    score: "Score: MuseScore 4157506, Public Domain"
+  beethoven-sonata17-adagio:
+    title: Sonata No. 17, Adagio
+    composer: Ludwig van Beethoven
+    score: "Score: Stelios Samelis, Mutopia Project, Public Domain"
+  pejacevic-gondellied:
+    title: Gondellied
+    composer: Dora Pejačević
+    score: "Score: Stjepan Brbot, Mutopia Project, Public Domain"
+  schubert-impromptu-d899-3:
+    title: Impromptu in G-flat
+    composer: Franz Schubert
+    score: "Score: Ph. Raynaud, Mutopia Project, Public Domain"
+  mendelssohn-gondellied-op19-6:
+    title: Venetian Boat Song
+    composer: Felix Mendelssohn
+    score: "Score: Ryan Prince, Mutopia Project, CC BY 3.0"
+  beethoven-pathetique-adagio:
+    title: Pathétique, Adagio cantabile
+    composer: Ludwig van Beethoven
+    score: "Score: Chris Sawer, Mutopia Project, Public Domain"
+  schumann-romanze-op28-2:
+    title: Romance in F-sharp
+    composer: Robert Schumann
+    score: "Score: Rune Zedeler, Mutopia Project, Public Domain"
+  joplin-solace:
+    title: Solace
+    composer: Scott Joplin
+    score: "Score: Magnus Lewis-Smith, Mutopia Project, Public Domain"
+  beethoven-sonata25-andante:
+    title: Sonata No. 25, Andante
+    composer: Ludwig van Beethoven
+    score: "Score: Stelios Samelis, Mutopia Project, Public Domain"
+  gottschalk-dying-swan:
+    title: The Dying Swan
+    composer: Louis Moreau Gottschalk
+    score: "Score: Mutopia Project, Public Domain"
+  schubert-impromptu-d935-2:
+    title: Impromptu in A-flat
+    composer: Franz Schubert
+    score: "Score: Ph. Raynaud, Mutopia Project, Public Domain"
+musicRenderCredit: Played with the FreePats "Upright Piano KW" soundfont, CC0.
+musicMenu:
+  selectAll: Select all
+  deselectAll: Deselect all
+  selectAllCompact: Select all
+  deselectAllCompact: Deselect all
+musicInstrument:
+  piano: Piano
+  harp: Harp
+  choir: Choir
+  flute: Flute
+  oboe: Oboe
+  strings: "*Strings*"
+  violin: "*Violin*"
+  cello: "*Cello*"
+  pizzicato: "*Pizzicato*"
+  guitar: "*Guitar*"
+  sitar: "*Sitar*"
+  panflute: "*Pan flute*"
+  ocarina: "*Ocarina*"
+  kalimba: "*Kalimba*"
+  accordion: "*Accordion*"
+  clarinet: "*Clarinet*"
+  bassoon: "*Bassoon*"
+  horn: "*Horn*"
+  recorder: "*Recorder*"
+  celesta: "*Celesta*"
+  musicbox: "*Music box*"
+  vibraphone: "*Vibraphone*"
+  marimba: "*Marimba*"
+  harpsichord: "*Harpsichord*"
+musicArea:
+  dunes: Dunes
+  flats: Flats
+  badlands: Badlands
+  green: Green land
+  forest: Forest
+musicInstrumentMenu:
+  row: Instrument
+  regions: By region
+  regionsCompact: By region
+about:
+  nowPlaying: Now playing
+  heading: Shifting Sands
+  blurb: Sail a land ship across a desert of dunes, villages, and trade routes.
+  version: Version {version}, build {build} ({date})
+  creditsHeading: Credits
+  credits:
+    - Made by Pavel Safronov, with Claude Code (Anthropic).
+    - >-
+      Music: Debussy, Rêverie; Beethoven, Sonata No. 17 and "Pathétique" Sonata, slow movements; Pejačević,
+      Gondellied; Schubert, Impromptu D 899 No. 3. Public domain; Mutopia Project scores by Stelios Samelis,
+      Chris Sawer, Stjepan Brbot and Ph. Raynaud.
+    - "3D models, button glyphs, menu art, icons, and menu sounds: Kenney (kenney.nl), CC0."
+    - "Controller drawings: \"Controller style 1, 3 and 5\" by xUMR (OpenGameArt), CC BY 4.0."
+    - "Engine: LittleJS by Frank Force (MIT)."
+    - >-
+      Mendelssohn, Venetian Boat Song Op. 19 No. 6: score by Ryan Prince, Mutopia Project, CC BY 3.0. Piano:
+      FreePats Upright Piano KW soundfont (CC0).
+    - >-
+      More music, public domain Mutopia Project scores: Schumann, Romance Op. 28 No. 2 (Rune Zedeler); Joplin,
+      Solace (Magnus Lewis-Smith); Beethoven, Sonata No. 25, Andante (Stelios Samelis); Gottschalk, The Dying
+      Swan; Schubert, Impromptu D 935 No. 2 (Ph. Raynaud).
+    - >-
+      Text: Fraunces, Copyright 2020 The Fraunces Project Authors (github.com/undercasetype/Fraunces), SIL
+      Open Font License 1.1.
+    - >-
+      Titles: Special Elite, Copyright (c) 2010 by Brian J. Bonislawsky DBA Astigmatic (AOETI), Apache License
+      2.0 (via Fontsource / Google Fonts).
+    - >-
+      Live music: spessasynth by spessasus (github.com/spessasus/spessasynth_lib), Apache License 2.0.
+    - >-
+      *The instruments other than the piano* (the music changes instrument by area): FluidR3_GM soundfont,
+      Copyright 2000-2002, 2008 Frank Wen, 2008 Toby Smithe, MIT License.
+  source: Source code
+  diary: What's new
+  blockedTouch: "The browser did not open the link: {url}"
+  padNote: If nothing opened (a pad press may not count as a click), tap or click the row.

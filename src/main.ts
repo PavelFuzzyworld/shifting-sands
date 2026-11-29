@@ -6685,7 +6685,7 @@ function travelVillageNear(sx: number, sy: number, W: number, H: number): number
 function mapTravelNow(): { text: string; share: number } | undefined {
   const lay = mapLayoutNow(), W = lay.map.w, H = lay.map.h
   const vi = mapHold ? mapHold.vi : travelVillageNear(...worldToMap(mapView, W, H, mapCursor.x, mapCursor.z), W, H)
-  return vi === undefined ? undefined : { text: TRAVEL_TEXT.mapHint.replace('{village}', world?.villages[vi]?.name ?? ''), share: mapHold ? Math.min(1, mapHold.t / TUNING.holdList.hold) : 0 }
+  return vi === undefined ? undefined : { text: TRAVEL_TEXT.mapHint.replaceAll('{village}', world?.villages[vi]?.name ?? ''), share: mapHold ? Math.min(1, mapHold.t / TUNING.holdList.hold) : 0 }
 }
 
 /** Which d-pad arm is held (up wins over down, left over right), or null. Up/down zoom; left/right change scene (debug mode only). */

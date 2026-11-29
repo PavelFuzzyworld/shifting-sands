@@ -1,0 +1,41 @@
+# Houseboat villages: their names (written on the world map) and what a houseboat village's menu says (the keeper's rows, the status lines, the news).
+# Say "houseboat village" to the player, never "marina"; "floating village" belongs to the story.
+# {n} = a number, {gross} / {profit} / {pct} = coins and percent, {coin} = the coin picture (an icon, not the word "coins"), {place} = the place, {village} = a village, {state} = its news.
+#
+# Words between asterisks (*like this*) are Claude's placeholders: remove the asterisks when you rewrite them. The game never shows an asterisk.
+# Keep the quotes around the short lines ("*Villages*" becomes "Villages"): without them some lines break or are cut short (a line starting
+# with *, { or [, a colon followed by a space, a # after a space). The long texts (after >-) never need quotes.
+# A {placeholder} may appear more than once in a line, or not at all; keep its name exactly as it is.
+
+
+# The names: each world takes its own shuffle of this list, one name per houseboat village. Keep the list a list of names.
+names:
+  - "*Driftwood Row*"
+  - "*Lantern Walk*"
+  - "*Gull Landing*"
+  - "*Rope and Reed*"
+  - "*Low Moorings*"
+  - "*Old Pelican*"
+  - "*Mossy Keel*"
+  - "*Quiet Berth*"
+
+# The keeper's menu.
+text:
+  status: "*A houseboat village*"
+  statusSupplies: "*Supplies aboard: {n}*"
+  statusNoSupplies: "*No supplies aboard*"
+  statusPays: "*The keeper pays {gross} {coin} for them*"
+  sleepDesc: "*Sleep on a houseboat until morning.*"
+  sell: "*Sell supplies*"
+  sellNote: "*+{gross} {coin}*"
+  sellDesc: >-
+    *Sell {n} supplies: +{profit} {coin} profit ({pct} %), before your crew’s cut. The keeper only buys.*
+  sellNothing: "*Nothing to sell*"
+  sellNothingDesc: "*The keeper buys the supplies you bring from the villages. You have none aboard.*"
+  news: "*News*"
+  newsDesc: "*Hear what the keeper has heard of the villages.*"
+  newsNone: "*Nothing has reached the houseboats yet.*"
+  newsIntro: "*News at {place}:*"
+  newsLine: "*{village}: {state}*"
+  newsReply: "*Thank you.*"
+  newsNoLost: "*Nobody from there is lost*"

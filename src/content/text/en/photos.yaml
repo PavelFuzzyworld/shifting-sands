@@ -1,0 +1,55 @@
+# The Logbook's Photos tab: the pictures Harold's camera took through the spyglass.
+#
+# Keep the lines short: a phone 667 px wide shows two columns of rows.
+# {n} is how many photos; {village} the nearest village's name; {what} the name of the thing in the picture.
+# photo:  the tab's words. The "short" lines are the same label made short for a half-width row on a phone (no article, no "near").
+#   view / viewNone: a free photo (nothing in the middle): "A view near {village}", or just "A view" in a world with no village.
+#   near: the stored name of a photo of a thing that is not a village, so two of a kind can be told apart in the list.
+#   rollFull: shown when the shutter refuses (30 photos is a full roll).
+#   The retake* and keep* lines are the panel that asks which photo to keep when a thing is photographed again.
+# photoShort:  the kinds of thing as a short label ("Lighthouse · Saltwick"), by the kind's id (keep the ids).
+#
+# Words between asterisks (*like this*) are Claude's placeholders: remove the asterisks when you rewrite them. The game never shows an asterisk.
+# Keep the quotes around the short lines ("*Villages*" becomes "Villages"): without them some lines break or are cut short (a line starting
+# with *, { or [, a colon followed by a space, a # after a space). The long texts (after >-) never need quotes.
+# A {placeholder} may appear more than once in a line, or not at all; keep its name exactly as it is.
+photo:
+  title: "*Photos*"
+  none: "*No photos yet*"
+  loading: "*Looking through the photos...*"
+  back: "*Back to the photos*"
+  statusNone: "*Photos you take through the spyglass appear here.*"
+  statusCount: "*{n} photos, the newest first*"
+  statusOne: "*1 photo*"
+  statusNoStore: "*This browser cannot keep photos*"
+  noPicture: "*The picture could not be shown*"
+  shortNear: "*{what} · {village}*"  # short form for a half-width row on a phone
+  view: "*A view near {village}*"
+  notKept: "*This photo can't be kept*"  # the shutter's notice when the browser has no place to keep photos
+  rollFull: "*The roll is full: delete a photo in the Logbook*"
+  delete: "*Delete this photo*"
+  deleteNote: "*hold*"
+  holdDelete: "*delete*"  # the keyboard / pad footer's word for the hold
+  retakeTitle: "*Keep which photo?*"
+  retakeOld: "*Old*"
+  retakeNew: "*New*"
+  keepNew: "*Keep the new one*"
+  keepOld: "*Keep the old one*"
+  retakeFoot: "*keep the old one*"  # the footer word for Circle / Esc on that panel
+  viewNone: "*A view*"
+  shortView: "*View · {village}*"  # short form for a half-width row on a phone
+  near: "*{what} near {village}*"
+photoShort:
+  pirate: "*Pirate ship*"
+  pirate:small: "*Small pirate*"
+  pirate:medium: "*Medium pirate*"
+  pirate:large: "*Large pirate*"
+  lh: "*Lighthouse*"
+  train: "*Train*"
+  ship: "*Trade ship*"
+  herd: "*Herd*"
+  pet: "*House cat*"
+  edith: "*Statue*"
+  ghost: "*Ghost ship*"
+  bigcat: "*Big cats*"
+  sandfish: "*Sand fish*"

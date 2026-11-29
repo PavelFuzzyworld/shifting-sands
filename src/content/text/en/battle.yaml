@@ -1,0 +1,200 @@
+# The words of a sea fight: the real-time fight itself and its targeting panel.
+#
+# battle:   the parts (hull, sails, guns, crew), the actions (Fire, Brace, Patch, Hail, Yield), the reasons a row is greyed out, the fight's
+#           outcomes, the odds, and the wreck / cargo / repair rows after a fight. The game only ever picks a line by its id.
+#           {n} a number, {max} a larger number, {part} a part of a ship, {pct} a percentage, {who} the ship ("You" / "Pirates"),
+#           {rating} the odds word (Easy ... Deadly), {village} a village name, {action} an action's name, {d} {a} {b} hull points
+#           (lost, before, after).
+# repair:   the hull repair rows in a village. {pts} points mended, {hull} the hull icon, {coin} the coin icon, {cost} the price,
+#           {n} the hull now, {max} the whole hull, {gap} points missing, {per} the price of one point.
+# describe: what the chosen action will do, shown at the top of the view (touch) or under the strip (desktop). A value is filled
+#           wherever its {name} appears, so a line may use it twice. {pct} {part} {d} {from} {to} {c} {hp} {m} {s} {cut} {cool}
+#           {now} {ex} {n} are numbers or names of the moment.
+# shot:     what a shot did, told when it lands (a volley that lands together is one line). "you..." lines: the player fired;
+#           "them..." lines: a pirate did. Parts are lower case. {lead} the opening ("Hit", "Heavy hit"), {part} the part, {d} points lost,
+#           {a} before, {b} after, {h} balls that hit, {n} balls fired, {m} morale lost. Keep a line under about 40 characters: the touch
+#           toast wraps and shrinks beyond that.
+#
+# Words between asterisks (*like this*) are Claude's placeholders: remove the asterisks when you rewrite them. The game never shows an asterisk.
+# Keep the quotes around the short lines ("*Villages*" becomes "Villages"): without them some lines break or are cut short (a line starting
+# with *, { or [, a colon followed by a space, a # after a space). The long texts (after >-) never need quotes.
+# A {placeholder} may appear more than once in a line, or not at all; keep its name exactly as it is.
+
+battle:
+  partHull: "*HULL*"
+  partSails: "*SAILS*"
+  partGun: "*GUNS*"
+  partCrew: "*CREW*"
+  fire: "*Fire*"
+  defence: "*Defence*"
+  interact: "*Interact*"
+  brace: "*Brace*"
+  patch: "*Patch*"
+  hail: "*Hail*"
+  yield: "*Yield*"
+  confirmYield: >-
+    *Give up the fight? The pirates take your lumber, your supplies and {pct} % of your coins. You keep your
+    ship.*
+  confirmYes: "*Yield*"
+  confirmNo: "*Fight on*"
+  chance: "*{part} {pct}% hit*"
+  again: "*Again*"
+  partGone: "*{part} gone*"
+  you: "*You*"
+  them: "*Pirates*"
+  morale: "*Morale*"
+  odds: "*Odds: {rating}  ({pct}% to win)*"
+  oddsEasy: "*Easy*"
+  oddsGood: "*Good*"
+  oddsEven: "*Even*"
+  oddsHard: "*Hard*"
+  oddsDeadly: "*Deadly*"
+  reasonNoGun: "*No gun ready*"
+  reasonNoTarget: "*Nothing left to aim at*"
+  reasonFull: "*The hull is whole*"
+  reasonOver: "*The fight is over*"
+  hit: "*{who}: hit, {part}*"
+  miss: "*{who}: missed*"
+  crit: "*{who}: a heavy hit on the {part}*"
+  sailLost: "*{who}: a sail is gone*"
+  sailTorn: "*{who}: a sail is torn*"
+  gunSilenced: "*{who}: a gun is silenced*"
+  crewOverboard: "*{who}: a sailor goes overboard*"
+  hullSunk: "*{who}: sinking!*"
+  braced: "*{who} brace for the shots*"
+  patched: "*{who} patch the hull*"
+  hailFailed: "*They refuse to give up*"
+  hailWon: "*They lower their flag*"
+  wonSunk: "*The pirate ship goes down*"
+  wonYielded: "*The pirates surrender*"
+  lostSunk: "*Your ship goes down*"
+  lostYielded: "*You yield*"
+  drawn: "*Both ships are silent: the fight breaks off*"
+  sideYou: "*You*"
+  sideThem: "*Pirates*"
+  continue: "*Continue*"
+  takeCargo: "*Take their cargo*"
+  letGo: "*Let them go*"
+  leave: "*Back to the helm*"
+  pirateShip: "*the pirate ship*"
+  cannons: "*Cannons*"
+  ammoRound: "*Round shot*"
+  ammoChain: "*Chain shot*"
+  positionStern: "*Stern rake*"
+  positionBow: "*Bow rake*"
+  positionBeam: "*Broadside*"
+  reasonReloading: "*Reloading {n} s*"
+  reasonOutOfRange: "*Too far: {n} / {max} m*"
+  reasonTooAhead: "*Too far ahead to aim*"
+  reasonTooAstern: "*Too far astern to aim*"
+  reasonCooling: "*Ready in {n} s*"
+  reasonNoFight: "*No fight yet*"
+  reasonNotIn: "*This ship is out of the fight*"
+  distance: "*{n} m*"
+  aimHint: "*Take action*"
+  escaped: "*You got away*"
+  lineFires: "*A pirate of the line opens fire: sail away!*"
+  close: "*Close*"
+  chanceNone: "*{part} --*"
+  onFire: "*{who}: on fire!*"
+  fireOut: "*{who}: the fire is out*"
+  burnLeft: "*Burning: {n} s*"
+  aimTitle: "*{who} - {n} m*"
+  actingShip: "*Acting: {who}*"
+  makesHostile: "*Makes them hostile*"
+  speedDown: "*Speed -{n} %*"
+  sailsTorn: "*Sails torn*"
+  shipSunk: "*{who}: gone beneath the sand*"         # keep "{who}: " at the start: the fight panel shows it without a name and cuts it off
+  struck: "*{who}: strike their colours*"            # keep "{who}: " at the start: the fight panel shows it without a name and cuts it off
+  repairRow: "*Repair the hull*"
+  repairNote: "*{n}/{max}*"
+  repaired: "*The hull is mended*"
+  hullWhole: "*The hull is whole*"
+  hullNote: "*{n} of {max}*"
+  cargoTaken: "*You take their cargo: {n} lumber*"
+  cargoFull: "*Your hold is full: you leave their cargo*"
+  letGoToast: "*You let them go*"
+  salvageHint: "*Salvage the wreck*"
+  salvaged: "*You salvage the wreck: {n} lumber*"
+  salvageMend: "*Hull +{d} ({a} → {b})*"
+  wreckEmpty: "*The wreck is picked clean*"
+  wakeLost: "*You wake at {village}. The pirates took your lumber and supplies; your ship is lost*"
+  wakeBare: "*You wake at {village}. Your ship is lost*"
+repair:
+  price: "*+{pts} {hull} / {cost} {coin}*"
+  poor: "*Not enough: {cost} {coin}*"
+  mended: "*The hull is mended: -{cost} {coin}*"
+  partlyMended: "*Hull mended +{pts} {hull}: -{cost} {coin}*"
+describe:
+  shotChance: "*{pct} % chance to hit their {part}.*"
+  shotNoChance: "*Aim at their {part}.*"
+  shotHull: "*A hit takes {d} hull ({from} to {to}).*"
+  shotHullCrit: "*A hit takes {d} hull ({from} to {to}), or {c} on a lucky hit. At 0 they catch fire.*"
+  shotSails: >-
+    *A hit takes {d} of a sail's {hp} points. A lost sail slows them and makes the rest easier to hit.*
+  shotGun: "*A hit silences one of their guns ({from} to {to}). With none left they cannot fire.*"
+  shotCrew: >-
+    *A hit throws one of their crew overboard ({from} to {to}) and costs {m} morale. Fewer crew reload slower.*
+  shotReload: "*Then {s} s to reload.*"
+  brace: >-
+    *For {s} s every shot at you has {cut} points less chance to hit. Then {cool} s to get ready again.*
+  braceNow: >-
+    *For {s} s every shot at you has {cut} points less chance to hit (their shot at your hull: {now} % becomes
+    {ex} %). Then {cool} s to get ready again.*
+  patch: "*Mends {n} hull ({from} to {to}) and puts out a fire. Then {cool} s to get ready again.*"
+  patchFull: "*Your hull is whole: nothing to mend.*"
+  hail: >-
+    *Call on them to surrender: {pct} % chance they lower their flag. Lower morale, hull and crew make it
+    likelier. Then {cool} s to try again.*
+  yield: >-
+    *Give up the fight: the pirates take your lumber, your supplies and {pct} % of your coins ({n}), then let
+    you sail on. You keep your ship as it is and everyone aboard.*
+  leave: >-
+    *Leave this screen: the fight runs on while you sail. Take action again when something is ready.*
+  leaveBefore: "*Leave this screen: nothing has happened yet.*"
+  fightOn: "*Back to the actions: the fight goes on.*"
+  takeCargo: "*Take their lumber and their stores (your hull is patched).*"
+  letGo: "*Let them sail away with their cargo.*"
+  continue: "*Back to sailing.*"
+  again: "*Start this scene again.*"
+shot:
+  youMiss: "*Missed their {part}*"
+  youMissMany: "*All {n} shots missed their {part}*"
+  themMiss: "*They missed your {part}*"
+  themMissMany: "*All {n} of their shots missed*"
+  youHit: "*{lead}! Their {part} -{d} ({a} → {b})*"
+  youHitMany: "*{lead} {h} of {n}! Their {part} -{d} ({a} → {b})*"
+  themHit: "*{lead} your {part}{hard} -{d} ({a} → {b})*"
+  themHitMany: "*{lead} {h} of {n}{hard}: your {part} -{d} ({a} → {b})*"
+  youNoEffect: "*Hit their {part}, nothing left to damage*"
+  themNoEffect: "*They hit your {part}, nothing left to damage*"
+  themCaptain: "*They hit your deck: the captain stands firm, morale -{m}*"
+  leadYou: "*Hit*"
+  leadYouCrit: "*Heavy hit*"
+  leadThem: "*They hit*"
+  leadThemCrit: "*They hit*"
+  hardTail: " *hard*"            # starts with a space: it joins the line before it, so keep the space
+  sailGone: " *A sail is gone.*" # starts with a space: it joins the line before it, so keep the space
+  moraleLost: "*, morale -{m}*"
+  fire: " *Fire!*"               # starts with a space: it joins the line before it, so keep the space
+  youPatch: "*Hull +{d} ({a} → {b})*"
+  youStrip: "*You take their stores: hull +{d} ({a} → {b})*"
+  themPatch: "*Pirates patch the hull (+{d})*"
+  youBrace: "*You brace for the shots*"
+  themBrace: "*Pirates brace for the shots*"
+  hailRefused: "*They refuse ({pct} %)*"
+  hailWon: "*They lower their flag ({pct} %)*"
+  fightGroup: "*Fight near {village}: {outcome}*"
+  fightOngoing: "*in progress*"
+  out0: "*you won*"
+  out1: "*they yielded*"
+  out2: "*you lost*"
+  out3: "*you yielded*"
+  out4: "*drawn*"
+  out5: "*you escaped*"
+  groupBalls: "*You hit {yh} of {yn}, they hit {th} of {tn}*"
+  groupHulls: "*Their hull {ta} → {tb}, yours {ya} → {yb}*"
+  partHull: "*hull*"
+  partSails: "*sails*"
+  partGun: "*guns*"
+  partCrew: "*crew*"

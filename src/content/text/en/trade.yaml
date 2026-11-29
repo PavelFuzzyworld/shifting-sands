@@ -1,0 +1,42 @@
+# The Store, where the player buys supplies at one village and sells them at another. It is its own row on the village's top screen,
+# beside the Inn.
+#
+# Keep the lines short: a 667 px wide phone shows one status line and a two-line description card.
+# {n} a number of supplies, {cost} the price paid, {gross} the money from a sale, {profit} the gain, {pct} the gain in percent,
+# {price} the price of one supply, {used} {cap} the hold's used and total room, {village} a village name, {capital} the money paid
+# for them, {coin} the coin icon.
+#
+# Words between asterisks (*like this*) are Claude's placeholders: remove the asterisks when you rewrite them. The game never shows an asterisk.
+# Keep the quotes around the short lines ("*Villages*" becomes "Villages"): without them some lines break or are cut short (a line starting
+# with *, { or [, a colon followed by a space, a # after a space). The long texts (after >-) never need quotes.
+# A {placeholder} may appear more than once in a line, or not at all; keep its name exactly as it is.
+
+row: "*Store*"
+descRow: "*Buy supplies here, sell them at another village for more.*"
+title: "*Store*"
+buy: "*Buy supplies*"
+buyNote: "*{n} for {cost} {coin}*"
+descBuyOne: "*Supplies are {price} {coin} each; sell them at another village.*"
+descBuy: "*Left / Right: how many. Supplies are {price} {coin} each; sell them at another village.*"
+sell: "*Sell supplies*"
+sellNote: "*+{gross} {coin}*"
+descSell: >-
+  *Sell {n} supplies from elsewhere: +{profit} {coin} profit ({pct} %), before your crew’s cut.*
+sellBack: "*Sell back*"
+sellBackNote: "*+{capital} {coin}*"
+descSellBack: "*Sell {n} supplies bought here back at the price you paid.*"
+notTrading: "*Not trading yet*"
+descNotTrading: "*Bring the lost of this village home first: {n} to go.*"
+noRoom: "*Hold full*"
+descNoRoom: "*There is no room in the hold for more supplies.*"
+noCoins: "*Not enough coins*"
+descNoCoins: "*A supply costs {price} {coin}.*"
+statusAboard: "*Aboard: {n} supplies · Hold {used} of {cap}*"
+statusPrice: "*A supply costs {price} {coin} and takes one hold slot.*"
+statusRule: "*Sold at another village, they bring more the farther it is.*"
+statusClosed: "*Not trading yet: {n} lost not home.*"
+bought: "*{n} supplies loaded*"
+inventory: "*Supplies x{n}*"
+inventoryFrom: "*from {village}, 1 each*"
+inventoryToss: "*from {village}, 1 each · hold to toss them all*"
+starts: "*Trade starts up at {village}*"

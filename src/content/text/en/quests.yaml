@@ -1,0 +1,35 @@
+# The Quests menu.
+# {village} = a village's name, {name} = a person, {n} {home} {lost} {cap} = numbers, {button} = the name of the button that opens the Logbook.
+#
+# Words between asterisks (*like this*) are Claude's placeholders: remove the asterisks when you rewrite them. The game never shows an asterisk.
+# Keep the quotes around the short lines ("*Villages*" becomes "Villages"): without them some lines break or are cut short (a line starting
+# with *, { or [, a colon followed by a space, a # after a space). The long texts (after >-) never need quotes.
+# A {placeholder} may appear more than once in a line, or not at all; keep its name exactly as it is.
+
+title: "*Quests*"
+none: "*No quests yet*"
+noneNote: "*shout to a village with no dock*"
+timberBring: "*Bring lumber to {village}*"
+timberCut: "*Cut lumber for {village}*"
+timberCutAt: "*felled trees give lumber: sail through them fast*"
+timberNoForest: "*no forest or log known*"
+crewPick: "*Pick up {name} at {village}*"
+travellerPickNote: "*dock there: Take travellers aboard*"
+rescueBring: "*Bring {n} home to {village}*"
+rescueNoDock: "*they need a dock there*"
+rescueFind: "*Find {village}'s lost*"
+rescueCount: "*{home}/{lost} home*"
+rescueUnseen: "*none seen yet*"
+waypointOn: "*waypoint set*"
+more: "*{n} more not shown*"
+statusTimber: "*Lumber aboard: {n}*"
+statusTimberFull: "*Lumber aboard: {n} (hold full)*"
+statusAboard: "*Travellers aboard: {n}*"
+statusNone: "*Choose a quest to set a waypoint there*"
+toastSet: "*Waypoint: {village}*"
+toastActive: "*New quest: {village} is marked on your map. Press {button} for the Logbook*"
+toastRemoved: "*Waypoint removed*"
+toastDone: "*Quest step done: waypoint cleared*"
+toastDoneTail: " *(waypoint cleared)*"               # starts with a space: it joins the words before it, so keep the space
+toastMoved: "*Waypoint moved on: {village}*"
+toastMovedTail: " *(waypoint: {village})*"           # starts with a space: it joins the words before it, so keep the space
