@@ -1,6 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { activeLevel, buyFitting, canBuyFitting, buyOneOff, canBuyOneOff, canSwitchShip, tradeInBack, FITTINGS, FITTING_IDS, placeAboard, SHIP_CLASS_IDS, SHIP_CLASSES, shipStats, startOwned, totalPrice, upgradesDocTables, yardShips, type Owned } from '../src/sim/upgrades.ts'
+import { activeLevel, buyFitting, canBuyFitting, buyOneOff, canBuyOneOff, canSwitchShip, FITTINGS, FITTING_IDS, placeAboard, SHIP_CLASS_IDS, SHIP_CLASSES, shipStats, startOwned, totalPrice, upgradesDocTables, yardShips, type Owned } from '../src/sim/upgrades.ts'
+import { TUNING } from '../src/sim/tuning.ts'
 
 const DOC = 'docs/upgrades.md', START = '<!-- upgrades:tables:start (generated from src/sim/upgrades.ts: npm run docs:upgrades) -->', END = '<!-- upgrades:tables:end -->'
 const town = { size: 'L', tier: 'restored' } as const
@@ -27,7 +28,7 @@ describe('upgrades (Q407)', () => {
     expect(SHIP_CLASSES.sailboat.soldFrom).toBeUndefined()
     expect(SHIP_CLASSES.sailboat.gunsPerSide).toBe(0)
     for (const f of FITTING_IDS) for (let i = 1; i < FITTINGS[f].prices.length; i++) expect(FITTINGS[f].prices[i]!).toBeGreaterThan(FITTINGS[f].prices[i - 1]!)
-    expect(totalPrice()).toBeGreaterThan(5000)
+    expect(totalPrice()).toBeGreaterThan(4000) // (Q783's ship prices: 4810 now)
   })
 
   it('a shipyard is a village service: closed until the village is restored; stock by size', () => {
@@ -53,7 +54,7 @@ describe('upgrades (Q407)', () => {
 
   it('the rest of the refusals and sums', () => {
     const o = startOwned(), hamlet = { size: 'S', tier: 'restored' } as const
-    expect(canSwitchShip(o, 'small', town, 299, empty)).toBe('coins')
+    expect(canSwitchShip(o, 'small', town, TUNING.money.shipPrice.shipSmall - 1, empty)).toBe('coins')
     expect(canSwitchShip(o, 'small', { size: 'L', tier: 'degraded' }, 999, empty)).toBe('noYard')
     expect(canBuyOneOff(buyOneOff(o, 'horn').owned, 'horn', town, 999)).toBe('owned')
     expect(canBuyOneOff(o, 'horn', { size: 'L', tier: 'ruined' }, 999)).toBe('noYard')
@@ -64,7 +65,6 @@ describe('upgrades (Q407)', () => {
     expect(shipStats(r).turnMul).toBeCloseTo(1.24)
     const full = buyFitting(r, 'rigging')
     expect(full).toEqual({ owned: r, cost: 0 })
-    expect(tradeInBack()).toBe(550)
   })
 
   it('level 3 only at a town or a city', () => {
@@ -85,13 +85,14 @@ describe('upgrades (Q407)', () => {
     expect(placeAboard({ ...empty, passengers: 4, travellers: 1, timber: 2 }, s)).toBe('noRoom')
   })
 
-  it('changing ships: trade-in, smaller ships allowed, room checked', () => {
-    const small: Owned = { ...startOwned(), ship: 'small' }
-    expect(canSwitchShip(startOwned(), 'small', town, 300, empty)).toEqual({ cost: 300 })
-    expect(canSwitchShip(small, 'medium', town, 650, empty)).toEqual({ cost: 650 })
+  it('changing ships: full price, no trade-in (Q783), smaller ships allowed, room checked', () => {
+    const small: Owned = { ...startOwned(), ship: 'small' }, P = TUNING.money.shipPrice
+    expect(canSwitchShip(startOwned(), 'small', town, P.shipSmall, empty)).toEqual({ cost: P.shipSmall })
+    expect(canSwitchShip(small, 'medium', town, P.ship, empty)).toEqual({ cost: P.ship })
+    expect(canSwitchShip(small, 'medium', town, P.ship - 1, empty)).toBe('coins')
     const medium: Owned = { ...startOwned(), ship: 'medium' }
-    expect(canSwitchShip(medium, 'small', town, 0, empty)).toEqual({ cost: -100 }) // 300 less half of 800: coins back
-    expect(canSwitchShip(medium, 'small', town, 0, { ...empty, passengers: 7 })).toBe('noRoom')
+    expect(canSwitchShip(medium, 'small', town, P.shipSmall, empty)).toEqual({ cost: P.shipSmall }) // (no coins back)
+    expect(canSwitchShip(medium, 'small', town, P.shipSmall, { ...empty, passengers: 7 })).toBe('noRoom')
     expect(canSwitchShip(startOwned(), 'large', town, 9999, empty)).toBe('notSold')
     expect(canSwitchShip(startOwned(), 'sailboat', town, 0, empty)).toBe('sameShip')
   })

@@ -474,6 +474,7 @@ export default {
       "subjHouseCat": "a house cat",
       "subjChubs": "Chubs",
       "subjLighthouse": "a lighthouse",
+      "subjLighthouseFallen": "the fallen lighthouse",
       "subjTrain": "a train",
       "subjShip": "a trade ship",
       "subjHerd": "a herd",
@@ -1644,7 +1645,7 @@ export default {
       "toastTaken": "A photo for the Mayor of {village}"
     },
     "what": {
-      "lh": "a lighthouse",
+      "lh": "the fallen lighthouse",
       "ship": "a trade ship",
       "train": "a train",
       "herd": "a herd",
@@ -1655,7 +1656,7 @@ export default {
       "ghost": "the ghost ship"
     },
     "hint": {
-      "lh": "lighthouses stand on the coasts and islands",
+      "lh": "one lighthouse has fallen; its lamp room lies at the foot of its rock",
       "ship": "trade ships call at the docks and sail the trade lanes",
       "train": "the trains wander the desert, carrying passengers and cargo",
       "herd": "herds graze on the green pastures",

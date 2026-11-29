@@ -37,6 +37,7 @@ describe('the ladder', () => {
     for (const have of worlds) for (let seed = 1; seed <= 20; seed++) for (let vi = 0; vi < 8; vi++) {
       const l = ladderOf(seed, vi, have), n = l.filter((r) => r.night)
       expect(n, `${seed}:${vi}`).toHaveLength(1); expect(NIGHT_OK.has(n[0]!.kind)).toBe(true)
+      expect(l.some((r) => r.kind === 'lh' && r.night)).toBe(false) // (Q785: the dark lighthouses are a DAY shot of the fallen one)
       expect(l).toHaveLength(TUNING.photoRequests.rungs); expect(new Set(l.map((r) => r.kind)).size).toBe(l.length)
     }
     for (let vi = 0; vi < 8; vi++) expect(ladderOf(3, vi, new Set<PhotoKind>(['pet', 'herd', 'bigcat', 'sandfish', 'ghost'])).some((r) => r.night)).toBe(false) // (no night-capable kind: no night rung)
@@ -161,7 +162,7 @@ describe('the Mayor\'s row and the Quests rows', () => {
   it('the row comes after the lumber row and before the news; the night request says so; none in the shout form or without info', () => {
     const info = photoInfoFor(emptyPhotoBook(), G, ladder)!
     expect(screenChoices('mayor', village(info)).map((r) => r.id)).toEqual(['task', 'photoAsk', 'news', 'back'])
-    expect(photoChoices({ kind: 'lh', night: true, pay: 18, state: 'open' })[0]!.label).toBe(photoReqText('askRow', { what: photoWhat('lh', true) }))
+    expect(photoChoices({ kind: 'train', night: true, pay: 24, state: 'open' })[0]!.label).toBe(photoReqText('askRow', { what: photoWhat('train', true) }))
     expect(screenChoices('mayor', { ...village(info), shout: true }).some((r) => r.id.startsWith('photo'))).toBe(false)
     expect(screenChoices('mayor', village(undefined)).some((r) => r.id.startsWith('photo'))).toBe(false)
   })

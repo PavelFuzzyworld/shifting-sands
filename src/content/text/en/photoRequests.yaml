@@ -1,7 +1,7 @@
 # The Mayors' photo requests: the Mayor's rows, the Quests rows and the notice. No developer wording, and no notice that repeats
 # what is already on screen.
 #
-# photoReq: the lines. {what} the subject ("a lighthouse", or "a lighthouse at night"), {pay} the coins, {village} the Mayor's village,
+# photoReq: the lines. {what} the subject ("a train", or "a train at night"), {pay} the coins, {village} the Mayor's village,
 #           {hint} one line on where to find the subject, {coin} the coin icon.
 # what:     each kind of subject as it reads after "Photograph" (the game adds " at night" itself).
 # hint:     one line on where to find each kind (the Quests row's note).
@@ -28,7 +28,7 @@ photoReq:
   questShowNote: "The Mayor of {village} pays when you show it"
   toastTaken: "A photo for the Mayor of {village}"
 what:
-  lh: "a lighthouse"
+  lh: "*the fallen lighthouse*"
   ship: "a trade ship"
   train: "a train"
   herd: "a herd"
@@ -38,7 +38,7 @@ what:
   pirate: "a pirate ship"
   ghost: "the ghost ship"
 hint:
-  lh: "lighthouses stand on the coasts and islands"
+  lh: "*one lighthouse has fallen; its lamp room lies at the foot of its rock*"
   ship: "trade ships call at the docks and sail the trade lanes"
   train: "the trains wander the desert, carrying passengers and cargo"
   herd: "herds graze on the green pastures"

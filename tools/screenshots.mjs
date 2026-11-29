@@ -2393,7 +2393,7 @@ if (names.includes('marina-folk')) { // Q238 slice 3: the people of the houseboa
   }
   console.log('marina-folk', errors.length ? `ERRORS: ${errors.join('; ')}` : 'ok')
 }
-if (names.includes('photo-requests')) { // Q342: the Mayors' photo requests; scenes photo-mayor / photo-show / photo-night (Harold's camera in memory) on desktop 1280x720 and touch 800x330, and the spyglass NAMING the new subjects: the ghost ship (ghost-ship), big cats (cat-fight), sand fish (sandfish); screenshots/q342/photo-<label>-<step>.png; the console says the Mayor's rows, the book and the glass's lines
+if (names.includes('photo-requests')) { // Q342: the Mayors' photo requests; scenes photo-mayor / photo-show / photo-ruins (Harold's camera in memory) on desktop 1280x720 and touch 800x330, and the spyglass NAMING the new subjects: the ghost ship (ghost-ship), big cats (cat-fight), sand fish (sandfish); screenshots/q342/photo-<label>-<step>.png; the console says the Mayor's rows, the book and the glass's lines
   mkdirSync('screenshots/q342', { recursive: true })
   const errors = []
   const open = async (url, viewport) => {
@@ -2422,20 +2422,20 @@ if (names.includes('photo-requests')) { // Q342: the Mayors' photo requests; sce
       await page.close()
     }
   }
-  { // the night shot at the lighthouse (desktop, REAL keys Y and F)
-    const page = await open('?scene=photo-night', { width: 1280, height: 720 })
+  { // the day shot of the fallen lighthouse (Q785) (desktop, REAL keys Y and F)
+    const page = await open('?scene=photo-ruins', { width: 1280, height: 720 })
     await page.evaluate(() => { window.__spike.exploreAll(500); window.__spike.advance(1) }); await page.waitForTimeout(2500)
     const shot = async (name, wait = 700) => { await page.waitForTimeout(wait); await page.screenshot({ path: shotPath(`screenshots/q342/photo-desktop-${name}.png`) }); console.log('photo-requests', 'desktop', name, JSON.stringify(await state(page))) }
-    console.log('photo-requests', 'night start', JSON.stringify(await state(page)))
+    console.log('photo-requests', 'ruins start', JSON.stringify(await state(page)))
     await page.evaluate(() => { const l = window.__spike.lighthouses()[0], px = l.x + 70, pz = l.z + 50; window.__spike.teleport(px, pz, Math.atan2(-(l.x - px), -(l.z - pz))); window.__spike.advance(1) }); await page.waitForTimeout(1500) // (about 90 m from the tower: inside the photo range, 150 m)
     await page.keyboard.press('KeyY'); await page.waitForTimeout(1200)
     await page.evaluate(() => { const c = window.__spike.glass().cands.find((c) => c.key.startsWith('lh:')); if (c) { window.__spike.glassZoomTo(3); window.__spike.aimGlassAt(c.x, c.y, c.z) } })
-    await page.waitForTimeout(900); console.log('photo-requests', 'night glass', JSON.stringify(await gl(page)))
-    await shot('night-glass', 200)
-    await page.keyboard.press('KeyF'); await page.waitForTimeout(600); await shot('night-taken', 1200)
+    await page.waitForTimeout(900); console.log('photo-requests', 'ruins glass', JSON.stringify(await gl(page)))
+    await shot('ruins-glass', 200)
+    await page.keyboard.press('KeyF'); await page.waitForTimeout(600); await shot('ruins-taken', 1200)
     await page.keyboard.press('Escape'); await page.waitForTimeout(800)
-    await page.evaluate(() => { window.__spike.openQuests(); const s = window.__spike; s.setBookTab(s.quests().tabs.indexOf('quests')) }); await shot('night-quests', 900)
-    console.log('photo-requests', 'night quests', JSON.stringify(await page.evaluate(() => window.__spike.quests().rows.map((r) => `${r.label} [${r.note ?? ''}]`))))
+    await page.evaluate(() => { window.__spike.openQuests(); const s = window.__spike; s.setBookTab(s.quests().tabs.indexOf('quests')) }); await shot('ruins-quests', 900)
+    console.log('photo-requests', 'ruins quests', JSON.stringify(await page.evaluate(() => window.__spike.quests().rows.map((r) => `${r.label} [${r.note ?? ''}]`))))
     await page.close()
   }
   for (const [scene, prefix, seconds] of [['ghost-ship', 'ghost', 1], ['cat-fight', 'bigcat:', 7], ['sandfish', 'sandfish', 8]]) { // the glass NAMES the new subjects

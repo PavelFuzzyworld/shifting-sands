@@ -1,5 +1,5 @@
 // The Mayors' photo requests (Q342; Pavel 2026-11-27: "any photo of the right subject counts", a LADDER like the race requests): every village's Mayor has a ladder of `TUNING.photoRequests.rungs` rungs, each asking for a photograph of one KIND of subject
-// (a lighthouse, a trade ship, a train, a herd, a house cat, big cats, sand fish, a pirate ship, the ghost ship), ONE rung open at a time, paid once each (Pavel 2026-11-27: "if a quest can't be completed yet, it should probably not appear": a rung whose subject cannot be photographed NOW is not offered until it can be: `Doable`). One rung of every ladder is a NIGHT shot (whenever the world has a night-capable kind). The flow is the race requests' (nothing completes by itself: Q546):
+// (the fallen lighthouse, a trade ship, a train, a herd, a house cat, big cats, sand fish, a pirate ship, the ghost ship), ONE rung open at a time, paid once each (Pavel 2026-11-27: "if a quest can't be completed yet, it should probably not appear": a rung whose subject cannot be photographed NOW is not offered until it can be: `Doable`). One rung of every ladder is a NIGHT shot (whenever the world has a night-capable kind). The flow is the race requests' (nothing completes by itself: Q546):
 // ACCEPT at the Mayor (held), take the photo through the spyglass AFTER accepting (a photo taken before does not count; any photo of the right subject counts, nothing is judged), then SHOW it at the Mayor (held) to be paid and open the next rung.
 // The ladder is a pure function of the world seed and the village (`ladderOf`: only kinds the world HAS, no repeats, cheapest first), so it never changes between loads. Requests are keyed by GIVER (src/sim/raceRequests.ts `mayorKey`: 'mayor:<vi>' now; any villager later).
 // `PhotoBook` = the requests taken on (an open rung that nobody accepted is not stored). Pure: no engine, no DOM; src/sim/photoRequestSave.ts saves it, src/main.ts runs it.
@@ -12,8 +12,8 @@ import type { VillageRowId } from './villageMenu.ts'
 export type PhotoKind = 'lh' | 'pet' | 'herd' | 'ship' | 'train' | 'bigcat' | 'sandfish' | 'pirate' | 'ghost'
 /** Every kind, the cheaper first (the pay table's order, so a ladder's ties break the same way everywhere). */
 export const KIND_ORDER: readonly PhotoKind[] = ['lh', 'pet', 'herd', 'ship', 'train', 'bigcat', 'sandfish', 'pirate', 'ghost']
-/** The kinds a NIGHT shot can be asked for (something that stands or sails out at night with its lights: the ghost is night-only anyway and the rest sit in the dark). */
-export const NIGHT_OK: ReadonlySet<PhotoKind> = new Set<PhotoKind>(['lh', 'ship', 'train', 'pirate'])
+/** The kinds a NIGHT shot can be asked for (something that sails out at night with its lights: the ghost is night-only anyway and the rest sit in the dark). Q785 (Pavel 2026-11-29: "daytime photo of the ruins?"): the lighthouses are dark, so 'lh' is a DAY shot of the fallen one (src/main.ts credits only the broken lighthouse). */
+export const NIGHT_OK: ReadonlySet<PhotoKind> = new Set<PhotoKind>(['ship', 'train', 'pirate'])
 
 /** The request kind a photo SUBJECT counts for (src/sim/characters.ts SubjectKey): the prefix before ':' (any pirate size counts for 'pirate') or the literal key ('ghost', 'sandfish'); Chubs counts as a house cat (Q342 default). Villages, Edith and the roll's free photos count for no request. */
 export function kindOfSubject(key: string): PhotoKind | undefined {
@@ -22,7 +22,7 @@ export function kindOfSubject(key: string): PhotoKind | undefined {
   return KIND_ORDER.find((x) => x === k)
 }
 
-/** The kinds whose subject has a place to go to (a lighthouse, the big cats' and house cats' homes, a herd): the Quests row's waypoint points there and accepting activates it. The roaming kinds (ships, trains, pirates, the ghost, sand fish) have none: accepting sets no waypoint (it would point at the village you are docked at) and the row only carries a hint. */
+/** The kinds whose subject has a place to go to (the fallen lighthouse, the big cats' and house cats' homes, a herd): the Quests row's waypoint points there and accepting activates it. The roaming kinds (ships, trains, pirates, the ghost, sand fish) have none: accepting sets no waypoint (it would point at the village you are docked at) and the row only carries a hint. */
 export const HOMED: ReadonlySet<PhotoKind> = new Set<PhotoKind>(['lh', 'pet', 'herd', 'bigcat'])
 
 export interface Rung { kind: PhotoKind; night: boolean; pay: number }
@@ -95,7 +95,7 @@ export function photoInfoFor(b: PhotoBook, giver: string, ladder: readonly Rung[
 }
 
 export interface PhotoChoice { id: VillageRowId; label: string; desc: string; enabled: boolean; note?: string }
-/** The Mayor screen's photo row: open = 'Photo request: a lighthouse' (held: accept), accepted = the same, greyed (the Quests tab has the job), taken = 'Show the photo of a lighthouse' (held: the Mayor pays); none once every rung is paid or without a camera / ladder. */
+/** The Mayor screen's photo row: open = 'Photo request: a train' (held: accept), accepted = the same, greyed (the Quests tab has the job), taken = 'Show the photo of a train' (held: the Mayor pays); none once every rung is paid or without a camera / ladder. */
 export function photoChoices(i: PhotoReqInfo | undefined): PhotoChoice[] {
   if (!i) return []
   const args = { what: photoWhat(i.kind, i.night), pay: i.pay }

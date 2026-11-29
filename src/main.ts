@@ -2127,7 +2127,7 @@ function photoKindsNow(): ReadonlySet<PhotoKind> {
   if (!world) return new Set()
   if (photoKindsMemo?.world === world) return photoKindsMemo.kinds
   const w = world, an = newAnimals(w.seed), kinds = new Set<PhotoKind>(['sandfish', 'ghost'])
-  if (getLighthouses(w.seed).length > 0) kinds.add('lh')
+  if (getLighthouses(w.seed).some((l) => l.broken)) kinds.add('lh') // (Q785: the request is a photo of the fallen lighthouse)
   if (w.routes.some((r) => r.kind === 'trade')) kinds.add('ship')
   if (w.villages.length > 1) kinds.add('train')
   if (an.herds.length > 0) kinds.add('herd')
@@ -2143,10 +2143,10 @@ function photoInfoNow(vi: number): PhotoReqInfo | undefined {
   if (!world || !cameraNow() || marinaOfVi(vi) !== undefined) return undefined
   return photoInfoFor(photoBook, mayorKey(vi), photoLadderNow(vi), photoDoableNow)
 }
-/** Q342 (Pavel 2026-11-27: "if a quest can't be completed yet, it should probably not appear"): can a photo of `kind` be taken in the world NOW? A trade ship is sailing, a train runs, a pirate ship is out, the ghost is haunting this world, the herds / big cats / house cats exist, a lighthouse stands; the sand fish follow any fast ship, so always. The ladder is seed-fixed; this only decides which rung the Mayor offers. */
+/** Q342 (Pavel 2026-11-27: "if a quest can't be completed yet, it should probably not appear"): can a photo of `kind` be taken in the world NOW? A trade ship is sailing, a train runs, a pirate ship is out, the ghost is haunting this world, the herds / big cats / house cats exist, the fallen lighthouse exists (Q785); the sand fish follow any fast ship, so always. The ladder is seed-fixed; this only decides which rung the Mayor offers. */
 const photoDoableNow = (kind: PhotoKind): boolean => {
   switch (kind) {
-    case 'lh': return lighthouseList.length > 0
+    case 'lh': return lighthouseList.some((l) => l.broken)
     case 'ship': return traffic.ships.some((t) => !/^(pirate|ghost)/.test(t.hull))
     case 'train': return !!trainsState && trainsState.trains.length > 0
     case 'pirate': return piratesOn && pirates.ships.some((q) => q.state !== 'beaten')
@@ -2175,23 +2175,23 @@ function photoShowRow(): void {
   photoBook = r.book; savePhotoReqNow()
   notify(earnCoins('photo', r.pay, dock.vi).text, 3.5)
 }
-/** Q342: a photo-request scene (src/sim/testScenes.ts `photoReq`): Harold's camera is the player's (in memory), the Mayor's ladder is in the stated state. A night scene picks the first village whose ladder has a night lighthouse rung. */
+/** Q342: a photo-request scene (src/sim/testScenes.ts `photoReq`): Harold's camera is the player's (in memory), the Mayor's ladder is in the stated state. A ruins scene picks the first village whose ladder has the fallen-lighthouse rung (Q785). */
 function scenePhotoSetup(sc: Scene): void {
   const pr = sc.photoReq
   if (!world || !pr) return
   charStates = withHaroldStage(charStates, 3)
   const real = world.villages.map((_, i) => i).filter((i) => marinaOfVi(i) === undefined)
-  const vi = pr.at === 'night' ? real.find((i) => photoLadderNow(i).some((r) => r.kind === 'lh' && r.night)) ?? pr.village : pr.village
-  if (pr.at === 'night' && !photoLadderNow(vi).some((r) => r.kind === 'lh' && r.night)) console.warn('photo-night: no village of this world has a night lighthouse rung; the scene shows rung 0') // (review: the screenshots would mislead)
-  const g = mayorKey(vi), l = photoLadderNow(vi), idx = pr.at === 'night' ? Math.max(0, l.findIndex((r) => r.kind === 'lh' && r.night)) : 0
+  const vi = pr.at === 'ruins' ? real.find((i) => photoLadderNow(i).some((r) => r.kind === 'lh')) ?? pr.village : pr.village
+  if (pr.at === 'ruins' && !photoLadderNow(vi).some((r) => r.kind === 'lh')) console.warn('photo-ruins: no village of this world has a lighthouse rung; the scene shows rung 0') // (review: the screenshots would mislead)
+  const g = mayorKey(vi), l = photoLadderNow(vi), idx = pr.at === 'ruins' ? Math.max(0, l.findIndex((r) => r.kind === 'lh')) : 0
   const row = (i: number, state: PhotoBook['requests'][number]['state']): PhotoBook['requests'][number] => ({ giver: g, rung: i, kind: l[i]!.kind, night: l[i]!.night, state })
   photoBook = pr.at === 'mayor' || !l.length ? emptyPhotoBook() : { requests: [...l.slice(0, idx).map((_, i) => row(i, 'paid')), row(idx, pr.at === 'show' ? 'taken' : 'accepted')] }
 }
 /** The point of `list` nearest (x, z), or undefined for an empty list. */
 const nearestOf = <T extends { x: number; z: number }>(list: readonly T[], x: number, z: number): T | undefined => list.reduce<T | undefined>((best, o) => (!best || Math.hypot(o.x - x, o.z - z) < Math.hypot(best.x - x, best.z - z) ? o : best), undefined)
-/** Where a photo request's subject is to be found, for its Quests row's waypoint, near village (x, z): the nearest explored lighthouse (else the nearest), the nearest big cats' and house cats' home, the nearest herd where it is now; the rest (ships, trains, pirates, the ghost, sand fish) roam: the village itself. */
+/** Where a photo request's subject is to be found, for its Quests row's waypoint, near village (x, z): the fallen lighthouse (Q785), the nearest big cats' and house cats' home, the nearest herd where it is now; the rest (ships, trains, pirates, the ghost, sand fish) roam: the village itself. */
 function photoHomeNow(kind: PhotoKind, x: number, z: number): { x: number; z: number } | undefined {
-  if (kind === 'lh') { const seen = lighthouseList.filter((l) => explored.bits[cellIndex(explored, l.x, l.z)] === 1); return nearestOf(seen.length ? seen : lighthouseList, x, z) }
+  if (kind === 'lh') return nearestOf(lighthouseList.filter((l) => l.broken), x, z) // (Q785: the fallen lighthouse)
   if (kind === 'bigcat') { const c = nearestOf((agents.animals?.cats ?? []).map((k) => ({ x: k.hx, z: k.hz })), x, z); return c }
   if (kind === 'pet') return nearestOf((agents.pets?.groups ?? []).map((g) => ({ x: g.hx, z: g.hz })), x, z)
   if (kind === 'herd') return nearestOf(agents.animals?.herds ?? [], x, z)
@@ -2794,7 +2794,7 @@ const curBookTab = (): BookTab => { const t = bookTabsNow(); if (bookTab >= t.le
 function photoCandidates(): { key: SubjectKey; name: string; x: number; y: number; z: number }[] {
   const out: { key: SubjectKey; name: string; x: number; y: number; z: number }[] = []
   if (!world) return out
-  lighthouseList.forEach((l, i) => { if (explored.bits[cellIndex(explored, l.x, l.z)] === 1) out.push({ key: `lh:${i}`, name: characterText('subjLighthouse'), x: l.x, y: (l.baseY + lampPos(l).y) / 2, z: l.z }) })
+  lighthouseList.forEach((l, i) => { if (explored.bits[cellIndex(explored, l.x, l.z)] === 1) out.push({ key: `lh:${i}`, name: characterText(l.broken ? 'subjLighthouseFallen' : 'subjLighthouse'), x: l.x, y: (l.baseY + lampPos(l).y) / 2, z: l.z }) })
   world.villages.forEach((v, vi) => { if (discovery.found.includes(vi)) out.push({ key: `v:${vi}`, name: v.name, x: v.village.cx, y: heightAt(SEED, v.village.cx, v.village.cz) + 5, z: v.village.cz }) })
   if (trainsState) for (const i of seenTrains(storyFlags.trains, almanac.unlocked.includes('trains'), trainsState.trains.length)) { const t = trainsState.trains[i]!; out.push({ key: `train:${i}`, name: characterText('subjTrain'), x: t.x, y: heightAt(SEED, t.x, t.z) + 3, z: t.z }) }
   for (const t of traffic.ships) if (!/^(pirate|ghost)/.test(t.hull) && canSeeAt(t.x, t.z)) out.push({ key: `ship:${t.id}`, name: characterText('subjShip'), x: t.x, y: heightAt(SEED, t.x, t.z) + 3, z: t.z })
@@ -2918,6 +2918,7 @@ function takePhoto(key: SubjectKey, choose = false, cand?: { key: string; name: 
 function creditPhotoRequests(key: SubjectKey): void {
   const kind = kindOfSubject(key)
   if (!kind || !world) return
+  if (kind === 'lh' && !lighthouseList[Number(key.slice(3))]?.broken) return // (Q785, Pavel 2026-11-29: "daytime photo of the ruins?": only the fallen lighthouse counts)
   const before = photoBook
   photoBook = creditPhoto(photoBook, kind, daylightAt(ghostClock()).night >= TUNING.photoRequests.nightMin, (g) => { const vi = giverVillage(g); return vi === undefined ? [] : photoLadderNow(vi) })
   if (photoBook === before) return

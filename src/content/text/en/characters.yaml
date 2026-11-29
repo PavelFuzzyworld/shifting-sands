@@ -31,6 +31,7 @@ character:
   subjHouseCat: "a house cat"
   subjChubs: "Chubs"
   subjLighthouse: "a lighthouse"
+  subjLighthouseFallen: "*the fallen lighthouse*"
   subjTrain: "a train"
   subjShip: "a trade ship"
   subjHerd: "a herd"

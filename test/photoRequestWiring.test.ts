@@ -55,10 +55,17 @@ describe('main.ts wiring (Q342)', () => {
     const cands = src.slice(src.indexOf('function photoCandidates'), src.indexOf('const capFirst'))
     expect(cands).toContain("key: 'ghost'"); expect(cands).toContain('`bigcat:${k.id}`'); expect(cands).toContain("key: 'sandfish'"); expect(cands).not.toContain('pirate:')
   })
-  it('the photo-request scenes: docked Mayor screens (mayor, show) and the midnight lighthouse; scenePhotoSetup gives Harold\'s camera in memory only', () => {
+  it('Q785: only the fallen lighthouse is a photo-request subject (credit, kinds, doable, waypoint) and the glass names it apart', () => {
+    expect(src).toMatch(/if \(kind === 'lh' && !lighthouseList\[Number\(key\.slice\(3\)\)\]\?\.broken\) return/)
+    expect(src).toContain("if (getLighthouses(w.seed).some((l) => l.broken)) kinds.add('lh')")
+    expect(src).toContain("case 'lh': return lighthouseList.some((l) => l.broken)")
+    expect(src).toContain("if (kind === 'lh') return nearestOf(lighthouseList.filter((l) => l.broken), x, z)")
+    expect(src).toContain("characterText(l.broken ? 'subjLighthouseFallen' : 'subjLighthouse')")
+  })
+  it('the photo-request scenes: docked Mayor screens (mayor, show) and the fallen lighthouse at noon; scenePhotoSetup gives Harold\'s camera in memory only', () => {
     const sc = SCENES.filter((x) => x.photoReq)
-    expect(sc.map((x) => `${x.name}:${x.photoReq!.at}`)).toEqual(['photo-mayor:mayor', 'photo-show:show', 'photo-night:night'])
-    expect(sc[2]!.start).toBe('lighthouse'); expect(sc[2]!.time).toEqual({ at: 'midnight', plus: 0 })
+    expect(sc.map((x) => `${x.name}:${x.photoReq!.at}`)).toEqual(['photo-mayor:mayor', 'photo-show:show', 'photo-ruins:ruins'])
+    expect(sc[2]!.start).toBe('lighthouse'); expect(sc[2]!.time).toEqual({ at: 'noon', plus: 0 })
     expect(src).toMatch(/if \(sc\?\.photoReq && world\) scenePhotoSetup\(sc\)/)
     expect(src).toMatch(/function scenePhotoSetup[^]*?charStates = withHaroldStage\(charStates, 3\)/)
     expect(src).toMatch(/SCENE\?\.photoReq\?\.at === 'mayor' \|\| SCENE\?\.photoReq\?\.at === 'show' \? 'mayor' : 'top'/)

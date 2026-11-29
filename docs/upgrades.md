@@ -5,7 +5,7 @@ The official description of everything coins buy in Shifting Sands. Decided with
 - **The numbers live in the code**: [`src/sim/upgrades.ts`](../src/sim/upgrades.ts) is the one table of ships, fittings and prices; the names are placeholder text in [`src/content/upgrades.ts`](../src/content/upgrades.ts) (Pavel rewrites them before launch, Q304).
 - **The tables below are generated from that file.** Change a number there, then run `npm run docs:upgrades`; `test/upgrades.test.ts` fails while this page and the code disagree.
 - **Q497 (2026-11-20):** the ships' real numbers (speed, hull, guns, work, seats, hold) are now `TUNING.tiers`; this file's `src/sim/upgrades.ts` table disagrees with them (seats, hold, no speeds) and is NOT updated yet: Q498 (the shipyard) merges the two into one.
-- **Q783 (Pavel 2026-11-29) supersedes rule 6 and the ship prices below:** ships are bought at ANY dock's Harbor master (no shipyard yet) for `TUNING.money.shipPrice` (150 / 400 / 900, Claude's placeholders; this table's 300 / 800 / 2000 is not read); there is NO trade-in: every ship bought stays yours and switching back to one you own is free, the sailboat included; a loss destroys only the ship sailed. See docs/gameplay.md, Switching ships.
+- **Q783 (Pavel 2026-11-29: "ships cost money", "let's switch to the new costs"):** ships are bought at ANY dock's Harbor master for now (no shipyard yet). The prices are `TUNING.money.shipPrice` (Claude's placeholders), and the tables below read them from there. Rule 6 below is the new rule. See docs/gameplay.md, Switching ships.
 - **Status**: design and table only. Nothing in the game reads the table yet: there is no shipyard page, no save, and the sailboat and sand ship in `src/sim/vessel.ts` still carry their own numbers. All prices are placeholders until trade goods (Q320) exist.
 
 ## The rules
@@ -15,7 +15,7 @@ The official description of everything coins buy in Shifting Sands. Decided with
 3. **Each ship caps the levels that count** ("Fitting levels that count" below). The sailboat uses level 1 of everything, the small ship level 2, the medium and large ships level 3.
 4. **Levels belong to the player, not the ship.** They move with you to every ship. On a ship the level that counts is the lower of the level you own and the ship's cap; levels above the cap are kept (dormant) and count again on a bigger ship. You may buy a level your ship cannot use yet.
 5. **The shipyard is a village service.** It opens when the village is restored (condition tier restored or ultimate). Which ships it sells depends on the village's size; fitting level 3 is sold only in towns (L) and cities (XL).
-6. **Changing ships**: a yard sells you any ship it stocks, bigger **or smaller**. Your old ship is traded in for half its price, so changing down gives coins back. The sailboat is never sold, so once you leave it you cannot go back to it. Fittings are never refunded, because they move with you. The yard refuses the change when the people and loads aboard do not fit the new ship ("drop someone off first").
+6. **Changing ships** (Q783, Pavel 2026-11-29; it replaced the 2026-11-17 trade-in): you can buy any ship on sale, bigger **or smaller**, at its full price. There is no trade-in: every ship you buy stays yours, and switching back to a ship you own is free at any dock. The sailboat is free and always yours. Each ship you own keeps its own damage while it waits. If you lose a fight, only the ship you were sailing is destroyed. Fittings are never refunded, because they move with you. The change is refused when the people and loads aboard do not fit the new ship ("drop someone off first").
 7. **Every ship docks at every village.** Only the huge steamers in traffic cannot: they anchor off and send boats (Q409). Steamers are never the player's (maybe in a post-game mode).
 
 ## People aboard
@@ -50,9 +50,9 @@ Expected earnings of an average player (about 4 paid hops in an in-game day of 8
 
 | Ship | About this a day | Saving for the next ship |
 |---|---|---|
-| Sailboat | ~100 (+ ~80 from rescues while the camps last) | small ship: 2-3 days |
-| Small ship | ~300 | medium ship: 3-4 days |
-| Medium ship | ~500 | large ship: 4-5 days |
+| Sailboat | ~100 (+ ~80 from rescues while the camps last) | small ship (150): 1-2 days |
+| Small ship | ~300 | medium ship (400): 1-2 days |
+| Medium ship | ~500 | large ship (900): about 2 days |
 | Large ship | ~800 | - |
 
 ## Pacing and how it is measured
@@ -70,9 +70,9 @@ Target: every ship and fitting bought in about **3 hours** of real play; with th
 | Ship | Price | Sold at (restored village, size) | Working spots | Seats | Hold | Guns per side | Fitting levels that count |
 |---|---|---|---|---|---|---|---|
 | Sailboat | given at the home village | never sold | 2 | 4 | 2 | none (no guns) | 1 |
-| Small ship | 300 | M and larger | 2 | 6 | 4 | 1 | 2 |
-| Medium ship | 800 | L and larger | 3 | 8 | 6 | 2 | 3 |
-| Large ship | 2000 | XL only | 4 | 12 | 8 | 3 | 3 |
+| Small ship | 150 | M and larger | 2 | 6 | 4 | 1 | 2 |
+| Medium ship | 400 | L and larger | 3 | 8 | 6 | 2 | 3 |
+| Large ship | 900 | XL only | 4 | 12 | 8 | 3 | 3 |
 
 ### Fittings
 
@@ -96,9 +96,9 @@ Target: every ship and fitting bought in about **3 hours** of real play; with th
 
 ### Numbers
 
-- A traded-in ship is worth 50 % of its price.
+- There is no trade-in: every ship bought stays yours, and switching back to one you own is free (Q783).
 - Fitting levels 3 and up are sold only at shipyards of size L and larger.
 - A shipyard is open in villages of condition restored or ultimate.
 - Skill help by who a person is (Q608): assigned to a working spot 100 % (takes a cut), a passenger 0 % (no cut; Q657 S2), a lost traveller 0 %.
-- Everything together costs 6460 coins at full prices (5910 after trading each ship in for the next); target: all of it bought in 150-210 real minutes, the whole game about 360.
+- Everything together costs 4810 coins; target: all of it bought in 150-210 real minutes, the whole game about 360.
 <!-- upgrades:tables:end -->

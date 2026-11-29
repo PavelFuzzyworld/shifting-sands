@@ -7,7 +7,8 @@
 // - Fittings are straight TRACKS of levels (no branches, no slots); each ship caps how many levels count on it (`fittingCap`).
 // - The SHIPYARD is a village SERVICE: it opens when the village is restored (villageCondition tier 'restored' or 'ultimate'); what it stocks depends on the village's size.
 // - Fitting levels belong to the PLAYER, not the ship: they move to every ship. On a ship the level that counts is min(owned, cap); levels over the cap wait (dormant) for a bigger ship.
-//   So switching to a smaller ship is allowed (any ship the yard stocks; the old one is traded in at TRADE_IN), and nothing is refunded for fittings.
+//   So switching to a smaller ship is allowed, and nothing is refunded for fittings.
+// - Q783 (Pavel 2026-11-29, supersedes the 2026-11-17 trade-in): the ship prices are `TUNING.money.shipPrice` (one source); there is NO trade-in: every ship bought stays yours and switching back to one you own is free (the live fleet is src/sim/shipSwitch.ts).
 // - Paying passengers need SEATS (berths), never the hold.
 // - Q608 (Pavel 2026-11-22, supersedes the 2026-11-17 seat/hold help rule): people and cargo are separate. Everyone aboard but the captain takes a SEAT; some may be ASSIGNED to a working spot
 //   (crew: their skill counts in full and they take a cut). A PASSENGER helps with HALF their skill and takes no cut. A LOST traveller (found out in the sand) helps with nothing, takes a free
@@ -15,6 +16,7 @@
 // - Every class of ship docks at every village (only the steamers in traffic anchor off: Q409).
 // - Prices are PLACEHOLDERS until trade goods exist (Q320); the balance target is PACING.
 import { FITTING_TEXT, ONE_OFF_TEXT, SHIP_NAMES } from '../content/upgrades.ts'
+import { TUNING } from './tuning.ts'
 import type { SizeClass } from './villageSpec.ts'
 import type { VillageTier } from './villageCondition.ts'
 
@@ -22,7 +24,7 @@ export type ShipClassId = 'sailboat' | 'small' | 'medium' | 'large'
 export const SHIP_CLASS_IDS: readonly ShipClassId[] = ['sailboat', 'small', 'medium', 'large']
 
 export interface ShipClassSpec {
-  /** Coins at a shipyard; 0 = never sold (the sailboat is given at the home village). */
+  /** Coins at a shipyard (Q783: `TUNING.money.shipPrice`); 0 = never sold (the sailboat is given at the home village). */
   price: number
   /** The smallest village size whose shipyard stocks it (undefined = no yard sells it). */
   soldFrom?: SizeClass
@@ -38,9 +40,9 @@ export interface ShipClassSpec {
 
 export const SHIP_CLASSES: Record<ShipClassId, ShipClassSpec> = {
   sailboat: { price: 0, work: 2, seats: 4, hold: 2, gunsPerSide: 0, fittingCap: 1 },
-  small: { price: 300, soldFrom: 'M', work: 2, seats: 6, hold: 4, gunsPerSide: 1, fittingCap: 2 },
-  medium: { price: 800, soldFrom: 'L', work: 3, seats: 8, hold: 6, gunsPerSide: 2, fittingCap: 3 },
-  large: { price: 2000, soldFrom: 'XL', work: 4, seats: 12, hold: 8, gunsPerSide: 3, fittingCap: 3 },
+  small: { price: TUNING.money.shipPrice.shipSmall, soldFrom: 'M', work: 2, seats: 6, hold: 4, gunsPerSide: 1, fittingCap: 2 },
+  medium: { price: TUNING.money.shipPrice.ship, soldFrom: 'L', work: 3, seats: 8, hold: 6, gunsPerSide: 2, fittingCap: 3 },
+  large: { price: TUNING.money.shipPrice.shipLarge, soldFrom: 'XL', work: 4, seats: 12, hold: 8, gunsPerSide: 3, fittingCap: 3 },
 }
 
 export type FittingId = 'hold' | 'berths' | 'rigging' | 'keel' | 'plating' | 'crowsNest' | 'lanterns' | 'crewCabin'
@@ -86,8 +88,6 @@ export const ONE_OFFS: Record<OneOffId, { price: number; unlocks: string; queue:
   horn: { price: 60, unlocks: 'drive big cats away from a herd', queue: 'Q361' },
 }
 
-/** A ship traded in at a shipyard is worth this share of its price. */
-export const TRADE_IN = 0.5
 /** Fitting levels above 2 are only sold at shipyards of villages this size or larger. */
 export const TOP_LEVEL_FROM: SizeClass = 'L'
 /** A shipyard is open at a village in these condition tiers (it is a village service: restoring the village opens it). */
@@ -171,12 +171,12 @@ export function placeAboard(a: Aboard, s: Pick<ShipStats, 'work' | 'seats' | 'ho
   return inHold + a.timber + a.goods > s.hold ? 'noRoom' : { working, seated: people + seatedLost, inHold }
 }
 
-/** Changing to `to` at yard `y`: the coins it costs (the new ship's price less TRADE_IN of the old one's; negative = the player gets coins back), or why not. Smaller ships are allowed. */
+/** Buying `to` at yard `y`: the coins it costs (its full price: Q783, no trade-in; switching to a ship already owned is free, src/sim/shipSwitch.ts), or why not. Smaller ships are allowed. */
 export function canSwitchShip(o: Owned, to: ShipClassId, y: Yard, coins: number, a: Aboard): { cost: number } | BuyRefusal {
   if (!hasShipyard(y)) return 'noYard'
   if (to === o.ship) return 'sameShip'
   if (!yardShips(y).includes(to)) return 'notSold'
-  const cost = SHIP_CLASSES[to].price - Math.floor(SHIP_CLASSES[o.ship].price * TRADE_IN)
+  const cost = SHIP_CLASSES[to].price
   if (cost > coins) return 'coins'
   if (placeAboard(a, shipStats(o, to)) === 'noRoom') return 'noRoom'
   return { cost }
@@ -185,9 +185,6 @@ export function canSwitchShip(o: Owned, to: ShipClassId, y: Yard, coins: number,
 /** Coins to buy everything (every ship at its full price, every fitting level, every one-off): the total the PACING target is about. */
 export const totalPrice = (): number =>
   SHIP_CLASS_IDS.reduce((t, id) => t + SHIP_CLASSES[id].price, 0) + FITTING_IDS.reduce((t, f) => t + FITTINGS[f].prices.reduce((a, b) => a + b, 0), 0) + ONE_OFF_IDS.reduce((t, id) => t + ONE_OFFS[id].price, 0)
-
-/** Coins the trade-ins give back on the way sailboat -> small -> medium -> large. */
-export const tradeInBack = (): number => SHIP_CLASS_IDS.slice(0, -1).reduce((t, id) => t + Math.floor(SHIP_CLASSES[id].price * TRADE_IN), 0)
 
 const pct = (x: number): string => `${Math.round(x * 100)} %`
 function effectText(e: FittingEffect): string {
@@ -211,8 +208,8 @@ export function upgradesDocTables(): string {
   const fits = ['| Fitting | Each level adds | Prices (level 1 / 2 / 3) |', '|---|---|---|',
     ...FITTING_IDS.map((f) => { const s = FITTINGS[f]; return `| ${FITTING_TEXT[f].name} | ${effectText(s.each)} | ${s.prices.join(' / ')} |` })]
   const ones = ['| One-off | Unlocks | Price | Queue |', '|---|---|---|---|', ...ONE_OFF_IDS.map((id) => `| ${ONE_OFF_TEXT[id].name} | ${ONE_OFFS[id].unlocks} | ${ONE_OFFS[id].price} | ${ONE_OFFS[id].queue} |`)]
-  const rules = [`- A traded-in ship is worth ${pct(TRADE_IN)} of its price.`, `- Fitting levels 3 and up are sold only at shipyards of size ${TOP_LEVEL_FROM} and larger.`,
+  const rules = ['- There is no trade-in: every ship bought stays yours, and switching back to one you own is free (Q783).', `- Fitting levels 3 and up are sold only at shipyards of size ${TOP_LEVEL_FROM} and larger.`,
     `- A shipyard is open in villages of condition ${SHIPYARD_TIERS.join(' or ')}.`, `- Skill help by who a person is (Q608): assigned to a working spot ${pct(RIDE_SHARE.work)} (takes a cut), a passenger ${pct(RIDE_SHARE.passenger)} (no cut; Q657 S2), a lost traveller ${pct(RIDE_SHARE.lost)}.`,
-    `- Everything together costs ${totalPrice()} coins at full prices (${totalPrice() - tradeInBack()} after trading each ship in for the next); target: all of it bought in ${PACING.allUpgrades[0]}-${PACING.allUpgrades[1]} real minutes, the whole game about ${PACING.wholeGame}.`]
+    `- Everything together costs ${totalPrice()} coins; target: all of it bought in ${PACING.allUpgrades[0]}-${PACING.allUpgrades[1]} real minutes, the whole game about ${PACING.wholeGame}.`]
   return ['### Ships', '', ...ships, '', '### Fittings', '', ...fits, '', '### One-offs', '', ...ones, '', '### Numbers', '', ...rules].join('\n')
 }

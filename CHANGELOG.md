@@ -5,7 +5,7 @@
 - Ships cost money (Q783; Pavel 2026-11-29: "ships cost money", "owned ships stay yours"): the Harbor master's Ships for sale asks 150 / 400 / 900 coins for the small / medium / large ship (placeholders); every ship bought stays yours, switching back is free at any dock and each ship keeps its own hull while parked; a lost fight sinks only the ship you sailed. The sailboat is free and always yours.
 - Repairs at the starting village are free (Q782; Pavel 2026-11-28: "the starting village should be able to repair from the beginning"): one press mends the whole hull there.
 - Forests are trees only (Q784; Pavel 2026-11-28): no rocks or stone ledge; felled trees grow back every night once you are away, and the lumber logs a tree dropped go when it grows back.
-- Both lighthouses are dark, and one has fallen apart (Q785; Pavel 2026-11-28: "turn off both lighthouses, break one into multiple pieces"): its base and middle still stand, its lamp room and roof lie on the sand at the rock's foot.
+- Both lighthouses are dark, and one has fallen apart (Q785; Pavel 2026-11-28: "turn off both lighthouses, break one into multiple pieces"): its base and middle still stand, its lamp room and roof lie on the sand at the rock's foot. The Mayors' lighthouse photo request is now a daytime photo of the fallen lighthouse (Pavel 2026-11-29: "daytime photo of the ruins?"); only that one counts, and the night shot is a trade ship, train or pirate ship.
 - On the smallest phones (568x320) the touch help's 'Two fingers: zoom' no longer covers the speed readout (Q745).
 - The 0.9.0 developer diary page, with a section on sending screenshots to Claude from the dev build (Q761).
 
