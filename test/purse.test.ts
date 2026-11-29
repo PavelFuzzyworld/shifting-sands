@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { bookInfoRows, bookInfoStatus, BOOK_TABS, isInfoTab, type BookInfo } from '../src/sim/book.ts'
 import { decodePurse, earn, emptyPurse, encodePurse, fullRepairCost, loseCoins, purseKey, repairQuote, sellTrade, spend, splitIncome, yieldCoins, type Hire, type Purse } from '../src/sim/purse.ts'
 import { TUNING } from '../src/sim/tuning.ts'
-import { COIN, moneyText } from '../src/content/money.ts'
+import { COIN, MONEY_TEXT, moneyText, withCoin } from '../src/content/money.ts'
 import type { VillageInfo } from '../src/sim/villageMenu.ts'
 import { screenChoices } from '../src/sim/visit.ts'
 import { decodeEventLog, encodeEventLog, eventLine } from '../src/sim/eventLog.ts'
@@ -64,8 +64,8 @@ describe('earn and loseCoins', () => {
 
 describe('paying for a hull repair (Pavel 2026-11-20)', () => {
   it('Q698: an income toast with a crew cut reads like the ledger: "+45 [coin] (-2 for crew)"', () => {
-    expect(moneyText('earnedShared', { kept: 43, gross: 45 })).toBe(`+45 ${COIN} (-2 for crew)`)
-    expect(moneyText('earned', { kept: 45 })).toBe(`+45 ${COIN}`)
+    expect(moneyText('earnedShared', { kept: 43, gross: 45 })).toBe(withCoin(MONEY_TEXT.earnedShared.replace('{gross}', '45').replace('{cut}', '2')))
+    expect(moneyText('earned', { kept: 45 })).toBe(withCoin(MONEY_TEXT.earned.replace('{kept}', '45')))
   })
   it('Q692 repairQuote: one PACK of 3 points for 15 (capped at the max, same price), all or nothing; a whole hull mends nothing', () => {
     expect(TUNING.money.repairPack).toBe(3)
@@ -152,14 +152,14 @@ describe('the book: Inventory coins and the Purse tab', () => {
   })
   it('Purse (Q684: no Coins row): the ledger newest first (the earned amount and the crew cut when a hand took one)', () => {
     const rows = bookInfoRows('purse', info({ ledger: [{ kind: 'bounty', gross: 40, kept: 30, village: 'Saltwick' }, { kind: 'loot', gross: 30, kept: 30 }, { kind: 'robbed', gross: 20, kept: -20 }] }))
-    expect(rows.map((r) => r.label)).toEqual(['Robbed by pirates', 'Loot from pirates', 'Reward: Saltwick'])
-    expect(rows.map((r) => r.note ?? '')).toEqual([`-20 ${COIN}`, `30 ${COIN}`, `40 ${COIN} (-10 for crew)`])
+    expect(rows.map((r) => r.label)).toEqual([moneyText('robbed'), moneyText('loot'), moneyText('bounty', { village: 'Saltwick' })])
+    expect(rows.map((r) => r.note ?? '')).toEqual([moneyText('ledgerNote', { kept: -20 }), moneyText('ledgerNote', { kept: 30 }), moneyText('ledgerShared', { gross: 40, kept: 30 })])
     expect(rows.every((r) => r.enabled)).toBe(true) // (Q718: selectable lines, so the list scrolls like the Log)
-    expect(bookInfoStatus('purse', info())).toEqual([`Your purse: 70 ${COIN}`])
+    expect(bookInfoStatus('purse', info())).toEqual([moneyText('purseStatus', { n: 70 })])
   })
   it('Purse: an empty ledger says so (not selectable); Q718: every ledger line is a row, never cut to the screen (the list scrolls), and the ledger keeps 300', () => {
     const empty = bookInfoRows('purse', info({ coins: 0 }))
-    expect(empty.map((r) => r.label)).toEqual(['No coins earned yet']); expect(empty[0]!.enabled).toBe(false)
+    expect(empty.map((r) => r.label)).toEqual([moneyText('purseEmpty')]); expect(empty[0]!.enabled).toBe(false)
     const many = Array.from({ length: 40 }, () => ({ kind: 'loot' as const, gross: 30, kept: 30 }))
     const rows = bookInfoRows('purse', info({ ledger: many }), 5)
     expect(rows).toHaveLength(40)

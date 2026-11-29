@@ -9,20 +9,19 @@
 # Keep the quotes around the short lines ("*Villages*" becomes "Villages"): without them some lines break or are cut short (a line starting
 # with *, { or [, a colon followed by a space, a # after a space). The long texts (after >-) never need quotes.
 # A {placeholder} may appear more than once in a line, or not at all; keep its name exactly as it is.
-intro: "*Your sailboat is ready. A few tips before you set off.*"
-controls: "*{controls} shows or hides the controls.*"
-logbook: "*{logbook} opens the Logbook: your quests, the log, your hold and your crew.*"
-skills: "*Your skills are in the Logbook, on the Crew tab: you have {points} points to spend.*"  # the first sail says the Logbook holds the info and how many points are left
-skillsDone: "*Your skills are in the Logbook, on the Crew tab.*"  # used when the points are all spent
-map: "*{map} opens the world map.*"
+intro: "Your sailboat is ready. A few tips before you set off."
+controls: "{controls} shows or hides the controls."
+logbook: "{logbook} opens the Logbook: your quests, the log, your hold and your crew."
+skills: "Your skills are in the Logbook, on the Crew tab: you have {points} points to spend." # the first sail says the Logbook holds the info and how many points are left
+skillsDone: "Your skills are in the Logbook, on the Crew tab." # used when the points are all spent
+map: "{map} opens the world map."
 pirates: >-
-  *Pirates leave small sailboats like this one alone, but the pirate line in the south-west fires on anything.
-  A ship with cannons is another matter.*
-reply: "*Set sail*"
-touchControls: "*The ? button*"
-touchLogbook: "*The Book button*"
-touchMap: "*The Map button*"
-padMapPs: "*The touchpad*"
-keyControls: "*The ` key*"  # the key that shows the controls
-keyLogbook: "*Q*"
-keyMap: "*M*"
+  Pirates don't attack small sailboats like this one, but the pirate region in the south-west is a different matter.
+reply: "Set sail"
+touchControls: "The ? button"
+touchLogbook: "The Book button"
+touchMap: "The Map button"
+padMapPs: "The touchpad"
+keyControls: "The ` key" # the key that shows the controls
+keyLogbook: "Q"
+keyMap: "M"

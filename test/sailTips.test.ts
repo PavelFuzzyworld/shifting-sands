@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { SAIL_TIPS_TEXT, sailTipsText } from '../src/content/sailTips.ts'
 import { sailTipsButtons, sailTipsTalk } from '../src/sim/talks.ts'
 import { talkProblems } from '../src/sim/conversation.ts'
 import { glyphSlotOf, padGlyphChar, splitIcons } from '../src/sim/inlineGlyphs.ts'
@@ -9,24 +10,24 @@ describe('the first-sail tips (Q545)', () => {
   it('a message box (no speaker window) whose reply sets sail, naming the controls, the Logbook, the map and the pirates', () => {
     const t = sailTipsTalk(0, sailTipsButtons({})), n = t.nodes[t.start]!
     expect(talkProblems(t)).toEqual([]); expect(n.message).toBe(true)
-    expect(n.choices).toEqual([{ id: 'sail', label: 'Set sail', act: 'sailTips' }])
+    expect(n.choices).toEqual([{ id: 'sail', label: SAIL_TIPS_TEXT.reply, act: 'sailTips' }])
     const all = n.lines.join(' ')
     expect(all).toMatch(/Logbook/); expect(all).toMatch(/map/); expect(all).toMatch(/[Pp]irates/)
     expect(n.lines.every((l) => !/\{\w+\}/.test(l))).toBe(true) // (every placeholder filled)
   })
   it('names the buttons per device: pad pictures (the touchpad named on a PlayStation pad), keys, touch buttons', () => {
     expect(sailTipsButtons({ pad: 'xbox' })).toEqual({ controls: padGlyphChar('l1'), logbook: padGlyphChar('r1'), map: padGlyphChar('share') })
-    expect(sailTipsButtons({ pad: 'playstation' }).map).toBe('The touchpad')
-    expect(sailTipsButtons({})).toEqual({ controls: 'The ` key', logbook: 'Q', map: 'M' })
-    expect(sailTipsButtons({ touch: true }).logbook).toBe('The Book button')
+    expect(sailTipsButtons({ pad: 'playstation' }).map).toBe(SAIL_TIPS_TEXT.padMapPs)
+    expect(sailTipsButtons({})).toEqual({ controls: SAIL_TIPS_TEXT.keyControls, logbook: SAIL_TIPS_TEXT.keyLogbook, map: SAIL_TIPS_TEXT.keyMap })
+    expect(sailTipsButtons({ touch: true }).logbook).toBe(SAIL_TIPS_TEXT.touchLogbook)
     const l = sailTipsTalk(0, sailTipsButtons({ pad: 'xbox' })).nodes.sailTips!.lines[1]!
     expect(l.startsWith(padGlyphChar('l1'))).toBe(true)
   })
   it('Q657: a skills line follows the Logbook\'s: the points to spend (6 in a new game), or only where they are when none are left', () => {
     const lines = (n?: number) => (n === undefined ? sailTipsTalk(0, sailTipsButtons({})) : sailTipsTalk(0, sailTipsButtons({}), n)).nodes.sailTips!.lines
-    expect(lines()[3]).toBe('Your skills are in the Logbook, on the Crew tab: you have 6 points to spend.')
-    expect(lines(2)[3]).toMatch(/you have 2 points to spend/)
-    expect(lines(0)[3]).toBe('Your skills are in the Logbook, on the Crew tab.')
+    expect(lines()[3]).toBe(sailTipsText('skills', { points: 6 }))
+    expect(lines(2)[3]).toBe(sailTipsText('skills', { points: 2 }))
+    expect(lines(0)[3]).toBe(SAIL_TIPS_TEXT.skillsDone)
     expect(lines().length).toBe(6); expect(lines().every((l) => !/\{\w+\}/.test(l))).toBe(true)
   })
   it('is shown once: the story flag saves and reads back; old saves have none', () => {

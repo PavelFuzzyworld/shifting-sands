@@ -1,6 +1,7 @@
 // Q657 S2 (Pavel 2026-11-24): what the skills DO: Pilot (speed, acceleration, turning), Fighter (hit, Hail, the hand-over), Trader (income), Engineer (cargo, repairs), the working Mates' cut, and how the Crew tab shows them.
 import { describe, expect, it } from 'vitest'
 import { bookText } from '../src/content/book.ts'
+import { TRAIT_NAMES, BREAKDOWN_TEXT, breakdownText } from '../src/content/skills.ts'
 import { BASE_SKILLS, cutOf, engineerCargo, fighterHailBonus, fighterHitBonus, handOverMul, haggledCut, incomeFx, personSkills, repairPointPrice, traderMul, type SkillSet } from '../src/sim/skills.ts'
 import { decodePurse, earn, emptyPurse, encodePurse, repairQuote, yieldCoins, yieldShareOf } from '../src/sim/purse.ts'
 import { hailChance, hitChance } from '../src/sim/fightRules.ts'
@@ -113,7 +114,7 @@ describe('the Crew tab', () => {
   const folk = [{ id: 7, name: 'Ada', village: 'Dune', skills: ada }, { id: 8, name: 'Bob', village: 'Bay', skills: bob }]
   it('a filled Mate row reads name, first trait and the (haggled) cut', () => {
     const rows = bookInfoRows('personnel', info({ travellers: folk, mates: [7], crew: S(1, 1, 4, 1), skills: BASE_SKILLS }))
-    expect(rows.find((r) => r.id === 'spot:0')!.note).toBe(`Ada · Haggler · ${haggledCut(cutOf(ada), 4)} %`)
+    expect(rows.find((r) => r.id === 'spot:0')!.note).toBe(`Ada · ${TRAIT_NAMES.haggler} · ${haggledCut(cutOf(ada), 4)} %`)
     expect(rows.find((r) => r.id === 'spot:1')!.note).toBe('empty')
   })
   it('without skills (older callers) a filled row is just the name', () => {
@@ -122,12 +123,12 @@ describe('the Crew tab', () => {
   })
   it('the picker names a traveller\'s first trait after the village', () => {
     const rows = bookInfoRows('personnel', info({ travellers: folk, mates: [], crewPick: 0 }))
-    expect(rows.find((r) => r.id === 'pick:7')!.note).toBe(`${bookText('from', { village: 'Dune' })} · Haggler`); expect(rows.find((r) => r.id === 'pick:8')!.note).toBe(`${bookText('from', { village: 'Bay' })} · Greenhorn`)
+    expect(rows.find((r) => r.id === 'pick:7')!.note).toBe(`${bookText('from', { village: 'Dune' })} · ${TRAIT_NAMES.haggler}`); expect(rows.find((r) => r.id === 'pick:8')!.note).toBe(`${bookText('from', { village: 'Bay' })} · Greenhorn`)
   })
   it('the Skills screen shows the crew\'s level and who it is from (a Mate who beats you)', () => {
     const breakdown = crewBreakdown([{ who: 'you', name: 'You', skills: S(2, 1, 1, 1) }, { who: 'mate', name: 'Ada', skills: S(1, 1, 4, 1) }])
     const rows = bookInfoRows('personnel', info({ skills: S(2, 1, 1, 1), crew: S(2, 1, 4, 1), breakdown, skillsOpen: true }))
-    expect(rows.find((r) => r.id === 'skill:trader')!.note).toContain('4 of 5 · Ada'); expect(rows.find((r) => r.id === 'skill:pilot')!.note).toContain('You')
+    expect(rows.find((r) => r.id === 'skill:trader')!.note).toContain(breakdownText('row', { v: 4, max: 5, who: 'Ada' })); expect(rows.find((r) => r.id === 'skill:pilot')!.note).toContain(BREAKDOWN_TEXT.you)
   })
 })
 

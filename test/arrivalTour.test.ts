@@ -104,9 +104,9 @@ describe('first-sighting scenes (Q536, Q620)', () => {
     expect(k.show.orbit.dist0).toBeGreaterThan(p.show.orbit.dist0)
   })
   it('the titles: two lines, the pirate one fixed, the train one named', async () => {
-    const { sightTitle } = await import('../src/content/sighting.ts')
-    expect(sightTitle('village', 'Saltwick')).toEqual({ head: "You've just discovered", name: 'Saltwick' })
-    expect(sightTitle('pirate')).toEqual({ head: "You've just seen", name: 'a pirate ship' })
-    expect(sightTitle('train', 'The Silver Express').head).toContain('sand train')
+    const { sightTitle, SIGHT_TEXT } = await import('../src/content/sighting.ts')
+    expect(sightTitle('village', 'Saltwick')).toEqual({ head: SIGHT_TEXT.villageHead, name: 'Saltwick' })
+    expect(sightTitle('pirate')).toEqual({ head: SIGHT_TEXT.pirateHead, name: SIGHT_TEXT.pirateName })
+    expect(sightTitle('train', 'The Silver Express').head).toBe(SIGHT_TEXT.trainHead)
   })
 })

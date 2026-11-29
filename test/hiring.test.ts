@@ -14,7 +14,7 @@ import { statusLines, type VillageInfo } from '../src/sim/villageMenu.ts'
 import { rowsProblems } from '../src/sim/holdList.ts'
 import { MENU_ROWS_MAX } from '../src/sim/menuList.ts'
 import { BOOK_LETGO_ROW, bookInfoRows, bookInfoStatus, workTaken, type BookInfo } from '../src/sim/book.ts'
-import { compactSkills } from '../src/content/skills.ts'
+import { compactSkills, skillsText } from '../src/content/skills.ts'
 
 const SEED = 7, world = getWorld(SEED), VI = 1
 const roster = villagersOf(SEED, VI, world.villages[VI]!.village)
@@ -118,7 +118,7 @@ describe('the Inn\'s screen', () => {
   it('the Inn gets a Hire crew (n) row while somebody can be hired; the screen lists them, under the Inn, with the shopkeeper beside it', () => {
     const i = info({ hire: { offers, free: 1, editing: false } })
     const inn = categoryChoices('inn', i)
-    expect(inn.map((r) => r.id)).toContain('hireCrew'); expect(inn.find((r) => r.id === 'hireCrew')!.label).toBe(`Hire crew (${offers.length})`); expect(inn.find((r) => r.id === 'hireCrew')!.enabled).toBe(true)
+    expect(inn.map((r) => r.id)).toContain('hireCrew'); expect(inn.find((r) => r.id === 'hireCrew')!.label).toBe(skillsText('hireRow', { n: offers.length })); expect(inn.find((r) => r.id === 'hireCrew')!.enabled).toBe(true)
     expect(categoryChoices('inn', info({ hire: { offers: [], free: 1, editing: false } })).map((r) => r.id)).not.toContain('hireCrew')
     expect(parentScreen('hire')).toBe('inn'); expect(SCREEN_ROLE.hire).toBe('shopkeeper')
   })
@@ -137,13 +137,13 @@ describe('the Inn\'s screen', () => {
   })
   it('no free working spot: every candidate row is greyed with the reason (the Inn row stays open to look)', () => {
     const i = info({ hire: { offers, free: 0, editing: true } }), rows = screenChoices('hire', i)
-    for (const r of rows.slice(0, offers.length)) { expect(r.enabled).toBe(false); expect(r.note).toBe('No free working spot') }
+    for (const r of rows.slice(0, offers.length)) { expect(r.enabled).toBe(false); expect(r.note).toBe(skillsText('noSpot')) }
     expect(categoryChoices('inn', i).find((r) => r.id === 'hireCrew')!.enabled).toBe(true)
   })
   it('hiring unlocks only once the village\'s lost are back home (Pavel 2026-11-24): greyed with that reason first, even with a free spot', () => {
     for (const free of [0, 2]) {
       const rows = screenChoices('hire', info({ hire: { offers, free, missing: 2, editing: true } }))
-      for (const r of rows.slice(0, offers.length)) { expect(r.enabled).toBe(false); expect(r.note).toBe('Bring everyone home first'); expect(r.desc).toContain('2 of our people') }
+      for (const r of rows.slice(0, offers.length)) { expect(r.enabled).toBe(false); expect(r.note).toBe(skillsText('hireLost')); expect(r.desc).toBe(skillsText('descHireLost', { n: 2 })) }
     }
     expect(screenChoices('hire', info({ hire: { offers, free: 2, missing: 1, editing: true } }))[0]!.desc).toContain('One of our people')
     expect(readFileSync('src/main.ts', 'utf8')).toContain('missing: strandedList.length ? Math.max(0, p.lost - p.home) : 0') // (a world without camps: nobody can be brought home, so it hires from the start, like trading)
@@ -161,12 +161,12 @@ const hired = [{ spot: 0, name: 'Bo', skills: { pilot: 3, fighter: 1, trader: 2,
 describe('the Crew tab', () => {
   it('a hired spot reads "Name · hired · n %", can be chosen, and counts as a working spot', () => {
     const rows = bookInfoRows('personnel', book({ hired }))
-    expect(rows.find((r) => r.id === 'spot:0')).toMatchObject({ note: 'Bo · hired · 7.5 %', enabled: true })
+    expect(rows.find((r) => r.id === 'spot:0')).toMatchObject({ note: skillsText('hiredNote', { name: 'Bo', cut: 7.5 }), enabled: true })
     expect(workTaken('ship', [], hired)).toBe(2); expect(bookInfoStatus('personnel', book({ hired }))[0]).toContain('2')
   })
   it('choosing it shows Let them go (a held row) and Back; the status asks', () => {
     const b = book({ hired, crewPick: 0 }), rows = bookInfoRows('personnel', b)
-    expect(rows.map((r) => r.id)).toEqual(['letgo:0', 'back']); expect(rows[0]!.label).toBe('Let them go'); expect(BOOK_LETGO_ROW.test(rows[0]!.id)).toBe(true); expect(rows[0]!.note).toContain('Brin')
+    expect(rows.map((r) => r.id)).toEqual(['letgo:0', 'back']); expect(rows[0]!.label).toBe(skillsText('letGo')); expect(BOOK_LETGO_ROW.test(rows[0]!.id)).toBe(true); expect(rows[0]!.note).toContain('Brin')
     expect(bookInfoStatus('personnel', b)[0]).toContain('Bo')
   })
   it('the picker for the OTHER, empty spot does not offer to dismiss anyone, and a traveller cannot be put on a spot a hire holds', () => {
@@ -212,8 +212,8 @@ describe('persistence and wiring', () => {
     const t = { speed: 1 }; void t
     const i = info({ ships: { current: 'ship', offers: [{ id: 'sailboat', goHome: ['Ada'] }, { id: 'shipSmall', goHome: ['Ada', 'Bo'] }, { id: 'shipLarge' }], travellers: 0, used: 0, cap: 8, editing: true } })
     const rows = screenChoices('ships', i)
-    expect(rows[0]!.note).toBe('Ada goes home'); expect(rows[0]!.desc).toContain('Ada goes home')
-    expect(rows[1]!.note).toBe('2 hands go home')
-    expect(rows[2]!.note).not.toContain('home')
+    expect(rows[0]!.note).toBe(skillsText('goHome', { name: 'Ada' })); expect(rows[0]!.desc).toContain(skillsText('goHome', { name: 'Ada' }))
+    expect(rows[1]!.note).toBe(skillsText('goHomeMany', { n: 2 }))
+    expect(rows[2]!.note).not.toContain(skillsText('goHome', { name: 'Ada' }))
   })
 })

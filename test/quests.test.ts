@@ -68,8 +68,8 @@ describe('quest rows (Q346)', () => {
   })
   it('status: timber aboard and travellers aboard are counted', () => {
     const t = questStatus(base({ tasks: [1], timber: 1, rescue: [undefined, { lost: 3, home: 0, aboard: 2 }] }), 0).join(' | ')
-    expect(t).toMatch(/Lumber aboard: 1(?! of)/) // (Q494: no 'n of cap')
-    expect(questStatus(base({ tasks: [1], timber: 2 }), 0).join(' | ')).toMatch(/Lumber aboard: 2 \(hold full\)/)
+    expect(t).toContain(questText('statusTimber', { n: 1 })) // (Q494: no 'n of cap')
+    expect(questStatus(base({ tasks: [1], timber: 2 }), 0).join(' | ')).toContain(questText('statusTimberFull', { n: 2 }))
     expect(t).toContain(questText('statusAboard', { n: 2 }))
   })
   it('a tap on a row of the menu picks it (the same layout the drawing uses)', () => {
@@ -198,7 +198,7 @@ describe('the scattered travellers (Q395; Q608: no fixed crew to find any more)'
   const sc = (o: Partial<NonNullable<QuestWorld['scattered']>> = {}): QuestWorld['scattered'] => ({ waiting: [], ...o })
   it('someone waiting at a village: "Pick up <name> at <village>" targets the village; none waiting: no such rows', () => {
     const r = allQuests(base({ scattered: sc({ waiting: [{ key: 't1', name: 'Mara Lee', vi: 2 }, { key: 't4', name: 'Ada Moss', vi: 1 }] }) })).filter((q) => q.kind === 'crewPick')
-    expect(r.map((q) => q.label)).toEqual(['Pick up Mara Lee at C', 'Pick up Ada Moss at B'])
+    expect(r.map((q) => q.label)).toEqual([questText('crewPick', { name: 'Mara Lee', village: 'C' }), questText('crewPick', { name: 'Ada Moss', village: 'B' })])
     expect(r[0]!.target).toEqual({ x: 2000, z: 0 })
     expect(allQuests(base({ scattered: sc() })).some((q) => q.kind === 'crewPick')).toBe(false)
   })
@@ -222,7 +222,7 @@ describe('a character\'s quest rows (Q660 S2: Harold)', () => {
   it('a waypoint set from it is marked, and clears itself once that step is done (the next step is another key)', () => {
     const q = base({ extra: [photoRow('chubs')] }), key = questKey(photoRow('chubs'))
     expect(questStepOpen(q, key)).toBe(true)
-    expect(questRows({ ...q, waypoint: { x: 50, z: 60, quest: key } }).rows.find((r) => r.kind === 'harold')!.note).toMatch(/waypoint set/)
+    expect(questRows({ ...q, waypoint: { x: 50, z: 60, quest: key } }).rows.find((r) => r.kind === 'harold')!.note).toBe(questText('waypointOn'))
     expect(questStepOpen(base({ extra: [photoRow('show')] }), key)).toBe(false); expect(questStepOpen(base(), key)).toBe(false)
   })
   it('the cap counts it among the quests left out', () => {

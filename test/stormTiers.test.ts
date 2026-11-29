@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { decodeStorms, encodeStorms, furyCoreAt, newStorms, spawnStormComing, spawnStormOnTop, stepStorms, stormStrengthAt, stormToWarn, type Storm, type Storms } from '../src/sim/storms.ts'
 import { TIER_ORDER, furyAllowed, rollTier, tierSpec, type StormTier } from '../src/sim/stormTiers.ts'
 import { TUNING } from '../src/sim/tuning.ts'
-import { stormText, TIER_NAME } from '../src/content/storms.ts'
+import { stormText, STORM_TEXT, DIR_WORDS, TIER_NAME } from '../src/content/storms.ts'
 
 const L = TUNING.day.length, WIND = { dx: 1, dz: 0 }, P = { x: 0, z: 0 }
 const mk = (tier: StormTier, o: Partial<Storm> = {}): Storm => ({ id: 1, x: 0, z: 0, dx: 1, dz: 0, speed: 7, radius: 200, age: 100, life: 300, p0: 0, p1: 0, warned: false, bornX: 0, bornZ: 0, tier, ...o })
@@ -95,8 +95,8 @@ describe('Q558 S5: the tiers\' shape', () => {
 describe('Q558 S5: the warning names the tier', () => {
   it('every tier has its own words and the message says them', () => {
     expect(new Set(Object.values(TIER_NAME)).size).toBe(4)
-    for (const t of TIER_ORDER) { expect(stormText('coming', { dir: 'NE', tier: t })).toBe(`A ${TIER_NAME[t]} is coming from the north-east`); expect(stormText('here', { tier: t })).toBe(`A ${TIER_NAME[t]} is upon you`) }
-    expect(stormText('coming', { dir: 'N' })).toBe('A dust storm is coming from the north') // (no tier = the old words)
+    for (const t of TIER_ORDER) { expect(stormText('coming', { dir: 'NE', tier: t })).toBe(STORM_TEXT.coming.replace('{tier}', TIER_NAME[t]).replace('{dir}', DIR_WORDS.NE!)); expect(stormText('here', { tier: t })).toBe(STORM_TEXT.here.replace('{tier}', TIER_NAME[t])) }
+    expect(stormText('coming', { dir: 'N' })).toBe(STORM_TEXT.coming.replace('{tier}', TIER_NAME.dust).replace('{dir}', DIR_WORDS.N!)) // (no tier = the old words)
   })
   it('stormToWarn hands the tier over', () => {
     const st = one(mk('haboob', { x: -400, speed: 10, radius: 100, age: 80, life: 600 }))

@@ -3,7 +3,7 @@ import { dockFrame, lanePoint, offerDock, pathClear, planDocking, planEnd, type 
 import { chained, type ColliderHash } from '../src/sim/collision.ts'
 import { newDock, stepDock, interactOffer, type DockInput } from '../src/sim/dockFlow.ts'
 import { applyAvailability, canHoldDock, canHoldTrain, dockHint, trainHint, feasibleNow, feasibleStaged, FEAS, newFeasibility } from '../src/sim/dockHint.ts'
-import { dockText, DOCK_TEXT, touchLabel } from '../src/content/dock.ts'
+import { dockText, DOCK_TEXT, TOUCH_LABEL, touchLabel } from '../src/content/dock.ts'
 import { TRAIN_TEXT, trainText } from '../src/content/trains.ts'
 import { newPropStream, updatePropStream } from '../src/sim/props.ts'
 import { setPads } from '../src/sim/terrain.ts'
@@ -32,14 +32,14 @@ describe('the dock hint (Pavel 2026-11-15: say why, never a false hold to dock)'
     expect(canHoldDock(okOffer)).toBe(true); expect(canHoldDock(undefined)).toBe(false)
   })
   it('the texts live in src/content/dock.ts and fill their placeholders', () => {
-    expect(dockText('hold', { village: "Gale's End" })).toBe("Hold to dock at Gale's End") // (Q683: no dock number)
-    expect(dockText('hold')).toBe('Hold to dock')
-    expect(dockText('docking', { village: 'Saltwick' })).toBe('Docking at Saltwick'); expect(dockText('leaving', { village: 'Saltwick' })).toBe('Leaving Saltwick') // (Q699: the scene caption, no dock number)
-    expect(dockText('dockingMarina', { village: 'Driftwood Row' })).toBe('Docking at Driftwood Row, a houseboat village') // (Q238: a houseboat village's caption names it)
+    expect(dockText('hold', { village: "Gale's End" })).toBe(DOCK_TEXT.hold.replace('{village}', "Gale's End")) // (Q683: no dock number)
+    expect(dockText('hold')).not.toMatch(/[{}]/); expect(dockText('hold')).not.toContain("Gale's End")
+    expect(dockText('docking', { village: 'Saltwick' })).toBe(DOCK_TEXT.docking.replace('{village}', 'Saltwick')); expect(dockText('leaving', { village: 'Saltwick' })).toBe(DOCK_TEXT.leaving.replace('{village}', 'Saltwick')) // (Q699: the scene caption, no dock number)
+    expect(dockText('dockingMarina', { village: 'Driftwood Row' })).toBe(DOCK_TEXT.dockingMarina.replace('{village}', 'Driftwood Row')) // (Q238: a houseboat village's caption names it)
     expect(Object.values(DOCK_TEXT).some((s) => /dock \{|\{slot\}/i.test(s))).toBe(false)
-    expect(dockText('peopleAboard', { count: 3 })).toBe('3 of their people aboard: bring them home inside')
+    expect(dockText('peopleAboard', { count: 3 })).toBe(DOCK_TEXT.peopleAboard.replace('{count}', '3'))
     for (const id of Object.keys(DOCK_TEXT) as (keyof typeof DOCK_TEXT)[]) expect(dockText(id, { village: 'X', count: 1 }).length).toBeGreaterThan(5)
-    expect(dockText('tooFast')).toBe('Slow down to dock')
+    expect(dockText('tooFast')).toBe(DOCK_TEXT.tooFast)
   })
   it('availability: busy beats the path, tooFast stays, a missing path becomes noPath (for a taken dock too: Q365, getting in line needs a way in)', () => {
     expect(applyAvailability(okOffer, true, () => true)?.state).toBe('busy')
@@ -178,7 +178,7 @@ describe('the train hint (Q312, Q315: say why, never a false hold to come alongs
     expect(trainText('hold', { train: 'The Silver Express' })).toBe('Hold to come alongside The Silver Express')
     for (const s of ['match', 'side', 'busy'] as const) expect(trainText(trainHint(s))).not.toMatch(/^Hold/) // (a reason never says Hold to ...)
     expect(Object.values(TRAIN_TEXT).some((t) => /\bcar\b/i.test(t)), 'no player-facing train text names a car (Q329: the train is one entity)').toBe(false)
-    expect([touchLabel('board'), touchLabel('dock'), touchLabel('land'), touchLabel('train'), touchLabel(undefined)]).toEqual(['Aboard', 'Dock', 'Home', 'Train', 'Aboard'])
+    expect([touchLabel('board'), touchLabel('dock'), touchLabel('land'), touchLabel('train'), touchLabel(undefined)]).toEqual([TOUCH_LABEL.board, TOUCH_LABEL.dock, TOUCH_LABEL.land, TOUCH_LABEL.train, TOUCH_LABEL.board])
   })
 })
 

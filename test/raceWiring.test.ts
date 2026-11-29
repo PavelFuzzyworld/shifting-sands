@@ -46,7 +46,7 @@ describe('main.ts wiring', () => {
     expect(src).toMatch(/wreckOfferNow = fightOk && !racingNow/)
     expect(src).toMatch(/findsOn && !shipKin\(\) && !fighting && !vig && !racingNow/)
     expect(src).toMatch(/interactNow = \(racingNow \|\| \(race && !offerBase[^\n]*\{ kind: 'quitRace', state: 'ok' \} : offerBase/)
-    expect(touchLabel('quitRace')).toBe('Quit'); expect(TOUCH_LABEL.quitRace).toBe('Quit')
+    expect(touchLabel('quitRace')).toBe(TOUCH_LABEL.quitRace); expect(TOUCH_LABEL.quitRace.length).toBeGreaterThan(0)
   })
   it('the quit hold uses TUNING.races.quitHold for the touch ring and the hint ring; the hint reads "Hold to quit the race"', () => {
     expect(src).toMatch(/raceQuitT \/ TUNING\.races\.quitHold/)

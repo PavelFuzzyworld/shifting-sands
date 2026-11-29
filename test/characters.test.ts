@@ -7,6 +7,7 @@ import { haroldRows } from '../src/sim/quests.ts'
 import { VISIT_HOLD, haroldChoices, hireChoices, screenChoices } from '../src/sim/visit.ts'
 import { buildCast, castOf } from '../src/sim/cast.ts'
 import { CHARACTERS, CHARACTER_IDS, buildCharacters, characterNames, characterPerks, characterSources, charactersKey, charactersOf, decodeCharacters, encodeCharacters, fullCastOf, hasCamera, haroldOf, haroldStage, haroldStep, levelOf, nextAt, stateOf, withHaroldStage } from '../src/sim/characters.ts'
+import { skillsText } from '../src/content/skills.ts'
 import { CHARACTER_WORDS, characterText } from '../src/content/characters.ts'
 import { hireCandidates, hireOrder, hireSkills } from '../src/sim/hiring.ts'
 import { speakerOf } from '../src/sim/speakers.ts'
@@ -171,7 +172,7 @@ describe('the words and rows (Q660)', () => {
     const rows = hireChoices({ offers: [{ name: 'Pat', title: 'Navigator', perk: 'Pilot +1 while working', traits: [], skills: sk, cut: 7 }, { name: 'Bo', traits: ['Haggler'], skills: sk, cut: 7 }], free: 2, editing: true })
     expect(rows[0]!.label).toBe('Pat · Navigator'); expect(rows[0]!.desc).toContain('Pilot +1 while working. ')
     expect(rows[0]!.note).toContain('7 %')
-    expect(rows[1]!.label).toBe('Bo · Haggler'); expect(rows[1]!.desc).not.toContain('while working')
+    expect(rows[1]!.label).toBe(skillsText('hireLabel', { name: 'Bo', trait: 'Haggler' })); expect(rows[1]!.desc).not.toContain('while working')
   })
   it('the Crew row: title, level and jobs; short on a phone; no jobs to go at the top', () => {
     const h = (character: NonNullable<NonNullable<BookInfo['hired']>[number]['character']>) => ({ hired: [{ spot: 0, name: 'Pat', skills: sk, cut: 7, village: 'V', character }] })

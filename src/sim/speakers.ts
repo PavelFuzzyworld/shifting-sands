@@ -2,7 +2,7 @@
 // shown on the Trade screen once it exists); Q377 adds the MECHANIC (the docker; speaks in the dock-build scene). A speaker is one of the village's real people (src/sim/villagers.ts, the same character model the town agent wears), chosen from the BASE
 // roster only (a traveller who came home later, key `v<vi>:r<site>`, never changes who speaks), deterministic from the seed, never saved. Names come from src/content/people.ts (placeholders); every name is a MONONYM, one word, no surname (Q663).
 // The portrait is an animated atlas baked from the person's model (tools/bake-portraits.mjs, src/sim/portraitAtlas.ts).
-import { FEMALE_NAMES, MALE_NAMES, ROLE_TITLE } from '../content/people.ts'
+import { FEMALE_NAMES, MALE_NAMES, NON_BINARY_NAMES, ROLE_TITLE } from '../content/people.ts'
 import { CIVILIANS, WORKER } from './crew.ts'
 import { hashString } from './rng.ts'
 import type { Villager } from './villagers.ts'
@@ -30,9 +30,13 @@ export const portraitSpriteId = (model: string): string => `portrait.${portraitN
 export const speakerTitle = (role: SpeakerRole): string => ROLE_TITLE[role]
 export const speakerName = (s: Pick<Speaker, 'name'>): string => s.name
 
-/** A person's one name (Q663: a mononym); it follows the model: the female-looking characters take a female name. Same hash as the first name had before, so nobody is renamed. */
+/** Pavel 2026-11-28 ("update people.yaml to feature non-binary characters"): the share of people who are non-binary and take a gender-neutral name, whatever their model looks like. */
+export const NON_BINARY_SHARE = 0.2
+/** Whether the person `key` is non-binary: deterministic from the seed, its own hash (so the others keep their names). */
+export const isNonBinary = (seed: number, key: string): boolean => NON_BINARY_NAMES.length > 0 && hashString(`${seed}:${key}:nb`) % 1000 < NON_BINARY_SHARE * 1000
+/** A person's one name (Q663: a mononym): a non-binary person takes a gender-neutral name; otherwise it follows the model: the female-looking characters take a female name. Same hash as the first name had before, so nobody else is renamed. */
 export function personName(seed: number, key: string, model: string): { name: string } {
-  const names = model.includes('female') ? FEMALE_NAMES : MALE_NAMES
+  const names = isNonBinary(seed, key) ? NON_BINARY_NAMES : model.includes('female') ? FEMALE_NAMES : MALE_NAMES
   return { name: names[hashString(`${seed}:${key}:first`) % names.length]! }
 }
 

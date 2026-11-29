@@ -7,7 +7,7 @@ import type { RaceCourse } from '../src/sim/raceCourses.ts'
 import { markDir } from '../src/sim/raceCourses.ts'
 import { racePieces } from '../src/sim/raceGateSet.ts'
 import { decodeStory, encodeStory } from '../src/sim/story.ts'
-import { sightTitle } from '../src/content/sighting.ts'
+import { SIGHT_TEXT, sightTitle } from '../src/content/sighting.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 
 // A course going north (-z) then east (+x): start at (0, 0) heading -z, a mark at (0, -300), a mark at (300, -300), the finish at (600, -300) heading +x.
@@ -99,7 +99,7 @@ describe('the course fly-over (Q239)', () => {
     expect(decodeStory(JSON.stringify({ v: 1, intro: true, courses: [1, -1, 'x', 2.5, 4] }))?.courses).toEqual([1, 4])
   })
   it('the title names the course', () => {
-    expect(sightTitle('course', 'Saltwick course')).toEqual({ head: 'Your race:', name: 'Saltwick course' })
+    expect(sightTitle('course', 'Saltwick course')).toEqual({ head: SIGHT_TEXT.courseHead, name: 'Saltwick course' })
   })
   it('wiring (main.ts): the arming asks for it, it starts after the scene step of the arming tick (below stepTour_) only while the race is still armed and nothing else is up, once per course, never in scenes / Utopia / with the tours off', () => {
     const m = readFileSync('src/main.ts', 'utf8')

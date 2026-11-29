@@ -6,8 +6,8 @@
 # with *, { or [, a colon followed by a space, a # after a space). The long texts (after >-) never need quotes.
 # A {placeholder} may appear more than once in a line, or not at all; keep its name exactly as it is.
 
-villageHead: "*You've just discovered*"
-pirateHead: "*You've just seen*"
-pirateName: "*a pirate ship*"
-trainHead: "*You've just discovered sand train*"
-courseHead: "*Your race:*"
+villageHead: "You've just discovered"
+pirateHead: "You've just seen"
+pirateName: "a pirate ship"
+trainHead: "You've just discovered sand train"
+courseHead: "Your race:"

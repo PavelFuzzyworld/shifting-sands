@@ -6,7 +6,7 @@
 # with *, { or [, a colon followed by a space, a # after a space). The long texts (after >-) never need quotes.
 # A {placeholder} may appear more than once in a line, or not at all; keep its name exactly as it is.
 
-row: "*Sleep until morning*"
-notTired: "*from dusk*"
-asleep: "*You sleep through the night...*"
-woke: "*Morning. You slept at {village}.*"
+row: "Sleep until morning"
+notTired: "from dusk"
+asleep: "You sleep through the night..."
+woke: "Morning. You slept at {village}."
