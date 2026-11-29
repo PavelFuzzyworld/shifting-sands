@@ -2,10 +2,9 @@
 // moving must keep, not the words (Pavel rewrites them): every {placeholder} that names another area's words is filled in, a row built from another area follows it, the
 // footers' filters work on ids and never on words, and the toast / outcome helpers that took over literals from the code.
 import { describe, expect, it } from 'vitest'
+import EN from '../src/content/text/en.gen.ts'
 import { CONTROLS_TEXT } from '../src/content/controls.ts'
-import { BATTLE_TEXT } from '../src/content/battle.ts'
 import { BOOK_TAB_NAMES } from '../src/content/book.ts'
-import { SKILLS_TEXT } from '../src/content/skills.ts'
 import { TALK_TEXT } from '../src/content/talk.ts'
 import { VILLAGE_TEXT } from '../src/content/village.ts'
 import { toastText } from '../src/content/toasts.ts'
@@ -14,7 +13,7 @@ import { eventToastText } from '../src/content/events.ts'
 import { TRAVELER_FALLBACK_NAME } from '../src/content/people.ts'
 import { joinVillages, outcomeText } from '../src/content/outcome.ts'
 import { qualityLabel } from '../src/sim/quality.ts'
-import { KEY_LIST_CONTROLS, KEY_TALK_CONTROLS, KEY_TITLE_CONTROLS, PAD_BATTLE_CONTROLS, PAD_CONTROLS, PAD_DOCK_CONTROLS, PAD_QUESTS_CONTROLS, battleFooter, listKeyFooter, questsFooter, talkFooter, titleFooter } from '../src/input/bindings.ts'
+import { KEY_LIST_CONTROLS, KEY_TALK_CONTROLS, KEY_TITLE_CONTROLS, PAD_CONTROLS, battleFooter, listKeyFooter, questsFooter, talkFooter, titleFooter } from '../src/input/bindings.ts'
 
 const strings = (v: unknown): string[] => (typeof v === 'string' ? [v] : v && typeof v === 'object' ? Object.values(v).flatMap(strings) : [])
 
@@ -24,17 +23,10 @@ describe('the controls text', () => {
     for (const s of strings(CONTROLS_TEXT)) for (const p of s.match(/\{\w+\}/g) ?? []) expect(mine.has(p), `${s}: ${p}`).toBe(true)
   })
 
-  it('the fight panel\'s lines are built from battle.yaml: they follow a rewrite there', () => {
-    const all = PAD_BATTLE_CONTROLS.map((c) => c.label).join(' ')
-    for (const w of [BATTLE_TEXT.leave, BATTLE_TEXT.yield, BATTLE_TEXT.confirmNo, BATTLE_TEXT.takeCargo, BATTLE_TEXT.cannons, BATTLE_TEXT.defence, BATTLE_TEXT.brace, BATTLE_TEXT.hail]) expect(all, w).toContain(w)
-  })
-
-  it('the Logbook\'s lines name its tabs as book.yaml does, the Crew rows as skills.yaml does, the dock rows the village list\'s', () => {
-    const logbook = PAD_QUESTS_CONTROLS.map((c) => c.label).join(' ') + PAD_CONTROLS.map((c) => c.label).join(' ')
-    for (const t of ['quests', 'news', 'almanac', 'photos', 'inventory', 'personnel', 'purse', 'ship', 'villages'] as const) expect(logbook.toLowerCase(), t).toContain(BOOK_TAB_NAMES[t].toLowerCase())
-    expect(logbook).toContain(SKILLS_TEXT.add)
-    const dock = PAD_DOCK_CONTROLS.map((c) => c.label).join(' ')
-    expect(dock).toContain(VILLAGE_TEXT.setSail)
+  it('the Logbook tab names in the panel\'s lines come from book.yaml', () => {
+    const line = CONTROLS_TEXT.pad.play.r1.toLowerCase()
+    const placeholders: Record<string, keyof typeof BOOK_TAB_NAMES> = { lcQuests: 'quests', lcLog: 'news', lcAlmanac: 'almanac', lcPhotos: 'photos', lcInventory: 'inventory', lcCrew: 'personnel', lcPurse: 'purse', lcShip: 'ship', lcVillages: 'villages' }
+    for (const [ph, tab] of Object.entries(placeholders)) if (EN.controls.pad.play.r1.includes(`{${ph}}`)) expect(line, ph).toContain(BOOK_TAB_NAMES[tab].toLowerCase())
   })
 
   it('a footer filter works on the entry\'s id, not on its words', () => {

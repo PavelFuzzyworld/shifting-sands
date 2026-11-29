@@ -6,6 +6,8 @@
 #        fluidsynth and ffmpeg with libopus (brew install fluid-synth ffmpeg).
 # Soundfont used for the piano pieces (reverie, beethoven-sonata17-adagio): FreePats Upright Piano KW SF2 (CC0), https://freepats.zenvoid.org/Piano/UprightPianoKW/UprightPianoKW-SF2-20220221.7z
 # Also copies the MIDI it used to public/assets/music/<name>.mid: the live piano (Q349, src/audio/liveMusic.ts) plays that file; the recorded .ogg / .m4a stay as the fallback.
+# Q774 (the fight music): PROGRAM=48 (a General MIDI program) renders the piece on that instrument instead (soundfont = FluidR3_GM.sf2, MIT, never committed): the recorded fallback of a piece that plays on one instrument only
+#        (Scherzo on strings); the MIDI shipped beside it stays the plain one. set-tempo.mjs (a tempo into a Mutopia MIDI that has none) runs on the score before this: tools/music/set-tempo.mjs in.mid scores-tempo.mid 160.
 # Steps: score -> MIDI (tomidi.py; a .mid is used as it is) -> WAV (fluidsynth, 44.1 kHz) -> leading and trailing silence trimmed (so the loop runs straight on),
 # one fixed gain to a -2 dB peak (dynamics as written) -> Opus 96k .ogg and AAC 128k .m4a (iOS Safari before 17 cannot play Ogg; the game tries .ogg first).
 set -e
@@ -15,7 +17,8 @@ case "$1" in
   *.mid|*.midi) cp "$1" "$TMP/x.mid" ;;  # a ready MIDI (e.g. Mutopia's, made by LilyPond from the .ly beside it)
   *) "${PY:-python3}" "$HERE/tomidi.py" "$1" "$TMP/x.mid" ;;
 esac
-fluidsynth -ni -q -F "$TMP/x.wav" -r 44100 -g 0.6 "$2" "$TMP/x.mid"
+if [ -n "$PROGRAM" ]; then node "$HERE/force-program.mjs" "$TMP/x.mid" "$TMP/f.mid" "$PROGRAM" >/dev/null; RMID="$TMP/f.mid"; else RMID="$TMP/x.mid"; fi
+fluidsynth -ni -q -F "$TMP/x.wav" -r 44100 -g 0.6 "$2" "$RMID"
 TRIM="silenceremove=start_periods=1:start_threshold=-60dB,areverse,silenceremove=start_periods=1:start_threshold=-60dB,areverse"
 ffmpeg -y -loglevel error -i "$TMP/x.wav" -af "$TRIM" "$TMP/s.wav"
 # one fixed gain so the loudest peak is -2 dB (a dynamic loudnorm would flatten the written pp / f contrast)

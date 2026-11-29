@@ -1,0 +1,14 @@
+Music: public/assets/music/mendelssohn-scherzo-op16-2.ogg, .m4a and .mid (Shifting Sands, Q774: the music of a fight)
+
+Composition: Felix Mendelssohn, Scherzo in E minor, Op. 16 No. 2 (from the Three Caprices Op. 16), solo piano. Public domain (the composer died in 1847).
+
+Score: Mutopia Project, "Scherzo in E minor", Mutopia-1653 (https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=1653), typeset in LilyPond by
+Andrew C. Norman from the IMSLP scan of the Three Caprices Op. 16 (http://imslp.org/wiki/Image:Mendelssohn_-_Op.16_-_3_Caprices.pdf), "Public Domain".
+Kept in the repo as tools/music/scores/mutopia-1653-mendelssohn-scherzo-op16-2.ly and the MIDI made from it, mutopia-1653-mendelssohn-scherzo-op16-2.mid.
+That MIDI has no real tempo (LilyPond wrote quarter = 60): tools/music/set-tempo.mjs wrote quarter = 160 into the copy shipped as public/assets/music/mendelssohn-scherzo-op16-2.mid
+(about 2 min 41 s). The notes and dynamics are as written (no pedal added).
+
+Sound: the recording (.ogg / .m4a) and the live synth play it on the "String Ensemble" instrument (General MIDI program 48) of the FluidR3_GM soundfont,
+Copyright 2000-2002, 2008 Frank Wen, 2008 Toby Smithe, MIT License (see public/assets/licenses/fluidr3.txt).
+
+Rendering: PROGRAM=48 tools/music/render-music.sh (fluidsynth, ffmpeg; leading and trailing silence trimmed; one fixed gain to a -2 dB peak).

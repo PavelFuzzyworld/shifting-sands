@@ -4,19 +4,12 @@
 # Words used in the debug mode and for local runs only (the debug panel, the report and send-a-picture keys) stay in the code: they are not for players.
 #
 # Some lines name things that have their own words elsewhere; the game fills those in, so a rewrite there follows here:
-#   {leave} {giveUp} {fightOn} {takeCargo} {letGo} {continue}   the fight panel's rows and choices (battle.yaml)
-#   {cannons} {defense} {interact} {brace} {patch} {hail}       the fight's three strip rows and their choices (battle.yaml)
-#   {roundShot} {chainShot}                                      the two kinds of shot, in lower case (battle.yaml)
-#   {tabs}                                                       the Logbook's tab names, comma-separated (book.yaml); {lcQuests} {lcLog} {lcAlmanac}
-#                                                                {lcPhotos} {lcInventory} {lcCrew} {lcPurse} {lcShip} {lcVillages}: one tab's name, lower case
-#   {addPoint} {captain} {letGoHand} {hireCrew}                  the Crew tab's rows (skills.yaml, book.yaml); {hireCrew} is the Inn's row without its number
-#   {deletePhoto} {photosBack} {keepNew} {keepOld}               the Photos tab and the retake panel (photos.yaml)
-#   {mayor} {inn} {setSail} {back}                               the village list's rows (village.yaml); {undock} the train's row (trains.yaml)
+#   {lcQuests} {lcAlmanac} {lcInventory} {lcCrew} {lcPurse}     one Logbook tab's name, lower case (book.yaml)
+#   {keepNew} {keepOld}                                          the photo retake panel's choices (photos.yaml)
+#   {mayor} the village list's row (village.yaml); {undock} the train's row (trains.yaml)
 #   {catchUp}                                                    the words for catching up with a busy train (trains.yaml)
-#   {store} {buy}                                                the Store's row and its Buy supplies row (trade.yaml)
-#   {emblem} {color}                                             the sail logo screen's two rows, without their value (logo.yaml)
 # (touchButtons: the words on the touch screen's buttons; padFooter.skip and the keyboard's "Backspace: skip" hint use cinematic.skip's keys.)
-# Other placeholders: {label} = the key's own line (keyboard spyglass with a camera), {hold} = the word for the held row.
+# Other placeholders: {label} = the key's own line (keyboard spyglass with a camera), {hold} = the word for the held row, {button} = the name of the pad button that steps the legend (map.legendNext).
 #
 # KEY AND BUTTON NAMES (padNames, stickClick, every `keys:` in keyFooter and map, map.legendKey, buttons.logbookKey / buttons.spyglassKey) have no asterisks: they must name the REAL keys and
 # buttons, which are set in the code (Q for the Logbook, Y for the spyglass, Cross / A / B for the south button...). Translate them if the keys are called otherwise in your language; never reword them.
@@ -26,111 +19,39 @@
 # with *, { or [, a colon followed by a space, a # after a space). A {placeholder} may appear more than once in a line, or not at all; keep its name exactly as it is.
 # Keep a footer's words short (a label of at most 34 characters) and a touch callout (`touch`, `gestures`) at most 26 characters.
 
-# ---- The pad: what each button does (the panel lists one line per button; a screen that owns only some buttons lists those and leaves the rest to `play`) ----
+# ---- The pad: what each button does (the panel lists one line per button; look-around and the spyglass list only the buttons that do something there, the others get no label) ----
 pad:
   # Sailing: every button once.
   play:
-    l2: "*Brake / slow down (analog)*"
-    l1: "*Tap: show / hide this panel*"
-    share: "*World map (also the touchpad press; hold Cross on a village with a dock there: travel)*"
-    dpad: "*Zoom (up / down), lanterns (left), next music (right; hold: music off, press again: on); riding a train and looking around: up / down = previous / next view (zoom is off), left and right stay the lanterns and the music*"
-    lstick: "*Steer (also picks the side when leaving a train)*"
-    r2: "*Throttle / speed up (analog)*"
-    r1: "*Logbook: {lcQuests}, {lcLog}, {lcAlmanac}, {lcPhotos} (Cross on a photo: see it big, Cross on Back returns, hold Cross on {deletePhoto} to delete it), {lcInventory}, {lcCrew} (Cross on the {captain}: your skills, Cross on a skill: its page, hold Cross on {addPoint} there; Cross on a hired hand: hold {letGoHand}), {lcPurse}, {lcShip}, {lcVillages} (hold Cross: fast travel; Square: waypoint on the village)*"
-    options: "*Pause menu (its Controls tab: rumble 0 % = off)*"
-    north: "*Minimap: near / mid / far / off*"
+    l2: "Brake / slow down"
+    l1: "Tap: show / hide this panel"
+    share: "World map (also the touchpad press)"
+    dpad: "Zoom (up / down), lanterns (left), next music (right; hold: music off, press again: on)"
+    lstick: "*Steer*"
+    r2: "Throttle / speed up"
+    r1: "Logbook: {lcQuests}, {lcAlmanac}, {lcInventory}, {lcCrew}, {lcPurse}, fast travel."
+    options: "Pause menu"
+    north: "Minimap: near / mid / far / off"
     east: "*Riding a train: hold 0.5 s to look around (hold again to go back); not used while sailing (closes the pause menu and the spyglass)*"
     west: "*Aim at a pirate: freezes time (only with one in sight within 120 m, or in a fight)*"
     south: "*Interact, hold: 1 s take aboard / bring home / salvage / dig; 2 s dock / get in line / train (a busy train: {catchUp}) / shout / leave a train you ride; Race: {mayor} > Race (hold Cross); pass every mark; hold Cross 1.2 s to quit*"
-    rstick: "*Look around; R3: spyglass (time stands still: aim with the right stick, D-pad up / down zoom, Circle or R3 closes); looking around on a train: turn the view (R3: the spyglass from the boat and tug views, back to the view's start in trackside)*"
-  # The Logbook (the ship's book) is open: it owns the D-pad and the face buttons; the world stands still.
-  logbook:
-    l2: "*Logbook open: brake is off*"
-    l1: "*Logbook: previous tab*"
-    share: "*Logbook open: not used*"
-    dpad: "*Logbook: select (up / down; hold to repeat; a long Log or Almanac scrolls), previous / next tab (left / right)*"
-    lstick: "*Logbook open: steering is off*"
-    r2: "*Logbook open: throttle is off*"
-    r1: "*Logbook: next tab ({tabs})*"
-    options: "*Logbook: close and open the pause menu*"
-    north: "*Logbook open: not used*"
-    east: "*Logbook: close (an open Almanac entry or photo: back to the list)*"
-    west: "*Logbook: on Villages, put the waypoint on the selected village (again: remove it; the Logbook closes)*"
-    south: "*Logbook: choose (a quest: waypoint there, again: remove it; Log: open / close a fight; Almanac: open an entry / More; Photos: open a photo, then {photosBack}, or HOLD on {deletePhoto} to delete it; Inventory: HOLD on the lumber row to toss one load, on a supplies row to toss the lot; Villages: HOLD on a village with a dock to travel there, free; on one without, Cross puts the waypoint on it)*"
-    rstick: "*Logbook open: camera is off*"
-  # Looking around while the boat rides a train.
+    rstick: "Look around; R3: spyglass"
+  # Looking around while the boat rides a train. Here and in the spyglass a button with no line does nothing on that screen and gets no label.
   look:
-    l2: "*Look around: brake is off*"
-    l1: "*Look around: not used*"
     share: "*World map (also the touchpad press; look-around resumes after)*"
-    dpad: "*Look around: previous / next view (up / down; left = lanterns and right = music keep working; Pavel 2026-11-23): from your boat, from the tug, trackside (a camera beside the track that follows the train)*"
-    lstick: "*Look around: steering is off*"
-    r2: "*Look around: throttle is off*"
+    dpad: "*Look around: previous / next view (up / down; left = lanterns and right = music keep working): from your boat, from the tug, trackside (a camera beside the track that follows the train)*"
     r1: "*Logbook (look-around resumes after)*"
     options: "*Pause menu (look-around resumes in the same view after)*"
-    north: "*Look around: not used*"
     east: "*Look around: hold 0.5 s to go back*"
-    west: "*Look around: not used*"
-    south: "*Look around: not used (go back first to leave the train)*"
     rstick: "*Look around: turn the view (R3: the spyglass from the boat and tug views; trackside: back to the view's start)*"
-  # The targeting panel of a fight: it owns the D-pad, the left stick and the face buttons; the world stands still.
-  battle:
-    l2: "*Targeting: brake is off*"
-    l1: "*Targeting: not used*"
-    share: "*Targeting: not used*"
-    dpad: "*Targeting: choose the action: up / down step {cannons}, {defense}, {interact}, {leave} (the last row; grayed ones are skipped); left / right on {cannons}, {defense} and {interact} change their choice ({roundShot} / {chainShot}; {brace} / {patch}; {hail} / {giveUp}; round and round); the same steps the rows of the {giveUp} question and the outcome panel*"
-    lstick: "*Targeting: move between the target labels on the pirate ship (a push = one step)*"
-    r2: "*Targeting: throttle is off (the world is frozen)*"
-    r1: "*Targeting: not used*"
-    options: "*Pause menu*"
-    north: "*Targeting: not used*"
-    east: "*Targeting: not used in the panel (after your action: skip the slow-motion shot / continue past the result; the scene after a fight: skip it)*"
-    west: "*Targeting: not used (leave with the {leave} row)*"
-    south: "*Targeting: HOLD to do the chosen row (the ring on it fills while you hold): an action, {leave} (the only way out of the panel), the {giveUp} / {fightOn} rows of the {giveUp} question, the {takeCargo} / {letGo} / {continue}; after your action: skip the slow-motion shot / continue past the result*"
-    rstick: "*Targeting: turn the camera round the ships*"
   # The spyglass: it owns the right stick, the D-pad and Circle; the world stands still.
   glass:
-    l2: "*Spyglass: brake is off (time stands still)*"
-    l1: "*Spyglass: not used*"
-    share: "*Spyglass: not used*"
     dpad: "*Spyglass: zoom in / out (up / down; on the retake choice, left / right pick a button)*"
-    lstick: "*Spyglass: steering is off (time stands still)*"
-    r2: "*Spyglass: throttle is off (time stands still)*"
-    r1: "*Spyglass: not used*"
     options: "*Pause menu (the spyglass stays up after)*"
-    north: "*Spyglass: not used*"
     east: "*Spyglass: close (on the retake choice: keep the old photo)*"
-    west: "*Spyglass: not used*"
-    south: "*Spyglass: not used; on the retake choice (a second photo of the same subject) it chooses {keepNew} / {keepOld}: one press*"
+    south: "*Spyglass, on the retake choice (a second photo of the same subject): {keepNew} / {keepOld}, one press*"
     rstick: "*Spyglass: aim (R3 closes it)*"
   glassCamera: "*Spyglass: take a photo of what is centered (a second photo of the same subject asks which to keep; a full roll of 30 free photos refuses)*"  # the spyglass's Square line once the player has a camera
-  # While the ship docks or leaves (only Skip and Pause work).
-  cinematic:
-    l2: "*Docking: brake is off*"
-    dpad: "*Docking: controls are off*"
-    lstick: "*Docking: steering is off*"
-    r2: "*Docking: throttle is off*"
-    options: "*Pause menu*"
-    east: "*Skip the docking / coming alongside / catching up with a train / leaving scene*"
-    south: "*Docking: controls are off*"
-  # At a dock: the village menu or the train menu owns the D-pad and the face buttons.
-  dock:
-    dpad: "*Village list and train menu: select (up / down, hold to repeat; grayed rows are skipped; a long list scrolls); sail logo screen: up / down select, left / right change {emblem} / {color}; {store} screen: left / right on {buy} change how many*"
-    lstick: "*Docked: steering is off (hold Cross on {setSail} in the village list to leave; touchpad or Share: world map)*"
-    r1: "*Logbook (the village or train menu comes back when it closes)*"
-    options: "*Pause menu*"
-    east: "*Village list and train menu: nothing (hold Cross on {back} to go up a level, on {setSail} / {undock} to leave; the sail logo screen too)*"
-    south: "*Village list and train menu: HOLD to choose the selected row (the ring on it fills; on the {inn} {hireCrew} screen it hires the villager on the row; on the {store} screen it buys, sells or sells back); sail logo screen: Cross steps {emblem} / {color} forward at once, HOLD it on {back} to return*"
-  # In a conversation.
-  talk:
-    dpad: "*Conversation: select a reply (up / down; when there are several)*"
-    lstick: "*Conversation: steering is off*"
-    r1: "*Logbook (the conversation comes back when it closes)*"
-    options: "*Pause menu*"
-    east: "*Conversation: show all the text at once (never skips a line or your reply)*"
-    south: "*Conversation: finish the line, next line, then reply (several replies: HOLD it on the selected one while the ring fills)*"
-
-# The name printed on each button of each pad family, for the panel's lines (keyed by the button's position). `stickClick` = the right stick's click on each family.
 padNames:
   playstation:
     l1: "L1"

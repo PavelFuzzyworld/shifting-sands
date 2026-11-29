@@ -4,7 +4,6 @@ import { questText } from '../src/content/quests.ts'
 import { QUEST_ROWS_MAX, allQuests, questCap, questKey, questNextStep, questStepOpen, firstQuest, questRows, questStatus, removedQuestKey, type QuestWorld } from '../src/sim/quests.ts'
 import { TOUCH_TOP_BAND, bandGap, villageMenuLayout, villageMenuPick } from '../src/sim/villageMenu.ts'
 import { consumeTouch, menuSafe, newTouch, pointerDown, pointerUp, setTouchMode, touchLayout, TOP_ROW, type Rect, menuButtons } from '../src/input/touch.ts'
-import { PAD_CONTROLS, PAD_QUESTS_CONTROLS } from '../src/input/bindings.ts'
 import { decide } from '../src/input/controlMode.ts'
 import { decodeWaypoint, encodeWaypoint } from '../src/sim/waypoint.ts'
 
@@ -142,16 +141,6 @@ describe('Quests menu fits (Q346)', () => {
     const rows = questRows(base()).rows
     expect(rows.some((r) => (r.kind as string) === 'log')).toBe(false)
     expect(rows.some((r) => (r.kind as string) === 'close')).toBe(false)
-  })
-  it('the controls panel rows while it is open: the face buttons and R1 say what they do, nothing else claims to work', () => {
-    const row = (slot: string) => PAD_QUESTS_CONTROLS.find((c) => c.slot === slot)!
-    expect(PAD_QUESTS_CONTROLS.length).toBe(PAD_CONTROLS.length)
-    expect(row('r1').label).toMatch(/next tab/i) // (Q384: R1 switches tabs, it no longer closes)
-    expect(row('l1').label).toMatch(/previous tab/i)
-    expect(row('east').label).toMatch(/close/i)
-    expect(row('south').label).toMatch(/choose/i)
-    expect(row('west').label).toMatch(/waypoint/i) // (Q716: Square on the Villages tab)
-    for (const sl of ['north', 'r2', 'l2', 'rstick', 'share', 'lstick']) expect(row(sl).label, sl).toMatch(/Logbook open/)
   })
   it('L1 + R1 in the village menu does not open it', () => {
     const f = { dock: 'menu' as const, mapOpen: false, paused: false, held: new Set(['debug' as const]), pressed: new Set(['quests' as const]), throttle: 0, brake: 0 }

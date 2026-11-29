@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { decide, type Ctl } from '../src/input/controlMode.ts'
 import { newTouch, pointerDown, pointerUp, consumeTouch, setTouchMode, touchLayout, menuSafe } from '../src/input/touch.ts'
-import { PAD_CONTROLS, PAD_TALK_CONTROLS, TOUCH_CONTROLS, talkFooter } from '../src/input/bindings.ts'
+import { TOUCH_CONTROLS, talkFooter } from '../src/input/bindings.ts'
 import { decodeDockProgress, encodeDockProgress, markVisited, newDockProgress } from '../src/sim/dockProgress.ts'
 import { canShowAll, lineOf, newTalk, nodeOf, replySpec, shownText, stepTalk, talkProblems, type Talk } from '../src/sim/conversation.ts'
 import { menuProblems, newMenu, stepMenu } from '../src/sim/menuList.ts'
@@ -180,10 +180,7 @@ describe('the conversation controls', () => {
     expect(decide(frame({ talk: false, pressed: ['menuSelect'] }))).toMatchObject({ mode: 'dock', talk: { confirm: false } })
     expect(decide(frame({ dock: 'cinematic', pressed: ['menuSelect'] })).mode).toBe('cinematic')
   })
-  it('the controls panel rows keep every pad slot once and name the conversation controls; the key footer and touch route say the same', () => {
-    expect(PAD_TALK_CONTROLS.map((c) => c.slot)).toEqual(PAD_CONTROLS.map((c) => c.slot))
-    const row = (slot: string) => PAD_TALK_CONTROLS.find((c) => c.slot === slot)!
-    expect(row('south').label).toMatch(/line.*reply/i); expect(row('east').label).toMatch(/all the text/i); expect(row('dpad').label).toMatch(/select a reply/i)
+  it('the key footer and touch route name the conversation controls', () => {
     expect(talkFooter()).toMatch(/Enter.*next/); expect(talkFooter()).toMatch(/Backspace: show all/); expect(talkFooter()).toMatch(/click/)
     expect(TOUCH_CONTROLS.find((c) => c.action === 'talk')).toMatchObject({ works: true })
   })

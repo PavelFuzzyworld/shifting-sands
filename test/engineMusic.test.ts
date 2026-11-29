@@ -9,6 +9,7 @@ vi.mock('../src/audio/liveMusic.ts', () => ({
     const f: FakeLive & Record<string, unknown> = { kind: 'live', hooks, stemNow: null, at: 0, want: false, isHeard: false, disposed: false, loads: [], areas: [] }
     Object.assign(f, {
       setArea: (id: string, fadeS: number) => { f.areas.push([id, fadeS]) },
+      setAreaQuiet: (id: string) => { f.areas.push([id, 0]) },
       busy: () => false, stem: () => f.stemNow, time: () => f.at, paused: () => !f.want, heard: () => f.isHeard, instrument: () => f.areas.at(-1)?.[0] ?? 'piano',
       load: (s: string, t = 0) => { f.stemNow = s; f.at = t; f.loads.push([s, t]) },
       play: () => { f.want = true }, pause: () => { f.want = false }, dispose: () => { f.disposed = true },
@@ -19,6 +20,8 @@ vi.mock('../src/audio/liveMusic.ts', () => ({
 }))
 import { createAudio } from '../src/audio/engine.ts'
 import { encodeMusicResume } from '../src/audio/mix.ts'
+import { FIGHT_STEM } from '../src/audio/fightMusic.ts'
+import { TRACKS } from '../src/content/about.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 import { MUSIC_AREAS, RECORDED_INSTRUMENTS, type MusicArea } from '../src/sim/musicArea.ts'
 
@@ -371,5 +374,80 @@ describe('regional music: the engine (Q350)', () => {
     spare.src = 'marker'
     a.unlock(); a.unlock(); await advance(0)
     expect(spare.src).toBe('marker'); expect(spare.muted).toBe(false)
+  })
+})
+
+describe('the fight music (Q774)', () => {
+  const run = (a: ReturnType<typeof mk>, on: boolean, s: number): void => { for (let i = 0; i < Math.round(s * 60); i++) a.setFight(on, 1 / 60) }
+  const fadeS = TUNING.music.fightFade
+  const started = (): { a: ReturnType<typeof mk>; live: FakeLive } => { const a = mk(); a.setMusic(0.5); a.unlock(); const live = lives()[0]!; live.stemNow = 'b'; live.at = 12; live.isHeard = true; return { a, live } }
+
+  it('a fight fades the playlist out, plays the Scherzo on strings, and a fight that ends brings the playlist piece back where it stopped', () => {
+    const { a, live } = started()
+    run(a, true, fadeS * 0.5)
+    expect(live.stemNow).toBe('b') // (still fading out: nothing switched)
+    run(a, true, fadeS * 0.7)
+    expect(live.stemNow).toBe(FIGHT_STEM); expect(live.loads.at(-1)).toEqual([FIGHT_STEM, 0]); expect(live.areas.at(-1)).toEqual(['strings', 0])
+    expect(a.musicPlaying()).toBe(FIGHT_STEM); expect(a.musicInstrument()).toBe('strings')
+    live.at = 40
+    run(a, false, fadeS * 1.2)
+    expect(live.stemNow).toBe('b'); expect(live.loads.at(-1)).toEqual(['b', 12]); expect(live.areas.at(-1)).toEqual(['piano', 0]) // (the area's instrument is back)
+    expect(live.want).toBe(true)
+  })
+  it('a fight over before the fade has finished switches nothing', () => {
+    const { a, live } = started()
+    const loads = live.loads.length
+    run(a, true, fadeS * 0.5); run(a, false, 3)
+    expect(live.loads).toHaveLength(loads); expect(live.stemNow).toBe('b')
+  })
+  it('the Scherzo loops while the fight lasts; "next music" does not skip it; an area change waits for the end', () => {
+    const { a, live } = started()
+    run(a, true, fadeS * 2.5)
+    live.hooks.onEnded()
+    expect(live.loads.at(-1)).toEqual([FIGHT_STEM, 0])
+    expect(a.nextMusic()).toBeNull(); expect(live.stemNow).toBe(FIGHT_STEM)
+    const areas = live.areas.length
+    a.setMusicArea('harp'); expect(live.areas).toHaveLength(areas)
+    run(a, false, fadeS * 2.5)
+    expect(live.areas.at(-1)).toEqual(['harp', 0]); expect(live.stemNow).toBe('b')
+  })
+  it('Music off is silent in a fight (the piece is paused, the bus is 0) and a piece switched off meanwhile is not resumed', () => {
+    const { a, live } = started()
+    a.setMusic(0); expect(live.want).toBe(false)
+    run(a, true, fadeS * 2.5)
+    expect(live.stemNow).toBe(FIGHT_STEM); expect(live.want).toBe(false); expect(a.musicPlaying()).toBeNull()
+    a.setMusicOff(['b'])
+    run(a, false, fadeS * 2.5)
+    expect(live.stemNow).toBe('c') // (b was switched off while it waited: the next enabled piece, from its start)
+    expect(live.loads.at(-1)).toEqual(['c', 0])
+  })
+  it('the Scherzo is not in the playlist: a reload never resumes it, and the playlist ending never picks it', () => {
+    const { a, live } = started()
+    run(a, true, fadeS * 2.5)
+    a.unlock() // (any gesture)
+    live.at = 99; live.hooks.onTick()
+    expect(store.get('shifting-sands:music:v1') ?? '').not.toContain(FIGHT_STEM)
+    expect(Object.keys(TRACKS)).not.toContain(FIGHT_STEM)
+  })
+  it('the recorded engine plays the strings render from the plain file (no area version)', () => {
+    const a = mk(); a.setMusicEngine('recorded'); a.setMusicArea('harp'); a.setMusic(0.5); a.unlock()
+    const el = audios()[0]!; el.src = './assets/music/b.harp.ogg'
+    run(a, true, fadeS * 2.5)
+    expect(audios().some((x) => x.src.endsWith(`${FIGHT_STEM}.ogg`))).toBe(true)
+    run(a, false, fadeS * 2.5)
+    expect(audios().some((x) => x.src.includes(`${FIGHT_STEM}.harp`))).toBe(false) // (no area version of the Scherzo is ever asked for)
+    expect(audios()[0]!.src).toMatch(/b\.harp\.ogg$/) // (the playlist piece is back in the area's instrument)
+  })
+  it('the live synth failing in the middle of a fight hands the Scherzo over to the recordings, at the same position', () => {
+    const { a, live } = started()
+    run(a, true, fadeS * 2.5)
+    live.at = 33
+    live.hooks.onFail()
+    const el = audios()[0]!
+    expect(el.src).toMatch(new RegExp(`${FIGHT_STEM}\\.ogg$`))
+    el.fire('loadedmetadata'); expect(el.currentTime).toBe(33)
+    expect(a.musicInstrument()).toBe(null === a.musicPlaying() ? null : 'strings')
+    run(a, false, fadeS * 2.5)
+    expect(el.src).toMatch(/b\.ogg$/) // (the playlist piece is back, in the piano's plain file: the recorded engine here has no area versions for it)
   })
 })

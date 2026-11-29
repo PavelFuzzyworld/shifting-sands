@@ -1,4 +1,4 @@
-FluidR3_GM (harp, choir, flute and oboe of the regional music: public/assets/music/instruments.sf3 and the <piece>.harp / .choir / .flute / .oboe .ogg recordings, made with tools/music/make-instruments.mjs and tools/music/render-area.sh).
+FluidR3_GM (harp, choir, flute and oboe of the regional music: public/assets/music/instruments.sf3 and the <piece>.harp / .choir / .flute / .oboe .ogg recordings, made with tools/music/make-instruments.mjs and tools/music/render-area.sh; and the recordings public/assets/music/mendelssohn-scherzo-op16-2.ogg / .m4a, the fight music rendered on its String Ensemble preset with tools/music/render-music.sh).
 Copyright 2000-2002, 2008 Frank Wen <getfrank@gmail.com>
 Copyright 2008 Toby Smithe
 MIT License (as in the Debian package fluid-soundfont-gm 3.1-6, usr/share/doc/fluid-soundfont-gm/copyright):

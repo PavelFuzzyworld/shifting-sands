@@ -3,6 +3,7 @@
 # tracks:  the pieces of music, by file name (keep the ids on the left; their order is the playlist's, one after the other, then round again).
 #          Each has the piece's title, its composer and the score credit shown under the selected piece in the Music tab.
 #          The score line is a licence credit: it must match docs/art-provenance.md (tell Claude if you change one).
+# fightTrack:  the one piece that plays during a fight (it is not in the playlist and not in the Music tab's list): title, composer and score credit, as for a track. The Now playing line shows it while a fight is on.
 # musicRenderCredit:  the credit every piece shares, shown under the selected piece with its own score line.
 # musicMenu:  the Music tab's rows to pick all pieces or none (the "Compact" words are for a small phone screen).
 # musicInstrument:  the instruments' names. They name the instrument in "Now playing" and in the Sound tab's Instrument rows,
@@ -70,6 +71,10 @@ tracks:
     title: Impromptu in A-flat
     composer: Franz Schubert
     score: "Score: Ph. Raynaud, Mutopia Project, Public Domain"
+fightTrack:
+  title: "*Scherzo in E minor*"
+  composer: "*Felix Mendelssohn*"
+  score: "*Score: Andrew C. Norman, Mutopia Project, Public Domain*"
 musicRenderCredit: Played with the FreePats "Upright Piano KW" soundfont, CC0.
 musicMenu:
   selectAll: Select all
@@ -132,7 +137,8 @@ about:
     - >-
       More music, public domain Mutopia Project scores: Schumann, Romance Op. 28 No. 2 (Rune Zedeler); Joplin,
       Solace (Magnus Lewis-Smith); Beethoven, Sonata No. 25, Andante (Stelios Samelis); Gottschalk, The Dying
-      Swan; Schubert, Impromptu D 935 No. 2 (Ph. Raynaud).
+      Swan; Schubert, Impromptu D 935 No. 2 (Ph. Raynaud). *The music of a fight: Mendelssohn, Scherzo in E minor
+      Op. 16 No. 2 (Andrew C. Norman), also Mutopia Project, public domain.*
     - >-
       Text: Fraunces, Copyright 2020 The Fraunces Project Authors (github.com/undercasetype/Fraunces), SIL
       Open Font License 1.1.

@@ -111,7 +111,7 @@ Not calm: for the Standoff. Licences and ids read on each piece's Mutopia page o
 
 | Mutopia id | Piece | Fame | Character |
 |---|---|---|---|
-| 1653 | Mendelssohn – Scherzo in E minor, Op. 16 No. 2, Public Domain | ⭐ | fast, light, staccato; PAVEL'S PICK (2026-11-28), tried on a strings ensemble (its Mutopia MIDI has no tempo: LilyPond wrote quarter = 60, the preview used 160) |
+| 1653 | Mendelssohn – Scherzo in E minor, Op. 16 No. 2, Public Domain | ⭐ | fast, light, staccato; PAVEL'S PICK (2026-11-28), tried on a strings ensemble (its Mutopia MIDI has no tempo: LilyPond wrote quarter = 60, the preview used 160); IN THE GAME since Q774 (2026-11-29) as the fight music, strings, tempo 160 |
 | 989 | Mendelssohn – Song without Words Op. 19 No. 5 ("Inquiétude" on Mutopia, the Agitato), Public Domain | ⭐⭐ | restless, a running accompaniment that never stops, urgent tune |
 | 227 | Burgmüller – Ballade, Op. 100 No. 15, Public Domain | ⭐ | dark, driving C minor (on low strings) |
 | 220 | Burgmüller – La Chasse, Op. 100 No. 9, Public Domain | ⭐ | galloping, horn calls (on brass) |

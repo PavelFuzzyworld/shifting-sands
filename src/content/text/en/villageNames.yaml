@@ -9,6 +9,15 @@
 # with *, { or [, a colon followed by a space, a # after a space).
 
 names:
+  - "Wander Wharf"
+  - "Indy Dunes"
+  - "Yakima"
+  - "Tempest"
+  - "Third York"
+  - "Dry Gullet"
+  - "Goldbar"
+  - "Beecher's Hope"
+  - "Cascadia "
   - "*Sandhaven*"
   - "*Dry Wells*"
   - "*Ember Quay*"

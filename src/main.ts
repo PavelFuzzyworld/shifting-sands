@@ -161,7 +161,7 @@ import { stepMapHold, stepTravelChoice, travelPlaces, travelRows, type MapHold, 
 import { userPaused, type UiState } from './sim/uiRestore.ts'
 import { drawNowPlaying } from './ui/nowPlaying.ts'
 import { channelUrl, otherChannel } from './sim/channel.ts'
-import { ABOUT_TEXT, DIARY_URL, SOURCE_URL, MUSIC_AREA_NAME, MUSIC_INSTRUMENT_TEXT, TRACKS, fillAbout } from './content/about.ts'
+import { ABOUT_TEXT, DIARY_URL, FIGHT_TRACK, SOURCE_URL, MUSIC_AREA_NAME, MUSIC_INSTRUMENT_TEXT, TRACKS, fillAbout } from './content/about.ts'
 import { formatReport } from './sim/perfReport.ts'
 import type { Wind } from './sim/wind.ts'
 import { drawControlsPanel, drawGlyph } from './ui/controlsOverlay.ts'
@@ -3102,6 +3102,8 @@ function beginFight(): void {
   savePiratesNow() // (the band's fight counter is saved with the fight, so a reload cannot give its next fight the same dice)
   saveFightNow()
 }
+/** Q774: the fight's music is wanted: a fight is on (its first action done) and not decided yet; never on the title. */
+function fightMusicOn(): boolean { return !titleUp && !!fight?.on && !fight.f.over }
 /** Square / F / the AIM button: the targeting panel opens on `p` (a fight is made first when there is none): the world stands still, the camera cuts to the two ships. `resume` (Q585): the panel comes back after an action's show with the same choice and the first opening's own camera. */
 function openAim(p: Pirate, resume?: { ui: AimUi; own: CamPose }): void {
   if (!vesselCls().guns) return // (Q750: the sailboat has no aim panel: it can only sail away)
@@ -6179,7 +6181,7 @@ function gameUpdateBody(): void {
   if ((toastInBand() || talkUp() || kinematic(dock) || dock.phase === 'waiting') && msgs.list.some((m) => m.tag === 'arrived')) msgs = { ...msgs, list: msgs.list.filter((m) => m.tag !== 'arrived') } // (Q331: the arrival toast is dropped under a touch menu: the menu's title already names the village; Q470: and under the welcome, which names it too)
   msgs = trimMessages(stepMessages(msgs, 1 / 60))
   if (act.toggleFreeze) { notify(freezeToast(toggleFreeze(freeze)), 2) } // Cross / B in debug mode
-  const changeMusic = (): void => { const stem = settings.musicOn ? audio.nextMusic() : null, t = stem ? TRACKS[stem] : undefined, allOff = Object.keys(TRACKS).every((k) => settings.musicOff.includes(k)); notify(t ? toastText('musicNow', { title: t.title, composer: t.composer }) : toastText(settings.musicOn && allOff ? 'musicAllOff' : settings.musicOn ? 'musicWaiting' : 'musicIsOff'), 3) }
+  const changeMusic = (): void => { if (fightMusicOn() || audio.fightMusicHeld()) return; /* (Q774: the fight's piece is not skipped) */ const stem = settings.musicOn ? audio.nextMusic() : null, t = stem ? TRACKS[stem] : undefined, allOff = Object.keys(TRACKS).every((k) => settings.musicOff.includes(k)); notify(t ? toastText('musicNow', { title: t.title, composer: t.composer }) : toastText(settings.musicOn && allOff ? 'musicAllOff' : settings.musicOn ? 'musicWaiting' : 'musicIsOff'), 3) }
   // D-pad right (Pavel, 2026-11-18): a short press = the next piece (or, with the music off, music ON again); HELD TUNING.audio.musicHold s = music OFF. Acts on release / when the hold completes.
   if (act.musicHeld) { musicHoldT += 1 / 60; if (!musicHoldFired && musicHoldT >= TUNING.audio.musicHold) { musicHoldFired = true; if (settings.musicOn) { setSettings({ ...settings, musicOn: false }); notify(toastText('musicOff'), 2.5) } } }
   else { if (musicHoldT > 0 && !musicHoldFired) { if (settings.musicOn) changeMusic(); else { setSettings({ ...settings, musicOn: true, musicVolume: settings.musicVolume === 0 ? DEFAULT_SETTINGS.musicVolume : settings.musicVolume }); notify(toastText('musicOn'), 2) } } musicHoldT = 0; musicHoldFired = false }
@@ -6272,6 +6274,7 @@ function gameUpdateBody(): void {
   updateMusicArea()
   audio.setMusic(musicGain(settings, document.hidden)) // (Q333: also while paused and on the map)
   audio.setStorm(titleUp ? 0 : stormHere, 1 / 60, titleUp ? 0 : stormNear) // (Q558 S3: the storm music + the playlist's duck, every tick like the rest of the music: pause, map and Quests keep them; the title has none)
+  audio.setFight(fightMusicOn(), 1 / 60) // (Q774: the fight's Scherzo on strings, every tick like the storm music: a fight is on from its first action until the outcome; the title has none)
   audio.setMaster(audioMasterNow = masterGain(settings, pause.paused || questsOpen || titleUp, pause.map, document.hidden)) // (also while paused: the master ramps to 0)
   if (!soundToasted && feelT > 1 && (settings.soundOn || settings.musicOn) && audio.state() === 'locked' && devices.last === 'pad') { soundToasted = true; notify(toastText('soundStart'), 4) } // a pad press is no user gesture: say how to start it, once
   if (pause.paused || questsOpen || titleUp) { lookH.armed = false; lookH.t = 0; /* (Q630: the Circle that resumes must be let go before it counts) */ listsOff(); photoFlash = -1; if (fight?.aim) { const u = fight.aim.ui; holdOff(u); if (u.ask) holdOff(u.ask); if (u.out) holdOff(u.out) } /* (Q585 review: Cross pressed on Resume and kept down must not fill a fight row) */ updateShipLanternsNow(0); shipGuns?.update(shipPoseNow(), isShipTier(playerVessel) && !fight && !ownBoatHidden(), playerVessel); updateRaceGatesNow(); updateGardens(); updateCharacters(0); updateAnimals(); updateTrains(); haptics.update(); return } // (the characters keep animating while paused: the sword must keep following its hand) // the watchdog keeps running (a menu test pulse may be playing)
@@ -7052,8 +7055,8 @@ function gameRenderPostBody(): void {
     const box = menuSpareRect(l, W, items.length)
     if (box.h > 4 * l.rowH) drawControlsPanel(shownFamily(menu.device, family), padPressed, dpadDirection, DEBUG_OK && shownControls(menu.panel, controlsT) === 'debug', undefined, DEBUG_OK, box, cameraNow()) // (a window too short for the room: no picture)
   }
-  { const tr = pause.paused && !pause.map ? audio.musicPlaying() : null, track = tr ? TRACKS[tr] : undefined // the piece playing, upper left of the pause screen (Pavel, 2026-11-16)
-    const inst = track ? audio.musicInstrument() : null, area = inst ? `${MUSIC_INSTRUMENT_TEXT[inst]} · ${MUSIC_AREA_NAME[musicAreaState.shown]}` : undefined // (Q730: the instrument heard and the area the music follows; the piano heard in the dunes on a fallback says so)
+  { const tr = pause.paused && !pause.map ? audio.musicPlaying() : null, track = tr ? (tr === FIGHT_TRACK.stem ? FIGHT_TRACK : TRACKS[tr]) : undefined // the piece playing, upper left of the pause screen (Pavel, 2026-11-16; Q774: or the fight's Scherzo)
+    const inst = track ? audio.musicInstrument() : null, area = inst ? (tr === FIGHT_TRACK.stem ? MUSIC_INSTRUMENT_TEXT[inst] : `${MUSIC_INSTRUMENT_TEXT[inst]} · ${MUSIC_AREA_NAME[musicAreaState.shown]}`) : undefined // (Q730: the instrument heard and the area the music follows; the piano heard in the dunes on a fallback says so)
     if (track) { const touch = touchWidgets(); drawNowPlaying(W, H, menuPanel(menuLay(touch), W, touch), touch ? (touchDom?.layout().scale ?? 1) : Math.max(0.5, Math.min(W / 1280, H / 720)), track, area) } }
   if (TUNING.ship.windEnabled && !pause.map && !cine) drawWindCompass(110, H - 120)
   const touchPaused = touchWidgets() && pause.paused // the touch pause menu fills the screen: no clock or speed over its rows

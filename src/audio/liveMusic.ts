@@ -40,6 +40,8 @@ export interface LiveMusic {
   pause(): void
   /** Q350: the instrument to play (the area under the ship). It crossfades over `fadeS` seconds (0 = switches at once, also what happens when the music is not playing or the piece has no room for a second layer); the piece and its position are untouched. A piece loaded later starts in this instrument. Without instruments.sf3 everything stays piano. */
   setArea(id: MusicArea, fadeS: number): void
+  /** Q774: the engine's name for `setArea(id, 0)` (the recorded backend has a quiet version that settles nothing). */
+  setAreaQuiet(id: MusicArea): void
   /** Q730: the instrument heard now (the one fading in once a crossfade has begun; the piano while instruments.sf3 is missing). */
   instrument(): MusicArea
   /** Stops and destroys the synth for good (its worklet stops processing). */
@@ -249,6 +251,7 @@ export function createLiveMusic(ctx: AudioContext, bus: AudioNode, base: string,
       if (id === 'piano') wakeWait?.()
       retarget(fadeS)
     },
+    setAreaQuiet(id) { this.setArea(id, 0) },
     dispose() {
       dead = true; want = false; playing = false; stopTimer(); stopFade(); guard.stop()
       try { seq?.pause() } catch { /* already gone */ }

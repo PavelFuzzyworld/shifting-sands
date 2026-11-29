@@ -6,31 +6,20 @@
 // name reaches the controls panel too. The words used only in local runs (the debug mode's panel, the report and send-a-picture keys, 'F8: report to Claude', the
 // debug tail of two lines) are NOT here: they stay in src/input/bindings.ts, because Pavel does not rewrite them and a player never sees them.
 import EN from './text/en.gen.ts'
-import { BATTLE_TEXT } from './battle.ts'
-import { BOOK_TAB_NAMES, CAPTAIN_ROLE } from './book.ts'
-import { LOGO_TEXT } from './logo.ts'
+import { BOOK_TAB_NAMES } from './book.ts'
 import { PHOTO_TEXT } from './photos.ts'
-import { SKILLS_TEXT } from './skills.ts'
 import { TALK_TEXT } from './talk.ts'
-import { TRADE_TEXT } from './trade.ts'
 import { TRAIN_TEXT } from './trains.ts'
 import { VILLAGE_TEXT } from './village.ts'
 import type { PadSlot } from '../sim/inlineGlyphs.ts'
 
 export type PadFamilyName = 'playstation' | 'xbox' | 'nintendo'
 
-const tabs = (['quests', 'news', 'almanac', 'photos', 'inventory', 'personnel', 'purse', 'ship', 'villages'] as const).map((t) => BOOK_TAB_NAMES[t])
 /** What each {placeholder} of the YAML stands for (see the YAML's header). */
 const CTX: Record<string, string> = {
-  leave: BATTLE_TEXT.leave, giveUp: BATTLE_TEXT.yield, fightOn: BATTLE_TEXT.confirmNo, takeCargo: BATTLE_TEXT.takeCargo, letGo: BATTLE_TEXT.letGo, continue: BATTLE_TEXT.continue,
-  cannons: BATTLE_TEXT.cannons, defense: BATTLE_TEXT.defence, interact: BATTLE_TEXT.interact, brace: BATTLE_TEXT.brace, patch: BATTLE_TEXT.patch, hail: BATTLE_TEXT.hail,
-  roundShot: BATTLE_TEXT.ammoRound.toLowerCase(), chainShot: BATTLE_TEXT.ammoChain.toLowerCase(),
-  tabs: tabs.join(', '), lcQuests: BOOK_TAB_NAMES.quests.toLowerCase(), lcLog: BOOK_TAB_NAMES.news.toLowerCase(), lcAlmanac: BOOK_TAB_NAMES.almanac.toLowerCase(), lcPhotos: BOOK_TAB_NAMES.photos.toLowerCase(),
-  lcInventory: BOOK_TAB_NAMES.inventory.toLowerCase(), lcCrew: BOOK_TAB_NAMES.personnel.toLowerCase(), lcPurse: BOOK_TAB_NAMES.purse.toLowerCase(), lcShip: BOOK_TAB_NAMES.ship.toLowerCase(), lcVillages: BOOK_TAB_NAMES.villages.toLowerCase(),
-  addPoint: SKILLS_TEXT.add, captain: CAPTAIN_ROLE, letGoHand: SKILLS_TEXT.letGo, hireCrew: SKILLS_TEXT.hireRowName,
-  deletePhoto: PHOTO_TEXT.delete, photosBack: PHOTO_TEXT.back, keepNew: PHOTO_TEXT.keepNew, keepOld: PHOTO_TEXT.keepOld,
-  mayor: VILLAGE_TEXT.mayor, inn: VILLAGE_TEXT.inn, setSail: VILLAGE_TEXT.setSail, back: VILLAGE_TEXT.back, undock: TRAIN_TEXT.rowUndock, catchUp: TRAIN_TEXT.catchWord,
-  store: TRADE_TEXT.row, buy: TRADE_TEXT.buy, emblem: LOGO_TEXT.iconLabel, color: LOGO_TEXT.colourLabel,
+  lcQuests: BOOK_TAB_NAMES.quests.toLowerCase(), lcAlmanac: BOOK_TAB_NAMES.almanac.toLowerCase(), lcInventory: BOOK_TAB_NAMES.inventory.toLowerCase(), lcCrew: BOOK_TAB_NAMES.personnel.toLowerCase(), lcPurse: BOOK_TAB_NAMES.purse.toLowerCase(),
+  keepNew: PHOTO_TEXT.keepNew, keepOld: PHOTO_TEXT.keepOld,
+  mayor: VILLAGE_TEXT.mayor, undock: TRAIN_TEXT.rowUndock, catchUp: TRAIN_TEXT.catchWord,
 }
 /** The same shape with every string's known {placeholders} filled (an unknown one, such as {label}, stays for the caller). */
 function fill<T>(v: T): T {
@@ -45,9 +34,8 @@ export interface KeyWords { keys: string; label?: string }
 type Entries<K extends string> = Record<K, KeyWords>
 
 export const CONTROLS_TEXT = {
-  /** The panel's line for each pad button, by screen (a screen lists only the buttons it owns; the rest read `play`'s). */
-  pad: { play: C.pad.play as Record<PadSlot, string>, logbook: C.pad.logbook as Record<PadSlot, string>, look: C.pad.look as Record<PadSlot, string>, battle: C.pad.battle as Record<PadSlot, string>,
-    glass: C.pad.glass as Record<PadSlot, string>, glassCamera: C.pad.glassCamera, cinematic: C.pad.cinematic as Partial<Record<PadSlot, string>>, dock: C.pad.dock as Partial<Record<PadSlot, string>>, talk: C.pad.talk as Partial<Record<PadSlot, string>> },
+  /** The panel's line for each pad button, by screen (sailing, look-around, the spyglass). */
+  pad: { play: C.pad.play as Record<PadSlot, string>, look: C.pad.look as Partial<Record<PadSlot, string>>, glass: C.pad.glass as Partial<Record<PadSlot, string>>, glassCamera: C.pad.glassCamera },
   padNames: C.padNames as Record<PadFamilyName, Record<PadSlot, string>>,
   stickClick: C.stickClick as Record<PadFamilyName, string>,
   /** The footers' small words, shared by the pad and the keyboard hints. */

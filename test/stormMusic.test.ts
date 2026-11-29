@@ -144,7 +144,8 @@ describe('engine wiring', () => {
     const { createAudio } = await import('../src/audio/engine.ts')
     const a = createAudio('./', ['a']); a.setMusic(0); a.unlock()
     const musicBus = all.find((n) => n.kind === 'gain' && n.out.includes(c.destination))!
-    const playBus = all.find((n) => n.kind === 'gain' && n.out.includes(musicBus))!
+    const fightBus = all.find((n) => n.kind === 'gain' && n.out.includes(musicBus))! // (Q774: the fight's fade sits between the duck and the music bus)
+    const playBus = all.find((n) => n.kind === 'gain' && n.out.includes(fightBus))!
     expect(playBus).toBeDefined()
     const media = all.filter((n) => n.kind === 'media')
     expect(media.length).toBeGreaterThan(0)
@@ -159,6 +160,31 @@ describe('engine wiring', () => {
     expect(fresh.length).toBeGreaterThan(0)
     for (const o of fresh) { expect(reaches(o, musicBus)).toBe(true); expect(reaches(o, musicBus, playBus)).toBe(true) } // (and never through the duck: still reachable with the duck removed)
     expect(playBus.gain.setTargetAtTime.mock.calls.some((k) => Math.abs((k[0] as number) - 0.25) < 1e-9)).toBe(true)
+    vi.unstubAllGlobals()
+  })
+  it('a fight wins over the storm music (Q774): the duck is lifted, no bowls, drone or drums; the storm music is back when the fight ends', async () => {
+    const { c, all } = fakeCtx()
+    vi.stubGlobal('AudioContext', function () { return c })
+    vi.stubGlobal('document', { hidden: false }); vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false })))
+    vi.stubGlobal('sessionStorage', { getItem: () => null, setItem() {} })
+    vi.stubGlobal('window', { isSecureContext: true, addEventListener() {}, AudioContext: function () { return c } })
+    vi.stubGlobal('Audio', class { preload = ''; paused = true; play() { return Promise.resolve() } pause() {} load() {} removeAttribute() {} addEventListener() {} })
+    const { createAudio } = await import('../src/audio/engine.ts')
+    const a = createAudio('./', ['a']); a.setMusic(0.5); a.unlock()
+    const musicBus = all.find((n) => n.kind === 'gain' && n.out.includes(c.destination))!
+    const fightBus = all.find((n) => n.kind === 'gain' && n.out.includes(musicBus))!
+    const playBus = all.find((n) => n.kind === 'gain' && n.out.includes(fightBus))!
+    a.setFight(true, 1 / 60)
+    const before = all.length, calls = playBus.gain.setTargetAtTime.mock.calls.length
+    for (let i = 0; i < 600; i++) a.setStorm(1, 1 / 60, 1)
+    expect(all.slice(before).filter((n) => n.kind === 'osc')).toHaveLength(0) // (no bowls, no drone, no drums)
+    const during = playBus.gain.setTargetAtTime.mock.calls.slice(calls)
+    expect(during.length).toBeGreaterThan(0)
+    for (const k of during) expect(k[0]).toBeCloseTo(1, 9) // (the duck is lifted: full level, not 0.25)
+    a.setFight(false, 1 / 60)
+    for (let i = 0; i < 600; i++) a.setStorm(1, 1 / 60, 1)
+    expect(all.slice(before).filter((n) => n.kind === 'osc').length).toBeGreaterThan(0)
+    expect(playBus.gain.setTargetAtTime.mock.calls.some((k, ix) => ix >= calls + during.length && Math.abs((k[0] as number) - 0.25) < 1e-9)).toBe(true)
     vi.unstubAllGlobals()
   })
 })

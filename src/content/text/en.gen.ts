@@ -58,6 +58,11 @@ export default {
         "score": "Score: Ph. Raynaud, Mutopia Project, Public Domain"
       }
     },
+    "fightTrack": {
+      "title": "Scherzo in E minor",
+      "composer": "Felix Mendelssohn",
+      "score": "Score: Andrew C. Norman, Mutopia Project, Public Domain"
+    },
     "musicRenderCredit": "Played with the FreePats \"Upright Piano KW\" soundfont, CC0.",
     "musicMenu": {
       "selectAll": "Select all",
@@ -116,7 +121,7 @@ export default {
         "Controller drawings: \"Controller style 1, 3 and 5\" by xUMR (OpenGameArt), CC BY 4.0.",
         "Engine: LittleJS by Frank Force (MIT).",
         "Mendelssohn, Venetian Boat Song Op. 19 No. 6: score by Ryan Prince, Mutopia Project, CC BY 3.0. Piano: FreePats Upright Piano KW soundfont (CC0).",
-        "More music, public domain Mutopia Project scores: Schumann, Romance Op. 28 No. 2 (Rune Zedeler); Joplin, Solace (Magnus Lewis-Smith); Beethoven, Sonata No. 25, Andante (Stelios Samelis); Gottschalk, The Dying Swan; Schubert, Impromptu D 935 No. 2 (Ph. Raynaud).",
+        "More music, public domain Mutopia Project scores: Schumann, Romance Op. 28 No. 2 (Rune Zedeler); Joplin, Solace (Magnus Lewis-Smith); Beethoven, Sonata No. 25, Andante (Stelios Samelis); Gottschalk, The Dying Swan; Schubert, Impromptu D 935 No. 2 (Ph. Raynaud). The music of a fight: Mendelssohn, Scherzo in E minor Op. 16 No. 2 (Andrew C. Norman), also Mutopia Project, public domain.",
         "Text: Fraunces, Copyright 2020 The Fraunces Project Authors (github.com/undercasetype/Fraunces), SIL Open Font License 1.1.",
         "Titles: Special Elite, Copyright (c) 2010 by Brian J. Bonislawsky DBA Astigmatic (AOETI), Apache License 2.0 (via Fontsource / Google Fonts).",
         "Live music: spessasynth by spessasus (github.com/spessasus/spessasynth_lib), Apache License 2.0.",
@@ -519,106 +524,36 @@ export default {
   "controls": {
     "pad": {
       "play": {
-        "l2": "Brake / slow down (analog)",
+        "l2": "Brake / slow down",
         "l1": "Tap: show / hide this panel",
-        "share": "World map (also the touchpad press; hold Cross on a village with a dock there: travel)",
-        "dpad": "Zoom (up / down), lanterns (left), next music (right; hold: music off, press again: on); riding a train and looking around: up / down = previous / next view (zoom is off), left and right stay the lanterns and the music",
-        "lstick": "Steer (also picks the side when leaving a train)",
-        "r2": "Throttle / speed up (analog)",
-        "r1": "Logbook: {lcQuests}, {lcLog}, {lcAlmanac}, {lcPhotos} (Cross on a photo: see it big, Cross on Back returns, hold Cross on {deletePhoto} to delete it), {lcInventory}, {lcCrew} (Cross on the {captain}: your skills, Cross on a skill: its page, hold Cross on {addPoint} there; Cross on a hired hand: hold {letGoHand}), {lcPurse}, {lcShip}, {lcVillages} (hold Cross: fast travel; Square: waypoint on the village)",
-        "options": "Pause menu (its Controls tab: rumble 0 % = off)",
+        "share": "World map (also the touchpad press)",
+        "dpad": "Zoom (up / down), lanterns (left), next music (right; hold: music off, press again: on)",
+        "lstick": "Steer",
+        "r2": "Throttle / speed up",
+        "r1": "Logbook: {lcQuests}, {lcAlmanac}, {lcInventory}, {lcCrew}, {lcPurse}, fast travel.",
+        "options": "Pause menu",
         "north": "Minimap: near / mid / far / off",
         "east": "Riding a train: hold 0.5 s to look around (hold again to go back); not used while sailing (closes the pause menu and the spyglass)",
         "west": "Aim at a pirate: freezes time (only with one in sight within 120 m, or in a fight)",
         "south": "Interact, hold: 1 s take aboard / bring home / salvage / dig; 2 s dock / get in line / train (a busy train: {catchUp}) / shout / leave a train you ride; Race: {mayor} > Race (hold Cross); pass every mark; hold Cross 1.2 s to quit",
-        "rstick": "Look around; R3: spyglass (time stands still: aim with the right stick, D-pad up / down zoom, Circle or R3 closes); looking around on a train: turn the view (R3: the spyglass from the boat and tug views, back to the view's start in trackside)"
-      },
-      "logbook": {
-        "l2": "Logbook open: brake is off",
-        "l1": "Logbook: previous tab",
-        "share": "Logbook open: not used",
-        "dpad": "Logbook: select (up / down; hold to repeat; a long Log or Almanac scrolls), previous / next tab (left / right)",
-        "lstick": "Logbook open: steering is off",
-        "r2": "Logbook open: throttle is off",
-        "r1": "Logbook: next tab ({tabs})",
-        "options": "Logbook: close and open the pause menu",
-        "north": "Logbook open: not used",
-        "east": "Logbook: close (an open Almanac entry or photo: back to the list)",
-        "west": "Logbook: on Villages, put the waypoint on the selected village (again: remove it; the Logbook closes)",
-        "south": "Logbook: choose (a quest: waypoint there, again: remove it; Log: open / close a fight; Almanac: open an entry / More; Photos: open a photo, then {photosBack}, or HOLD on {deletePhoto} to delete it; Inventory: HOLD on the lumber row to toss one load, on a supplies row to toss the lot; Villages: HOLD on a village with a dock to travel there, free; on one without, Cross puts the waypoint on it)",
-        "rstick": "Logbook open: camera is off"
+        "rstick": "Look around; R3: spyglass"
       },
       "look": {
-        "l2": "Look around: brake is off",
-        "l1": "Look around: not used",
         "share": "World map (also the touchpad press; look-around resumes after)",
-        "dpad": "Look around: previous / next view (up / down; left = lanterns and right = music keep working; Pavel 2026-11-23): from your boat, from the tug, trackside (a camera beside the track that follows the train)",
-        "lstick": "Look around: steering is off",
-        "r2": "Look around: throttle is off",
+        "dpad": "Look around: previous / next view (up / down; left = lanterns and right = music keep working): from your boat, from the tug, trackside (a camera beside the track that follows the train)",
         "r1": "Logbook (look-around resumes after)",
         "options": "Pause menu (look-around resumes in the same view after)",
-        "north": "Look around: not used",
         "east": "Look around: hold 0.5 s to go back",
-        "west": "Look around: not used",
-        "south": "Look around: not used (go back first to leave the train)",
         "rstick": "Look around: turn the view (R3: the spyglass from the boat and tug views; trackside: back to the view's start)"
       },
-      "battle": {
-        "l2": "Targeting: brake is off",
-        "l1": "Targeting: not used",
-        "share": "Targeting: not used",
-        "dpad": "Targeting: choose the action: up / down step {cannons}, {defense}, {interact}, {leave} (the last row; grayed ones are skipped); left / right on {cannons}, {defense} and {interact} change their choice ({roundShot} / {chainShot}; {brace} / {patch}; {hail} / {giveUp}; round and round); the same steps the rows of the {giveUp} question and the outcome panel",
-        "lstick": "Targeting: move between the target labels on the pirate ship (a push = one step)",
-        "r2": "Targeting: throttle is off (the world is frozen)",
-        "r1": "Targeting: not used",
-        "options": "Pause menu",
-        "north": "Targeting: not used",
-        "east": "Targeting: not used in the panel (after your action: skip the slow-motion shot / continue past the result; the scene after a fight: skip it)",
-        "west": "Targeting: not used (leave with the {leave} row)",
-        "south": "Targeting: HOLD to do the chosen row (the ring on it fills while you hold): an action, {leave} (the only way out of the panel), the {giveUp} / {fightOn} rows of the {giveUp} question, the {takeCargo} / {letGo} / {continue}; after your action: skip the slow-motion shot / continue past the result",
-        "rstick": "Targeting: turn the camera round the ships"
-      },
       "glass": {
-        "l2": "Spyglass: brake is off (time stands still)",
-        "l1": "Spyglass: not used",
-        "share": "Spyglass: not used",
         "dpad": "Spyglass: zoom in / out (up / down; on the retake choice, left / right pick a button)",
-        "lstick": "Spyglass: steering is off (time stands still)",
-        "r2": "Spyglass: throttle is off (time stands still)",
-        "r1": "Spyglass: not used",
         "options": "Pause menu (the spyglass stays up after)",
-        "north": "Spyglass: not used",
         "east": "Spyglass: close (on the retake choice: keep the old photo)",
-        "west": "Spyglass: not used",
-        "south": "Spyglass: not used; on the retake choice (a second photo of the same subject) it chooses {keepNew} / {keepOld}: one press",
+        "south": "Spyglass, on the retake choice (a second photo of the same subject): {keepNew} / {keepOld}, one press",
         "rstick": "Spyglass: aim (R3 closes it)"
       },
-      "glassCamera": "Spyglass: take a photo of what is centered (a second photo of the same subject asks which to keep; a full roll of 30 free photos refuses)",
-      "cinematic": {
-        "l2": "Docking: brake is off",
-        "dpad": "Docking: controls are off",
-        "lstick": "Docking: steering is off",
-        "r2": "Docking: throttle is off",
-        "options": "Pause menu",
-        "east": "Skip the docking / coming alongside / catching up with a train / leaving scene",
-        "south": "Docking: controls are off"
-      },
-      "dock": {
-        "dpad": "Village list and train menu: select (up / down, hold to repeat; grayed rows are skipped; a long list scrolls); sail logo screen: up / down select, left / right change {emblem} / {color}; {store} screen: left / right on {buy} change how many",
-        "lstick": "Docked: steering is off (hold Cross on {setSail} in the village list to leave; touchpad or Share: world map)",
-        "r1": "Logbook (the village or train menu comes back when it closes)",
-        "options": "Pause menu",
-        "east": "Village list and train menu: nothing (hold Cross on {back} to go up a level, on {setSail} / {undock} to leave; the sail logo screen too)",
-        "south": "Village list and train menu: HOLD to choose the selected row (the ring on it fills; on the {inn} {hireCrew} screen it hires the villager on the row; on the {store} screen it buys, sells or sells back); sail logo screen: Cross steps {emblem} / {color} forward at once, HOLD it on {back} to return"
-      },
-      "talk": {
-        "dpad": "Conversation: select a reply (up / down; when there are several)",
-        "lstick": "Conversation: steering is off",
-        "r1": "Logbook (the conversation comes back when it closes)",
-        "options": "Pause menu",
-        "east": "Conversation: show all the text at once (never skips a line or your reply)",
-        "south": "Conversation: finish the line, next line, then reply (several replies: HOLD it on the selected one while the ring fills)"
-      }
+      "glassCamera": "Spyglass: take a photo of what is centered (a second photo of the same subject asks which to keep; a full roll of 30 free photos refuses)"
     },
     "padNames": {
       "playstation": {
@@ -2356,6 +2291,15 @@ export default {
   },
   "villageNames": {
     "names": [
+      "Wander Wharf",
+      "Indy Dunes",
+      "Yakima",
+      "Tempest",
+      "Third York",
+      "Dry Gullet",
+      "Goldbar",
+      "Beecher's Hope",
+      "Cascadia ",
       "Sandhaven",
       "Dry Wells",
       "Ember Quay",

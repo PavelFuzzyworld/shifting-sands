@@ -37,8 +37,6 @@ export interface KeyControl {
 /** A screen's own lines as controls (only the slots it owns). */
 const rows = (labels: Partial<Record<PadSlot, string>>): Partial<Record<PadSlot, PadControl>> =>
   Object.fromEntries(Object.entries(labels).map(([slot, label]) => [slot, { slot: slot as PadSlot, label, works: true }]))
-/** The controls of a screen that owns some buttons: its own line where it has one, else the play mode's. */
-const overrides = (own: Partial<Record<PadSlot, PadControl>>): readonly PadControl[] => PAD_CONTROLS.map((c) => own[c.slot] ?? c)
 
 /** Play mode: every slot once. */
 /** Debug mode (L1 / ` held) exists only in local runs (the dev server; vitest counts as one): the published game's panel does not offer it (Pavel, 2026-11-18, 0.2.1). */
@@ -48,17 +46,14 @@ const PLAY_SLOTS: readonly PadSlot[] = ['l2', 'l1', 'share', 'dpad', 'lstick', '
 const PLAY_TAIL: Partial<Record<PadSlot, string>> = DEBUG_LOCAL ? { l1: '; hold: debug mode', share: '; with L1: send a picture to Claude' } : {} // (Q609 / Q614: the send is local runs only, on every screen)
 export const PAD_CONTROLS: readonly PadControl[] = PLAY_SLOTS.map((slot) => ({ slot, label: T.pad.play[slot] + (PLAY_TAIL[slot] ?? ''), works: true }))
 
-/** While the Quests menu (the ship's book, Q384: tabs Quests, Log, Almanac, Photos, Inventory, Crew, Purse, Ship, Villages) is open (Q346): it owns the D-pad and the face buttons; the world stands still. */
-export const PAD_QUESTS_CONTROLS: readonly PadControl[] = overrides(rows(T.pad.logbook))
-
 /** Q630: looking around while the boat rides a train (src/sim/lookAround.ts): the views, the turn and the way back; the menus still open and look-around resumes in the same view when they close; Cross does nothing (go back first to leave the train). */
-export const PAD_LOOK_CONTROLS: readonly PadControl[] = overrides(rows(T.pad.look))
-/** The targeting panel (Q497; replaces the Standoff's bottom bar): it owns the D-pad, the left stick, the shoulder buttons and the face buttons; the world stands still; FIRE / DO is a HOLD of Cross (a ring fills on the chosen row). */
-export const PAD_BATTLE_CONTROLS: readonly PadControl[] = overrides(rows(T.pad.battle))
+/** A screen that owns some buttons, for look-around and the spyglass: only the buttons with a line there; a button that does nothing on that screen gets no label (Pavel 2026-11-29: no 'not used' lines). In PAD_CONTROLS order. */
+const ownOnly = (own: Partial<Record<PadSlot, PadControl>>): readonly PadControl[] => PAD_CONTROLS.flatMap((c) => (own[c.slot] ? [own[c.slot]!] : []))
+export const PAD_LOOK_CONTROLS: readonly PadControl[] = ownOnly(rows(T.pad.look))
 /** Q677: the spyglass (src/sim/spyglass.ts): it owns the right stick, the D-pad and Circle; the world stands still. */
 const GLASS_ROWS = rows(T.pad.glass)
-/** The spyglass's pad rows (Q678): Square takes a photo ONLY with a camera (Harold's gift, Q660 S2); without one it is 'not used' like the other idle slots. */
-export const padGlassControls = (camera: boolean): readonly PadControl[] => PAD_CONTROLS.map((c) => (c.slot === 'west' && camera ? { slot: 'west', label: T.pad.glassCamera, works: true } : GLASS_ROWS[c.slot] ?? c))
+/** The spyglass's pad rows (Q678): Square takes a photo ONLY with a camera (Harold's gift, Q660 S2); without one Square has no line, like every button that does nothing in the spyglass. */
+export const padGlassControls = (camera: boolean): readonly PadControl[] => ownOnly(camera ? { ...GLASS_ROWS, west: { slot: 'west', label: T.pad.glassCamera, works: true } } : GLASS_ROWS)
 export const PAD_GLASS_CONTROLS: readonly PadControl[] = padGlassControls(false)
 /** The pad glyph footer of the spyglass: the photo button only with a camera. */
 export const glassFooterItems = (camera: boolean): [PadSlot, string][] => [['rstick', T.keyFooter.glass.aim.label!], ['dpad', T.keyFooter.glass.zoom.label!], ...(camera ? [['west', T.keyFooter.glass.photo.label!] as [PadSlot, string]] : []), ['east', T.words.close]]
@@ -102,14 +97,6 @@ export const KEY_TITLE_CONTROLS: readonly MapControl[] = [
 ]
 export const titleFooter = (change = true): string => footerOf(KEY_TITLE_CONTROLS.filter((c) => change || c.id !== 'change'))
 
-/** While the ship docks or leaves (Q302; the panel itself is hidden then, this list is for the README and tests): the controls are off, only Skip and Pause work. */
-export const PAD_CINEMATIC_CONTROLS: readonly PadControl[] = overrides(rows(T.pad.cinematic))
-
-/** While the ship lies at a dock (Q302): the village menu owns the D-pad and the face buttons. */
-export const PAD_DOCK_CONTROLS: readonly PadControl[] = overrides(rows(T.pad.dock))
-
-/** While a conversation is up (Q469; the docking welcome): Cross is next / finish the line / reply, Circle shows all the text at once (it never skips a line or the reply), Options pauses; everything else is off. Q591 slice 8: several replies are a hold list (D-pad selects, Cross held chooses). */
-export const PAD_TALK_CONTROLS: readonly PadControl[] = overrides(rows(T.pad.talk))
 /** The conversation's hint line on the keyboard (a pad shows glyphs, touch taps and has its SKIP button): the words are talk.yaml's footer labels. */
 export const KEY_TALK_CONTROLS: readonly MapControl[] = [
   entry('next', T.keyFooter.talk.next, TALK_FOOTER_WORDS.next),
