@@ -18,6 +18,11 @@ describe('diary', () => {
     expect(() => parseEntry('---\nversion: 0.4.0\ntitle: y\n---\n')).toThrow(/date/)
   })
 
+  it('has a page for the current package.json version (the in-game What\'s new row links it on GitHub)', () => {
+    const { version } = JSON.parse(readFileSync(fileURLToPath(new URL('../package.json', import.meta.url)), 'utf8')) as { version: string }
+    expect(existsSync(join(DIR, `${version}.md`))).toBe(true)
+  })
+
   it('orders versions as numbers, newest first', () => {
     expect(['0.9.0', '0.10.0', '0.2.1', '0.2.0'].map((v) => entry(v)).sort(byVersionDesc).map((e) => e.version)).toEqual(['0.10.0', '0.9.0', '0.2.1', '0.2.0'])
   })

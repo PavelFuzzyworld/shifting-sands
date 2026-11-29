@@ -5898,8 +5898,8 @@ function sendReport(): void {
 }
 /** The About tab's Source code row (Cross / Enter / click / tap): opens the link in a new tab. A pad press is no user gesture, so the browser may block it: then a toast says to click it. */
 let sourceGestureT = -1e9 // when a touch tap last opened the link inside its own gesture (the same tap reaches the menu a frame later and must not open it twice)
-/** Q574: the What's new row opens this version's developer-diary page: the web builds' own copy (the -next preview has its own), the itch build (relative base) the real site's. */
-const diaryUrl = (): string => (import.meta.env.BASE_URL.startsWith('/') ? `${location.origin}${import.meta.env.BASE_URL}releases/` : DIARY_URL) + `${__VERSION__}/`
+/** Q574: the What's new row opens this version's developer-diary page, on GitHub in every build (Pavel 2026-11-28). */
+const diaryUrl = (): string => `${DIARY_URL}${__VERSION__}.md`
 function openSource(fromGesture = false, url = SOURCE_URL): void {
   if (!fromGesture && performance.now() - sourceGestureT < 800) return
   if (fromGesture) sourceGestureT = performance.now()
