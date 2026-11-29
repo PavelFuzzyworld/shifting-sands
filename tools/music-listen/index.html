@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Music listening page</title>
+<!-- DEV ONLY: the music listening page (page.ts). Served by the vite dev server at /tools/music-listen/; never part of the production build (vite builds index.html only). -->
+<style>
+  body{margin:0;padding:16px;background:#1b1308;color:#f3e6c8;font:16px/1.4 system-ui,sans-serif;max-width:900px}
+  h1{font-size:22px;margin:0} .top{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px}
+  .bar{position:sticky;top:0;background:#1b1308;padding:8px 0 12px;border-bottom:1px solid #8a6d3b;z-index:1}
+  .row{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:6px 0}
+  .row > label{min-width:90px;color:#b8a580}
+  button{font:inherit;padding:10px 14px;border-radius:8px;border:1px solid #8a6d3b;background:#3a2a12;color:#f3e6c8;cursor:pointer}
+  button.on{background:#c89b3c;color:#1b1308}
+  #instruments{flex:1;min-width:0} /* Q778: 24 instruments wrap onto several lines */
+  #instruments button{min-width:78px;font-size:15px;padding:6px 8px}
+  #seek{flex:1;min-width:150px}
+  #status{margin:6px 0;font-variant-numeric:tabular-nums}
+  .keys{color:#b8a580;font-size:14px;margin:8px 0}
+  ul{list-style:none;margin:8px 0 0;padding:0}
+  li{padding:10px 12px;border-bottom:1px solid #3a2a12;cursor:pointer;border-radius:6px;border-left:4px solid transparent}
+  li:hover{background:#2a1e0d} li.cursor{border-left-color:#c89b3c} li.on{background:#c89b3c;color:#1b1308}
+  li span{color:#b8a580} li.on span{color:#3a2a12} li.extra b::before{content:'♪ ';}
+</style>
+</head>
+<body>
+<div class="bar">
+  <div class="top"><h1>Music listening page</h1><button id="back">Back to the game</button></div>
+  <div class="row"><label>Engine</label><span id="engine" class="row"></span></div>
+  <div class="row" id="fadeRow"><label>Swap fade</label><span id="fade" class="row"></span></div>
+  <div class="row"><label>Instrument</label><span id="instruments" class="row"></span></div>
+  <div class="row"><button id="play">Play</button><input id="seek" type="range" min="0" step="0.1" value="0"></div>
+  <div id="status">Pick a piece.</div>
+  <div class="keys">Controller: D-pad ↑↓ piece · ✕ play / pause · D-pad ←→ instrument · □ live / recorded · △ swap fade · ○ back to the game.<br>Keyboard: ↑↓ · Enter / Space · ←→ · E · F · Esc.</div>
+</div>
+<ul id="list"></ul>
+<script type="module" src="./page.ts"></script>
+</body>
+</html>

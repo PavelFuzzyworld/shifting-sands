@@ -4,6 +4,8 @@ import { progressKey } from '../src/sim/explored.ts'
 import { DEFAULT_SETTINGS, clampStrength, clampVolume, decodeSettings, encodeSettings, loadSettings, parseAmmo, saveSettings } from '../src/settings.ts'
 import { DEVICE_MODES, MENU_ITEMS, TOUCH_MENU_ITEMS, VALUE_ROWS, shownControls, shownFamily, menuItems, newMenu, soundRows, stepCount, stepIndex, stepMenu, stepStates, tabOf, type MenuInput, type MenuItem, type MenuState } from '../src/sim/pauseMenu.ts'
 import { menuLabel, menuValue } from '../src/ui/pauseMenu.ts'
+import { INSTRUMENT_ORDER, MUSIC_AREAS } from '../src/sim/musicArea.ts'
+import { MUSIC_INSTRUMENT_TEXT } from '../src/content/about.ts'
 
 describe('settings', () => {
   it('defaults: rumble at 100 %, invert look on, controls panel shown', () => {
@@ -328,17 +330,27 @@ describe('sound settings (Q195)', () => {
     const items = menuItems(false, false, 1, 'regions'), at = (item: MenuItem): MenuState => ({ sel: items.indexOf(item), tab: 1, panel: 'auto', device: 'connected', aboutTop: 0 })
     const step = (item: MenuItem, i: Partial<MenuInput>, s = DEFAULT_SETTINGS) => stepMenu(at(item), { move: 0, adjust: 0, select: false, back: false, ...i }, s, items).settings
     expect(step('musicInstrument', { adjust: 1 }).musicInstrument).toBe('piano')
-    expect(step('musicInstrument', { adjust: -1 }).musicInstrument).toBe('oboe')
+    expect(step('musicInstrument', { adjust: -1 }).musicInstrument).toBe('harpsichord') // (Q778: the last of the 24)
     expect(step('musicInstrument', { select: true }).musicInstrument).toBe('piano') // (Cross = right)
-    expect(step('musicInstrument', { adjust: 1 }, one).musicInstrument).toBe('regions') // (wraps)
+    expect(step('musicInstrument', { adjust: 1 }, { ...one, musicInstrument: 'harpsichord' }).musicInstrument).toBe('regions') // (wraps)
     const d = step('musicDunes', { adjust: 1 })
     expect(d.musicRegions).toEqual({ dunes: 'choir', flats: 'piano', badlands: 'choir', green: 'flute', forest: 'oboe' }) // (harp -> choir: piano, harp, choir, flute, oboe)
     expect(DEFAULT_SETTINGS.musicRegions.dunes).toBe('harp') // (the default object is never changed in place)
-    expect(step('musicForest', { adjust: 1 }).musicRegions.forest).toBe('piano') // (wraps)
+    expect(step('musicForest', { adjust: 1 }).musicRegions.forest).toBe('strings') // (oboe -> strings, Q778)
+    expect(step('musicForest', { adjust: 1 }, { ...DEFAULT_SETTINGS, musicRegions: { ...DEFAULT_SETTINGS.musicRegions, forest: 'harpsichord' } }).musicRegions.forest).toBe('piano') // (wraps)
     expect(menuValue('musicInstrument', DEFAULT_SETTINGS, undefined, false)).toBe('By region'); expect(menuValue('musicInstrument', one, undefined, false)).toBe('Oboe')
     expect(menuValue('musicGreen', DEFAULT_SETTINGS, undefined, false)).toBe('Flute'); expect(menuLabel('musicGreen')).toBe('Green land'); expect(menuLabel('musicInstrument')).toBe('Instrument')
-    expect(stepCount('musicInstrument')).toBe(6); expect(stepCount('musicBadlands')).toBe(5); expect(stepIndex('musicBadlands', DEFAULT_SETTINGS, at('musicBadlands'))).toBe(2)
-    expect(stepStates('musicFlats', DEFAULT_SETTINGS, at('musicFlats')).map((x) => x.s.musicRegions.flats)).toEqual(['piano', 'harp', 'choir', 'flute', 'oboe'])
+    expect(stepCount('musicInstrument')).toBe(25); expect(stepCount('musicBadlands')).toBe(24); expect(stepIndex('musicBadlands', DEFAULT_SETTINGS, at('musicBadlands'))).toBe(2)
+    expect(stepStates('musicFlats', DEFAULT_SETTINGS, at('musicFlats')).map((x) => x.s.musicRegions.flats)).toEqual([...INSTRUMENT_ORDER])
+    // Q778: 24 instruments: each has a label (short, so the value column holds it on the phone too), and every one shows as a region's value and as the single choice
+    for (const a of MUSIC_AREAS) { expect(MUSIC_INSTRUMENT_TEXT[a].length).toBeGreaterThan(0); expect(MUSIC_INSTRUMENT_TEXT[a].length).toBeLessThanOrEqual(12); expect(menuValue('musicInstrument', { ...one, musicInstrument: a }, undefined, true)).toBe(MUSIC_INSTRUMENT_TEXT[a]); expect(menuValue('musicDunes', { ...DEFAULT_SETTINGS, musicRegions: { ...DEFAULT_SETTINGS.musicRegions, dunes: a } }, undefined, true)).toBe(MUSIC_INSTRUMENT_TEXT[a]) }
+    expect(new Set(MUSIC_AREAS.map((a) => MUSIC_INSTRUMENT_TEXT[a])).size).toBe(24)
+    { let st = DEFAULT_SETTINGS; const seen = new Set<string>(); for (let i = 0; i < 25; i++) { seen.add(st.musicInstrument); st = step('musicInstrument', { adjust: 1 }, st) } expect(seen.size).toBe(25); expect(st.musicInstrument).toBe('regions') } // (right 25 times: every choice once, back at the start)
+    { let st = DEFAULT_SETTINGS; for (let i = 0; i < INSTRUMENT_ORDER.length; i++) st = step('musicGreen', { adjust: -1 }, st); expect(st.musicRegions.green).toBe('flute') } // (left all the way round)
+    // (old saves: written with five instruments, still valid and unchanged; a saved new instrument round-trips)
+    expect(decodeSettings(JSON.stringify({ musicInstrument: 'oboe', musicRegions: { dunes: 'harp', flats: 'piano', badlands: 'choir', green: 'flute', forest: 'oboe' } })).musicInstrument).toBe('oboe')
+    expect(decodeSettings(encodeSettings({ ...DEFAULT_SETTINGS, musicInstrument: 'ocarina', musicRegions: { ...DEFAULT_SETTINGS.musicRegions, forest: 'marimba' } }))).toMatchObject({ musicInstrument: 'ocarina', musicRegions: { forest: 'marimba' } })
+    expect(decodeSettings(JSON.stringify({ musicInstrument: 'theremin', musicRegions: { forest: 'theremin' } }))).toMatchObject({ musicInstrument: 'regions', musicRegions: { forest: 'oboe' } })
     expect(tabOf('musicDunes')).toBe(1); expect(tabOf('musicInstrument')).toBe(1); expect(tabOf('musicAll')).toBe(2)
   })
   it('Music (Q333): old saved data has music on at 70 % (Q689; was 50); junk falls back; the row is right after Sound and works like it', () => {

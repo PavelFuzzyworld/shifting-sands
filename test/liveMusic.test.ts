@@ -36,6 +36,7 @@ vi.mock('spessasynth_lib', () => {
 vi.mock('spessasynth_lib/dist/spessasynth_processor.min.js?url', () => ({ default: 'processor.js' }))
 
 import { TUNING } from '../src/sim/tuning.ts'
+import { MUSIC_AREAS } from '../src/sim/musicArea.ts'
 import { AREA_PROGRAM, BANK_LIMIT_MS, BANK_WAIT_MS, createLiveMusic, FADE_STEP_MS, LOAD_LIMIT_MS, START_LIMIT_MS } from '../src/audio/liveMusic.ts'
 
 const flush = async (n = 8): Promise<void> => { for (let i = 0; i < n; i++) await new Promise((r) => setTimeout(r, 0)) }
@@ -235,8 +236,11 @@ describe('regional music: the instrument by area (Q350)', () => {
     expect(hooks.onFail).not.toHaveBeenCalled()
     m.dispose()
   })
-  it('the programs: piano 0, harp 46, choir 52, flute 73, oboe 68', () => {
-    expect(AREA_PROGRAM).toEqual({ piano: 0, harp: 46, choir: 52, flute: 73, oboe: 68 })
+  it('the programs: piano 0, harp 46, choir 52, flute 73, oboe 68; Q778: the 19 more, one General MIDI program each', () => {
+    expect(AREA_PROGRAM).toMatchObject({ piano: 0, harp: 46, choir: 52, flute: 73, oboe: 68 })
+    expect(AREA_PROGRAM).toMatchObject({ strings: 48, violin: 40, cello: 42, pizzicato: 45, guitar: 24, sitar: 104, panflute: 75, ocarina: 79, kalimba: 108, accordion: 21, clarinet: 71, bassoon: 70, horn: 60, recorder: 74, celesta: 8, musicbox: 10, vibraphone: 11, marimba: 12, harpsichord: 6 })
+    for (const a of MUSIC_AREAS) expect(Number.isInteger(AREA_PROGRAM[a])).toBe(true)
+    expect(new Set(Object.values(AREA_PROGRAM)).size).toBe(MUSIC_AREAS.length) // (no two instruments share a program)
   })
   it('an area change while playing crossfades on the second layer: the piece is not reloaded, restarted or moved; one layer is left playing', async () => {
     vi.useFakeTimers(); layered()

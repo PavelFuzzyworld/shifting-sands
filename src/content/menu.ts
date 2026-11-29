@@ -25,7 +25,7 @@ export const LOADING_TEXT = {
 /** Q373: the main menu (title screen; src/sim/titleMenu.ts rows, src/ui/title.ts drawing). Placeholders until Pavel rewrites them (Q304). */
 export const TITLE_TEXT = {
   title: 'Shifting Sands',
-  rows: { resume: 'Resume from', ride: 'Ride a train', new: 'New game', freeRoam: 'Free roam', race: 'Race', fullscreen: 'Fullscreen', utopia: 'Free sail - Utopia' },
+  rows: { resume: 'Resume from', ride: 'Ride a train', new: 'New game', freeRoam: 'Free roam', race: 'Race', fullscreen: 'Fullscreen', utopia: 'Free sail - Utopia', musicListen: 'Music listening page' },
   /** The New game row while its confirm is pending (a returning player's saved world is erased). */
   /** The browser refused fullscreen (a controller button is not a request it trusts). */
   fullscreenRefused: 'The browser did not allow fullscreen: click the row or press Enter',

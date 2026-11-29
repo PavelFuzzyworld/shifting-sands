@@ -2,13 +2,14 @@
 import { describe, expect, it } from 'vitest'
 import { BIOMES, biomeWeightsAt } from '../src/sim/biomes.ts'
 import { forestWeight } from '../src/sim/forests.ts'
-import { AREA_HOME, AREA_KINDS, BIOME_INSTRUMENT, DEFAULT_AREA_INSTRUMENTS, INSTRUMENT_CHOICES, MUSIC_AREAS, MUSIC_HOME, areaInstrument, areaKindAt, instrumentFor, newMusicAreaState, parseAreaInstruments, parseInstrumentChoice, seedMusicArea, stepInstrument, stepInstrumentChoice, stepMusicArea } from '../src/sim/musicArea.ts'
+import { AREA_HOME, AREA_KINDS, BIOME_INSTRUMENT, DEFAULT_AREA_INSTRUMENTS, INSTRUMENT_CHOICES, INSTRUMENT_ORDER, MUSIC_AREAS, MUSIC_HOME, areaInstrument, areaKindAt, instrumentFor, newMusicAreaState, parseAreaInstruments, parseInstrumentChoice, seedMusicArea, stepInstrument, stepInstrumentChoice, stepMusicArea } from '../src/sim/musicArea.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 
 describe('the instrument of an area', () => {
   it('Pavel\'s map: dunes harp, flats piano, badlands choir, green flute (forest oboe); home is the harp', () => {
     expect(BIOME_INSTRUMENT).toEqual({ dunes: 'harp', flats: 'piano', badlands: 'choir', green: 'flute' })
-    expect([...MUSIC_AREAS].sort()).toEqual(['choir', 'flute', 'harp', 'oboe', 'piano'])
+    expect([...MUSIC_AREAS].sort()).toEqual([...INSTRUMENT_ORDER].sort()); expect(MUSIC_AREAS).toHaveLength(24) // (Q778: the five and 19 more)
+    for (const a of ['piano', 'harp', 'choir', 'flute', 'oboe'] as const) expect(MUSIC_AREAS).toContain(a)
     expect(MUSIC_HOME).toBe('harp')
   })
   it('over a world: the instrument is the one of the biome with the largest weight, oboe inside a forest, always one of the five, and the same twice', () => {
@@ -39,9 +40,15 @@ describe('Q735: the player\'s instruments', () => {
     for (const k of AREA_KINDS) expect(instrumentFor(k, 'choir', mine)).toBe('choir')
   })
   it('the pickers wrap; saved junk falls back per area', () => {
-    expect(INSTRUMENT_CHOICES).toEqual(['regions', 'piano', 'harp', 'choir', 'flute', 'oboe'])
-    expect(stepInstrumentChoice('regions', -1)).toBe('oboe'); expect(stepInstrumentChoice('oboe', 1)).toBe('regions')
-    expect(stepInstrument('oboe', 1)).toBe('piano'); expect(stepInstrument('piano', -1)).toBe('oboe')
+    expect(INSTRUMENT_CHOICES.slice(0, 7)).toEqual(['regions', 'piano', 'harp', 'choir', 'flute', 'oboe', 'strings']); expect(INSTRUMENT_CHOICES).toHaveLength(25)
+    expect(stepInstrumentChoice('regions', -1)).toBe('harpsichord'); expect(stepInstrumentChoice('harpsichord', 1)).toBe('regions'); expect(stepInstrumentChoice('oboe', 1)).toBe('strings')
+    expect(stepInstrument('harpsichord', 1)).toBe('piano'); expect(stepInstrument('piano', -1)).toBe('harpsichord'); expect(stepInstrument('strings', -1)).toBe('oboe')
+    // (Q778: stepping all the way round visits every instrument once and comes back)
+    { let a: (typeof INSTRUMENT_ORDER)[number] = 'piano'; const seen = new Set<string>(); for (let i = 0; i < INSTRUMENT_ORDER.length; i++) { seen.add(a); a = stepInstrument(a, 1) } expect(seen.size).toBe(24); expect(a).toBe('piano') }
+    // (Q778: an old save, written when there were five instruments, still parses; a new instrument saved is kept; one this build does not know falls back)
+    expect(parseInstrumentChoice('sitar')).toBe('sitar'); expect(parseInstrumentChoice('theremin')).toBe('regions')
+    expect(parseAreaInstruments({ dunes: 'oboe', flats: 'harp', badlands: 'choir', green: 'flute', forest: 'piano' })).toEqual({ dunes: 'oboe', flats: 'harp', badlands: 'choir', green: 'flute', forest: 'piano' })
+    expect(parseAreaInstruments({ dunes: 'kalimba', green: 'theremin' })).toEqual({ ...DEFAULT_AREA_INSTRUMENTS, dunes: 'kalimba' })
     expect(parseInstrumentChoice('harp')).toBe('harp'); expect(parseInstrumentChoice('dunes')).toBe('regions'); expect(parseInstrumentChoice(undefined)).toBe('regions')
     expect(parseAreaInstruments({ green: 'harp', forest: 'dunes', x: 'piano' })).toEqual({ ...DEFAULT_AREA_INSTRUMENTS, green: 'harp' })
     expect(parseAreaInstruments('x')).toEqual(DEFAULT_AREA_INSTRUMENTS)
@@ -52,7 +59,7 @@ describe('the live level per instrument', () => {
   it('every instrument has a gain, the piano is the reference (1), and none is silent or louder than the piano by a lot', () => {
     expect(Object.keys(TUNING.music.gain).sort()).toEqual([...MUSIC_AREAS].sort())
     expect(TUNING.music.gain.piano).toBe(1)
-    for (const a of MUSIC_AREAS) { expect(TUNING.music.gain[a]).toBeGreaterThan(0.5); expect(TUNING.music.gain[a]).toBeLessThanOrEqual(1) }
+    for (const a of MUSIC_AREAS) { expect(TUNING.music.gain[a]).toBeGreaterThan(0.5); expect(TUNING.music.gain[a]).toBeLessThanOrEqual(1.8) } // (Q778: a quiet instrument, the kalimba, is raised up to 1.65)
   })
 })
 

@@ -1,6 +1,6 @@
 // Q350 (Pavel, 2026-11-27): the area instruments of the live music (public/assets/music/instruments.sf3, played by spessasynth_lib next to piano.sf3): ONLY the melodic presets (bank 0) whose GM program numbers are listed,
-// cut out of FluidR3_GM, with the samples compressed to Ogg Vorbis like the piano (make-sf3.mjs). The game's: programs 46 (Orchestral Harp), 52 (Ahh Choir), 73 (Flute), 68 (Oboe) at quality 2 -> about 1 MB.
-// Usage: node tools/music/make-instruments.mjs FluidR3_GM.sf2 out.sf3 quality 46,52,73,68
+// cut out of FluidR3_GM, with the samples compressed to Ogg Vorbis like the piano (make-sf3.mjs). The game's (Q778, 23 programs, 5.3 MB at quality 2): 46 Orchestral Harp, 52 Ahh Choir, 73 Flute, 68 Oboe, 48 String Ensemble, 40 Violin, 42 Cello, 45 Pizzicato, 24 Nylon Guitar, 104 Sitar, 75 Pan Flute, 79 Ocarina, 108 Kalimba, 21 Accordion, 71 Clarinet, 70 Bassoon, 60 French Horn, 74 Recorder, 8 Celesta, 10 Music Box, 11 Vibraphone, 12 Marimba, 6 Harpsichord (was the first four, about 1 MB).
+// Usage: node tools/music/make-instruments.mjs FluidR3_GM.sf2 out.sf3 quality 46,52,73,68,48,40,42,45,24,104,75,79,108,21,71,70,60,74,8,10,11,12,6
 // The source: FluidR3_GM (MIT licence, Frank Wen 2000-2002, Toby Smithe 2008; credit only), the Debian package fluid-soundfont-gm 3.1-6 (usr/share/sounds/sf2/FluidR3_GM.sf2, 148 MB, never committed; its licence text is
 // public/assets/licenses/fluidr3.txt). The same SF2 renders the recorded area versions (tools/music/render-area.sh).
 // Needs spessasynth_core (comes with spessasynth_lib) and wasm-media-encoders (MIT, a devDependency).

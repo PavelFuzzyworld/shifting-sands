@@ -26,7 +26,11 @@ export const MUSIC_MENU_TEXT = { selectAll: 'Select all', deselectAll: 'Deselect
 
 /** Q730 (Pavel, 2026-11-27): the line under the composer in "Now playing": the instrument heard and the area the music follows (src/sim/musicArea.ts), joined as '{instrument} · {area}'. Q735: the same words name the
  *  instruments and the areas in the Sound tab's Instrument rows. Area names as on the map legend. */
-export const MUSIC_INSTRUMENT_TEXT = { piano: 'Piano', harp: 'Harp', choir: 'Choir', flute: 'Flute', oboe: 'Oboe' } as const
+export const MUSIC_INSTRUMENT_TEXT = {
+  piano: 'Piano', harp: 'Harp', choir: 'Choir', flute: 'Flute', oboe: 'Oboe',
+  // (Q778: short names, the longest 11 letters: they sit in the Sound tab's value column, desktop and compact alike)
+  strings: 'Strings', violin: 'Violin', cello: 'Cello', pizzicato: 'Pizzicato', guitar: 'Guitar', sitar: 'Sitar', panflute: 'Pan flute', ocarina: 'Ocarina', kalimba: 'Kalimba', accordion: 'Accordion', clarinet: 'Clarinet', bassoon: 'Bassoon', horn: 'Horn', recorder: 'Recorder', celesta: 'Celesta', musicbox: 'Music box', vibraphone: 'Vibraphone', marimba: 'Marimba', harpsichord: 'Harpsichord',
+} as const
 export const MUSIC_AREA_NAME = { dunes: 'Dunes', flats: 'Flats', badlands: 'Badlands', green: 'Green land', forest: 'Forest' } as const
 /** Q735: the Sound tab's Instrument row and its value 'By region' (each area below it then has its own row). */
 export const MUSIC_INSTRUMENT_MENU = { row: 'Instrument', regions: 'By region', regionsCompact: 'By region' } as const
@@ -54,7 +58,7 @@ export const ABOUT_TEXT = {
     // (Q349 S2: index 9, in the first Credits section beside the engine)
     'Live music: spessasynth by spessasus (github.com/spessasus/spessasynth_lib), Apache License 2.0.',
     // (Q350: index 10, in the music section: the area instruments)
-    'Harp, choir, flute and oboe (the music changes instrument by area): FluidR3_GM soundfont, Copyright 2000-2002, 2008 Frank Wen, 2008 Toby Smithe, MIT License.',
+    'The instruments other than the piano (the music changes instrument by area): FluidR3_GM soundfont, Copyright 2000-2002, 2008 Frank Wen, 2008 Toby Smithe, MIT License.',
   ],
   source: 'Source code',
   /** Q574: the row that opens this version's page of the developer diary (what changed, with screenshots). */

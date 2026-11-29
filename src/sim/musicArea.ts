@@ -5,8 +5,10 @@ import { BIOMES, biomeWeightsAt, type Biome } from './biomes.ts'
 import { forestWeight } from './forests.ts'
 import { TUNING } from './tuning.ts'
 
-/** The instruments (their ids are also the file suffixes of the recorded versions: <stem>.harp.ogg ...; the piano is the plain <stem>.ogg / .m4a). */
-export const MUSIC_AREAS = ['harp', 'piano', 'choir', 'flute', 'oboe'] as const
+/** The instruments (their ids are also the file suffixes of the recorded versions: <stem>.harp.ogg ...; the piano is the plain <stem>.ogg / .m4a).
+ *  Q778 (Pavel, 2026-11-28: "can you please also add a few more instruments to the game? i'd like to start experimenting with different combinations"): 19 more, LIVE synth only for now (GM programs in src/audio/liveMusic.ts AREA_PROGRAM);
+ *  the recorded versions come later for the ones he keeps (`RECORDED_INSTRUMENTS`). */
+export const MUSIC_AREAS = ['harp', 'piano', 'choir', 'flute', 'oboe', 'strings', 'violin', 'cello', 'pizzicato', 'guitar', 'sitar', 'panflute', 'ocarina', 'kalimba', 'accordion', 'clarinet', 'bassoon', 'horn', 'recorder', 'celesta', 'musicbox', 'vibraphone', 'marimba', 'harpsichord'] as const
 export type MusicArea = (typeof MUSIC_AREAS)[number]
 /** Q735 (Pavel, 2026-11-27: "in the music menu, allow choosing different instruments for different regions, or a single instrument for the entire game"): the AREA KINDS the music follows, each with its instrument
  *  (Pavel's Q350 choice as the default; the player can change each in the Sound tab, or pick one instrument for the whole game). */
@@ -18,9 +20,12 @@ export const AREA_HOME: AreaKind = 'dunes'
 export const MUSIC_HOME: MusicArea = DEFAULT_AREA_INSTRUMENTS[AREA_HOME]
 /** The Instrument setting: 'regions' = each area its own instrument (`musicRegions`), else one instrument everywhere. The order the picker steps through. */
 export type InstrumentChoice = 'regions' | MusicArea
-export const INSTRUMENT_CHOICES: readonly InstrumentChoice[] = ['regions', 'piano', 'harp', 'choir', 'flute', 'oboe']
-/** The instruments in the order a region's picker steps through. */
-export const INSTRUMENT_ORDER: readonly MusicArea[] = ['piano', 'harp', 'choir', 'flute', 'oboe']
+/** The instruments in the order a region's picker steps through (Q778: the original five, then strings, desert / folk, winds and brass, bells and keys). */
+export const INSTRUMENT_ORDER: readonly MusicArea[] = ['piano', 'harp', 'choir', 'flute', 'oboe', 'strings', 'violin', 'cello', 'pizzicato', 'guitar', 'sitar', 'panflute', 'ocarina', 'kalimba', 'accordion', 'clarinet', 'bassoon', 'horn', 'recorder', 'celesta', 'musicbox', 'vibraphone', 'marimba', 'harpsichord']
+export const INSTRUMENT_CHOICES: readonly InstrumentChoice[] = ['regions', ...INSTRUMENT_ORDER]
+/** Q778: the instruments that have RECORDED versions (public/assets/music/<stem>.<instrument>.ogg; the piano is the plain file). Every other instrument is live-synth only: the recorded engine (phones, tablets, Music engine = Recorded) plays the piano recording
+ *  for it (never a 404, never silence) and "Now playing" names the piano. Add an id here when its recordings are rendered (tools/music/render-area.sh). */
+export const RECORDED_INSTRUMENTS: ReadonlySet<MusicArea> = new Set<MusicArea>(['piano', 'harp', 'choir', 'flute', 'oboe'])
 const wrapStep = <T>(list: readonly T[], v: T, dir: number): T => list[(list.indexOf(v) + (dir < 0 ? -1 : 1) + list.length) % list.length]!
 /** `dir` steps (+1 / -1, wrapping) through the Instrument choices / one region's instruments (the pause menu's left / right). */
 export const stepInstrumentChoice = (c: InstrumentChoice, dir: number): InstrumentChoice => wrapStep(INSTRUMENT_CHOICES, c, dir)

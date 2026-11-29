@@ -20,6 +20,7 @@ vi.mock('../src/audio/liveMusic.ts', () => ({
 import { createAudio } from '../src/audio/engine.ts'
 import { encodeMusicResume } from '../src/audio/mix.ts'
 import { TUNING } from '../src/sim/tuning.ts'
+import { MUSIC_AREAS, RECORDED_INSTRUMENTS, type MusicArea } from '../src/sim/musicArea.ts'
 
 class FakeAudio {
   src = ''; paused = true; ended = false; currentTime = 0; duration = 100; preload = ''; muted = false
@@ -143,7 +144,7 @@ describe('the music hand-over (Q349 S2)', () => {
 // Q350 regional music: the engine passes the area to the backend; the recorded backend crossfades two <audio> elements.
 const mkArea = (mobile = true) => createAudio('./', ['a', 'b', 'c'], mobile) // (no setMusicArea: the default area is the dunes of home, the harp)
 /** Starts a recorded engine playing piece 'a' and lets the first play() finish. */
-async function recorded(area?: 'piano' | 'harp' | 'choir' | 'flute' | 'oboe'): Promise<{ a: ReturnType<typeof mkArea>; main: FakeAudio; spare: FakeAudio }> {
+async function recorded(area?: MusicArea): Promise<{ a: ReturnType<typeof mkArea>; main: FakeAudio; spare: FakeAudio }> {
   const a = mkArea()
   if (area) a.setMusicArea(area)
   a.setMusic(0.5); a.unlock()
@@ -176,6 +177,27 @@ describe('regional music: the engine (Q350)', () => {
     expect(main.src).toMatch(/\/a\.harp\.ogg$/); expect(a.musicPlaying()).toBe('a') // (Now playing: the piece, whatever the instrument)
     expect(a.nextMusic()).toBe('b')
     expect(main.src).toMatch(/\/b\.harp\.ogg$/)
+  })
+  it('Q778: an instrument with no recording (live synth only) plays the PIANO file on the recorded engine, from the start and as a change, and Now playing names the piano', async () => {
+    expect([...RECORDED_INSTRUMENTS].sort()).toEqual(['choir', 'flute', 'harp', 'oboe', 'piano']) // (the ones with files in public/assets/music: add an id here only with its files)
+    for (const area of MUSIC_AREAS) if (!RECORDED_INSTRUMENTS.has(area)) {
+      h.audios.length = 0 // (a fresh engine each time)
+      const { a, main } = await recorded(area)
+      expect(main.src).toMatch(/\/a\.ogg$/) // (the plain piano file: never <stem>.<instrument>.ogg, which does not exist)
+      expect(a.musicInstrument()).toBe('piano')
+      expect(a.nextMusic()).toBe('b'); expect(main.src).toMatch(/\/b\.ogg$/)
+      a.setMusic(0)
+    }
+    h.audios.length = 0
+    const { a, main, spare } = await recorded('harp')
+    expect(main.src).toMatch(/\/a\.harp\.ogg$/)
+    a.setMusicArea('sitar') // (a change to a live-only instrument fetches nothing new: the piano is wanted, and the harp crossfades to it)
+    spare.fire('loadedmetadata'); await advance(0); spare.fire('seeked'); await advance(TUNING.music.areaFade * 1000 + 500)
+    expect(audios().every((e) => !e.src.includes('sitar'))).toBe(true)
+    const heard = audios().filter((e) => e.src !== '') // (one element is left, on the plain piano file, playing)
+    expect(heard).toHaveLength(1); expect(heard[0]!.src).toMatch(/\/a\.ogg$/); expect(heard[0]!.paused).toBe(false)
+    expect(a.musicInstrument()).toBe('piano')
+    a.setMusic(0)
   })
   it('recorded: a change crossfades to the area version at the same spot; one element is left playing, the old one released', async () => {
     const { a, main, spare } = await recorded('piano')

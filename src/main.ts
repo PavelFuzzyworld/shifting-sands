@@ -4226,6 +4226,7 @@ function chooseTitleRow(id: TitleRowId): void {
   if (id === 'freeRoam' || id === 'race') { notify(TITLE_TEXT.comingSoon, 2.5); uiPlay('back'); return }
   uiPlay('select')
   if (id === 'utopia') { const u = new URL(location.href); u.searchParams.set('utopia', ''); u.searchParams.set('vessel', 'ship'); u.searchParams.set('notitle', ''); location.assign(u.toString()); return } // (Q378: a local run only; the title stays up, so nothing is saved on the way out)
+  if (id === 'musicListen') { location.assign('/tools/music-listen/'); return } // (Q777, Pavel 2026-11-28: the dev-only listening page, served by the vite dev server; the row exists on local runs only, titleRows; its Circle / Esc / Back row returns to '/')
   if (id === 'new') { startNewGame(); return }
   const ride = id === 'ride' ? titleRideNow() : undefined, at = id === 'resume' ? titleResumeNow().vi : undefined
   leaveTitle()

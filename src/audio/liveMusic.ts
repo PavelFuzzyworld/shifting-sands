@@ -46,16 +46,20 @@ export interface LiveMusic {
   dispose(): void
 }
 /** The General MIDI program of each instrument: piano = the piano.sf3 preset, the others come from instruments.sf3 (tools/music/make-instruments.mjs). */
-export const AREA_PROGRAM: Readonly<Record<MusicArea, number>> = { piano: 0, harp: 46, choir: 52, flute: 73, oboe: 68 }
+export const AREA_PROGRAM: Readonly<Record<MusicArea, number>> = {
+  piano: 0, harp: 46, choir: 52, flute: 73, oboe: 68,
+  // (Q778, Pavel 2026-11-28: GM program numbers of the 19 more instruments, all in instruments.sf3)
+  strings: 48, violin: 40, cello: 42, pizzicato: 45, guitar: 24, sitar: 104, panflute: 75, ocarina: 79, kalimba: 108, accordion: 21, clarinet: 71, bassoon: 70, horn: 60, recorder: 74, celesta: 8, musicbox: 10, vibraphone: 11, marimba: 12, harpsichord: 6,
+}
 /** How often the crossfade's gains are set (ms). */
 export const FADE_STEP_MS = 50
 
-/** How long the library, worklet and soundfont may take (about 4.7 MB in all) before the live engine is given up, counted only while the audio context runs and the tab is shown (a hidden tab, or a context that is not unlocked yet, does not eat it): a stalled fetch must not mean silence for ever. */
+/** How long the library, worklet and piano.sf3 (about 3.9 MB in all; the 5.3 MB instruments.sf3 loads OUTSIDE this guard, with BANK_LIMIT_MS, Q778) may take before the live engine is given up, counted only while the audio context runs and the tab is shown (a hidden tab, or a context that is not unlocked yet, does not eat it): a stalled fetch must not mean silence for ever. */
 export const START_LIMIT_MS = 120_000
 /** How long a loaded MIDI may take to be announced by the sequencer (`songChange`) before it counts as a failure; counted like START_LIMIT_MS (only while the context runs and the tab is shown), so a suspended context, a hidden tab or a slow sample preload does not kill the live engine for the session. */
 export const LOAD_LIMIT_MS = 30_000
 /** How long instruments.sf3 may take (counted like START_LIMIT_MS) before the piano is kept for the session: the area instruments are an extra, never worth the live engine. */
-export const BANK_LIMIT_MS = 30_000
+export const BANK_LIMIT_MS = 120_000 // (Q778: was 30 s for a 1.1 MB bank; the bank is now 5x bigger, and giving it up means the piano everywhere for the session)
 /** Q765 (Pavel 2026-11-28: "when a game starts, the music starts playing with a piano, then changes to the actual instrument of the current location. can we avoid starting with the wrong instrument?"): a piece whose area wants an instrument from instruments.sf3 waits for that bank up to this long before it starts; only a slower (or failed) bank starts it on the piano, which then crossfades as before. */
 export const BANK_WAIT_MS = 8_000
 const TICK_MS = 2000
@@ -168,7 +172,7 @@ export function createLiveMusic(ctx: AudioContext, bus: AudioNode, base: string,
     seq = q
     void loadBank(s) // (Q350: not awaited; Q765: a piece whose area wants a bank instrument waits for it up to BANK_WAIT_MS in load(), the piano area never waits)
   }
-  /** Q350: the four area instruments (1.1 MB), loaded AFTER the synth is ready, with their own timeout: the piano plays until they arrive (then the current area crossfades in), and a failure, a hang or a timeout only leaves the piano everywhere: never a failure of the live engine, never a delay of the first note beyond BANK_WAIT_MS (Q765). */
+  /** Q350: the 23 area instruments (5.3 MB since Q778; was the four, 1.1 MB), loaded AFTER the synth is ready, with their own timeout: the piano plays until they arrive (then the current area crossfades in), and a failure, a hang or a timeout only leaves the piano everywhere: never a failure of the live engine, never a delay of the first note beyond BANK_WAIT_MS (Q765). */
   const loadBank = async (s: WorkletSynthesizer): Promise<void> => {
     const g = runningGuard(BANK_LIMIT_MS, 'instruments.sf3 timed out')
     try {

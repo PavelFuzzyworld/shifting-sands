@@ -9,10 +9,10 @@ import { newMenu, type MenuSpec, type MenuState } from './menuList.ts'
 /** How fast the camera circles the ship behind the menu (rad per second: one turn in about a minute). */
 export const TITLE_ORBIT = 0.1
 
-export type TitleRowId = 'resume' | 'ride' | 'new' | 'freeRoam' | 'race' | 'fullscreen' | 'utopia'
+export type TitleRowId = 'resume' | 'ride' | 'new' | 'freeRoam' | 'race' | 'fullscreen' | 'utopia' | 'musicListen'
 
 /** Who is looking at the menu. `returning` = a saved world exists (src/mapStore.ts hasSavedWorld); `storyDone` = the story was finished (storyFinished: nothing sets it yet, the story is Q340). */
-export interface TitleWho { returning: boolean; storyDone: boolean; /** A local run (the vite dev server): adds 'Free sail - Utopia' at the end (Pavel, 2026-11-17: "only be enabled on local runs"). */ dev?: boolean
+export interface TitleWho { returning: boolean; storyDone: boolean; /** A local run (the vite dev server): adds 'Free sail - Utopia' at the end (Pavel, 2026-11-17: "only be enabled on local runs") and, after it, Q777's 'Music listening page'. */ dev?: boolean
   /** Q640: the trains the player has seen (ids from `seenTrains`): with one or more, a returning player gets the 'ride' row after Resume. */
   trains?: readonly number[]
   /** Pavel 2026-11-26: the page can go fullscreen (the browser's fullscreenEnabled; false on iPhone Safari): adds the 'Fullscreen' checkbox row after the game rows (before the dev row). */
@@ -26,7 +26,7 @@ export function titleRows(w: TitleWho): TitleRowId[] {
   const rows: TitleRowId[] = w.storyDone ? ['resume', 'new', 'freeRoam', 'race'] : w.returning ? ['resume', 'new'] : ['new']
   if (w.trains?.length && (w.returning || w.storyDone)) rows.splice(1, 0, 'ride') // (Q640: after Resume, before New game)
   if (w.fullscreen) rows.push('fullscreen')
-  return w.dev ? [...rows, 'utopia'] : rows
+  return w.dev ? [...rows, 'utopia', 'musicListen'] : rows // (Q777, Pavel 2026-11-28: the music listening page is a dev tool reachable with the pad: a row on local runs only, after Utopia)
 }
 
 /**
@@ -69,7 +69,7 @@ export const storyFinished = (override: string | null): boolean => override === 
 
 /** Q591 slice 7: the main menu as a menu on the shared core (src/sim/menuList.ts): PRESS rows (an out-of-game menu: chosen as Cross goes down, a click, a finger down), New game a PRESS-TWICE row for a
  *  returning player (`returning`: their saved world would be erased; the shared `pressConfirm`). Circle does not leave the menu (it cannot be left); with New game armed it takes the arming back.
- *  Rows are their ids (the words are src/content/menu.ts TITLE_TEXT, drawn by src/ui/title.ts). What a pick means: `resume` = play as it was, `new` = a new game, `freeRoam` / `race` = not built yet, `utopia` = the dev world, `ride` = Q640's Ride a train (the chosen train; Left / Right step which one when several were seen, Cross / a click chooses it, the press rule like the others). */
+ *  Rows are their ids (the words are src/content/menu.ts TITLE_TEXT, drawn by src/ui/title.ts). What a pick means: `resume` = play as it was, `new` = a new game, `freeRoam` / `race` = not built yet, `utopia` = the dev world, `musicListen` = Q777's dev listening page (tools/music-listen/, a local run only), `ride` = Q640's Ride a train (the chosen train; Left / Right step which one when several were seen, Cross / a click chooses it, the press rule like the others). */
 export function titleSpec(rows: readonly TitleRowId[], returning: boolean, /** Q640: the Ride row's chosen train's name, and whether more than one train was seen (then Left / Right step it: a value row whose Cross still CHOOSES, `pick`). */ ride?: { name: string; several: boolean }, /** Q651: the Resume row's place (the last location or a village), and whether there is a choice (a village to start docked at: then Left / Right step it, the same kind of row). */ resume?: { name: string; several: boolean }): MenuSpec {
   return { id: 'title', rows: rows.map((id) => ({ id, label: id, enabled: true, ...(id === 'new' && returning ? { confirm: true } : {}), ...(id === 'ride' && ride?.several ? { value: { text: ride.name }, pick: true } : {}), ...(id === 'resume' && resume?.several ? { value: { text: resume.name }, pick: true } : {}) })), choose: 'press', circle: 'none', limit: Math.max(1, rows.length) }
 }

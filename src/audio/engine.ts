@@ -3,7 +3,7 @@
 // first user gesture (`unlock`), never at module load (iOS and Chrome keep it suspended until then; a gamepad press does not count as a gesture).
 import { TUNING } from '../sim/tuning.ts'
 import type { MusicEngineMode } from '../sim/musicEngine.ts'
-import type { MusicArea } from '../sim/musicArea.ts'
+import { RECORDED_INSTRUMENTS, type MusicArea } from '../sim/musicArea.ts'
 import { createLiveMusic } from './liveMusic.ts'
 import { createStormMusic, duckGain, type StormMusic } from './stormMusic.ts'
 import { createStormDrums, drumLevel, type StormDrums } from './stormDrums.ts'
@@ -221,7 +221,7 @@ export function createAudio(base = './', playlist: readonly string[] = ['reverie
     const broken = new Set<MusicArea>()
     let fade: { to: MusicArea; timer: number; started: boolean; stage: number; t0: number; ac: AbortController } | null = null
     let spareRefused = false
-    const effective = (a: MusicArea): MusicArea => (ext === 'ogg' && !broken.has(a) ? a : 'piano')
+    const effective = (a: MusicArea): MusicArea => (ext === 'ogg' && RECORDED_INSTRUMENTS.has(a) && !broken.has(a) ? a : 'piano') // (Q778: an instrument with no recorded version, live-synth only, plays the piano recording: never a 404)
     const url = (stem: string, area: MusicArea): string => `${base}assets/music/${musicFile(stem, area, ext)}`
     const seekWhenReady = (el: HTMLAudioElement, stem: string, t: number): void => {
       if (t > 0) el.addEventListener('loadedmetadata', () => { if (stemOf(el.src) === stem && t < (el.duration || Infinity) - 1) el.currentTime = t }, { once: true })
