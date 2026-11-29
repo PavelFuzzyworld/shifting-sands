@@ -1,5 +1,5 @@
 // The pause menu's tab names (Q362; src/ui/pauseMenu.ts), the loading screen, the main menu and fast travel.
-// THE WORDS ARE IN src/content/text/en/menu.yaml (Q776); this file holds the ids and types. The rows' own labels are in src/ui/pauseMenu.ts for now.
+// THE WORDS ARE IN src/content/text/en/menu.yaml (Q776); this file holds the ids and types. The pause menu's rows' labels and values are here too (`PAUSE_ROW_TEXT`, `PAUSE_VALUE_TEXT`); only the rows local runs show (Scene, Reload page, the performance report) keep their words in src/ui/pauseMenu.ts.
 import EN from './text/en.gen.ts'
 import type { DeviceMode, MenuTab, PanelMode } from '../sim/pauseMenu.ts'
 
@@ -34,3 +34,12 @@ export const TRAVEL_TEXT: Record<'row' | 'rowCompact' | 'mapHint' | 'hold' | 'ma
 
 /** Q680 (Pavel 2026-11-24): on touch a held button / row says so (the finger covers it): after a held row's label, under the Interact button's word. Placeholder (Q304). */
 export const HOLD_MARK: string = EN.menu.holdMark
+
+/** The pause menu's row labels (a row not listed here has its words in another area: Travel to, Instrument, the About links, Version, Reset settings; the rows only local runs show stay in code). `PAUSE_ROW_COMPACT_TEXT`: the short labels of a very small phone screen. */
+type PauseRowId = 'resume' | 'worldMap' | 'exit' | 'allSound' | 'musicOn' | 'sound' | 'music' | 'musicEngine' | 'musicAll' | 'strength' | 'invert' | 'lanterns' | 'minimap' | 'minimapNorth' | 'compass' | 'ao' | 'quality' | 'controlsView' | 'controllerView' | 'tilt' | 'fullscreen'
+export const PAUSE_ROW_TEXT: Record<PauseRowId, string> = EN.menu.pauseRow
+export const PAUSE_ROW_COMPACT_TEXT: Record<PauseRowId, string> = EN.menu.pauseRowCompact
+
+/** The pause menu's value words (On / Off / Auto, the music engine's Live / Recorded, the Minimap's ranges, the hint after a volume while the browser has not started the sound yet, the Auto quality line) and the Quality row's words. */
+export const PAUSE_VALUE_TEXT: Record<'on' | 'off' | 'auto' | 'live' | 'recorded' | 'near' | 'nearCompact' | 'mid' | 'midCompact' | 'far' | 'farCompact' | 'tapToStart' | 'tapToStartCompact' | 'qualityAuto' | 'qualityChanged', string> = EN.menu.pauseValue
+export const QUALITY_TEXT: { mode: Record<'high' | 'medium' | 'low', string>; band: Record<'high' | 'medium' | 'low', string>; bandCompact: Record<'high' | 'medium' | 'low', string> } = { mode: EN.menu.qualityMode, band: EN.menu.qualityBand, bandCompact: EN.menu.qualityBandCompact }

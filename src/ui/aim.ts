@@ -5,7 +5,7 @@
 import { Color, drawLine, drawPoly, drawRect, vec2 } from 'littlejsengine'
 import { battleText } from '../content/battle.ts'
 import { TUNING } from '../sim/tuning.ts'
-import { battleFooter, battleListFooter, type PadSlot } from '../input/bindings.ts'
+import { battleFooter, battleListFooter, FOOTER_WORDS, type PadSlot } from '../input/bindings.ts'
 import type { PadFamily } from '../input/padLayouts.ts'
 import type { Part } from '../sim/battle.ts'
 import { holdShare as listShare } from '../sim/holdList.ts'
@@ -137,7 +137,7 @@ export function footer(p: { layout: Pick<AimLayout, 'k' | 'touch' | 'footer'>; f
   const L = p.layout, k = L.k, f = L.footer
   if (L.touch) return
   if (p.family) {
-    const its: [PadSlot, string][] = items ?? (list ? [['dpad', 'choose'], ['south', 'hold: do']] : [['lstick', 'target'], ['rstick', 'camera'], ['dpad', 'action / choice'], ['south', 'hold: do']])
+    const its: [PadSlot, string][] = items ?? (list ? [['dpad', FOOTER_WORDS.choose], ['south', FOOTER_WORDS.holdDo]] : [['lstick', FOOTER_WORDS.target], ['rstick', FOOTER_WORDS.camera], ['dpad', FOOTER_WORDS.actionChoice], ['south', FOOTER_WORDS.holdDo]])
     const lay = (z: number) => { const gs = 26 * k * z, ts = 15 * k * z, gap = 4 * k * z, sp = 12 * k * z, ws = its.map(([, t]) => gs + gap + measure(t, ts)); return { gs, ts, gap, sp, ws, total: ws.reduce((a, b) => a + b, 0) + sp * (its.length - 1) } }
     let q = lay(1); if (q.total > f.maxW) q = lay(Math.max(0.4, f.maxW / q.total * 0.98))
     let x = f.cx - q.total / 2

@@ -516,9 +516,521 @@ export default {
     "evening": "Evening",
     "night": "Night"
   },
+  "controls": {
+    "pad": {
+      "play": {
+        "l2": "Brake / slow down (analog)",
+        "l1": "Tap: show / hide this panel",
+        "share": "World map (also the touchpad press; hold Cross on a village with a dock there: travel)",
+        "dpad": "Zoom (up / down), lanterns (left), next music (right; hold: music off, press again: on); riding a train and looking around: up / down = previous / next view (zoom is off), left and right stay the lanterns and the music",
+        "lstick": "Steer (also picks the side when leaving a train)",
+        "r2": "Throttle / speed up (analog)",
+        "r1": "Logbook: {lcQuests}, {lcLog}, {lcAlmanac}, {lcPhotos} (Cross on a photo: see it big, Cross on Back returns, hold Cross on {deletePhoto} to delete it), {lcInventory}, {lcCrew} (Cross on the {captain}: your skills, Cross on a skill: its page, hold Cross on {addPoint} there; Cross on a hired hand: hold {letGoHand}), {lcPurse}, {lcShip}, {lcVillages} (hold Cross: fast travel; Square: waypoint on the village)",
+        "options": "Pause menu (its Controls tab: rumble 0 % = off)",
+        "north": "Minimap: near / mid / far / off",
+        "east": "Riding a train: hold 0.5 s to look around (hold again to go back); not used while sailing (closes the pause menu and the spyglass)",
+        "west": "Aim at a pirate: freezes time (only with one in sight within 120 m, or in a fight)",
+        "south": "Interact, hold: 1 s take aboard / bring home / salvage / dig; 2 s dock / get in line / train (a busy train: {catchUp}) / shout / leave a train you ride; Race: {mayor} > Race (hold Cross); pass every mark; hold Cross 1.2 s to quit",
+        "rstick": "Look around; R3: spyglass (time stands still: aim with the right stick, D-pad up / down zoom, Circle or R3 closes); looking around on a train: turn the view (R3: the spyglass from the boat and tug views, back to the view's start in trackside)"
+      },
+      "logbook": {
+        "l2": "Logbook open: brake is off",
+        "l1": "Logbook: previous tab",
+        "share": "Logbook open: not used",
+        "dpad": "Logbook: select (up / down; hold to repeat; a long Log or Almanac scrolls), previous / next tab (left / right)",
+        "lstick": "Logbook open: steering is off",
+        "r2": "Logbook open: throttle is off",
+        "r1": "Logbook: next tab ({tabs})",
+        "options": "Logbook: close and open the pause menu",
+        "north": "Logbook open: not used",
+        "east": "Logbook: close (an open Almanac entry or photo: back to the list)",
+        "west": "Logbook: on Villages, put the waypoint on the selected village (again: remove it; the Logbook closes)",
+        "south": "Logbook: choose (a quest: waypoint there, again: remove it; Log: open / close a fight; Almanac: open an entry / More; Photos: open a photo, then {photosBack}, or HOLD on {deletePhoto} to delete it; Inventory: HOLD on the lumber row to toss one load, on a supplies row to toss the lot; Villages: HOLD on a village with a dock to travel there, free; on one without, Cross puts the waypoint on it)",
+        "rstick": "Logbook open: camera is off"
+      },
+      "look": {
+        "l2": "Look around: brake is off",
+        "l1": "Look around: not used",
+        "share": "World map (also the touchpad press; look-around resumes after)",
+        "dpad": "Look around: previous / next view (up / down; left = lanterns and right = music keep working; Pavel 2026-11-23): from your boat, from the tug, trackside (a camera beside the track that follows the train)",
+        "lstick": "Look around: steering is off",
+        "r2": "Look around: throttle is off",
+        "r1": "Logbook (look-around resumes after)",
+        "options": "Pause menu (look-around resumes in the same view after)",
+        "north": "Look around: not used",
+        "east": "Look around: hold 0.5 s to go back",
+        "west": "Look around: not used",
+        "south": "Look around: not used (go back first to leave the train)",
+        "rstick": "Look around: turn the view (R3: the spyglass from the boat and tug views; trackside: back to the view's start)"
+      },
+      "battle": {
+        "l2": "Targeting: brake is off",
+        "l1": "Targeting: not used",
+        "share": "Targeting: not used",
+        "dpad": "Targeting: choose the action: up / down step {cannons}, {defense}, {interact}, {leave} (the last row; grayed ones are skipped); left / right on {cannons}, {defense} and {interact} change their choice ({roundShot} / {chainShot}; {brace} / {patch}; {hail} / {giveUp}; round and round); the same steps the rows of the {giveUp} question and the outcome panel",
+        "lstick": "Targeting: move between the target labels on the pirate ship (a push = one step)",
+        "r2": "Targeting: throttle is off (the world is frozen)",
+        "r1": "Targeting: not used",
+        "options": "Pause menu",
+        "north": "Targeting: not used",
+        "east": "Targeting: not used in the panel (after your action: skip the slow-motion shot / continue past the result; the scene after a fight: skip it)",
+        "west": "Targeting: not used (leave with the {leave} row)",
+        "south": "Targeting: HOLD to do the chosen row (the ring on it fills while you hold): an action, {leave} (the only way out of the panel), the {giveUp} / {fightOn} rows of the {giveUp} question, the {takeCargo} / {letGo} / {continue}; after your action: skip the slow-motion shot / continue past the result",
+        "rstick": "Targeting: turn the camera round the ships"
+      },
+      "glass": {
+        "l2": "Spyglass: brake is off (time stands still)",
+        "l1": "Spyglass: not used",
+        "share": "Spyglass: not used",
+        "dpad": "Spyglass: zoom in / out (up / down; on the retake choice, left / right pick a button)",
+        "lstick": "Spyglass: steering is off (time stands still)",
+        "r2": "Spyglass: throttle is off (time stands still)",
+        "r1": "Spyglass: not used",
+        "options": "Pause menu (the spyglass stays up after)",
+        "north": "Spyglass: not used",
+        "east": "Spyglass: close (on the retake choice: keep the old photo)",
+        "west": "Spyglass: not used",
+        "south": "Spyglass: not used; on the retake choice (a second photo of the same subject) it chooses {keepNew} / {keepOld}: one press",
+        "rstick": "Spyglass: aim (R3 closes it)"
+      },
+      "glassCamera": "Spyglass: take a photo of what is centered (a second photo of the same subject asks which to keep; a full roll of 30 free photos refuses)",
+      "cinematic": {
+        "l2": "Docking: brake is off",
+        "dpad": "Docking: controls are off",
+        "lstick": "Docking: steering is off",
+        "r2": "Docking: throttle is off",
+        "options": "Pause menu",
+        "east": "Skip the docking / coming alongside / catching up with a train / leaving scene",
+        "south": "Docking: controls are off"
+      },
+      "dock": {
+        "dpad": "Village list and train menu: select (up / down, hold to repeat; grayed rows are skipped; a long list scrolls); sail logo screen: up / down select, left / right change {emblem} / {color}; {store} screen: left / right on {buy} change how many",
+        "lstick": "Docked: steering is off (hold Cross on {setSail} in the village list to leave; touchpad or Share: world map)",
+        "r1": "Logbook (the village or train menu comes back when it closes)",
+        "options": "Pause menu",
+        "east": "Village list and train menu: nothing (hold Cross on {back} to go up a level, on {setSail} / {undock} to leave; the sail logo screen too)",
+        "south": "Village list and train menu: HOLD to choose the selected row (the ring on it fills; on the {inn} {hireCrew} screen it hires the villager on the row; on the {store} screen it buys, sells or sells back); sail logo screen: Cross steps {emblem} / {color} forward at once, HOLD it on {back} to return"
+      },
+      "talk": {
+        "dpad": "Conversation: select a reply (up / down; when there are several)",
+        "lstick": "Conversation: steering is off",
+        "r1": "Logbook (the conversation comes back when it closes)",
+        "options": "Pause menu",
+        "east": "Conversation: show all the text at once (never skips a line or your reply)",
+        "south": "Conversation: finish the line, next line, then reply (several replies: HOLD it on the selected one while the ring fills)"
+      }
+    },
+    "padNames": {
+      "playstation": {
+        "l1": "L1",
+        "l2": "L2",
+        "r1": "R1",
+        "r2": "R2",
+        "lstick": "Left stick",
+        "rstick": "Right stick",
+        "dpad": "D-pad",
+        "south": "Cross",
+        "east": "Circle",
+        "west": "Square",
+        "north": "Triangle",
+        "share": "Share",
+        "options": "Options"
+      },
+      "xbox": {
+        "l1": "LB",
+        "l2": "LT",
+        "r1": "RB",
+        "r2": "RT",
+        "lstick": "Left stick",
+        "rstick": "Right stick",
+        "dpad": "D-pad",
+        "south": "A",
+        "east": "B",
+        "west": "X",
+        "north": "Y",
+        "share": "View",
+        "options": "Menu"
+      },
+      "nintendo": {
+        "l1": "L",
+        "l2": "ZL",
+        "r1": "R",
+        "r2": "ZR",
+        "lstick": "Left stick",
+        "rstick": "Right stick",
+        "dpad": "D-pad",
+        "south": "B",
+        "east": "A",
+        "west": "Y",
+        "north": "X",
+        "share": "Minus",
+        "options": "Plus"
+      }
+    },
+    "stickClick": {
+      "playstation": "R3",
+      "xbox": "RS",
+      "nintendo": "R stick"
+    },
+    "words": {
+      "tab": "tab",
+      "select": "select",
+      "change": "change",
+      "selectChange": "select / change",
+      "choose": "choose",
+      "activate": "activate",
+      "resume": "resume",
+      "cancel": "cancel",
+      "back": "back",
+      "close": "close",
+      "pause": "pause",
+      "click": "click",
+      "soon": " (soon)"
+    },
+    "keyFooter": {
+      "glass": {
+        "aim": {
+          "keys": "arrows / W A S D / drag",
+          "label": "aim"
+        },
+        "zoom": {
+          "keys": "- / = / wheel",
+          "label": "zoom"
+        },
+        "photo": {
+          "keys": "F",
+          "label": "photo"
+        },
+        "close": {
+          "keys": "Y / Esc / Backspace"
+        },
+        "pause": {
+          "keys": "P"
+        }
+      },
+      "battle": {
+        "target": {
+          "keys": "W A S D",
+          "label": "target label"
+        },
+        "action": {
+          "keys": "Up / Down",
+          "label": "action"
+        },
+        "choice": {
+          "keys": "Left / Right",
+          "label": "change the choice"
+        },
+        "doIt": {
+          "keys": "Hold Enter / Space",
+          "label": "do it"
+        },
+        "mouse": {
+          "keys": "Mouse",
+          "label": "click a label or row, hold a row to do it"
+        },
+        "pause": {
+          "keys": "P"
+        }
+      },
+      "battleList": {
+        "choose": {
+          "keys": "Up / Down",
+          "label": "choose"
+        },
+        "doIt": {
+          "keys": "Hold Enter / Space",
+          "label": "do it"
+        },
+        "mouse": {
+          "keys": "Mouse",
+          "label": "click a row, hold it to do it"
+        },
+        "pause": {
+          "keys": "P"
+        }
+      },
+      "title": {
+        "select": {
+          "keys": "Up / Down"
+        },
+        "change": {
+          "keys": "Left / Right"
+        },
+        "choose": {
+          "keys": "Enter"
+        },
+        "cancel": {
+          "keys": "Esc"
+        }
+      },
+      "talk": {
+        "next": {
+          "keys": "Enter / Space / E"
+        },
+        "showAll": {
+          "keys": "Backspace"
+        },
+        "click": {
+          "keys": "Mouse"
+        },
+        "pause": {
+          "keys": "P / Esc"
+        }
+      },
+      "cinematic": {
+        "skip": {
+          "keys": "Backspace",
+          "label": "skip the scene"
+        },
+        "pause": {
+          "keys": "P / Esc"
+        }
+      },
+      "dock": {
+        "select": {
+          "keys": "Up / Down (W / S)"
+        },
+        "choose": {
+          "keys": "Enter / Space"
+        },
+        "goUndock": {
+          "keys": "Backspace / Esc",
+          "label": "go to {undock}"
+        },
+        "click": {
+          "keys": "Mouse"
+        },
+        "pause": {
+          "keys": "P"
+        }
+      },
+      "list": {
+        "select": {
+          "keys": "Up / Down (W / S)"
+        },
+        "change": {
+          "keys": "Left / Right (A / D)"
+        },
+        "chooseHold": {
+          "keys": "Hold Enter / Space"
+        },
+        "choosePress": {
+          "keys": "Enter / Space"
+        },
+        "back": {
+          "keys": "Backspace / Esc"
+        },
+        "holdRow": {
+          "keys": "Mouse",
+          "label": "hold a row"
+        },
+        "click": {
+          "keys": "Mouse"
+        },
+        "pause": {
+          "keys": "P"
+        }
+      },
+      "quests": {
+        "select": {
+          "keys": "Up / Down"
+        },
+        "arrows": {
+          "keys": "Arrows"
+        },
+        "tab": {
+          "keys": "Left / Right / Tab"
+        },
+        "tabOnly": {
+          "keys": "Tab"
+        },
+        "choose": {
+          "keys": "Enter"
+        },
+        "waypoint": {
+          "keys": "X"
+        },
+        "closeBack": {
+          "keys": "Q / Esc",
+          "label": "close / back"
+        }
+      },
+      "menu": {
+        "tab": {
+          "keys": "Q / E (Tab)"
+        },
+        "select": {
+          "keys": "Up / Down (W / S)"
+        },
+        "change": {
+          "keys": "Left / Right (A / D)"
+        },
+        "activate": {
+          "keys": "Enter / Space"
+        },
+        "click": {
+          "keys": "Mouse"
+        },
+        "resume": {
+          "keys": "P / Esc",
+          "label": "resume (Esc first cancels a Reset)"
+        }
+      },
+      "retake": {
+        "select": {
+          "keys": "Left / Right"
+        },
+        "choose": {
+          "keys": "Enter"
+        },
+        "back": {
+          "keys": "Esc"
+        }
+      }
+    },
+    "questsHold": "hold: {hold}",
+    "padFooter": {
+      "target": "target",
+      "skip": "skip",
+      "holdDo": "hold: do",
+      "camera": "camera",
+      "actionChoice": "action / choice"
+    },
+    "map": {
+      "pad": {
+        "close": {
+          "keys": "Circle / touchpad / Share",
+          "label": "close"
+        },
+        "cursor": {
+          "keys": "left stick",
+          "label": "move cursor"
+        },
+        "pan": {
+          "keys": "right stick",
+          "label": "pan"
+        },
+        "zoom": {
+          "keys": "D-pad up / down",
+          "label": "zoom"
+        },
+        "waypoint": {
+          "keys": "Cross",
+          "label": "waypoint here (again: remove); hold on a village: travel"
+        },
+        "clear": {
+          "keys": "Square",
+          "label": "clear waypoint"
+        },
+        "legend": {
+          "keys": "Triangle",
+          "label": "legend (show / hide)"
+        }
+      },
+      "keys": {
+        "close": {
+          "keys": "M / Esc / Backspace",
+          "label": "close"
+        },
+        "cursor": {
+          "keys": "W A S D",
+          "label": "move cursor (or click)"
+        },
+        "pan": {
+          "keys": "arrows",
+          "label": "pan"
+        },
+        "zoom": {
+          "keys": "- / =",
+          "label": "zoom"
+        },
+        "waypoint": {
+          "keys": "Enter / Space",
+          "label": "waypoint here (again: remove); hold on a village: travel"
+        },
+        "clear": {
+          "keys": "Delete / X",
+          "label": "clear waypoint"
+        },
+        "legend": {
+          "keys": "L",
+          "label": "legend (show / hide)"
+        }
+      },
+      "touch": {
+        "line1": "one finger: pan   two fingers: zoom   X: close   Legend: show / hide what the marks mean",
+        "line2": "tap: move cursor   WP button (or tap the cursor again): waypoint, again to remove   hold WP or a finger on a village with a dock: travel"
+      },
+      "legendNext": "{button}: next part, then hide",
+      "legendButton": "Legend button",
+      "legendKey": "L"
+    },
+    "keyboard": {
+      "steer": "Steer",
+      "speedUp": "Speed up (Up or W)",
+      "brake": "Brake (Down, S or Space)",
+      "zoom": "Zoom the camera",
+      "drag": "Drag: turn the camera",
+      "cameraBack": "Camera back behind the ship",
+      "list": "Show / hide this list",
+      "pause": "Pause menu (also Esc)",
+      "map": "World map",
+      "music": "Next music piece",
+      "speaker": "Click the speaker: music off / on",
+      "minimapNorth": "Minimap: north up / heading up",
+      "lanterns": "Ship lanterns: auto / on / off",
+      "minimapRange": "Minimap: near / mid / far / off",
+      "logbook": "Logbook (quests and more)",
+      "interact": "Interact (also Enter, or hold)",
+      "trainLook": "On a train: hold to look around",
+      "aim": "Aim at a pirate in sight",
+      "spyglass": "Spyglass"
+    },
+    "spyglassCamera": "{label} (F there: photo)",
+    "touch": {
+      "throttle": "Throttle: slide up (stays)",
+      "brake": "Brake: below the line",
+      "togglePause": "Pause menu",
+      "openMap": "Map",
+      "openQuests": "Logbook",
+      "openAim": "Aim",
+      "openGlass": "Spyglass",
+      "cycleMinimap": "Minimap range",
+      "interact": "Interact: tap or hold",
+      "look": "View: look around",
+      "toggleControls": "Help"
+    },
+    "gestures": {
+      "steer": "Drag here: steer",
+      "look": "Drag elsewhere: camera",
+      "pinch": "Two fingers: zoom"
+    },
+    "touchButtons": {
+      "map": "Map",
+      "legend": "Legend",
+      "book": "Book",
+      "waypoint": "WP",
+      "aim": "Aim",
+      "skip": "Skip",
+      "go": "Go",
+      "brake": "Brake",
+      "tilt": "Tilt",
+      "aboard": "Aboard"
+    },
+    "buttons": {
+      "logbookTouch": "LOGBOOK",
+      "logbookKey": "Q",
+      "spyglassKey": "Y"
+    }
+  },
   "dock": {
     "dock": {
       "hold": "Hold to dock at {village}",
+      "slowLand": "Slow down to bring them home",
+      "slowBoard": "Slow down to take them aboard",
+      "holdLand": "Bring home ({count})",
+      "holdBoard": "Take aboard",
       "tooFast": "Slow down to dock",
       "noPath": "No clear way to the dock from here: sail out in front of the harbor",
       "noPathClose": "Too close to the dock to turn: sail clear into open desert first",
@@ -576,6 +1088,10 @@ export default {
       "status": "Newest first",
       "statusEmpty": "What you change in the world is listed here",
       "empty": "Nothing has happened yet"
+    },
+    "toast": {
+      "home": "Traveler is home: {village} {n}/{of}",
+      "restored": "{village} is whole again: trading resumes"
     }
   },
   "finds": {
@@ -678,13 +1194,15 @@ export default {
     "logo": {
       "row": "Change your sail logo",
       "title": "Your sail logo",
-      "icon": "Emblem: {icon}",
-      "colour": "Color: {colour}",
+      "iconLabel": "Emblem",
+      "colourLabel": "Color",
+      "icon": "{iconLabel}: {icon}",
+      "colour": "{colourLabel}: {colour}",
       "descIcon": "Step to another emblem, one that no village flies.",
       "descColour": "Step to another color, one that no village flies.",
       "status": "Your logo flies on your sails",
-      "statusIcon": "Emblem: {icon}",
-      "statusColour": "Color: {colour}",
+      "statusIcon": "{iconLabel}: {icon}",
+      "statusColour": "{colourLabel}: {colour}",
       "statusRule": "Village emblems and colors are taken"
     },
     "iconNames": {
@@ -757,6 +1275,22 @@ export default {
     "flats": "Sand flats",
     "badlands": "Badlands",
     "green": "Green land"
+  },
+  "mapScreen": {
+    "stats": {
+      "wide": "{pct}% explored   villages found {found} / {n}",
+      "explored": "{pct}% explored",
+      "villages": "villages {found} / {n}",
+      "short": "{pct}% · {found}/{n} villages"
+    },
+    "readout": {
+      "atShip": "at the ship",
+      "fromShip": "{distance} {direction} of the ship",
+      "nearVillage": "near {village}, {distance}",
+      "waypoint": "waypoint {distance} {direction} of the cursor"
+    },
+    "waypointHint": "Waypoint {distance} {direction}",
+    "legendPage": "{title} ({page} of {pages})"
   },
   "marinas": {
     "names": [
@@ -874,7 +1408,85 @@ export default {
       "scene": "not right now",
       "empty": "No villages found yet"
     },
-    "holdMark": "(hold)"
+    "holdMark": "(hold)",
+    "pauseRow": {
+      "resume": "Resume",
+      "worldMap": "World map",
+      "exit": "Exit to main menu",
+      "allSound": "All sound",
+      "musicOn": "Music on",
+      "sound": "Sound",
+      "music": "Music",
+      "musicEngine": "Music engine",
+      "musicAll": "All pieces",
+      "strength": "Rumble",
+      "invert": "Invert vertical look",
+      "lanterns": "Ship lanterns",
+      "minimap": "Minimap",
+      "minimapNorth": "Minimap north up",
+      "compass": "Compass strip",
+      "ao": "Ambient occlusion",
+      "quality": "Quality",
+      "controlsView": "Controls shown",
+      "controllerView": "Controller shown",
+      "tilt": "Tilt steering",
+      "fullscreen": "Fullscreen"
+    },
+    "pauseRowCompact": {
+      "resume": "Resume",
+      "worldMap": "Map",
+      "exit": "Main menu",
+      "allSound": "All sound",
+      "musicOn": "Music on",
+      "sound": "Sound",
+      "music": "Music",
+      "musicEngine": "Music engine",
+      "musicAll": "All",
+      "strength": "Rumble",
+      "invert": "Invert look",
+      "lanterns": "Lanterns",
+      "minimap": "Minimap",
+      "minimapNorth": "North up",
+      "compass": "Compass",
+      "ao": "Occlusion",
+      "quality": "Quality",
+      "controlsView": "Shown",
+      "controllerView": "Controller",
+      "tilt": "Tilt",
+      "fullscreen": "Fullscreen"
+    },
+    "pauseValue": {
+      "on": "On",
+      "off": "Off",
+      "auto": "Auto",
+      "live": "Live",
+      "recorded": "Recorded",
+      "near": "Near (150 m)",
+      "nearCompact": "Near",
+      "mid": "Mid (300 m)",
+      "midCompact": "Mid",
+      "far": "Far (600 m)",
+      "farCompact": "Far",
+      "tapToStart": " (click or tap to start)",
+      "tapToStartCompact": " (tap)",
+      "qualityAuto": "Auto ({band})",
+      "qualityChanged": "Quality: {value}"
+    },
+    "qualityMode": {
+      "high": "High",
+      "medium": "Medium",
+      "low": "Low"
+    },
+    "qualityBand": {
+      "high": "high",
+      "medium": "medium",
+      "low": "low"
+    },
+    "qualityBandCompact": {
+      "high": "high",
+      "medium": "med",
+      "low": "low"
+    }
   },
   "money": {
     "coins": "+{kept} {coin}",
@@ -936,9 +1548,12 @@ export default {
     "hintSkip": "skip",
     "hintKeys": "Enter: next    Backspace: skip",
     "skip": "SKIP",
-    "tapNext": "tap to go on"
+    "tapNext": "tap to go on",
+    "villagesTwo": "{first} and {second}",
+    "villagesMany": "{first}, {second} and elsewhere"
   },
   "people": {
+    "travelerFallback": "A traveler",
     "femaleNames": [
       "Mary",
       "Patricia",
@@ -1313,7 +1928,8 @@ export default {
       "respecTouchNote": "Works for free, will be fixed eventually · {note}",
       "respecNone": "No points spent",
       "holdRespec": "respec",
-      "hireRow": "Hire crew ({n})",
+      "hireRowName": "Hire crew",
+      "hireRow": "{hireRowName} ({n})",
       "descHireRow": "Villagers who would sail with you. A hand takes a cut of every income.",
       "hireLabel": "{name} · {trait}",
       "hireNote": "{skills} · {cut} %",
@@ -1469,6 +2085,47 @@ export default {
     "left": "Tree felled: no room aboard, the log stays on the sand",
     "leftMany": "{gain} trees felled: no room aboard, the logs stay on the sand"
   },
+  "toasts": {
+    "toast": {
+      "tooFastBehind": "Too fast: they stayed behind",
+      "tooFastAboard": "Too fast: they stayed aboard",
+      "tiltDenied": "Tilt: permission denied",
+      "tiltNoSensor": "Tilt: no sensor in this browser",
+      "tiltNoMotion": "Tilt: the phone sends no motion data",
+      "resetDone": "Everything reset",
+      "resetFailed": "Reset for now, but a saved copy could not be removed",
+      "musicNow": "Music: {title} ({composer})",
+      "musicAllOff": "Every piece is switched off (pause menu: Sound)",
+      "musicWaiting": "Music starts with the first click, tap or key",
+      "musicIsOff": "Music is off (pause menu: Music)",
+      "musicOff": "Music off (press D-pad right to turn it back on)",
+      "musicOn": "Music on",
+      "minimapNorth": "Minimap: north up",
+      "minimapHeading": "Minimap: heading up",
+      "minimapRange": "Minimap: {mode}",
+      "lanterns": "Lanterns: {mode}",
+      "portrait": "Turn the phone sideways",
+      "mapLater": "The map opens once this is over",
+      "soundStart": "Sound: click, tap or press a key to start",
+      "waypointReached": "Waypoint reached",
+      "waypointRemoved": "Waypoint removed",
+      "waypointMoved": "Waypoint moved",
+      "waypointSet": "Waypoint set",
+      "waypointCleared": "Waypoint cleared",
+      "arrived": "Arrived at {village}"
+    },
+    "minimapMode": {
+      "near": "near",
+      "mid": "mid",
+      "far": "far",
+      "off": "off"
+    },
+    "lanternMode": {
+      "auto": "auto",
+      "on": "on",
+      "off": "off"
+    }
+  },
   "trade": {
     "row": "Store",
     "descRow": "Buy supplies here, sell them at another village for more.",
@@ -1511,6 +2168,7 @@ export default {
     "captionApproach": "Coming alongside {train}",
     "captionUndock": "Leaving {train}",
     "aborted": "The train pulled away",
+    "catchWord": "catch up",
     "catchHold": "The train is busy: hold to catch up",
     "catchTap": "Hold to catch up",
     "captionCatch": "Catching up with {train}",
@@ -1685,6 +2343,7 @@ export default {
     "ownHome": "{who} made it home to {village} on their own, and left you a reward. +{n}",
     "ownHomeMany": "{who} made it home to {village} on their own, and left you a reward. +{n}",
     "stepOff": "{who} will find their own way home from {village}.",
+    "namesJoin": "{list} and {last}",
     "stepOffMany": "{who} will find their own way home from {village}.",
     "timberThanks": "Lumber! Everyone to the wall: {village} has a new dock!",
     "timberReward": "Here is {n} for the lumber.",
@@ -1694,5 +2353,23 @@ export default {
     "askReply": "I will.",
     "newsReply": "Thank you.",
     "newsIntro": "News of {village}:"
+  },
+  "villageNames": {
+    "names": [
+      "Sandhaven",
+      "Dry Wells",
+      "Ember Quay",
+      "Saltwick",
+      "Mirage Landing",
+      "Duneport",
+      "Cinder Cove",
+      "Wyrm's Rest",
+      "Hollow Anchor",
+      "Rusthaven",
+      "Gale's End",
+      "Sunken Keel",
+      "Palm Reach",
+      "Whisper Dock"
+    ]
   }
 }

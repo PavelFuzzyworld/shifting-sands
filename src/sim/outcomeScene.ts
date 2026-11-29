@@ -6,7 +6,7 @@
 import { TUNING } from './tuning.ts'
 /** How a finished fight's outcome screen closes: one button (Continue), or Take their cargo / Let them go. */
 export type Ending = 'continue' | 'loot'
-import { outcomeText } from '../content/outcome.ts'
+import { joinVillages, outcomeText } from '../content/outcome.ts'
 
 export interface OutBeat { text: string; sub?: string }
 export interface OutScene {
@@ -111,7 +111,7 @@ export interface LossInfo { /** Q750: coins a ship of the pirate line took (the 
 
 /** The beats of a loss: over the black the sinking, the cargo (only with cargo or a fine) and (Q608: only with travellers aboard) the scattering, then at the village (the wake, where everyone is). The beats over the black are `dark` (`lossDarkBeats`). */
 export function lossBeats(i: LossInfo): OutBeat[] {
-  const villages = i.at.length > 2 ? `${i.at[0]}, ${i.at[1]} and elsewhere` : i.at.join(' and ')
+  const villages = joinVillages(i.at)
   const summary: OutBeat = alone(i)
     ? { text: outcomeText('nobodyAboard') }
     : { text: i.pickedUp ? outcomeText('foundSome', { n: i.pickedUp, villages }) : outcomeText('foundNone'), sub: i.lost ? outcomeText('lostSome', { m: i.lost }) : outcomeText('lostNone') }

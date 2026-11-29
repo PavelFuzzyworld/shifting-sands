@@ -2,6 +2,7 @@
 // REMOVE_R m of the existing one (or the clear action) removes it; sailing within ARRIVE_R m clears it with a toast. Saved per world seed (src/mapStore.ts). It is shown in the world as a light
 // column (src/sim/highlights.ts + src/render/highlights.ts), on the minimap and the map as a marker, and as a HUD line ("Waypoint 420 m NE"). Pure: no engine, no DOM.
 import { TUNING } from './tuning.ts'
+import { waypointHintText } from '../content/mapScreen.ts'
 
 /** `quest` (Q353): set from the Quests menu, the quest step it points at (`questKey`, src/sim/quests.ts); the game clears the waypoint when that step is done. */
 export interface Waypoint { x: number; z: number; quest?: string }
@@ -41,7 +42,7 @@ export function formatDistance(m: number): string {
 }
 
 /** The HUD line: `Waypoint 420 m NE`, from the ship's position. */
-export const waypointHint = (w: Waypoint, x: number, z: number): string => `Waypoint ${formatDistance(Math.hypot(w.x - x, w.z - z))} ${compass8(w.x - x, w.z - z)}`
+export const waypointHint = (w: Waypoint, x: number, z: number): string => waypointHintText(formatDistance(Math.hypot(w.x - x, w.z - z)), compass8(w.x - x, w.z - z))
 
 /** The saved waypoint (a per-seed entry; no entry = none set). */
 export const waypointKey = (seed: number): string => `shifting-sands:waypoint:v1:seed${seed}`

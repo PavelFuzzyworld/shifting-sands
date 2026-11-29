@@ -1,7 +1,8 @@
 # The words of the scene after a fight with pirates (the big captions over the screen), and of waking up after losing your ship or falling into a rift.
 # Each one is a short caption; a line ending in "Sub" is the smaller line under the caption before it.
 # Filled in by the game: {n} and {m} = numbers (lumber, coins or people), {village} = a village's name, {villages} = one or more village names,
-# {coin} = the coin picture, {d} = how much the hull was patched, {a} → {b} = the hull's strength before and after.
+# {coin} = the coin picture, {d} = how much the hull was patched, {a} → {b} = the hull's strength before and after,
+# {first} and {second} = two village names (villagesTwo, villagesMany: how {villages} is written).
 #
 # Words between asterisks (*like this*) are Claude's placeholders: remove the asterisks when you rewrite them. The game never shows an asterisk.
 # Keep the quotes around the short lines ("*Villages*" becomes "Villages"): without them some lines break or are cut short (a line starting
@@ -48,3 +49,7 @@ hintSkip: "skip"
 hintKeys: "Enter: next    Backspace: skip" # on a computer: the keys, with the spaces between them
 skip: "SKIP" # the touch button
 tapNext: "tap to go on" # on a phone
+
+# The summary of a loss names where the people you picked up wait: {first} and {second} are village names. Two villages: villagesTwo; more than two: the first two, then villagesMany.
+villagesTwo: "*{first} and {second}*"
+villagesMany: "*{first}, {second} and elsewhere*"

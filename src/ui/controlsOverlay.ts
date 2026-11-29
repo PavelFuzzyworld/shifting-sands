@@ -3,7 +3,7 @@
 // "soon"; a control that is being pressed lights up. Keyboard play gets a compact key list instead.
 // Drawing: CC BY 4.0 by xUMR (see padLayouts.ts); glyphs: Kenney Input Prompts (CC0).
 import { Color, drawCircle, drawLine, drawRect, drawTextScreen, drawTile, fontDefault, mainCanvasSize, mainContext, textureInfos, tile, vec2 } from 'littlejsengine'
-import { KEY_CONTROLS, keyControls, KEY_DEBUG_CONTROLS, PAD_BATTLE_CONTROLS, PAD_CINEMATIC_CONTROLS, PAD_CONTROLS, PAD_DEBUG_CONTROLS, PAD_DOCK_CONTROLS, padGlassControls, PAD_LOOK_CONTROLS, PAD_QUESTS_CONTROLS, PAD_TALK_CONTROLS, padButtonName, type PadSlot } from '../input/bindings.ts'
+import { KEY_CONTROLS, keyControls, KEY_DEBUG_CONTROLS, PAD_BATTLE_CONTROLS, PAD_CINEMATIC_CONTROLS, PAD_CONTROLS, PAD_DEBUG_CONTROLS, PAD_DOCK_CONTROLS, padGlassControls, PAD_LOOK_CONTROLS, PAD_QUESTS_CONTROLS, PAD_TALK_CONTROLS, padButtonName, FOOTER_WORDS, type PadSlot } from '../input/bindings.ts'
 import { PANEL_LABEL } from '../content/menu.ts'
 import { PAD_LAYOUTS, type PadFamily, type PadLayout } from '../input/padLayouts.ts'
 import { dpadGlyphId, glyphTexture, padGlyphId, type DpadDir } from './glyphs.ts'
@@ -57,7 +57,7 @@ function wrapWords(text: string, size: number, room: number): string[] {
 /** Q606 (Pavel 2026-11-22: "make some of the callouts multi-line instead of making the whole panel wider"): one side's callouts inside the menu's box. Each label wraps to as many lines as it needs in the room beside the drawing; the text size is the largest (from `fs` down to 10 px) at which the whole column fits the box's height, and each callout gets the height of its own lines. */
 function boxCallouts(list: { c: { slot: PadSlot; label: string; works: boolean }; x: number; y: number }[], side: boolean, family: PadFamily, box: PanelBox, left: number, artW: number, labelH: number, fs: number, edgeL: number, edgeR: number): void {
   const tx = side ? left - 10 : left + artW + 10, top = box.y + labelH + 10, span = box.h - labelH - 18
-  const items = list.map((r) => { const id = padGlyphId(family, r.c.slot), hasGlyph = glyphTexture(id) >= 0; return { r, id, hasGlyph, text: `${hasGlyph ? '' : `${padButtonName(r.c.slot, family)}: `}${r.c.label}${r.c.works ? '' : ' (soon)'}` } })
+  const items = list.map((r) => { const id = padGlyphId(family, r.c.slot), hasGlyph = glyphTexture(id) >= 0; return { r, id, hasGlyph, text: `${hasGlyph ? '' : `${padButtonName(r.c.slot, family)}: `}${r.c.label}${r.c.works ? '' : FOOTER_WORDS.soon}` } })
   let f = fs, laid: { lines: string[]; h: number }[] = []
   for (; ; f -= 1) {
     const gs = f * 1.5, edge = 6 + gs + 5, room = (side ? tx - edgeL : edgeR - tx) - edge
@@ -121,7 +121,7 @@ function drawPad(family: PadFamily, pressed: (slot: PadSlot) => boolean, dpadDir
       drawLine(vec2(r.x, r.y), vec2(tx, ty), 2, new Color(1, 1, 1, 0.4 * a), vec2(), 0, false, true)
       // The button's own glyph (the same picture as on the controller drawing) sits between the leader line's end and the text, as tall as the text is wide-spaced; the text shrinks to the room that is left. No glyph texture: the button's name in text instead.
       const id = padGlyphId(family, r.c.slot), hasGlyph = glyphTexture(id) >= 0, gs = hasGlyph ? fs * 1.6 : 0, edge = 6 + (hasGlyph ? gs + 5 : 0)
-      const text = `${hasGlyph ? '' : `${padButtonName(r.c.slot, family)}: `}${r.c.label}${r.c.works ? '' : ' (soon)'}`, room = (side ? tx - edgeL : edgeR - tx) - edge // (each label shrinks to fit between the glyph and the screen edge, never under 11 px)
+      const text = `${hasGlyph ? '' : `${padButtonName(r.c.slot, family)}: `}${r.c.label}${r.c.works ? '' : FOOTER_WORDS.soon}`, room = (side ? tx - edgeL : edgeR - tx) - edge // (each label shrinks to fit between the glyph and the screen edge, never under 11 px)
       if (hasGlyph) glyph(id, tx + (side ? -(6 + gs / 2) : 6 + gs / 2), ty, gs, a)
       drawTextScreen(text, vec2(tx + (side ? -edge : edge), ty), fitLabel(text, fs, room), new Color(1, 1, 1, a), 3, BLACK, side ? 'right' : 'left')
     })
@@ -156,7 +156,7 @@ function drawKeys(W: number, H: number, debug: boolean, label = true, box?: Pane
     const col = Math.floor(i / per), row = i % per
     const a = k.works ? 1 : 0.4, y = top + row * step + step / 2, gx = cx - colW + col * colW + 24 * s
     k.glyphs.forEach((g, j) => glyph(g, gx + j * 36 * s, y, 32 * s, a))
-    const text = k.label + (k.works ? '' : ' (soon)'), tx = gx + 3 * 36 * s + 4, room = cx - colW + (col + 1) * colW - 8 * s - tx // Q743: a label never runs into the next column: it shrinks to fit its own
+    const text = k.label + (k.works ? '' : FOOTER_WORDS.soon), tx = gx + 3 * 36 * s + 4, room = cx - colW + (col + 1) * colW - 8 * s - tx // Q743: a label never runs into the next column: it shrinks to fit its own
     drawTextScreen(text, vec2(tx, y), fitLabel(text, 18 * s, room), new Color(1, 1, 1, a), 3, BLACK, 'left')
   })
 }
@@ -167,7 +167,7 @@ function drawKeysInBox(list: typeof KEY_CONTROLS, per: number, debug: boolean, l
   const step = (box.h - 12 - (label ? head + 6 : 0)) / per, gs = Math.min(30, step * 0.75)
   const colW = (box.w - 24) / 2, top = box.y + 6 + (label ? head + 6 : 0)
   if (label) bigLabel(debug ? PANEL_LABEL.debugKeys : PANEL_LABEL.regular, cx, box.y + 6 + head / 2, head, debug)
-  const at = list.map((k, i) => { const col = Math.floor(i / per), gx = box.x + 12 + col * colW + gs / 2, tx = gx + 3 * (gs + 2) - gs / 2 + 4; return { k, col, row: i % per, gx, tx, room: box.x + 12 + (col + 1) * colW - 10 - tx, text: k.label + (k.works ? '' : ' (soon)') } })
+  const at = list.map((k, i) => { const col = Math.floor(i / per), gx = box.x + 12 + col * colW + gs / 2, tx = gx + 3 * (gs + 2) - gs / 2 + 4; return { k, col, row: i % per, gx, tx, room: box.x + 12 + (col + 1) * colW - 10 - tx, text: k.label + (k.works ? '' : FOOTER_WORDS.soon) } })
   // one text size for the whole list: the largest (24 px down to 9) at which every label fits its row, wrapped onto as many lines as the row holds
   let f = Math.max(9, Math.min(24, step * 0.6)), wrapped: string[][] = []
   for (; ; f -= 0.5) { wrapped = at.map((a) => wrapWords(a.text, f, a.room)); if (f <= 9 || wrapped.every((w) => w.length * f * 1.1 <= step * 0.98)) break }

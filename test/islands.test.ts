@@ -1,4 +1,5 @@
 import { strandedSites } from '../src/sim/stranded.ts'
+import { VILLAGE_NAMES } from '../src/content/villageNames.ts'
 import { readdirSync } from 'node:fs'
 import { afterEach, describe, expect, it } from 'vitest'
 import { biomeWeightsAt } from '../src/sim/biomes.ts'
@@ -72,7 +73,9 @@ describe('islands: placement', () => {
   it('runs after the villages: the seed-1 village list is unchanged', () => {
     const pts = placeVillages(1).map((p) => [Math.round(p.cx), Math.round(p.cz)])
     expect(pts).toEqual([[0, 300], [-40, -192], [-526, -189], [480, 346], [533, -101]])
-    expect(getWorld(1).villages.map((v) => v.name)).toEqual(['Ember Quay', 'Saltwick', "Gale's End", 'Hollow Anchor', 'Sunken Keel'])
+    const names = getWorld(1).villages.map((v) => v.name)
+    expect(names).toEqual([2, 3, 10, 8, 11].map((i) => VILLAGE_NAMES[i])) // (the same places in the list as before; the names themselves are Pavel's, in villageNames.yaml)
+    expect(VILLAGE_NAMES.length).toBeGreaterThanOrEqual(TUNING.world.villageCountMax) // (a world never makes more villages than there are names)
     expect(getWorld(1).islands).toBe(getIslands(1))
   })
 })

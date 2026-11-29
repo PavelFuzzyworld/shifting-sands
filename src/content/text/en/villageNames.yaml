@@ -1,0 +1,25 @@
+# The names of the villages on the sand (written on the map, in the village list and in every message that names a village).
+# WARNING: CHANGING THE LENGTH OF THIS LIST (adding or removing a name) CHANGES THE NAMES OF THE VILLAGES OF EVERY WORLD, saved games included: the shuffle depends on how many names there are.
+# Renaming an entry (same place in the list) only changes that one name. The list must have at least as many names as the most villages a world makes (a test checks).
+# Each world takes its own shuffle of this list, one name per village, so the list must stay at least as long as the biggest world (14 names now: keep it that long or longer).
+# Keep each name short (it is written under a village on the map and in a row of the list).
+#
+# Words between asterisks (*like this*) are Claude's placeholders: remove the asterisks when you rewrite them. The game never shows an asterisk.
+# Keep the quotes around the lines ("*Villages*" becomes "Villages"): without them some lines break or are cut short (a line starting
+# with *, { or [, a colon followed by a space, a # after a space).
+
+names:
+  - "*Sandhaven*"
+  - "*Dry Wells*"
+  - "*Ember Quay*"
+  - "*Saltwick*"
+  - "*Mirage Landing*"
+  - "*Duneport*"
+  - "*Cinder Cove*"
+  - "*Wyrm's Rest*"
+  - "*Hollow Anchor*"
+  - "*Rusthaven*"
+  - "*Gale's End*"
+  - "*Sunken Keel*"
+  - "*Palm Reach*"
+  - "*Whisper Dock*"

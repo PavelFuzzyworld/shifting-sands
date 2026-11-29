@@ -3,6 +3,7 @@
 // shadowRange etc. stay live. Every further level applies one more step ON TOP of the previous ones (cumulative); a step sets an ABSOLUTE target. The render layer reads CAPS
 // (a mutable object like TUNING: main.ts copies capsFor(level) into it) and takes the smaller of its own TUNING value and the cap (effectiveCaps below is the same min, pure).
 import { TUNING } from './tuning.ts'
+import { PAUSE_VALUE_TEXT, QUALITY_TEXT } from '../content/menu.ts'
 
 export type QualityMode = 'auto' | 'high' | 'medium' | 'low'
 
@@ -120,9 +121,8 @@ export function stepQualityMode(m: QualityMode, step: number): QualityMode {
 }
 /** The word for a level in the menu and HUD: 0 = high (nothing lowered), 1..PRESET_LEVEL.medium = medium, above = low. */
 export const levelBand = (level: number): 'high' | 'medium' | 'low' => (level <= 0 ? 'high' : level <= PRESET_LEVEL.medium ? 'medium' : 'low')
-const cap1 = (w: string): string => w[0]!.toUpperCase() + w.slice(1)
 /** The pause menu's value text: 'High', 'Medium', 'Low', or 'Auto (medium)' (auto shows the band its current level is in). */
-export const qualityLabel = (mode: QualityMode, level: number): string => (mode === 'auto' ? `Auto (${levelBand(level)})` : cap1(mode))
+export const qualityLabel = (mode: QualityMode, level: number, compact = false): string => (mode === 'auto' ? PAUSE_VALUE_TEXT.qualityAuto.replaceAll('{band}', (compact ? QUALITY_TEXT.bandCompact : QUALITY_TEXT.band)[levelBand(level)]) : QUALITY_TEXT.mode[mode])
 /** The HUD label under the clock: only in auto mode with something EFFECTIVELY lowered (`reduced`: levelReduces(level, base)), else null. Lower case: 'Quality: auto (medium)'. */
 export const qualityHud = (mode: QualityMode, level: number, reduced = level > 0): string | null => (mode === 'auto' && level > 0 && reduced ? `Quality: auto (${levelBand(level)})` : null)
 

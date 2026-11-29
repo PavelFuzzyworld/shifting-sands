@@ -4,6 +4,7 @@ import { mapToWorld, panView, scaleOf, worldToMap, type MapView } from './mapVie
 import { compass8, formatDistance, type Waypoint } from './waypoint.ts'
 import { TUNING } from './tuning.ts'
 import { placeText } from './minimapView.ts'
+import { readoutText } from '../content/mapScreen.ts'
 
 export interface MapCursor { x: number; z: number }
 /** Cursor speed at full stick, screen px per second. */
@@ -75,9 +76,9 @@ export function cursorReadout(c: MapCursor, ship: { x: number; z: number }, vill
   }
   return {
     coord: placeText(c.x, c.z),
-    fromShip: d < 5 ? 'at the ship' : `${formatDistance(d)} ${compass8(c.x - ship.x, c.z - ship.z)} of the ship`,
-    village: best ? `near ${best.name}, ${formatDistance(best.d)}` : '',
-    waypoint: wp ? `waypoint ${formatDistance(Math.hypot(wp.x - c.x, wp.z - c.z))} ${compass8(wp.x - c.x, wp.z - c.z)} of the cursor` : '',
+    fromShip: d < 5 ? readoutText('atShip') : readoutText('fromShip', { distance: formatDistance(d), direction: compass8(c.x - ship.x, c.z - ship.z) }),
+    village: best ? readoutText('nearVillage', { village: best.name, distance: formatDistance(best.d) }) : '',
+    waypoint: wp ? readoutText('waypoint', { distance: formatDistance(Math.hypot(wp.x - c.x, wp.z - c.z)), direction: compass8(wp.x - c.x, wp.z - c.z) }) : '',
   }
 }
 

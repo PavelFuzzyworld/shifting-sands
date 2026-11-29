@@ -40,7 +40,8 @@ import { allQuests, haroldRows, questCap, questKey, questNextStep, questRows, qu
 import { questText } from './content/quests.ts'
 import { eventLine, eventRows, eventStatus, logEvent, openAfterAdd, OUTCOME_IDS, type LogEvent } from './sim/eventLog.ts'
 import { OUTCOME_ONGOING, actText, addLanded, groupAddAct, groupAddShot, newGroup, newVolleys, packGroup, reportOfShot, shotText, takeVolleys, unpackGroup, type ActId, type FightGroup } from './sim/shotReport.ts'
-import { eventPageText } from './content/events.ts'
+import { eventPageText, eventToastText } from './content/events.ts'
+import { TRAVELER_FALLBACK_NAME } from './content/people.ts'
 import { newPortrait, portraitFrame, react, reactionFor } from './sim/portraitAnim.ts'
 import { marinaKeeper, personName, speakerName, speakerOf, speakerTitle, type Speaker, type SpeakerRole } from './sim/speakers.ts'
 import { type Job } from './sim/speakerTag.ts'
@@ -154,7 +155,8 @@ import { THIS_CHANNEL, aboutTextMetrics, drawPauseMenu, menuArrowAt, menuSliderA
 import { hasSavedWorld, loadUi, saveUi } from './mapStore.ts'
 import { newTitle, resumeVillages, seenTrains, showTitle, stepResumeChoice, stepRideChoice, storyFinished, titleLayout, titleRows, titleSpec, TITLE_ORBIT, type TitleRowId } from './sim/titleMenu.ts'
 import { drawTitle } from './ui/title.ts'
-import { CHANNEL_TEXT, TITLE_TEXT, TRAVEL_TEXT } from './content/menu.ts'
+import { LANTERN_MODE_TEXT, MINIMAP_MODE_TEXT, toastText } from './content/toasts.ts'
+import { CHANNEL_TEXT, PAUSE_VALUE_TEXT, TITLE_TEXT, TRAVEL_TEXT } from './content/menu.ts'
 import { stepMapHold, stepTravelChoice, travelPlaces, travelRows, type MapHold, type TravelWorld } from './sim/fastTravel.ts'
 import { userPaused, type UiState } from './sim/uiRestore.ts'
 import { drawNowPlaying } from './ui/nowPlaying.ts'
@@ -290,7 +292,8 @@ import { menuSound, newUiSoundState, uiGain, uiSoundFor, type UiSound } from './
 import { audioMix, crunchFor, masterGain, musicGain, quietShip, quietWorld, stepQuiet, thumpFor, type AudioMix } from './audio/mix.ts'
 import { createHaptics, type Actuator } from './input/haptics.ts'
 import { padFamilyOf } from './input/padLayouts.ts'
-import { padButtonName, padStickClickName, questsFooter, retakeFooter, type PadSlot } from './input/bindings.ts'
+import { FOOTER_WORDS, padButtonName, padStickClickName, questsFooter, retakeFooter, type PadSlot } from './input/bindings.ts'
+import { CONTROLS_TEXT } from './content/controls.ts'
 import { PAD_BUTTON, PHYSICAL, decide, menuRepeat, newMenuRepeat, triggerValue, type Actions, type Ctl, type Frame } from './input/controlMode.ts'
 import { glyphUrls, padGlyphId } from './ui/glyphs.ts'
 import { uiSpriteUrls } from './ui/uiSprites.ts'
@@ -1335,7 +1338,7 @@ function landingStand(v: Village): { x: number; y: number; z: number } | undefin
 /** Q608: who works the vessel: the captain (the fixed crew were removed; travellers put at the other working spots in the Crew tab (Q636) have no effect on play yet, Q403 phase 6). */
 const aboardCrew = (): readonly CrewMember[] => vesselCls().crew
 /** A traveller's name for the toasts and the quests (src/sim/speakers.ts personName). */
-function travellerName(id: number): string { const st = strandedList[id], n = st && world ? personName(world.seed, `v${st.home}:r${st.id}`, st.model) : undefined; return n ? n.name : 'A traveler' }
+function travellerName(id: number): string { const st = strandedList[id], n = st && world ? personName(world.seed, `v${st.home}:r${st.id}`, st.model) : undefined; return n ? n.name : TRAVELER_FALLBACK_NAME }
 /** Shows `msg` (a message box) before everything else of the visit: the welcome already up waits behind it. */
 function messageFirst(msg: Talk, first: boolean): void {
   if (first && talk) { pendingTalks.unshift(talk.talk); talk = newTalk(msg) }
@@ -1534,7 +1537,7 @@ function updateStranded(interact: boolean): void {
       { const st = strandedList[e.id]; if (st) addEvent({ kind: 'boarded', v: st.home }) } // (Q354)
       notify(rescued.length + homeList.length >= strandedList.length ? vesselText('allAboard') : rescued.length > vesselCls().seats ? vesselText('rescuedHold') : vesselText('rescued', { n: rescued.length }), 3.5) // (Q608: past the seats they ride in the hold)
       rumblePulse(0.3, 0.5, 120)
-    } else if (e.type === 'cancelled') { notify('Too fast: they stayed behind', 2.5); if (vig?.kind === 'board') endVig() }
+    } else if (e.type === 'cancelled') { notify(toastText('tooFastBehind'), 2.5); if (vig?.kind === 'board') endVig() }
   }
   if (!world) return
   const vi = landing ? landing.vi : homecomingVillage()
@@ -1548,9 +1551,9 @@ function updateStranded(interact: boolean): void {
       startVig('home', { length: TUNING.rescue.landSeconds + 2.8, focus: { x: d.x, z: d.z }, away: { x: v.village.cx, z: v.village.cz }, distance: 34, pitch: 0.16, vi, lines: [{ at: TUNING.rescue.landSeconds + 0.3, text: sceneText('homeCheer', { village: name }) }] }) // (Q542: the mayor's line is gone: conversations carry it)
     } else if (e.type === 'finished') {
       const { p, paid } = arriveHome(e.id, vi), name = world.villages[vi]!.name
-      notify(`${p.restored ? `${name} is whole again: trading resumes` : `Traveler is home: ${name} ${p.home}/${p.lost}`}  ${paid.text}`, 4)
+      notify(`${p.restored ? eventToastText('restored', { village: name }) : eventToastText('home', { village: name, n: p.home, of: p.lost })}  ${paid.text}`, 4)
       rumblePulse(0.3, 0.5, 120)
-    } else if (e.type === 'cancelled') { notify('Too fast: they stayed aboard', 2.5); if (vig?.kind === 'home') endVig() }
+    } else if (e.type === 'cancelled') { notify(toastText('tooFastAboard'), 2.5); if (vig?.kind === 'home') endVig() }
   }
 }
 /** A traveller of village `vi` is home (the walk ashore when sailing past, or Q549's message at a dock): the lists, the News, the village's reward, the villagers coming out and the fireworks. */
@@ -2808,7 +2811,7 @@ function photoCandidates(): { key: SubjectKey; name: string; x: number; y: numbe
 }
 const capFirst = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1) // (the subject names read mid-sentence, 'a lighthouse'; the panel's labels start a line)
 /** The button that opens the spyglass on this device (the touch Glass button, the pad's R3, the key Y): Harold's request points at it (Q678). */
-const glassButtonName = (): string => { const fam = currentPadFamily(); return touchWidgets() ? glassText('touchGlass') : devices.last === 'pad' && fam ? padStickClickName(fam) : 'Y' }
+const glassButtonName = (): string => { const fam = currentPadFamily(); return touchWidgets() ? glassText('touchGlass') : devices.last === 'pad' && fam ? padStickClickName(fam) : CONTROLS_TEXT.buttons.spyglassKey }
 /** Harold's quest rows (src/sim/quests.ts QuestWorld.extra): at stage 1 'Photograph Chubs for Harold' (waypoint: the cats' home), at stage 2 'Show Harold the photo' (waypoint: his village); Q715: at 4 / 5 'Photograph Edith for Harold' (waypoint: her place), at 6 'Show Harold the photo of Edith'. */
 function characterQuestRows(): QuestRow[] {
   const h = world ? haroldOf(world) : undefined, hw = h ? world!.villages[h.vi] : undefined, g = agents.pets?.groups.find((q) => q.vi === h?.vi)
@@ -3828,7 +3831,7 @@ function choosePhotos(r: { id: string; kind?: string; photo?: string }): void {
 /** Q384: what the book's Inventory, Personnel and Ship tabs show (src/sim/book.ts), from the live state. */
 function bookInfoNow(): BookInfo {
   const logo = { icon: LOGO_ICONS[playerLogo.icon]?.id ?? '', colour: LOGO_COLOURS[playerLogo.colour]?.id ?? '' }
-  const travellers = rescued.flatMap((id) => { const st = strandedList.find((x) => x.id === id), n = st && world ? personName(world.seed, `v${st.home}:r${st.id}`, st.model) : undefined; return st ? [{ id, name: n ? n.name : 'A traveler', village: world?.villages[st.home]?.name ?? '', ...(world ? { skills: personSkills(world.seed, `v${st.home}:r${st.id}`) } : {}) }] : [{ id, name: 'A traveler', village: '' }] }) // (Q474: one entry per traveller aboard, so the book's rows and the hold count agree)
+  const travellers = rescued.flatMap((id) => { const st = strandedList.find((x) => x.id === id), n = st && world ? personName(world.seed, `v${st.home}:r${st.id}`, st.model) : undefined; return st ? [{ id, name: n ? n.name : TRAVELER_FALLBACK_NAME, village: world?.villages[st.home]?.name ?? '', ...(world ? { skills: personSkills(world.seed, `v${st.home}:r${st.id}`) } : {}) }] : [{ id, name: TRAVELER_FALLBACK_NAME, village: '' }] }) // (Q474: one entry per traveller aboard, so the book's rows and the hold count agree)
   return { vessel: playerVessel, mates, hired: purse.hires.map((h) => { return { spot: h.spot, name: hireNameOf(h), skills: world ? hireSkills(world.seed, h, fullCastOf(world)) : BASE_SKILLS, cut: h.cut, village: world?.villages[h.vi]?.name ?? '', ...hireCharacter(h) } }), breakdown: crewMemoNow().breakdown, crewOf: { people: crewMemoNow().people, sources: crewMemoNow().sources }, effectsCtx: { vessel: playerVessel }, ...(touchWidgets() ? { touch: true } : {}), ...(crewPick !== undefined ? { crewPick } : {}), skills: playerSkills, crew: crewNow(), ...(skillsOpen ? { skillsOpen, ...(skillPage ? { skillPage: skillPage.k } : {}), ...(BOOK_SKILL_ROW.test(bookList.focusId ?? '') ? { skillFocus: bookList.focusId!.slice(6) as SkillId } : {}), ...(touchWidgets() ? { touch: true } : {}) } : {}), coins: purse.coins, ledger: purse.ledger.map((e) => ({ kind: e.kind, gross: e.gross, kept: e.kept, village: placeNameOf(e.v) })), timber: dockProg.timber, goods: cargo.lots.map((l) => ({ n: l.n, village: world?.villages[l.from]?.name ?? '' })), holdCap: holdCap(playerVessel, cargoExtra()), travellers, logo, topSpeed: vesselCls().speed * skillMuls(crewNow()).speed, hull: { now: playerHull, max: hullMax(playerVessel) }, apart: [...scatter.strays.map((x) => ({ name: travellerName(x.id) })), ...scatter.waiting.map((x) => x.mv ? { name: travellerName(x.id), riding: world?.villages[strandedList[x.id]?.home ?? 0]?.name } : { name: travellerName(x.id), village: world?.villages[x.vi]?.name }), ...scatter.riding.map((x) => ({ name: travellerName(x.id), riding: world?.villages[x.to]?.name }))] }
 }
 /** The rows the book shows now (the open tab's), as plain menu rows. */
@@ -3877,7 +3880,7 @@ function activateQuest(prefix: string, before = '', silent = false): void {
   if (!wp) return
   setWaypointNow({ ...wp, quest: questKey(r) })
   if (silent) return // (Q472: the mayor's conversation says it: no toast)
-  const fam = currentPadFamily(), button = touchWidgets() ? 'LOGBOOK' : devices.last === 'pad' && fam ? padButtonName('r1', fam) : 'Q'
+  const fam = currentPadFamily(), button = touchWidgets() ? CONTROLS_TEXT.buttons.logbookTouch : devices.last === 'pad' && fam ? padButtonName('r1', fam) : CONTROLS_TEXT.buttons.logbookKey
   const text = `${before ? `${before}. ` : ''}${questText('toastActive', { village: r.village, button })}`
   if (before && msgs.list[msgs.list.length - 1]?.text === before) msgs = extendNewest(msgs, text, Infinity) // (after the job's own confirmation, in the same line)
   else notify(text, 7)
@@ -4062,7 +4065,7 @@ function drawRetake(family: ReturnType<typeof padFamilyOf> | null): void {
   const { t, l } = bookScreen(), pg = retakePageNow(), v = menuView(r.list, RETAKE_SPEC)
   drawHubMenu({ sel: v.focus, family, w: mainCanvasSize.x, h: mainCanvasSize.y, touch: t, scale: l?.scale, safe: retakeSafe(l), title: photoText('retakeTitle'), lines: [r.name], slots: pg.slots, rows: v.rows,
     page: { lines: [], text: pg.rects.text, body: pg.rects.text, buttons: pg.rects.buttons, size: pg.m.size, lineH: pg.m.lineH, padX: pg.m.padX, padY: pg.m.padY },
-    footer: { pad: [['dpad', 'select'], ['south', 'choose'], ['east', photoText('retakeFoot')]] as [PadSlot, string][], keys: retakeFooter(photoText('retakeFoot')) } })
+    footer: { pad: [['dpad', FOOTER_WORDS.select], ['south', FOOTER_WORDS.choose], ['east', photoText('retakeFoot')]] as [PadSlot, string][], keys: retakeFooter(photoText('retakeFoot')) } })
   drawPhotoPicture(r.oldImg, pg.old, false); drawPhotoPicture(r.newImg, pg.nw, false)
   drawRetakeLabel(photoText('retakeOld'), pg.old, pg.m.size); drawRetakeLabel(photoText('retakeNew'), pg.nw, pg.m.size)
 }
@@ -4072,7 +4075,7 @@ function drawQuests(family: ReturnType<typeof padFamilyOf> | null): void {
   if (!q) return
   const { t, l } = bookScreen(), tab = curBookTab()!
   const base = { sel: bookList.focus, family, w: mainCanvasSize.x, h: mainCanvasSize.y, touch: t, close: { mouse: { x: mousePosScreen.x, y: mousePosScreen.y } }, scale: l?.scale, safe: l ? menuSafe(l) : undefined, tabs: { names: bookTabsNow().map(bookTabName), sel: bookTab },
-    footer: { pad: [['l1', 'tab'], ['r1', 'tab'], ['dpad', 'select'], ['south', curBookTab() === 'villages' ? TRAVEL_TEXT.hold : crewHoldLabel() ?? 'choose'], ...(curBookTab() === 'villages' ? [['west', TRAVEL_TEXT.mark]] : []), ['east', (curBookTab() === 'almanac' && almanacView) || (curBookTab() === 'photos' && photosView) || (curBookTab() === 'personnel' && (crewPick !== undefined || skillsOpen)) ? 'back' : 'close'], ['options', 'pause']] as [PadSlot, string][], keys: questsFooter(curBookTab() === 'villages', crewHoldLabel(), bookSideBySide()) } }
+    footer: { pad: [['l1', FOOTER_WORDS.tab], ['r1', FOOTER_WORDS.tab], ['dpad', FOOTER_WORDS.select], ['south', curBookTab() === 'villages' ? TRAVEL_TEXT.hold : crewHoldLabel() ?? FOOTER_WORDS.choose], ...(curBookTab() === 'villages' ? [['west', TRAVEL_TEXT.mark]] : []), ['east', (curBookTab() === 'almanac' && almanacView) || (curBookTab() === 'photos' && photosView) || (curBookTab() === 'personnel' && (crewPick !== undefined || skillsOpen)) ? FOOTER_WORDS.back : FOOTER_WORDS.close], ['options', FOOTER_WORDS.pause]] as [PadSlot, string][], keys: questsFooter(curBookTab() === 'villages', crewHoldLabel(), bookSideBySide()) } }
   if (tab === 'news') { const v = menuView(bookList, bookSpecNow(q)); drawHubMenu({ ...base, sel: v.focus, title: eventPageText('title'), lines: eventStatus(eventLog), slots: bookSlots(v.total), rows: v.rows, ...(v.marks ? { scroll: v.marks } : {}) }); return }
   if (tab === 'almanac') {
     const slots = bookListSlots()
@@ -4783,7 +4786,7 @@ function mateKeys(): string[] {
 }
 /** Q747: the names of the working Mates, in the order of `mateKeys`. */
 function mateNames(): string[] {
-  return world ? mates.flatMap((id) => { const st = id >= 0 && rescued.includes(id) ? strandedList.find((x) => x.id === id) : undefined; return st ? [personName(world!.seed, `v${st.home}:r${st.id}`, st.model)?.name ?? 'A traveler'] : [] }) : []
+  return world ? mates.flatMap((id) => { const st = id >= 0 && rescued.includes(id) ? strandedList.find((x) => x.id === id) : undefined; return st ? [personName(world!.seed, `v${st.home}:r${st.id}`, st.model)?.name ?? TRAVELER_FALLBACK_NAME] : [] }) : []
 }
 let crewMemo: { k: string; crew: SkillSet; mates: SkillSet[]; breakdown: Record<SkillId, SkillBreakdown>; people: CrewPerson[]; sources: SkillSource[] } | undefined
 /** Q657 S2: the crew's skills (the best of the Captain and the working Mates; passengers count for nothing) and the Mates' own, cached until a skill or a spot changes. Q747: with the breakdown of where each level comes from (the Skills screen). */
@@ -5046,7 +5049,7 @@ function updateChunks(): void {
 /** Q413 / Q414 (Pavel 2026-11-17/18): the message log (src/sim/messages.ts): every short message gets its own line (no message hides another), kept long enough to be read. */
 let msgs: MessageLog = newMessageLog()
 /** Shows a message: it stays at least `seconds`, and longer when its reading time (from its length) is longer. */
-function notify(text: string, seconds = 0): void { msgs = pushMessage(msgs, text, seconds) }
+function notify(text: string, seconds = 0, tag?: string): void { msgs = pushMessage(msgs, text, seconds, tag) }
 /** The spyglass clears the toasts like a fight panel does, but an Almanac notice still on screen goes back in the queue (its pending list was already emptied): it shows again after, so the Logbook shortcut it carries is not lost. */
 function clearMessagesKeepNotice(): void {
   if (almanacNotice && noticeShowing(msgs, almanacNotice.msg)) { almanacPending = [...almanacPending, almanacNotice.id]; almanacNotice = undefined }
@@ -5824,8 +5827,8 @@ function tiltGesture(x: number, y: number): void {
 }
 async function enableTilt(): Promise<void> {
   const st = (await tiltDom?.enable()) ?? 'unsupported'
-  if (st !== 'ok') { notify(st === 'denied' ? 'Tilt: permission denied' : 'Tilt: no sensor in this browser', 3); return }
-  setTimeout(() => { if (settings.tiltSteering && !tiltDom?.got()) { notify('Tilt: the phone sends no motion data', 3) } }, 1500)
+  if (st !== 'ok') { notify(toastText(st === 'denied' ? 'tiltDenied' : 'tiltNoSensor'), 3); return }
+  setTimeout(() => { if (settings.tiltSteering && !tiltDom?.got()) { notify(toastText('tiltNoMotion'), 3) } }, 1500)
 }
 /**
  * Q668: New game row is gone; New game (the main menu) and the test hook call this (was Reset map). Forgets every save of the current seed (free sailing only; a test scene never saved): the map and discoveries, the felled palms,
@@ -5853,7 +5856,7 @@ function resetEverything(): void {
   almanac = emptyAlmanac() // (Q544: the Almanac starts empty again; loadScene backfills the home village)
   introPending = !UTOPIA && !NO_INTRO // (Q475: a reset world plays the mayor's intro again)
   loadScene(undefined)
-  notify(cleared ? 'Everything reset' : 'Reset for now, but a saved copy could not be removed', 2.5)
+  notify(toastText(cleared ? 'resetDone' : 'resetFailed'), 2.5)
 }
 const stopRumble = (): void => { stopLog++; haptics.stopAll(); try { if (touchShown(devices)) navigator.vibrate?.(0) } catch { /* no vibration */ } }
 /** A haptic pulse for the pad (haptics) and, while the touch widgets are the active device, the phone's vibration (Firefox Android has navigator.vibrate): min(ms, 80 x strong x strength), nothing when muted. */
@@ -5955,7 +5958,7 @@ function applyQualityMode(mode: QualityMode): void {
   setMode(perf, mode, sw.level, performance.now() / 1000)
   applyQualityCaps()
   if (mode === 'auto') savePerfNow()
-  if (!quietQuality) notify(`Quality: ${qualityLabel(mode, perf.level).toLowerCase()}`, 2.5)
+  if (!quietQuality) notify(PAUSE_VALUE_TEXT.qualityChanged.replaceAll('{value}', qualityLabel(mode, perf.level).toLowerCase()), 2.5)
 }
 /** One reused sample and context (no per-frame allocation): filled by perfFrame at the end of every drawn frame. */
 const perfCtx: FrameCtx = { key: '', chunks: 0, propTiles: 0, chars: 0, lights: 0, torches: 0, particles: 0, ships: 0, draws: 0, remesh: 0 }
@@ -6173,21 +6176,21 @@ function gameUpdateBody(): void {
   updateHighlights(highlightList, (x, z) => heightAt(SEED, x, z), 1 / 60, SEED, colliders) // the waypoint's light column (its far beacon hides behind the ground, walls and rocks: a line of sight on the colliders, as the lighthouses do) (constant glow; its shimmer runs on its own timer)
   updateLighthouses(lighthouseList, sim.x, sim.z, daylight.night, worldShown ? worldDt(freeze, 1 / 60) : 0, SEED, colliders) // the beam turns on its own spin timer (world seconds: stops while frozen; not the day clock)
   lap('lights')
-  if ((toastInBand() || talkUp() || kinematic(dock) || dock.phase === 'waiting') && msgs.list.some((m) => m.text.startsWith(ARRIVED))) msgs = { ...msgs, list: msgs.list.filter((m) => !m.text.startsWith(ARRIVED)) } // (Q331: the arrival toast is dropped under a touch menu: the menu's title already names the village; Q470: and under the welcome, which names it too)
+  if ((toastInBand() || talkUp() || kinematic(dock) || dock.phase === 'waiting') && msgs.list.some((m) => m.tag === 'arrived')) msgs = { ...msgs, list: msgs.list.filter((m) => m.tag !== 'arrived') } // (Q331: the arrival toast is dropped under a touch menu: the menu's title already names the village; Q470: and under the welcome, which names it too)
   msgs = trimMessages(stepMessages(msgs, 1 / 60))
   if (act.toggleFreeze) { notify(freezeToast(toggleFreeze(freeze)), 2) } // Cross / B in debug mode
-  const changeMusic = (): void => { const stem = settings.musicOn ? audio.nextMusic() : null, t = stem ? TRACKS[stem] : undefined, allOff = Object.keys(TRACKS).every((k) => settings.musicOff.includes(k)); notify(t ? `Music: ${t.title} (${t.composer})` : settings.musicOn && allOff ? 'Every piece is switched off (pause menu: Sound)' : settings.musicOn ? 'Music starts with the first click, tap or key' : 'Music is off (pause menu: Music)', 3) }
+  const changeMusic = (): void => { const stem = settings.musicOn ? audio.nextMusic() : null, t = stem ? TRACKS[stem] : undefined, allOff = Object.keys(TRACKS).every((k) => settings.musicOff.includes(k)); notify(t ? toastText('musicNow', { title: t.title, composer: t.composer }) : toastText(settings.musicOn && allOff ? 'musicAllOff' : settings.musicOn ? 'musicWaiting' : 'musicIsOff'), 3) }
   // D-pad right (Pavel, 2026-11-18): a short press = the next piece (or, with the music off, music ON again); HELD TUNING.audio.musicHold s = music OFF. Acts on release / when the hold completes.
-  if (act.musicHeld) { musicHoldT += 1 / 60; if (!musicHoldFired && musicHoldT >= TUNING.audio.musicHold) { musicHoldFired = true; if (settings.musicOn) { setSettings({ ...settings, musicOn: false }); notify('Music off (press D-pad right to turn it back on)', 2.5) } } }
-  else { if (musicHoldT > 0 && !musicHoldFired) { if (settings.musicOn) changeMusic(); else { setSettings({ ...settings, musicOn: true, musicVolume: settings.musicVolume === 0 ? DEFAULT_SETTINGS.musicVolume : settings.musicVolume }); notify('Music on', 2) } } musicHoldT = 0; musicHoldFired = false }
+  if (act.musicHeld) { musicHoldT += 1 / 60; if (!musicHoldFired && musicHoldT >= TUNING.audio.musicHold) { musicHoldFired = true; if (settings.musicOn) { setSettings({ ...settings, musicOn: false }); notify(toastText('musicOff'), 2.5) } } }
+  else { if (musicHoldT > 0 && !musicHoldFired) { if (settings.musicOn) changeMusic(); else { setSettings({ ...settings, musicOn: true, musicVolume: settings.musicVolume === 0 ? DEFAULT_SETTINGS.musicVolume : settings.musicVolume }); notify(toastText('musicOn'), 2) } } musicHoldT = 0; musicHoldFired = false }
   if (act.toggleControls) { // C / the touch '?' button. Q328: the controls panel is shown in menus only; in a village menu and on touch (the '?' callouts) it flips the setting
     if ((act.mode === 'play' || act.mode === 'look') && !touchWidgets()) { // Pavel, 2026-11-16: the controls panel lives in the pause menu only; C in play changes the music (the pad's Triangle did too until 2026-11-18: now D-pad right)
       changeMusic()
     } else if (touchWidgets()) setSettings({ ...settings, touchHelp: !showControls }) // touch: the '?' button shows / hides the help callouts
   }
-  if (act.toggleNorthUp) { setSettings({ ...settings, minimapNorthUp: !settings.minimapNorthUp }); notify(settings.minimapNorthUp ? 'Minimap: north up' : 'Minimap: heading up', 2) } // R3 / Z (play mode only)
+  if (act.toggleNorthUp) { setSettings({ ...settings, minimapNorthUp: !settings.minimapNorthUp }); notify(toastText(settings.minimapNorthUp ? 'minimapNorth' : 'minimapHeading'), 2) } // R3 / Z (play mode only)
   // Pause: Options / P / Esc (the LittleJS debug overlay was moved from Esc to F2). Nothing moves, no rumble; the controls panel is shown while paused.
-  if (touchWidgets() && !portraitToasted && mainCanvasSize.y > mainCanvasSize.x) { portraitToasted = true; notify('Turn the phone sideways', 4) } // once
+  if (touchWidgets() && !portraitToasted && mainCanvasSize.y > mainCanvasSize.x) { portraitToasted = true; notify(toastText('portrait'), 4) } // once
   controlsT = pause.paused && menu.tab === CONTROLS_TAB ? controlsT + 1 / 60 : 0
   if (!pause.paused) Object.assign(menu, newMenu()) // the menu starts at Resume, nothing pending
   { const items = pauseItems(); if (menu.tab !== menuTabPrev) { menuTabPrev = menu.tab; menuListPrev = items } else if (items !== menuListPrev) { const gone = menuListPrev[menu.sel] === 'perfReport' && !items.includes('perfReport'); menu.sel = gone ? Math.max(0, menu.sel - 1) : keepSelection(menu.sel, menuListPrev, items); menuListPrev = items } } // (Q631: the sent report's row goes: the selection moves UP, not onto Reset everything below it) // a device switch while paused changes the row list: keep the selected ITEM, not its index (Q255c); a tab switch (stepMenu) already chose its row
@@ -6238,7 +6241,7 @@ function gameUpdateBody(): void {
     if (r.resetSettings) { resetAllSettings(); audio.setUi(uiGain(settings, document.hidden)); uiPlay('select') } // (the click follows the NEW settings)
     if (r.reload) location.reload() // Q490 (dev only): pick up the code changed since the page loaded
     if (r.exit) exitToTitle()
-    if (r.map) { if (fight?.aim || fight?.show || outScene || anyCine()) notify('The map opens once this is over', 2); else { openMap(); mapFromMenu = true } } // the World map row (Q419): closing the map returns to the pause menu (toggleMap keeps pausedBeforeMap); not during a Standoff, its outcome scene or a docking scene (the map was never reachable there)
+    if (r.map) { if (fight?.aim || fight?.show || outScene || anyCine()) notify(toastText('mapLater'), 2); else { openMap(); mapFromMenu = true } } // the World map row (Q419): closing the map returns to the pause menu (toggleMap keeps pausedBeforeMap); not during a Standoff, its outcome scene or a docking scene (the map was never reachable there)
     if (r.travel) uiPlay(travelled ? 'select' : 'back') // (review: the sound says whether it worked: no free berth = nothing happens)
     if (r.resume && !travelled) { togglePause(pause); tiltCalibrate(tilt) }
   } else if (act.togglePause) {
@@ -6256,12 +6259,12 @@ function gameUpdateBody(): void {
   else if (act.openQuests && !anyCine()) openQuests() // R1 / Q / the QUEST button (play or the village / train menu; Q346)
   if (act.cycleLanterns) { // D-pad left / N (play and look-around modes): auto -> on -> off
     setSettings({ ...settings, shipLanterns: nextLanternMode(settings.shipLanterns) })
-    notify(`Lanterns: ${settings.shipLanterns}`, 2)
+    notify(toastText('lanterns', { mode: LANTERN_MODE_TEXT[settings.shipLanterns] }), 2)
   }
   if (act.cycleMinimap) { // Triangle / V (Triangle since 2026-11-18; from Q346 the pad had only the pause-menu row): near -> mid -> far -> off; a tap on the minimap (touch): near -> mid -> far (never off)
     const tapped = touchOut.pressed.includes('minimap')
     setSettings({ ...settings, minimap: tapped ? nextTapMode(settings.minimap) : nextMinimapMode(settings.minimap) })
-    notify(`Minimap: ${settings.minimap}`, 2)
+    notify(toastText('minimapRange', { mode: MINIMAP_MODE_TEXT[settings.minimap] }), 2)
   }
   audio.setUi(uiGain(settings, document.hidden))
   audio.setMusicOff(settings.musicOff)
@@ -6270,9 +6273,9 @@ function gameUpdateBody(): void {
   audio.setMusic(musicGain(settings, document.hidden)) // (Q333: also while paused and on the map)
   audio.setStorm(titleUp ? 0 : stormHere, 1 / 60, titleUp ? 0 : stormNear) // (Q558 S3: the storm music + the playlist's duck, every tick like the rest of the music: pause, map and Quests keep them; the title has none)
   audio.setMaster(audioMasterNow = masterGain(settings, pause.paused || questsOpen || titleUp, pause.map, document.hidden)) // (also while paused: the master ramps to 0)
-  if (!soundToasted && feelT > 1 && (settings.soundOn || settings.musicOn) && audio.state() === 'locked' && devices.last === 'pad') { soundToasted = true; notify('Sound: click, tap or press a key to start', 4) } // a pad press is no user gesture: say how to start it, once
+  if (!soundToasted && feelT > 1 && (settings.soundOn || settings.musicOn) && audio.state() === 'locked' && devices.last === 'pad') { soundToasted = true; notify(toastText('soundStart'), 4) } // a pad press is no user gesture: say how to start it, once
   if (pause.paused || questsOpen || titleUp) { lookH.armed = false; lookH.t = 0; /* (Q630: the Circle that resumes must be let go before it counts) */ listsOff(); photoFlash = -1; if (fight?.aim) { const u = fight.aim.ui; holdOff(u); if (u.ask) holdOff(u.ask); if (u.out) holdOff(u.out) } /* (Q585 review: Cross pressed on Resume and kept down must not fill a fight row) */ updateShipLanternsNow(0); shipGuns?.update(shipPoseNow(), isShipTier(playerVessel) && !fight && !ownBoatHidden(), playerVessel); updateRaceGatesNow(); updateGardens(); updateCharacters(0); updateAnimals(); updateTrains(); haptics.update(); return } // (the characters keep animating while paused: the sword must keep following its hand) // the watchdog keeps running (a menu test pulse may be playing)
-  if (waypointReached(waypoint, sim.x, sim.z) && !waypoint?.quest?.startsWith('harold:edith|')) { setWaypointNow(null); notify('Waypoint reached', 3) } // sailing within 30 m clears it (Q715: not Edith's: the player waits there for her, and her photo moves it on to Harold's village)
+  if (waypointReached(waypoint, sim.x, sim.z) && !waypoint?.quest?.startsWith('harold:edith|')) { setWaypointNow(null); notify(toastText('waypointReached'), 3) } // sailing within 30 m clears it (Q715: not Edith's: the player waits there for her, and her photo moves it on to Harold's village)
   else if (waypoint?.quest && (questCheckT = (questCheckT + 1) % 30) === 0) checkQuestWaypoint(waypoint.quest) // Q353: a quest waypoint whose step is done moves on (Cut timber -> the village) or clears itself (checked twice a second)
   freeze.village = dock.phase === 'docked' && !!world // Q540: docked at a village (the village list, a conversation, the menu): the world clock, weather, traffic, pirates and storms hold still; not the docking / undocking cinematic
   villageExtra = freeze.village && !blackout?.sleep ? villageExtra + 1 / 60 : 0
@@ -6584,7 +6587,7 @@ function gameUpdateBody(): void {
   if (world) {
     const fresh = discover(discovery, world.villages.map((v) => v.village), sim.x, sim.z)
     for (const v of fresh) addEvent({ kind: 'found', v }) // (Q354)
-    if (fresh.length) { unlockAlmanac('villages'); progressDirty = true; if (SCENE || !TUNING.arrival.tour) { notify(`${ARRIVED}${world.villages[fresh[0]!]!.name}`, 3.5) } else tourWant = fresh[0] } // (Q375: in free sailing the tour names the village; test scenes keep the toast)
+    if (fresh.length) { unlockAlmanac('villages'); progressDirty = true; if (SCENE || !TUNING.arrival.tour) { notify(toastText('arrived', { village: world.villages[fresh[0]!]!.name }), 3.5, 'arrived') } else tourWant = fresh[0] } // (Q375: in free sailing the tour names the village; test scenes keep the toast)
   }
   saveT += 1 / 60
   trailSaveT += 1 / 60
@@ -6665,9 +6668,9 @@ function updateMapView(act: Actions): void {
   if (place) {
     const r = setWaypoint(waypoint, mapCursor.x, mapCursor.z)
     setWaypointNow(r.wp)
-    notify(r.event === 'removed' ? 'Waypoint removed' : r.event === 'replaced' ? 'Waypoint moved' : 'Waypoint set', 2)
+    notify(toastText(r.event === 'removed' ? 'waypointRemoved' : r.event === 'replaced' ? 'waypointMoved' : 'waypointSet'), 2)
   }
-  if (act.clearWaypoint && waypoint) { setWaypointNow(null); notify('Waypoint cleared', 2) }
+  if (act.clearWaypoint && waypoint) { setWaypointNow(null); notify(toastText('waypointCleared'), 2) }
 }
 
 /** Q655: the village with a dock the player can travel to nearest the map point (sx, sy) (the map's own coordinates, as `toMap` gives) within CURSOR_TAP_R px of its mark, or undefined. */
@@ -6848,7 +6851,6 @@ function drawSpeed(): void { // Q364: a bar like the touch throttle lever (dark 
 }
 
 /** Q331: on touch an open village / train / Quests menu fills the screen from the top band to the bottom (800x330: its rows reach the last pixels), so a toast at the bottom printed over its rows (e.g. 'Arrived at X' over Undock). Then the toast goes into the top band instead, between the corner buttons, smaller (toastBandSize); the menu starts below that band. */
-const ARRIVED = 'Arrived at '
 function toastInBand(): boolean { return touchWidgets() && !!touchDom && (anyMenu() || questsOpen) && !pause.paused && !pause.map }
 /** Q527: the row whose slider the mouse is dragging (-1 = none). */
 let menuSliderDrag = -1
@@ -6960,7 +6962,7 @@ function drawBoardHint(family: ReturnType<typeof padFamilyOf> | null): void {
     return
   }
   const slow = io.state === 'tooFast'
-  if (slow) { say(io.kind === 'land' ? 'Slow down to bring them home' : 'Slow down to take them aboard'); return }
+  if (slow) { say(dockText(io.kind === 'land' ? 'slowLand' : 'slowBoard')); return }
   if (touchWidgets()) return
   if (io.kind === 'dock') {
     const o = dockOfferNow, name = o && world ? placeNameOf(o.vi) : undefined, aboard = o ? aboardFor(strandedList, rescued, o.vi).length : 0
@@ -6971,7 +6973,7 @@ function drawBoardHint(family: ReturnType<typeof padFamilyOf> | null): void {
     if (aboard) sub(dockText('peopleAboard', { count: aboard }), g.tx)
     return
   }
-  const text = holdTo(io.kind === 'land' ? `Bring home (${io.count ?? 1})` : 'Take aboard'), g = group(text)
+  const text = holdTo(io.kind === 'land' ? dockText('holdLand', { count: io.count ?? 1 }) : dockText('holdBoard')), g = group(text)
   drawGlyph(family ? padGlyphId(family, 'south') : 'key_e', g.gx, y, 44 * k, 1)
   if (actHoldT > 0) drawHoldRing(g.gx, y, 32 * k, actHoldT / TUNING.dock.actionHold)
   drawTextScreen(text, vec2(g.tx, y + 2 * k), g.size, WHITE, 3, BLACK, 'left')

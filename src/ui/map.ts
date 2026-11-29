@@ -13,12 +13,14 @@ import { drawAboardMark, drawAnimalMark, drawCursorMark, drawFindMark, drawStatu
 import { exploredCount, type Explored } from '../sim/explored.ts'
 import { TUNING } from '../sim/tuning.ts'
 import { mapIconScale, type SizeClass } from '../sim/villageSpec.ts'
-import { KEY_MAP_CONTROLS, PAD_MAP_CONTROLS, TOUCH_MAP_FOOTER, type MapGlyphControl, type PadSlot } from '../input/bindings.ts'
+import { KEY_MAP_CONTROLS, PAD_MAP_CONTROLS, TOUCH_MAP_FOOTER, legendNextHint, type MapGlyphControl, type PadSlot } from '../input/bindings.ts'
 import type { PadFamily } from '../input/padLayouts.ts'
 import { drawGlyph } from './controlsOverlay.ts'
 import { dpadGlyphId, padGlyphId } from './glyphs.ts'
 import { PAPER, PARCH_INK, drawParchment as drawParchmentRect, drawTitleText, drawUiText, measure, measureTitle } from './kit.ts'
 import type { CursorReadout, MapCursor } from '../sim/mapCursor.ts'
+import { legendPageText, statsText } from '../content/mapScreen.ts'
+import { PAUSE_ROW_TEXT } from '../content/menu.ts'
 import type { Waypoint } from '../sim/waypoint.ts'
 import type { RaceLineView } from '../sim/raceLine.ts'
 
@@ -266,15 +268,15 @@ export function drawWorldMap(a: MapArgs): void {
   // The parchment's writing, all dark ink: the title and stats, the readout strip, the controls, the legend.
   const found = a.villages.filter((v) => v.known).length
   if (lay.touch) {
-    const t = lay.title, stats = [`${pct}% explored`, `villages ${found} / ${a.villages.length}`]
-    const tall = t.h >= 66 ? 3 : 2, shown = tall === 3 ? stats : [`${pct}% · ${found}/${a.villages.length} villages`], lh = Math.min(18, t.h / (shown.length + 1.6))
-    drawFit('World map', t.x + 2, t.y + lh * 0.8, lh * 1.3, t.w - 4, INK, true)
+    const t = lay.title, stats = [statsText('explored', { pct, found, n: a.villages.length }), statsText('villages', { pct, found, n: a.villages.length })]
+    const tall = t.h >= 66 ? 3 : 2, shown = tall === 3 ? stats : [statsText('short', { pct, found, n: a.villages.length })], lh = Math.min(18, t.h / (shown.length + 1.6))
+    drawFit(PAUSE_ROW_TEXT.worldMap, t.x + 2, t.y + lh * 0.8, lh * 1.3, t.w - 4, INK, true)
     shown.forEach((x, i) => drawFit(x, t.x + 2, t.y + lh * (2.05 + i * 1.05), lh * 0.78, t.w - 4, INK, false))
   } else {
     const t = lay.title, ts = 32 * Math.min(1, lay.s + 0.15), my = t.y + t.h / 2
-    drawTitleText('World map', t.x + 4, my, ts, INK, 'left', 0)
-    const sx = t.x + 4 + measureTitle('World map', ts) + 36 * lay.s
-    drawFit(`${pct}% explored   villages found ${found} / ${a.villages.length}`, sx, my, 17 * lay.s + 2, t.x + t.w - sx, INK, false)
+    drawTitleText(PAUSE_ROW_TEXT.worldMap, t.x + 4, my, ts, INK, 'left', 0)
+    const sx = t.x + 4 + measureTitle(PAUSE_ROW_TEXT.worldMap, ts) + 36 * lay.s
+    drawFit(statsText('wide', { pct, found, n: a.villages.length }), sx, my, 17 * lay.s + 2, t.x + t.w - sx, INK, false)
     const r = lay.readout!
     const l1 = [a.readout?.coord, a.readout?.fromShip].filter(Boolean).join('    '), l2 = [a.readout?.travel?.text ?? a.readout?.village, a.readout?.waypoint].filter(Boolean).join('    ')
     drawFit(l1, r.x + 4, r.y + r.h * 0.3, 19 * lay.s + 1, r.w - 8, INK, false)
@@ -319,10 +321,9 @@ function drawLegend(a: MapArgs, P: LegendPanel): void {
   const rule = new Color(INK.r, INK.g, INK.b, 0.45)
   drawLine(vec2(r.x - 5 * L.scale, r.y), vec2(r.x - 5 * L.scale, r.y + r.h), 2, rule, vec2(), 0, false, true) // (a ruled line between the map and the writing)
   const hs = short ? 14 * L.scale : Math.max(18 * L.scale, ts * 1.15) // (the heading keeps above the labels as they grow, Pavel 2026-11-20)
-  drawFit(P.parts > 1 ? `${LEGEND_HEADING.title} (${P.part + 1} of ${P.parts})` : LEGEND_HEADING.title, r.x + 10, r.y + L.header / 2, hs, r.w - 16, INK, true)
+  drawFit(P.parts > 1 ? legendPageText(LEGEND_HEADING.title, P.part + 1, P.parts) : LEGEND_HEADING.title, r.x + 10, r.y + L.header / 2, hs, r.w - 16, INK, true)
   if (P.parts > 1) {
-    const btn = a.closeRect ? 'Legend button' : a.family || a.padConnected ? 'Triangle' : 'L'
-    drawTextScreen(`${btn}: next part, then hide`, vec2(r.x + 10, r.y + r.h - L.foot / 2 - 2), (short ? 11 : 13) * L.scale, new Color(INK.r, INK.g, INK.b, 0.8), 0, PAPER, 'left', undefined, undefined, r.w - 16)
+    drawTextScreen(legendNextHint(!!a.closeRect, a.family ?? !!a.padConnected), vec2(r.x + 10, r.y + r.h - L.foot / 2 - 2), (short ? 11 : 13) * L.scale, new Color(INK.r, INK.g, INK.b, 0.8), 0, PAPER, 'left', undefined, undefined, r.w - 16)
   }
   const x0 = r.x + 8, y0 = r.y + L.header
   if (L.groundHead !== undefined) drawFit(LEGEND_HEADING.ground, x0 + 2, y0 + L.groundHead + ts * 0.7, ts * 1.05, r.w - 16, INK, true)

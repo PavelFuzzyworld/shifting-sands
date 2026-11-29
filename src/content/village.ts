@@ -15,7 +15,7 @@ export type VillageTextId =
   // status lines
   | 'statusPeople' | 'statusNoLost' | 'statusHome' | 'statusTrading' | 'statusNoTrade' | 'statusGoods'
   // the conversations
-  | 'homeBack' | 'homeBackMany' | 'homeBackWhole' | 'homeBackReply' | 'ownHome' | 'ownHomeMany' | 'stepOff' | 'stepOffMany' | 'timberThanks' | 'timberReward' | 'timberReply' | 'askAccepted' | 'askAcceptedMore' | 'askReply' | 'newsReply'
+  | 'homeBack' | 'homeBackMany' | 'homeBackWhole' | 'homeBackReply' | 'ownHome' | 'ownHomeMany' | 'stepOff' | 'stepOffMany' | 'namesJoin' | 'timberThanks' | 'timberReward' | 'timberReply' | 'askAccepted' | 'askAcceptedMore' | 'askReply' | 'newsReply'
   | 'newsIntro'
 
 export const VILLAGE_TEXT: Record<VillageTextId, string> = EN.village

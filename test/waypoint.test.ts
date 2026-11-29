@@ -1,5 +1,6 @@
 // The waypoint, the map cursor and the highlights (Q297): the pure maths, the save, the touch route and the scenes.
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { readoutText, waypointHintText } from '../src/content/mapScreen.ts'
 import { CURSOR_EDGE, CURSOR_SPEED, CURSOR_VILLAGE_R, clampCursor, cursorAt, cursorOnShip, cursorReadout, followCursor, moveCursor, onCursor } from '../src/sim/mapCursor.ts'
 import { openView, scaleOf, worldToMap } from '../src/sim/mapView.ts'
 import { WAYPOINT_ARRIVE_R, WAYPOINT_REMOVE_R, compass8, decodeWaypoint, encodeWaypoint, formatDistance, setWaypoint, waypointHint, waypointKey, waypointReached } from '../src/sim/waypoint.ts'
@@ -36,7 +37,7 @@ describe('waypoint: place, replace, remove, arrive', () => {
     expect(compass8(0, 5)).toBe('S'); expect(compass8(-5, 5)).toBe('SW'); expect(compass8(-5, 0)).toBe('W'); expect(compass8(-5, -5)).toBe('NW')
   })
   it('the HUD line: "Waypoint 420 m NE", whole metres under 100, tens to 1 km, then km', () => {
-    expect(waypointHint({ x: 300, z: -300 }, 0, 0)).toBe('Waypoint 420 m NE')
+    expect(waypointHint({ x: 300, z: -300 }, 0, 0)).toBe(waypointHintText('420 m', 'NE'))
     expect(formatDistance(42.4)).toBe('42 m'); expect(formatDistance(999)).toBe('1000 m'); expect(formatDistance(1234)).toBe('1.2 km')
   })
   it('the save round trips; junk, another version and a point outside the world decode to nothing', () => {
@@ -114,10 +115,10 @@ describe('map cursor', () => {
     const vs = [{ name: 'Saltwick', cx: 100, cz: 0, known: true }, { name: 'Hidden', cx: 105, cz: 0, known: false }, { name: 'Far', cx: 900, cz: 0, known: true }]
     const r = cursorReadout({ x: 130, z: 0 }, { x: 0, z: 0 }, vs, { x: 130, z: -90 })
     expect(r.coord).toBe('E 898  N 768') // (x 130, z 0: east / north of the south-west corner)
-    expect(r.fromShip).toBe('130 m E of the ship')
-    expect(r.village).toBe('near Saltwick, 30 m') // the unfound village is never named
-    expect(r.waypoint).toBe('waypoint 90 m N of the cursor')
-    expect(cursorReadout({ x: 0, z: 0 }, { x: 0, z: 0 }, vs, null)).toMatchObject({ fromShip: 'at the ship', waypoint: '' })
+    expect(r.fromShip).toBe(readoutText('fromShip', { distance: '130 m', direction: 'E' }))
+    expect(r.village).toBe(readoutText('nearVillage', { village: 'Saltwick', distance: '30 m' })) // the unfound village is never named
+    expect(r.waypoint).toBe(readoutText('waypoint', { distance: '90 m', direction: 'N' }))
+    expect(cursorReadout({ x: 0, z: 0 }, { x: 0, z: 0 }, vs, null)).toMatchObject({ fromShip: readoutText('atShip'), waypoint: '' })
     expect(cursorReadout({ x: 500, z: 500 }, { x: 0, z: 0 }, vs, null).village).toBe('')
     expect(CURSOR_VILLAGE_R).toBeGreaterThan(50)
   })

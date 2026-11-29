@@ -1,7 +1,7 @@
 // THE WORDS ARE IN src/content/text/en/dock.yaml (Q776): every player-facing dock hint, in one id -> text map.
 // `{village}` and `{count}` are filled by `dockText` (src/content/dock.ts); the ids are chosen by the pure `dockHint` (src/sim/dockHint.ts).
 import EN from './text/en.gen.ts'
-export type DockTextId = 'hold' | 'tooFast' | 'noPath' | 'noPathClose' | 'busy' | 'taken' | 'tapReminder' | 'peopleAboard' | 'line' | 'lineTap' | 'lineCaption' | 'lineMakeWay' | 'hail' | 'lineGiveUp' | 'docking' | 'leaving' | 'dockingMarina'
+export type DockTextId = 'hold' | 'tooFast' | 'noPath' | 'noPathClose' | 'busy' | 'taken' | 'tapReminder' | 'peopleAboard' | 'line' | 'lineTap' | 'lineCaption' | 'lineMakeWay' | 'hail' | 'lineGiveUp' | 'docking' | 'leaving' | 'dockingMarina' | 'slowLand' | 'slowBoard' | 'holdLand' | 'holdBoard'
 
 export const DOCK_TEXT: Record<DockTextId, string> = EN.dock.dock
 

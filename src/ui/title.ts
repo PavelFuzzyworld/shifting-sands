@@ -1,7 +1,7 @@
 // The main menu / title screen (Q373): the big title over the frozen world, the rows in the Kenney UI panel (src/ui/kit.ts, the village menu's look), the version in a corner.
 // Where everything sits: src/sim/titleMenu.ts titleLayout (the same call for drawing, hover and taps).
 import { Color, drawRect, vec2 } from 'littlejsengine'
-import { titleFooter } from '../input/bindings.ts'
+import { FOOTER_WORDS, titleFooter } from '../input/bindings.ts'
 import type { PadFamily } from '../input/padLayouts.ts'
 import { TITLE_TEXT } from '../content/menu.ts'
 import { adjustArrows, menuRowRects } from '../sim/villageMenu.ts'
@@ -56,7 +56,7 @@ export function drawTitle(v: TitleView): void {
     drawRow(rect, label, undefined, focus ? 'focus' : 'normal', theme, s)
   })
   if (!v.touch) {
-    if (v.family) drawPadFooter([['dpad', v.ride?.several || v.resume?.several ? 'select / change' : 'select'], ['south', 'choose'], ['east', 'cancel']], v.family, cx, tl.footerY, s, theme, lay.w - 2 * lay.pad)
+    if (v.family) drawPadFooter([['dpad', v.ride?.several || v.resume?.several ? FOOTER_WORDS.selectChange : FOOTER_WORDS.select], ['south', FOOTER_WORDS.choose], ['east', FOOTER_WORDS.cancel]], v.family, cx, tl.footerY, s, theme, lay.w - 2 * lay.pad)
     else drawTextFooter(titleFooter(!!v.ride?.several || !!v.resume?.several), cx, tl.footerY, s, theme, lay.w - 2 * lay.pad)
   }
   drawUiText(v.version, tl.versionX, tl.versionY, tl.versionSize, SAND, tl.versionAlign, 2, SAND_EDGE)

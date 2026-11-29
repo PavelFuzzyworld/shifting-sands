@@ -2,10 +2,10 @@
 // white input rows, the focused row yellow (Reset's confirm red), arrows round a value, a check box for on / off, a slider fill for Sound, Music and Rumble, the device's UI font (src/ui/fonts.ts).
 // Rows and the selection come from src/sim/pauseMenu.ts, the inside of a row from src/sim/pauseMenuRows.ts (text shrinks to fit). Scales with the screen (laid out for 1280 x 720).
 import { Color, drawRect, vec2 } from 'littlejsengine'
-import { menuFooter } from '../input/bindings.ts'
+import { FOOTER_WORDS, menuFooter } from '../input/bindings.ts'
 import type { PadFamily } from '../input/padLayouts.ts'
 import { MENU_TABS, regionOf, layoutRows, SOUND_TEXT_SLOTS, stepCount, stepIndex, stepStates, LEVEL_ROWS, isTrackItem, trackStem, aboutTextRect, menuLayout, layoutTail, menuPanel, menuRow, rowShown, menuTabRect, stripGlyphW, type MenuItem, type DeviceMode, type MenuState, type PanelMode } from '../sim/pauseMenu.ts'
-import { CHANNEL_TEXT, DEVICE_MODE_NAMES, MENU_TAB_NAMES, PANEL_MODE_NAMES, RESET_SETTINGS_TEXT, TRAVEL_TEXT } from '../content/menu.ts'
+import { CHANNEL_TEXT, DEVICE_MODE_NAMES, MENU_TAB_NAMES, PANEL_MODE_NAMES, PAUSE_ROW_COMPACT_TEXT, PAUSE_ROW_TEXT, PAUSE_VALUE_TEXT, RESET_SETTINGS_TEXT, TRAVEL_TEXT } from '../content/menu.ts'
 import { channelOf, otherChannel, type Channel } from '../sim/channel.ts'
 import { ABOUT_SECTIONS, ABOUT_TEXT, MUSIC_AREA_NAME, MUSIC_INSTRUMENT_MENU, MUSIC_INSTRUMENT_TEXT, MUSIC_MENU_TEXT, MUSIC_RENDER_CREDIT, TRACKS, fillAbout } from '../content/about.ts'
 import { drawGlyph } from './controlsOverlay.ts'
@@ -60,9 +60,10 @@ export interface MenuView {
 }
 
 // (Q615: the performance report row is local-runs only (src/main.ts reportAvail); its labels are empty in a build, so no 'performance report' text ships)
-const LABEL: Record<MenuItem, string> = { resume: 'Resume', worldMap: 'World map', travel: TRAVEL_TEXT.row, exit: 'Exit to main menu', allSound: 'All sound', musicOn: 'Music on', sound: 'Sound', music: 'Music', musicEngine: 'Music engine', musicInstrument: MUSIC_INSTRUMENT_MENU.row, musicDunes: MUSIC_AREA_NAME.dunes, musicFlats: MUSIC_AREA_NAME.flats, musicBadlands: MUSIC_AREA_NAME.badlands, musicGreen: MUSIC_AREA_NAME.green, musicForest: MUSIC_AREA_NAME.forest, musicAll: 'All pieces', strength: 'Rumble', invert: 'Invert vertical look', lanterns: 'Ship lanterns', minimap: 'Minimap', minimapNorth: 'Minimap north up', compass: 'Compass strip', ao: 'Ambient occlusion', quality: 'Quality', controlsView: 'Controls shown', controllerView: 'Controller shown', tilt: 'Tilt steering', fullscreen: 'Fullscreen', scene: 'Scene', perfReport: import.meta.env.DEV ? 'Send performance report' : '', aboutText: '', source: ABOUT_TEXT.source, diary: ABOUT_TEXT.diary, channel: CHANNEL_TEXT.label, resetSettings: RESET_SETTINGS_TEXT.label, reload: 'Reload page to pick up new changes' }
+// (The words are in src/content/text/en/menu.yaml; the rows only local runs show keep theirs here: 'Scene', 'Send performance report' / 'Send report', 'Reload page...'. Dev-only words stay in code: Pavel does not rewrite them.)
+const LABEL: Record<MenuItem, string> = { resume: PAUSE_ROW_TEXT.resume, worldMap: PAUSE_ROW_TEXT.worldMap, travel: TRAVEL_TEXT.row, exit: PAUSE_ROW_TEXT.exit, allSound: PAUSE_ROW_TEXT.allSound, musicOn: PAUSE_ROW_TEXT.musicOn, sound: PAUSE_ROW_TEXT.sound, music: PAUSE_ROW_TEXT.music, musicEngine: PAUSE_ROW_TEXT.musicEngine, musicInstrument: MUSIC_INSTRUMENT_MENU.row, musicDunes: MUSIC_AREA_NAME.dunes, musicFlats: MUSIC_AREA_NAME.flats, musicBadlands: MUSIC_AREA_NAME.badlands, musicGreen: MUSIC_AREA_NAME.green, musicForest: MUSIC_AREA_NAME.forest, musicAll: PAUSE_ROW_TEXT.musicAll, strength: PAUSE_ROW_TEXT.strength, invert: PAUSE_ROW_TEXT.invert, lanterns: PAUSE_ROW_TEXT.lanterns, minimap: PAUSE_ROW_TEXT.minimap, minimapNorth: PAUSE_ROW_TEXT.minimapNorth, compass: PAUSE_ROW_TEXT.compass, ao: PAUSE_ROW_TEXT.ao, quality: PAUSE_ROW_TEXT.quality, controlsView: PAUSE_ROW_TEXT.controlsView, controllerView: PAUSE_ROW_TEXT.controllerView, tilt: PAUSE_ROW_TEXT.tilt, fullscreen: PAUSE_ROW_TEXT.fullscreen, scene: 'Scene', perfReport: import.meta.env.DEV ? 'Send performance report' : '', aboutText: '', source: ABOUT_TEXT.source, diary: ABOUT_TEXT.diary, channel: CHANNEL_TEXT.label, resetSettings: RESET_SETTINGS_TEXT.label, reload: 'Reload page to pick up new changes' }
 /** Short labels for the three-column touch layout (a very short screen, e.g. 667 x 300: src/sim/pauseMenu.ts menuLayout): narrower columns, smaller font. */
-export const COMPACT_LABEL: Record<MenuItem, string> = { resume: 'Resume', worldMap: 'Map', travel: TRAVEL_TEXT.rowCompact, exit: 'Main menu', allSound: 'All sound', musicOn: 'Music on', sound: 'Sound', music: 'Music', musicEngine: 'Music engine', musicInstrument: MUSIC_INSTRUMENT_MENU.row, musicDunes: MUSIC_AREA_NAME.dunes, musicFlats: MUSIC_AREA_NAME.flats, musicBadlands: MUSIC_AREA_NAME.badlands, musicGreen: MUSIC_AREA_NAME.green, musicForest: MUSIC_AREA_NAME.forest, musicAll: 'All', strength: 'Rumble', invert: 'Invert look', lanterns: 'Lanterns', minimap: 'Minimap', minimapNorth: 'North up', compass: 'Compass', ao: 'Occlusion', quality: 'Quality', controlsView: 'Shown', controllerView: 'Controller', tilt: 'Tilt', fullscreen: 'Fullscreen', scene: 'Scene', perfReport: import.meta.env.DEV ? 'Send report' : '', aboutText: '', source: ABOUT_TEXT.source, diary: ABOUT_TEXT.diary, channel: CHANNEL_TEXT.label, resetSettings: RESET_SETTINGS_TEXT.labelCompact, reload: 'Reload page' }
+export const COMPACT_LABEL: Record<MenuItem, string> = { resume: PAUSE_ROW_COMPACT_TEXT.resume, worldMap: PAUSE_ROW_COMPACT_TEXT.worldMap, travel: TRAVEL_TEXT.rowCompact, exit: PAUSE_ROW_COMPACT_TEXT.exit, allSound: PAUSE_ROW_COMPACT_TEXT.allSound, musicOn: PAUSE_ROW_COMPACT_TEXT.musicOn, sound: PAUSE_ROW_COMPACT_TEXT.sound, music: PAUSE_ROW_COMPACT_TEXT.music, musicEngine: PAUSE_ROW_COMPACT_TEXT.musicEngine, musicInstrument: MUSIC_INSTRUMENT_MENU.row, musicDunes: MUSIC_AREA_NAME.dunes, musicFlats: MUSIC_AREA_NAME.flats, musicBadlands: MUSIC_AREA_NAME.badlands, musicGreen: MUSIC_AREA_NAME.green, musicForest: MUSIC_AREA_NAME.forest, musicAll: PAUSE_ROW_COMPACT_TEXT.musicAll, strength: PAUSE_ROW_COMPACT_TEXT.strength, invert: PAUSE_ROW_COMPACT_TEXT.invert, lanterns: PAUSE_ROW_COMPACT_TEXT.lanterns, minimap: PAUSE_ROW_COMPACT_TEXT.minimap, minimapNorth: PAUSE_ROW_COMPACT_TEXT.minimapNorth, compass: PAUSE_ROW_COMPACT_TEXT.compass, ao: PAUSE_ROW_COMPACT_TEXT.ao, quality: PAUSE_ROW_COMPACT_TEXT.quality, controlsView: PAUSE_ROW_COMPACT_TEXT.controlsView, controllerView: PAUSE_ROW_COMPACT_TEXT.controllerView, tilt: PAUSE_ROW_COMPACT_TEXT.tilt, fullscreen: PAUSE_ROW_COMPACT_TEXT.fullscreen, scene: 'Scene', perfReport: import.meta.env.DEV ? 'Send report' : '', aboutText: '', source: ABOUT_TEXT.source, diary: ABOUT_TEXT.diary, channel: CHANNEL_TEXT.label, resetSettings: RESET_SETTINGS_TEXT.labelCompact, reload: 'Reload page' }
 export const menuLabel = (item: MenuItem, compact = false): string => {
   if (isTrackItem(item)) { const t = TRACKS[trackStem(item)]; return t ? (compact ? t.title : `${t.title} - ${t.composer}`) : trackStem(item) } // (a piece: title - composer; the narrow touch layout: the title)
   return (compact ? COMPACT_LABEL : LABEL)[item]
@@ -70,32 +71,33 @@ export const menuLabel = (item: MenuItem, compact = false): string => {
 /** A scene name shortened for a narrow column ('trade-ship-blocked' -> 'trade-ship-b..'). */
 export const shortName = (name: string, max = 11): string => (name.length > max ? `${name.slice(0, max - 2)}..` : name)
 
+const V = PAUSE_VALUE_TEXT
 /** The value text of a row ('' = none). Value rows get arrows to show they change with left / right. */
 export function menuValue(item: MenuItem, s: Settings, scene: string | undefined, confirming: boolean, fullscreen = false, qualityLevel = 0, compact = false, audioState: 'locked' | 'running' | 'off' = 'running', panel: PanelMode = 'auto', device: DeviceMode = 'connected', channel: Channel = THIS_CHANNEL, travel = ''): string {
   switch (item) {
     case 'resume': case 'worldMap': case 'exit': return ''
     case 'travel': return travel // (Q655: the place the row would travel to: a village's name; main.ts keeps the choice)
-    case 'sound': { const v = !s.soundOn || s.soundVolume === 0 ? 'Off' : `${s.soundVolume}%`; return v !== 'Off' && audioState === 'locked' ? `${v}${compact ? ' (tap)' : ' (click or tap to start)'}` : v }
-    case 'music': { const v = !s.musicOn || s.musicVolume === 0 ? 'Off' : `${s.musicVolume}%`; return v !== 'Off' && audioState === 'locked' ? `${v}${compact ? ' (tap)' : ' (click or tap to start)'}` : v }
+    case 'sound': { const off = !s.soundOn || s.soundVolume === 0, v = off ? V.off : `${s.soundVolume}%`; return !off && audioState === 'locked' ? `${v}${compact ? V.tapToStartCompact : V.tapToStart}` : v }
+    case 'music': { const off = !s.musicOn || s.musicVolume === 0, v = off ? V.off : `${s.musicVolume}%`; return !off && audioState === 'locked' ? `${v}${compact ? V.tapToStartCompact : V.tapToStart}` : v }
     case 'musicAll': { const any = Object.keys(TRACKS).some((t) => s.musicOff.includes(t)); return compact ? (any ? MUSIC_MENU_TEXT.selectAllCompact : MUSIC_MENU_TEXT.deselectAllCompact) : any ? MUSIC_MENU_TEXT.selectAll : MUSIC_MENU_TEXT.deselectAll }
-    case 'strength': return s.rumbleStrength === 0 ? 'Off' : `${s.rumbleStrength}%`
-    case 'invert': return s.invertY ? 'On' : 'Off'
-    case 'allSound': return s.allSound ? 'On' : 'Off'
-    case 'musicOn': return s.musicOn ? 'On' : 'Off'
-    case 'lanterns': return s.shipLanterns[0]!.toUpperCase() + s.shipLanterns.slice(1)
-    case 'minimap': return s.minimap === 'off' ? 'Off' : s.minimap === 'near' ? (compact ? 'Near' : 'Near (150 m)') : s.minimap === 'mid' ? (compact ? 'Mid' : 'Mid (300 m)') : compact ? 'Far' : 'Far (600 m)'
-    case 'minimapNorth': return s.minimapNorthUp ? 'On' : 'Off'
-    case 'compass': return s.compass ? 'On' : 'Off'
-    case 'musicEngine': return s.musicEngine === 'auto' ? 'Auto' : s.musicEngine === 'live' ? 'Live' : 'Recorded'
+    case 'strength': return s.rumbleStrength === 0 ? V.off : `${s.rumbleStrength}%`
+    case 'invert': return s.invertY ? V.on : V.off
+    case 'allSound': return s.allSound ? V.on : V.off
+    case 'musicOn': return s.musicOn ? V.on : V.off
+    case 'lanterns': return V[s.shipLanterns]
+    case 'minimap': return s.minimap === 'off' ? V.off : s.minimap === 'near' ? (compact ? V.nearCompact : V.near) : s.minimap === 'mid' ? (compact ? V.midCompact : V.mid) : compact ? V.farCompact : V.far
+    case 'minimapNorth': return s.minimapNorthUp ? V.on : V.off
+    case 'compass': return s.compass ? V.on : V.off
+    case 'musicEngine': return s.musicEngine === 'auto' ? V.auto : s.musicEngine === 'live' ? V.live : V.recorded
     case 'musicInstrument': return s.musicInstrument === 'regions' ? (compact ? MUSIC_INSTRUMENT_MENU.regionsCompact : MUSIC_INSTRUMENT_MENU.regions) : MUSIC_INSTRUMENT_TEXT[s.musicInstrument] // (Q735)
     case 'musicDunes': case 'musicFlats': case 'musicBadlands': case 'musicGreen': case 'musicForest': return MUSIC_INSTRUMENT_TEXT[s.musicRegions[regionOf(item)!]]
-    case 'ao': return s.ambientOcclusion === 'auto' ? 'Auto' : s.ambientOcclusion === 'on' ? 'On' : 'Off'
-    case 'quality': return compact ? qualityLabel(s.quality, qualityLevel).replace('medium', 'med') : qualityLabel(s.quality, qualityLevel)
+    case 'ao': return s.ambientOcclusion === 'auto' ? V.auto : s.ambientOcclusion === 'on' ? V.on : V.off
+    case 'quality': return qualityLabel(s.quality, qualityLevel, compact)
     case 'perfReport': case 'source': case 'diary': case 'aboutText': return ''
     case 'controlsView': return PANEL_MODE_NAMES[panel]
     case 'controllerView': return DEVICE_MODE_NAMES[device]
-    case 'tilt': return s.tiltSteering ? 'On' : 'Off'
-    case 'fullscreen': return fullscreen ? 'On' : 'Off'
+    case 'tilt': return s.tiltSteering ? V.on : V.off
+    case 'fullscreen': return fullscreen ? V.on : V.off
     case 'scene': return scene === undefined ? (compact ? 'free' : 'free sailing') : compact ? shortName(scene) : scene
     case 'channel': return confirming ? (compact ? CHANNEL_TEXT.confirmCompact : CHANNEL_TEXT.confirm).replaceAll('{other}', CHANNEL_TEXT[otherChannel(channel)]) : CHANNEL_TEXT[channel]
     case 'resetSettings': return confirming ? (compact ? RESET_SETTINGS_TEXT.confirmCompact : RESET_SETTINGS_TEXT.confirm) : ''
@@ -276,6 +278,6 @@ export function drawPauseMenu(v: MenuView): void {
   if (touch) return // taps: a row selects and activates it, the < / > arrows of a value row change it, the dimmed backdrop above or below the rows resumes
   // Footer inside the panel: glyphs with a short label for a pad, the same words as text for the keyboard; shrunk to the panel so it never spills out.
   const room = panelW - 2 * pad - 20 * s
-  if (v.family) drawPadFooter([['l1', 'tab'], ['r1', 'tab'], ['dpad', 'select / change'], ['south', 'activate'], ['east', 'resume'], ['options', 'resume']], v.family, W / 2, footY, s, FOOT_THEME, room)
+  if (v.family) drawPadFooter([['l1', FOOTER_WORDS.tab], ['r1', FOOTER_WORDS.tab], ['dpad', FOOTER_WORDS.selectChange], ['south', FOOTER_WORDS.activate], ['east', FOOTER_WORDS.resume], ['options', FOOTER_WORDS.resume]], v.family, W / 2, footY, s, FOOT_THEME, room)
   else drawTextFooter(menuFooter(), W / 2, footY, s, FOOT_THEME, room)
 }

@@ -5,6 +5,8 @@ export interface Message {
   /** Counts up from 1 for every message pushed (stable through the stack's slide). */
   id: number
   text: string
+  /** What kind of message it is, for code that drops one kind (the arrival toast under a menu), never by its words. */
+  tag?: string
   /** Seconds since it was pushed (real time: menus and pauses do not hold a message back from being read). */
   age: number
   /** How long it stays in full before it fades (s): readTime(text) unless the caller asked for longer. */
@@ -34,13 +36,13 @@ export const newMessageLog = (): MessageLog => ({ list: [], next: 1 })
 export const readTime = (text: string): number => Math.min(MESSAGES.maxHold, Math.max(MESSAGES.minHold, 1.5 + text.length / MESSAGES.charsPerSecond))
 
 /** Adds a message. The same text as one still on screen is not shown twice: the newest line said again stays longer; an older line said again moves down to the newest place. `hold` = at least this long (s). */
-export function pushMessage(log: MessageLog, text: string, hold = 0): MessageLog {
+export function pushMessage(log: MessageLog, text: string, hold = 0, tag?: string): MessageLog {
   const t = text.trim()
   if (!t) return log
   const h = Math.max(readTime(t), hold), same = log.list.find((m) => m.text === t), last = log.list[log.list.length - 1]
   if (same && same === last) return { ...log, list: [...log.list.slice(0, -1), { ...same, hold: Math.max(same.hold, same.age + h) }] } // (said again while it shows: it stays longer, no flicker)
   const rest = log.list.filter((m) => m !== same)
-  return { list: [...rest, { id: same?.id ?? log.next, text: t, age: 0, hold: h }], next: same ? log.next : log.next + 1 }
+  return { list: [...rest, { id: same?.id ?? log.next, text: t, ...(tag ? { tag } : {}), age: 0, hold: h }], next: same ? log.next : log.next + 1 }
 }
 /** Replaces the newest line's text when it is still young (for a line that grows a tail, e.g. a quest step joined to the toast that caused it); else pushes it. */
 export function extendNewest(log: MessageLog, text: string, within = 0.5): MessageLog {

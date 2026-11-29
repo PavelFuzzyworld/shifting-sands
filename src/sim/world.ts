@@ -14,6 +14,7 @@ import { stream } from './rng.ts'
 import type { Pad } from './terrain.ts'
 import { TUNING } from './tuning.ts'
 import { DOCK_SLOTS, layoutSeed, layoutVillage, type Village } from './village.ts'
+import { VILLAGE_NAMES } from '../content/villageNames.ts'
 import { applyCondition, conditionFor, TIERS, villageTierFor } from './villageCondition.ts'
 import { makeSpec, type SizeClass, type VillageSpec, type WallShape } from './villageSpec.ts'
 
@@ -39,10 +40,7 @@ export interface World {
   readonly routes: readonly Route[]
 }
 
-const NAMES = [
-  'Sandhaven', 'Dry Wells', 'Ember Quay', 'Saltwick', 'Mirage Landing', 'Duneport', 'Cinder Cove',
-  "Wyrm's Rest", 'Hollow Anchor', 'Rusthaven', "Gale's End", 'Sunken Keel', 'Palm Reach', 'Whisper Dock',
-] as const
+const NAMES = VILLAGE_NAMES
 
 /** Shuffled with the seed: village `i` is NAMES-shuffled[i]. */
 export function villageNames(seed: number, count: number): string[] {

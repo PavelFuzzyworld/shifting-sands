@@ -1,7 +1,7 @@
 // Q395: the outcome scene's state machine (src/sim/outcomeScene.ts): the timing of the lines, skipping one at a time or all, the wake, the black, and the words.
 import { describe, expect, it } from 'vitest'
 import { LOSS_DARK_BEATS, lossDarkBeats, beatAlpha, beatLength, lossBeats, newOutScene, sceneBlack, sceneKindOf, stepOutcome, swallowBeats, winBeats } from '../src/sim/outcomeScene.ts'
-import { outcomeText } from '../src/content/outcome.ts'
+import { joinVillages, outcomeText } from '../src/content/outcome.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 
 const run = (s: ReturnType<typeof newOutScene>, seconds: number): { wakes: number; done: boolean } => {
@@ -113,7 +113,10 @@ describe('a yield scene', () => {
 
 describe('the summary line', () => {
   it('names up to two villages, then "and elsewhere"; says nobody when nobody was picked up or lost', () => {
-    expect(lossBeats({ ...info, at: ['A', 'B', 'C'] })[4]!.text).toMatch(/A, B and elsewhere/)
+    const three = lossBeats({ ...info, at: ['A', 'B', 'C'] })[4]!.text
+    expect(three).toBe(outcomeText('foundSome', { n: 2, villages: joinVillages(['A', 'B', 'C']) })) // (the first two are named, the third is not)
+    expect(joinVillages(['A', 'B', 'C'])).toContain('A'); expect(joinVillages(['A', 'B', 'C'])).toContain('B'); expect(joinVillages(['A', 'B', 'C'])).not.toContain('C')
+    expect(joinVillages(['A', 'B'])).toContain('A'); expect(joinVillages(['A', 'B'])).toContain('B'); expect(joinVillages(['A'])).toBe('A'); expect(joinVillages([])).toBe('')
     expect(lossBeats({ ...info, pickedUp: 0, at: [] })[4]!.text).toBe(outcomeText('foundNone'))
     expect(lossBeats({ ...info, lost: 0 })[4]!.sub).toBe(outcomeText('lostNone'))
     expect(lossBeats(info)[1]!.sub).toBeUndefined(); expect(lossBeats({ ...info, coins: 0 })[1]!.sub).toBeUndefined()

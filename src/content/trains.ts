@@ -2,7 +2,7 @@
 // `{train}`, `{n}` and `{m}` are filled by `fillTrain` / `trainText`; the ids are chosen by the pure code (src/sim/dockHint.ts trainHint, src/sim/trainMenu.ts).
 import EN from './text/en.gen.ts'
 export type TrainTextId =
-  | 'nameExpress' | 'nameFreight'
+  | 'nameExpress' | 'nameFreight' | 'catchWord'
   | 'hold' | 'match' | 'side' | 'busy' | 'noRoom' | 'tapReminder'
   | 'captionApproach' | 'captionUndock' | 'aborted'
   // Q639: catching up with a busy train (the hold hint, the tap reminder, the chase's caption, the give-up)

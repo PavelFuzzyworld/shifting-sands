@@ -4,6 +4,8 @@
 
 Every control in the current build, for the DualSense, the keyboard and touch, with the details behind each row.
 
+The words of the on-screen controls panel, the footers' hints and the touch help are in `src/content/text/en/controls.yaml` (Q779; filled in by `src/content/controls.ts`); `src/input/bindings.ts` keeps which button does what and which screen owns it. This page is the long form and is not read by the game.
+
 **Contents**
 
 - [All controls](#all-controls)

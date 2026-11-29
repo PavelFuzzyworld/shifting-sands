@@ -2,7 +2,7 @@
 // conversations, the Mayor's news and the shout here; they all reuse the same engine.
 import { characterText } from '../content/characters.ts'
 import { talkText } from '../content/talk.ts'
-import { villageText } from '../content/village.ts'
+import { VILLAGE_TEXT, villageText } from '../content/village.ts'
 import { sailTipsText } from '../content/sailTips.ts'
 import { padGlyphChar } from './inlineGlyphs.ts'
 import { TUNING } from './tuning.ts'
@@ -17,7 +17,7 @@ export function welcomeTalk(vi: number, village: string, firstVisit: boolean): T
 const one = (id: string, vi: number, lines: readonly string[], reply: string): Talk => ({ start: id, nodes: { [id]: { id, speaker: { role: 'mayor', vi }, lines, choices: [{ id: 'ok', label: reply }] } } })
 
 /** "A", "A and B", "A, B and C". */
-const joinNames = (names: readonly string[]): string => (names.length <= 1 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`)
+const joinNames = (names: readonly string[]): string => (names.length <= 1 ? (names[0] ?? '') : VILLAGE_TEXT.namesJoin.replaceAll('{list}', names.slice(0, -1).join(', ')).replaceAll('{last}', names[names.length - 1]!))
 /** Q550 (Pavel 2026-11-21): the MESSAGE (like Q549's) when travellers from other villages step off at `village`: they will find their own way home. No coins. */
 export function stepOffMessageTalk(vi: number, village: string, names: readonly string[]): Talk {
   return { start: 'stepOff', nodes: { stepOff: { id: 'stepOff', speaker: { role: 'mayor', vi }, lines: [villageText(names.length <= 1 ? 'stepOff' : 'stepOffMany', { who: joinNames(names), village })], choices: [{ id: 'ok', label: villageText('homeBackReply') }], message: true } } }

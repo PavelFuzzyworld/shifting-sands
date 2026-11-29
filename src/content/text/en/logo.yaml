@@ -12,13 +12,15 @@
 logo:
   row: "Change your sail logo"
   title: "Your sail logo"
-  icon: "Emblem: {icon}"
-  colour: "Color: {colour}"
+  iconLabel: "Emblem" # the word before the value in the rows below, and in the controls panel's lines about this screen
+  colourLabel: "Color"
+  icon: "{iconLabel}: {icon}"
+  colour: "{colourLabel}: {colour}"
   descIcon: "Step to another emblem, one that no village flies."
   descColour: "Step to another color, one that no village flies."
   status: "Your logo flies on your sails"
-  statusIcon: "Emblem: {icon}"
-  statusColour: "Color: {colour}"
+  statusIcon: "{iconLabel}: {icon}"
+  statusColour: "{colourLabel}: {colour}"
   statusRule: "Village emblems and colors are taken"
 iconNames:
   crown_a: "Crown"

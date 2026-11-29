@@ -9,6 +9,7 @@ import { touchCallouts } from '../input/touchCallouts.ts'
 import { drawIcon } from './icons.ts'
 import { TOUCH_LABEL } from '../content/dock.ts'
 import { glassText } from '../content/spyglass.ts'
+import { CONTROLS_TEXT } from '../content/controls.ts'
 
 const BLACK = new Color(0, 0, 0)
 const ctr = (r: Rect): [number, number] => [r.x + r.w / 2, r.y + r.h / 2]
@@ -25,16 +26,16 @@ function button(r: Rect, id: ButtonId, down: boolean, scale: number, st: TouchSt
   const label = (t: string, size: number, dy = 0): void => drawTextScreen(t, vec2(cx, cy + dy), size * r.w, ink, 3 * scale, BLACK, 'center')
   if (id === 'pause') {
     drawIcon('pause', cx, cy, 0.42 * r.w, ink) // (Q433: the Kenney pause icon)
-  } else if (id === 'map') label('Map', 0.26)
+  } else if (id === 'map') label(CONTROLS_TEXT.touchButtons.map, 0.26)
   else if (id === 'mapClose') label('X', 0.46)
-  else if (id === 'waypoint') label('WP', 0.34)
-  else if (id === 'legend') label('Legend', 0.2)
-  else if (id === 'quests') label('Book', 0.24) // (Q548: short; the caption under it says Logbook)
+  else if (id === 'waypoint') label(CONTROLS_TEXT.touchButtons.waypoint, 0.34)
+  else if (id === 'legend') label(CONTROLS_TEXT.touchButtons.legend, 0.2)
+  else if (id === 'quests') label(CONTROLS_TEXT.touchButtons.book, 0.24) // (Q548: short; the caption under it says Logbook)
   else if (id === 'help') label('?', 0.5)
-  else if (id === 'interact') { label(st.interactLabel ?? 'Aboard', 0.2, -0.08 * r.w); label(HOLD_MARK, 0.16, 0.15 * r.w) } // (Q680: every Interact action is a hold; the finger covers the button, so it says so)
-  else if (id === 'aim') label('Aim', 0.26)
+  else if (id === 'interact') { label(st.interactLabel ?? CONTROLS_TEXT.touchButtons.aboard, 0.2, -0.08 * r.w); label(HOLD_MARK, 0.16, 0.15 * r.w) } // (Q680: every Interact action is a hold; the finger covers the button, so it says so)
+  else if (id === 'aim') label(CONTROLS_TEXT.touchButtons.aim, 0.26)
   else if (id === 'photo') label(glassText('touchPhoto'), 0.22) // (Q678: in the spyglass)
-  else if (id === 'skip') label('Skip', 0.26)
+  else if (id === 'skip') label(CONTROLS_TEXT.touchButtons.skip, 0.26)
   else if (id === 'view') label(st.lookOn ? TOUCH_LABEL.lookBack : TOUCH_LABEL.view, 0.24) // (Q630: look-around)
   else if (id === 'glass') label(glassText('touchGlass'), 0.22) // (Q677: the spyglass)
   else if (id === 'glassBack') label(glassText('touchBack'), 0.24) // (Q677: closes it)
@@ -68,8 +69,8 @@ export function drawTouchOverlay(l: TouchLayout, v: TouchView, mode: TouchMode, 
   drawRect(vec2(L.x + L.w / 2, (L.y + notch) / 2), vec2(L.w * 0.2, notch - L.y), new Color(1, 1, 1, 0.18), 0, false, true)
   drawRect(vec2(L.x + L.w / 2, notch), vec2(L.w, 3 * k), new Color(1, 1, 1, 0.7), 0, false, true)
   drawRect(vec2(L.x + L.w / 2, (notch + L.y + L.h) / 2), vec2(L.w * 0.2, L.y + L.h - notch), new Color(1, 0.4, 0.3, 0.22), 0, false, true)
-  drawTextScreen('Go', vec2(L.x + L.w / 2, L.y + 14 * k), 15 * k, new Color(1, 1, 1, 0.7), 2 * k, BLACK, 'center')
-  drawTextScreen('Brake', vec2(L.x + L.w / 2, L.y + L.h - 12 * k), 12 * k, new Color(1, 1, 1, 0.7), 2 * k, BLACK, 'center')
+  drawTextScreen(CONTROLS_TEXT.touchButtons.go, vec2(L.x + L.w / 2, L.y + 14 * k), 15 * k, new Color(1, 1, 1, 0.7), 2 * k, BLACK, 'center')
+  drawTextScreen(CONTROLS_TEXT.touchButtons.brake, vec2(L.x + L.w / 2, L.y + L.h - 12 * k), 12 * k, new Color(1, 1, 1, 0.7), 2 * k, BLACK, 'center')
   const ty = brake > 0 ? notch + brake * (L.y + L.h - notch) : notch - throttle * (notch - L.y)
   const thumb = brake > 0 ? new Color(1, 0.45, 0.35, 0.95) : new Color(1, 0.85, 0.3, 0.95)
   drawRect(vec2(L.x + L.w / 2, ty), vec2(L.w * 0.92, 16 * k), thumb, 0, false, true)
@@ -80,7 +81,7 @@ export function drawTouchOverlay(l: TouchLayout, v: TouchView, mode: TouchMode, 
     const dx = Math.max(-R, Math.min(R, v.steerKnob.x - v.steerOrigin.x))
     drawIcon('stickNub', v.steerOrigin.x + dx, v.steerOrigin.y, R * 1.05, undefined, { alpha: 0.9 })
   }
-  if (st.tilt) drawTextScreen('Tilt', vec2(l.steerZone.x + 30 * k, l.safe.y + l.safe.h - 14 * k), 12 * k, new Color(1, 0.85, 0.3, 0.8), 2 * k, BLACK, 'left') // reminder that the phone steers too
+  if (st.tilt) drawTextScreen(CONTROLS_TEXT.touchButtons.tilt, vec2(l.steerZone.x + 30 * k, l.safe.y + l.safe.h - 14 * k), 12 * k, new Color(1, 0.85, 0.3, 0.8), 2 * k, BLACK, 'left') // reminder that the phone steers too
   if (help) { // the "?" help: the steer area outlined, a label next to every widget and gesture
     const z = l.steerZone
     drawRect(vec2(z.x + z.w / 2, z.y + z.h / 2), vec2(z.w, z.h), new Color(1, 1, 1, 0.06), 0, false, true)

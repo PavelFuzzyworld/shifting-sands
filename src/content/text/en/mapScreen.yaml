@@ -1,0 +1,26 @@
+# The world map screen's own words (src/ui/map.ts), the lines under the cursor (src/sim/mapCursor.ts), the waypoint line on the screen (src/sim/waypoint.ts)
+# and the legend's page counter. The map's title is the pause menu's World map row (menu.yaml, pauseRow.worldMap). What the cursor points at is mapDescribe.yaml; the legend's marks are legend.yaml.
+# {pct} = how much of the map is explored, {found} and {n} = villages found and all villages, {distance} = a distance ("130 m", "1.2 km"), {direction} = a compass point (N, NE, E...),
+# {village} = a village's name, {page} and {pages} = the legend's part now and how many parts it has, {title} = the legend's title.
+#
+# Words between asterisks (*like this*) are Claude's placeholders: remove the asterisks when you rewrite them. The game never shows an asterisk.
+# Keep the quotes around the short lines ("*Villages*" becomes "Villages"): without them some lines break or are cut short (a line starting
+# with *, { or [, a colon followed by a space, a # after a space). The long texts (after >-) never need quotes.
+# A {placeholder} may appear more than once in a line, or not at all; keep its name exactly as it is.
+
+# The title strip: the wide form (a desktop), the two lines of a phone with room, and the one line of a small phone.
+stats:
+  wide: "*{pct}% explored   villages found {found} / {n}*"
+  explored: "*{pct}% explored*"
+  villages: "*villages {found} / {n}*"
+  short: "*{pct}% · {found}/{n} villages*"
+# The lines under the cursor.
+readout:
+  atShip: "*at the ship*"
+  fromShip: "*{distance} {direction} of the ship*"
+  nearVillage: "*near {village}, {distance}*"
+  waypoint: "*waypoint {distance} {direction} of the cursor*"
+# The waypoint line on the play screen (from the ship).
+waypointHint: "*Waypoint {distance} {direction}*"
+# The legend's title when it needs several parts.
+legendPage: "*{title} ({page} of {pages})*"

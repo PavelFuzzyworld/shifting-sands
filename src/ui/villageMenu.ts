@@ -3,7 +3,7 @@
 // pad / key footer. Same rows, layout contract and picking as before: src/sim/villageMenu.ts (villageMenuLayout, villageMenuPick) still decides where things are.
 import type { Color, TileInfo } from 'littlejsengine'
 import { Color as ColorClass, drawCircle, drawRect, drawTile, timeReal, vec2 } from 'littlejsengine'
-import { listKeyFooter, dockFooter } from '../input/bindings.ts'
+import { listKeyFooter, dockFooter, FOOTER_WORDS } from '../input/bindings.ts'
 import type { PadFamily } from '../input/padLayouts.ts'
 import { type MenuRow, type Rect } from '../sim/uiKit.ts'
 import { dockTopNoStatus, visitBase, visitCompact, listSlots, STATUS_LINES_DESKTOP, adjustArrows, menuRowRects, scrollGutterW, scrollMarkRects, statusLines, villageListRects, villageMenuLayout, type VillageInfo, type VillageRow } from '../sim/villageMenu.ts'
@@ -219,7 +219,7 @@ export function drawHubMenu(v: HubMenuView): void {
   if (v.scroll && sm) drawScrollMarks({ ...(v.scroll.up ? { up: sm.up } : {}), ...(v.scroll.down ? { down: sm.down } : {}) }) // (Q627)
   if (v.touch) return // taps: a row selects and chooses it
   const fy = lay.top + Math.ceil((v.list ? listSlots(lrows, v.touch) : nslots) / lay.cols) * lay.rowH + 22 * s
-  if (v.family) drawPadFooter(v.footer?.pad ?? [['dpad', 'select'], ['south', 'choose'], ['east', 'go to Undock'], ['options', 'pause']], v.family, cx, fy, s, theme, lay.w - 2 * lay.pad)
+  if (v.family) drawPadFooter(v.footer?.pad ?? [['dpad', villageText('footSelect')], ['south', villageText('footChoose')], ['east', FOOTER_WORDS.goUndock], ['options', villageText('footPause')]], v.family, cx, fy, s, theme, lay.w - 2 * lay.pad)
   else drawTextFooter(v.footer?.keys ?? dockFooter(), cx, fy, s, theme, lay.w - 2 * lay.pad)
 }
 

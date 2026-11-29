@@ -1,0 +1,50 @@
+# The small messages that pop up at the bottom of the screen and belong to no other area: a rescue that went wrong, the phone's tilt steering, a new game, the music keys,
+# the minimap and lantern keys, the first-sound hint, the portrait warning, the waypoint and the arrival at a village.
+# Keep each short: a toast is one line, a few seconds. Words used only in local runs (the debug keys, the performance report, the test scenes) are not here: they stay in the code.
+#
+# {title} and {composer} = the piece that just began, {mode} = the new setting in lower case (the lanterns' auto / on / off; the minimap's near / mid / far / off, written by
+# minimapMode), {village} = a village's name.
+#
+# Words between asterisks (*like this*) are Claude's placeholders: remove the asterisks when you rewrite them. The game never shows an asterisk.
+# Keep the quotes around the short lines ("*Villages*" becomes "Villages"): without them some lines break or are cut short (a line starting
+# with *, { or [, a colon followed by a space, a # after a space). The long texts (after >-) never need quotes.
+# A {placeholder} may appear more than once in a line, or not at all; keep its name exactly as it is.
+
+toast:
+  tooFastBehind: "*Too fast: they stayed behind*"
+  tooFastAboard: "*Too fast: they stayed aboard*"
+  tiltDenied: "*Tilt: permission denied*"
+  tiltNoSensor: "*Tilt: no sensor in this browser*"
+  tiltNoMotion: "*Tilt: the phone sends no motion data*"
+  resetDone: "*Everything reset*"
+  resetFailed: "*Reset for now, but a saved copy could not be removed*"
+  musicNow: "*Music: {title} ({composer})*"
+  musicAllOff: "*Every piece is switched off (pause menu: Sound)*"
+  musicWaiting: "*Music starts with the first click, tap or key*"
+  musicIsOff: "*Music is off (pause menu: Music)*"
+  musicOff: "*Music off (press D-pad right to turn it back on)*"
+  musicOn: "*Music on*"
+  minimapNorth: "*Minimap: north up*"
+  minimapHeading: "*Minimap: heading up*"
+  minimapRange: "*Minimap: {mode}*"
+  lanterns: "*Lanterns: {mode}*"
+  portrait: "*Turn the phone sideways*"
+  mapLater: "*The map opens once this is over*"
+  soundStart: "*Sound: click, tap or press a key to start*"
+  waypointReached: "*Waypoint reached*"
+  waypointRemoved: "*Waypoint removed*"
+  waypointMoved: "*Waypoint moved*"
+  waypointSet: "*Waypoint set*"
+  waypointCleared: "*Waypoint cleared*"
+  arrived: "*Arrived at {village}*"
+# The minimap's range, as written in "Minimap: {mode}".
+minimapMode:
+  near: "*near*"
+  mid: "*mid*"
+  far: "*far*"
+  off: "*off*"
+# The lanterns' mode, as written in "Lanterns: {mode}".
+lanternMode:
+  auto: "*auto*"
+  on: "*on*"
+  off: "*off*"

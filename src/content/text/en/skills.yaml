@@ -59,7 +59,8 @@ skills:
   respecTouchNote: "Works for free, will be fixed eventually · {note}"
   respecNone: "No points spent"
   holdRespec: "respec"
-  hireRow: "Hire crew ({n})"
+  hireRowName: "Hire crew" # the Inn's row without its number, and the controls panel's name for it
+  hireRow: "{hireRowName} ({n})"
   descHireRow: "Villagers who would sail with you. A hand takes a cut of every income."
   hireLabel: "{name} · {trait}"
   hireNote: "{skills} · {cut} %"

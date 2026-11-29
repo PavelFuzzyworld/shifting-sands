@@ -14,7 +14,11 @@ export const EVENT_TEXT: Record<Exclude<EventKind, FightEventKind>, string> = EN
 
 export const EVENT_PAGE_TEXT: Record<EventPageTextId, string> = EN.events.eventPage
 
+/** The toast when a rescued traveler reaches home (`restored`: that was the last lost person of the village). */
+export const EVENT_TOAST_TEXT: Record<'home' | 'restored', string> = EN.events.toast
+
 const fill = (s: string, v: { village?: string; other?: string; n?: number; of?: number }): string =>
   withCoin(s).replaceAll('{village}', v.village ?? 'a village').replaceAll('{other}', v.other ?? 'a village').replaceAll('{n}', String(v.n ?? 0)).replaceAll('{of}', String(v.of ?? 0))
 export const eventText = (id: Exclude<EventKind, FightEventKind>, v: { village?: string; other?: string; n?: number; of?: number } = {}): string => fill(EVENT_TEXT[id], v)
 export const eventPageText = (id: EventPageTextId, v: { n?: number; of?: number } = {}): string => fill(EVENT_PAGE_TEXT[id], v)
+export const eventToastText = (id: 'home' | 'restored', v: { village?: string; n?: number; of?: number } = {}): string => fill(EVENT_TOAST_TEXT[id], v)

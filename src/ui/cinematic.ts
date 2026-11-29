@@ -5,6 +5,7 @@ import { JOB_COLOR, parseCaption, type Job } from '../sim/speakerTag.ts'
 import type { PadFamily } from '../input/padLayouts.ts'
 import { TUNING } from '../sim/tuning.ts'
 import { drawGlyph } from './controlsOverlay.ts'
+import { FOOTER_WORDS, KEY_CINEMATIC_CONTROLS } from '../input/bindings.ts'
 import { dpadGlyphId, padGlyphId, rstickPressGlyphId } from './glyphs.ts'
 
 const BLACK = new Color(0, 0, 0)
@@ -63,8 +64,8 @@ export function drawSkipHint(family: PadFamily | null, W: number, H: number, bar
   const h = barHeight(H, bars), k = smooth(bars)
   if (h < 8) return
   const y = H - h / 2, fs = Math.min(20, h * 0.36), col = new Color(1, 1, 1, 0.8 * k)
-  if (family) { drawGlyph(padGlyphId(family, 'east'), W - 100, y, Math.min(34, h * 0.7), k); drawTextScreen('skip', vec2(W - 78, y), fs, col, 0, BLACK, 'left') }
-  else drawTextScreen('Backspace: skip', vec2(W - 24, y), fs, col, 0, BLACK, 'right')
+  if (family) { drawGlyph(padGlyphId(family, 'east'), W - 100, y, Math.min(34, h * 0.7), k); drawTextScreen(FOOTER_WORDS.skip, vec2(W - 78, y), fs, col, 0, BLACK, 'left') }
+  else drawTextScreen(`${KEY_CINEMATIC_CONTROLS.find((c) => c.id === 'skip')!.keys}: ${FOOTER_WORDS.skip}`, vec2(W - 24, y), fs, col, 0, BLACK, 'right')
 }
 
 /** A ring (32 segments, gold) filling clockwise from the top as `progress` goes 0..1. */

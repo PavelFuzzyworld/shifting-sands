@@ -5,6 +5,8 @@
 # event:     one line per kind of happening. {village} a village name, {other} another village, {n} and {of} numbers ("2/5"),
 #            {coin} the coin icon.
 # eventPage: the list's title and status lines.
+# toast:     the message that pops up when a rescued traveler reaches home. {village} the village, {n} of {of} lost people home so far; `restored`
+#            when that was the last one.
 #
 # Words between asterisks (*like this*) are Claude's placeholders: remove the asterisks when you rewrite them. The game never shows an asterisk.
 # Keep the quotes around the short lines ("*Villages*" becomes "Villages"): without them some lines break or are cut short (a line starting
@@ -32,3 +34,6 @@ eventPage:
   status: "Newest first"
   statusEmpty: "What you change in the world is listed here"
   empty: "Nothing has happened yet"
+toast:
+  home: "*Traveler is home: {village} {n}/{of}*"
+  restored: "*{village} is whole again: trading resumes*"
