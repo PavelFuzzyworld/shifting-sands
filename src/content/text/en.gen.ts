@@ -63,6 +63,11 @@ export default {
       "composer": "Felix Mendelssohn",
       "score": "Score: Andrew C. Norman, Mutopia Project, Public Domain"
     },
+    "fightTrack2": {
+      "title": "Song without Words, Op. 19 No. 5",
+      "composer": "Felix Mendelssohn",
+      "score": "Score: Neil Puttock, Mutopia Project, Public Domain"
+    },
     "musicRenderCredit": "Played with the FreePats \"Upright Piano KW\" soundfont, CC0.",
     "musicMenu": {
       "selectAll": "Select all",
@@ -121,7 +126,7 @@ export default {
         "Controller drawings: \"Controller style 1, 3 and 5\" by xUMR (OpenGameArt), CC BY 4.0.",
         "Engine: LittleJS by Frank Force (MIT).",
         "Mendelssohn, Venetian Boat Song Op. 19 No. 6: score by Ryan Prince, Mutopia Project, CC BY 3.0. Piano: FreePats Upright Piano KW soundfont (CC0).",
-        "More music, public domain Mutopia Project scores: Schumann, Romance Op. 28 No. 2 (Rune Zedeler); Joplin, Solace (Magnus Lewis-Smith); Beethoven, Sonata No. 25, Andante (Stelios Samelis); Gottschalk, The Dying Swan; Schubert, Impromptu D 935 No. 2 (Ph. Raynaud). The music of a fight: Mendelssohn, Scherzo in E minor Op. 16 No. 2 (Andrew C. Norman), also Mutopia Project, public domain.",
+        "More music, public domain Mutopia Project scores: Schumann, Romance Op. 28 No. 2 (Rune Zedeler); Joplin, Solace (Magnus Lewis-Smith); Beethoven, Sonata No. 25, Andante (Stelios Samelis); Gottschalk, The Dying Swan; Schubert, Impromptu D 935 No. 2 (Ph. Raynaud). The music of a fight: Mendelssohn, Scherzo in E minor Op. 16 No. 2 (Andrew C. Norman), and Song without Words Op. 19 No. 5 (Neil Puttock), also Mutopia Project, public domain.",
         "Text: Fraunces, Copyright 2020 The Fraunces Project Authors (github.com/undercasetype/Fraunces), SIL Open Font License 1.1.",
         "Titles: Special Elite, Copyright (c) 2010 by Brian J. Bonislawsky DBA Astigmatic (AOETI), Apache License 2.0 (via Fontsource / Google Fonts).",
         "Live music: spessasynth by spessasus (github.com/spessasus/spessasynth_lib), Apache License 2.0.",

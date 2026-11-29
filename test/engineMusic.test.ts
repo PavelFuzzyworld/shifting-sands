@@ -20,7 +20,7 @@ vi.mock('../src/audio/liveMusic.ts', () => ({
 }))
 import { createAudio } from '../src/audio/engine.ts'
 import { encodeMusicResume } from '../src/audio/mix.ts'
-import { FIGHT_STEM } from '../src/audio/fightMusic.ts'
+import { FIGHT_STEMS, nextFightStem } from '../src/audio/fightMusic.ts'
 import { TRACKS } from '../src/content/about.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 import { MUSIC_AREAS, RECORDED_INSTRUMENTS, type MusicArea } from '../src/sim/musicArea.ts'
@@ -378,6 +378,7 @@ describe('regional music: the engine (Q350)', () => {
 })
 
 describe('the fight music (Q774)', () => {
+  const FIGHT_STEM = FIGHT_STEMS[0]!, FIGHT_STEM_B = FIGHT_STEMS[1]!
   const run = (a: ReturnType<typeof mk>, on: boolean, s: number): void => { for (let i = 0; i < Math.round(s * 60); i++) a.setFight(on, 1 / 60) }
   const fadeS = TUNING.music.fightFade
   const started = (): { a: ReturnType<typeof mk>; live: FakeLive } => { const a = mk(); a.setMusic(0.5); a.unlock(); const live = lives()[0]!; live.stemNow = 'b'; live.at = 12; live.isHeard = true; return { a, live } }
@@ -400,12 +401,38 @@ describe('the fight music (Q774)', () => {
     run(a, true, fadeS * 0.5); run(a, false, 3)
     expect(live.loads).toHaveLength(loads); expect(live.stemNow).toBe('b')
   })
+  it('Q788: the fights take turns, starting with the piece after the one the last fight started with', () => {
+    const { a, live } = started()
+    const seen: string[] = []
+    for (let i = 0; i < 3; i++) { run(a, true, fadeS * 2.5); seen.push(live.stemNow!); run(a, false, fadeS * 2.5) }
+    expect(seen).toEqual([FIGHT_STEMS[0], FIGHT_STEMS[1], FIGHT_STEMS[0]])
+    expect(live.stemNow).toBe('b')
+  })
+  it('Q788: a fight that outlasts its piece goes on with the other fight piece, alternating; the next fight starts with the piece not heard last', () => {
+    const { a, live } = started()
+    run(a, true, fadeS * 2.5)
+    expect(live.stemNow).toBe(FIGHT_STEM)
+    live.hooks.onEnded(); expect(live.stemNow).toBe(FIGHT_STEM_B); expect(live.loads.at(-1)).toEqual([FIGHT_STEM_B, 0])
+    expect(a.musicPlaying()).toBe(FIGHT_STEM_B)
+    live.hooks.onEnded(); expect(live.stemNow).toBe(FIGHT_STEM)
+    live.hooks.onEnded(); expect(live.stemNow).toBe(FIGHT_STEM_B)
+    run(a, false, fadeS * 2.5); expect(live.stemNow).toBe('b')
+    run(a, true, fadeS * 2.5); expect(live.stemNow).toBe(FIGHT_STEM) // (the last fight ENDED on Op. 19 No. 5: the next one starts with the other piece)
+  })
+  it('Q788: a backend made again mid-fight loads the fight piece that is playing now, and the playlist resume never keeps a fight piece', () => {
+    const { a, live } = started()
+    run(a, true, fadeS * 2.5); live.hooks.onEnded(); expect(live.stemNow).toBe(FIGHT_STEM_B)
+    live.at = 33; live.hooks.onFail()
+    expect(audios()[0]!.src).toMatch(new RegExp(`${FIGHT_STEM_B}\\.ogg$`))
+    expect(store.get('shifting-sands:music:v1') ?? '').not.toContain(FIGHT_STEM_B)
+    expect(nextFightStem(FIGHT_STEM_B)).toBe(FIGHT_STEM); expect(nextFightStem(null)).toBe(FIGHT_STEM)
+  })
   it('the Scherzo loops while the fight lasts; "next music" does not skip it; an area change waits for the end', () => {
     const { a, live } = started()
     run(a, true, fadeS * 2.5)
     live.hooks.onEnded()
-    expect(live.loads.at(-1)).toEqual([FIGHT_STEM, 0])
-    expect(a.nextMusic()).toBeNull(); expect(live.stemNow).toBe(FIGHT_STEM)
+    expect(live.loads.at(-1)).toEqual([FIGHT_STEM_B, 0]) // (Q788: the other piece)
+    expect(a.nextMusic()).toBeNull(); expect(live.stemNow).toBe(FIGHT_STEM_B)
     const areas = live.areas.length
     a.setMusicArea('harp'); expect(live.areas).toHaveLength(areas)
     run(a, false, fadeS * 2.5)
@@ -426,8 +453,7 @@ describe('the fight music (Q774)', () => {
     run(a, true, fadeS * 2.5)
     a.unlock() // (any gesture)
     live.at = 99; live.hooks.onTick()
-    expect(store.get('shifting-sands:music:v1') ?? '').not.toContain(FIGHT_STEM)
-    expect(Object.keys(TRACKS)).not.toContain(FIGHT_STEM)
+    for (const st of FIGHT_STEMS) { expect(store.get('shifting-sands:music:v1') ?? '').not.toContain(st); expect(Object.keys(TRACKS)).not.toContain(st) }
   })
   it('the recorded engine plays the strings render from the plain file (no area version)', () => {
     const a = mk(); a.setMusicEngine('recorded'); a.setMusicArea('harp'); a.setMusic(0.5); a.unlock()

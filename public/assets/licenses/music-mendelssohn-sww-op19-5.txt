@@ -1,0 +1,14 @@
+Music: public/assets/music/mendelssohn-sww-op19-5.ogg, .m4a and .mid (Shifting Sands, Q788: the second music of a fight)
+
+Composition: Felix Mendelssohn, Song without Words (Lieder ohne Worte) Op. 19 No. 5, "Inquiétude" (Agitato), solo piano. Public domain (the composer died in 1847).
+
+Score: Mutopia Project, "Inquiétude", Mutopia-989 (https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=989), typeset in LilyPond by
+Neil Puttock from Novello, Ewer & Co., ca 1880, "Public Domain" (the .ly header: copyright = "Public Domain").
+Kept in the repo as tools/music/scores/mutopia-0989-mendelssohn-sww-op19-5.ly and the MIDI made from it, mutopia-0989-mendelssohn-sww-op19-5.mid.
+That MIDI has no real tempo (LilyPond wrote quarter = 60): tools/music/set-tempo.mjs wrote quarter = 170 into the copy shipped as public/assets/music/mendelssohn-sww-op19-5.mid
+(about 3 min 1 s). The notes and dynamics are as written (no pedal added).
+
+Sound: the recording (.ogg / .m4a) and the live synth play it on the "String Ensemble" instrument (General MIDI program 48) of the FluidR3_GM soundfont,
+Copyright 2000-2002, 2008 Frank Wen, 2008 Toby Smithe, MIT License (see public/assets/licenses/fluidr3.txt).
+
+Rendering: PROGRAM=48 tools/music/render-music.sh (fluidsynth, ffmpeg; leading and trailing silence trimmed; one fixed gain to a -2 dB peak).

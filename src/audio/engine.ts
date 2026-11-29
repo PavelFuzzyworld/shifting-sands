@@ -6,7 +6,7 @@ import type { MusicEngineMode } from '../sim/musicEngine.ts'
 import { RECORDED_INSTRUMENTS, type MusicArea } from '../sim/musicArea.ts'
 import { createLiveMusic } from './liveMusic.ts'
 import { createStormMusic, duckGain, type StormMusic } from './stormMusic.ts'
-import { FIGHT_STEM, FIGHT_INSTRUMENT, fightMusicStep, newFightMusic } from './fightMusic.ts'
+import { isFightStem, nextFightStem, FIGHT_INSTRUMENT, fightMusicStep, newFightMusic } from './fightMusic.ts'
 import { createStormDrums, drumLevel, type StormDrums } from './stormDrums.ts'
 import { chooseMusicEngine, decodeMusicResume, encodeMusicResume, musicFile, nextEnabledTrack, type AudioMix, type ThumpEvent } from './mix.ts'
 import { UI_CLIP, UI_SOUNDS } from './uiSounds.ts'
@@ -47,9 +47,9 @@ export interface AudioOut {
   setMusicOff(off: readonly string[]): void
   /** Q350 regional music (Pavel, 2026-11-27; src/sim/musicArea.ts): the instrument of the area under the ship. The piece keeps playing and crossfades to that instrument (TUNING.music.areaFade s, at the same spot); a piece that starts later starts in it. Cheap to call every frame. Nothing is played or changed before the first gesture has started the music. */
   setMusicArea(id: MusicArea): void
-  /** Q774 (Pavel, 2026-11-29): a fight is on (`on`; `dt` = the frame's seconds, called every tick like setStorm). The playlist fades out and the fight's one piece (Scherzo, strings, src/audio/fightMusic.ts) fades in and loops; when the fight ends it fades out and the playlist comes back where it stopped. A fight wins over a storm: the storm's bowls, drone, drums and the playlist's duck are off meanwhile (the roar stays: it is sound). Music off / all pieces off = silent as always. Nothing happens before the music has started. */
+  /** Q774 (Pavel, 2026-11-29): a fight is on (`on`; `dt` = the frame's seconds, called every tick like setStorm). The playlist fades out and a fight piece (Scherzo or Op. 19 No. 5, strings, src/audio/fightMusic.ts) fades in and loops; when the fight ends it fades out and the playlist comes back where it stopped. A fight wins over a storm: the storm's bowls, drone, drums and the playlist's duck are off meanwhile (the roar stays: it is sound). Music off / all pieces off = silent as always. Nothing happens before the music has started. */
   setFight(on: boolean, dt: number): void
-  /** Q774: the fight's piece is wanted or still loaded (a fight is on, or the Scherzo is still fading out after it): the change-music press is ignored then. */
+  /** Q774: the fight's piece is wanted or still loaded (a fight is on, or a fight piece is still fading out after it): the change-music press is ignored then. */
   fightMusicHeld(): boolean
   suspend(): void
   resume(): void
@@ -116,6 +116,7 @@ export function createAudio(base = './', playlist: readonly string[] = ['reverie
   let playBus: GainNode | undefined, stormMusic: StormMusic | undefined, stormDrums: StormDrums | undefined, wantStorm = 0 // (Q558 S3: playBus = the playlist / live synth's own gain (the storm duck) before the music bus; the bowls go straight to the music bus)
   let fightBus: GainNode | undefined
   const fightSt = newFightMusic()
+  let fightLast: string | null = null, fightCur = nextFightStem(null) // (Q788: the fight piece heard last, and the fight piece loaded now: a new fight starts with the other one)
   let fightWant = false, fightSaved: { stem: string | null; t: number } | undefined // (Q774: fightSt.active = the fight piece is loaded; fightSaved = the playlist piece it interrupted and where)
   let music: MusicBackend | undefined
   const clips = new Map<string, AudioBuffer>() // decoded once, after the first gesture (the context exists then)
@@ -209,9 +210,9 @@ export function createAudio(base = './', playlist: readonly string[] = ['reverie
   }
   /** Q507: a reload goes on with the same piece from where it was (kept per tab in sessionStorage, like the open pause menu, Q313). */
   let resumeForgotten = false // Q759: Reset settings cleared the resume point: the piece playing then is not written back (pagehide) until the next piece starts
-  const keep = (): void => { const stem = music?.stem(); if (stem && stem !== FIGHT_STEM && !resumeForgotten) writeResume(encodeMusicResume(stem, music!.time() || 0)) }
+  const keep = (): void => { const stem = music?.stem(); if (stem && !isFightStem(stem) && !resumeForgotten) writeResume(encodeMusicResume(stem, music!.time() || 0)) }
   /** The end of a piece (the playlist, Q350 first step): the next enabled one starts on the same backend, round and round. */
-  const pieceEnded = (): void => { if (fightSt.active) { music?.load(FIGHT_STEM); if (wantMusic > 0) playMusic(); return } /* (Q774: the fight's piece loops while the fight lasts) */ const t = nextEnabledTrack(playlist, music?.stem() ?? null, musicOff); resumeForgotten = false; if (t && music) { music.load(t); keep() } if (wantMusic > 0) playMusic() } // (keep: a reload right after the end goes on with the NEXT piece)
+  const pieceEnded = (): void => { if (fightSt.active) { fightCur = nextFightStem(fightCur); fightLast = fightCur; music?.load(fightCur); if (wantMusic > 0) playMusic(); return } /* (Q774/Q788: a fight that outlasts its piece goes on with the other one) */ const t = nextEnabledTrack(playlist, music?.stem() ?? null, musicOff); resumeForgotten = false; if (t && music) { music.load(t); keep() } if (wantMusic > 0) playMusic() } // (keep: a reload right after the end goes on with the NEXT piece)
 
   /** The recorded files. Q350 (Pavel, 2026-11-27): TWO <audio> elements (A and B, each made once with its own createMediaElementSource and gain node, roles swapped, never more) so that the piece can crossfade to its area version
    *  (<stem>.<instrument>.ogg, rendered sample-aligned with the piano recording: tools/music/render-area.sh): the other element loads the area version, is started at the same currentTime, the two gains cross over TUNING.music.areaFade s
@@ -234,7 +235,7 @@ export function createAudio(base = './', playlist: readonly string[] = ['reverie
     const broken = new Set<MusicArea>()
     let fade: { to: MusicArea; timer: number; started: boolean; stage: number; t0: number; ac: AbortController } | null = null
     let spareRefused = false
-    const versionFor = (stem: string): MusicArea => (stem === FIGHT_STEM ? 'piano' : effective(want)) // (Q774: the fight's piece exists only as the plain file, the strings render: never an area version)
+    const versionFor = (stem: string): MusicArea => (isFightStem(stem) ? 'piano' : effective(want)) // (Q774: the fight's piece exists only as the plain file, the strings render: never an area version)
     const effective = (a: MusicArea): MusicArea => (ext === 'ogg' && RECORDED_INSTRUMENTS.has(a) && !broken.has(a) ? a : 'piano') // (Q778: an instrument with no recorded version, live-synth only, plays the piano recording: never a 404)
     const url = (stem: string, area: MusicArea): string => `${base}assets/music/${musicFile(stem, area, ext)}`
     const seekWhenReady = (el: HTMLAudioElement, stem: string, t: number): void => {
@@ -265,7 +266,7 @@ export function createAudio(base = './', playlist: readonly string[] = ['reverie
     /** Brings the sound to the wanted version: in place while the music is not playing (the position kept), else a crossfade over `fadeS` s. */
     const settle = (fadeS: number): void => {
       const stem = stemOf(main().el.src), target = effective(want)
-      if (!stem || stem === FIGHT_STEM || main().el.ended) return // (Q774: the fight's piece has one version; nothing loaded: `load` starts in the wanted version; ended: the next piece does)
+      if (!stem || isFightStem(stem) || main().el.ended) return // (Q774: the fight's piece has one version; nothing loaded: `load` starts in the wanted version; ended: the next piece does)
       if (fade ? fade.to === target : ver === target) return
       if (fade) { if (fade.started) completeFade(); else abortFade() }
       const m = main() // (read AFTER completeFade: it swaps the roles; the new version must load into the element that is heard, not the released one)
@@ -407,7 +408,7 @@ export function createAudio(base = './', playlist: readonly string[] = ['reverie
   const startMusic = (c: AudioContext): void => {
     try {
       const resume = decodeMusicResume(readResume(), playlist, musicOff)
-      const first = fightSt.active ? FIGHT_STEM : resume?.stem ?? nextEnabledTrack(playlist, null, musicOff) ?? playlist[0] ?? 'reverie' // (Q774: a backend made again in the middle of a fight plays the fight's piece)
+      const first = fightSt.active ? fightCur : resume?.stem ?? nextEnabledTrack(playlist, null, musicOff) ?? playlist[0] ?? 'reverie' // (Q774: a backend made again in the middle of a fight plays the fight's piece)
       window.addEventListener('pagehide', keep)
       music = makeBackend(c, pickEngine())
       music.load(first, fightSt.active ? 0 : resume?.t ?? 0)
@@ -507,7 +508,8 @@ export function createAudio(base = './', playlist: readonly string[] = ['reverie
       if (act === 'enter') {
         fightSaved = { stem: music.stem(), t: music.time() || 0 }
         music.setAreaQuiet(FIGHT_INSTRUMENT)
-        music.load(FIGHT_STEM, 0)
+        fightCur = nextFightStem(fightLast); fightLast = fightCur // (Q788: the fights take turns)
+        music.load(fightCur, 0)
         if (wantMusic > 0) playMusic()
       } else if (act === 'leave') {
         const was = fightSaved; fightSaved = undefined
@@ -520,7 +522,7 @@ export function createAudio(base = './', playlist: readonly string[] = ['reverie
     },
     musicPlaying: heardStem,
     fightMusicHeld: () => fightWant || fightSt.active,
-    musicInstrument() { return heardStem() === null ? null : fightSt.active && music!.kind === 'recorded' ? FIGHT_INSTRUMENT : music!.instrument() }, // (Q774: the recorded Scherzo is the strings' render in the piano's file slot)
+    musicInstrument() { return heardStem() === null ? null : fightSt.active && music!.kind === 'recorded' ? FIGHT_INSTRUMENT : music!.instrument() }, // (Q774/Q788: the recorded fight pieces are the strings' render in the piano's file slot)
     setUi(g) {
       wantUi = g
       if (ctx && uiBus) uiBus.gain.setTargetAtTime(g, ctx.currentTime, 0.02)

@@ -1,12 +1,12 @@
 // DEV ONLY: the music listening page (Pavel 2026-11-28: "list for the songs, then a button for each instrument. start the song, swap quickly between instruments").
 // Served by the vite dev server at /tools/music-listen/ (the local main menu's "Music listening page" row opens it); never part of the production build (vite builds index.html only).
-// Plays every game piece (src/content/about.ts TRACKS, then the fight's Scherzo FIGHT_TRACK) LIVE through the game's own synth (src/audio/liveMusic.ts: spessasynth + piano.sf3 + instruments.sf3, the same
+// Plays every game piece (src/content/about.ts TRACKS, then the fight's two pieces FIGHT_TRACKS) LIVE through the game's own synth (src/audio/liveMusic.ts: spessasynth + piano.sf3 + instruments.sf3, the same
 // crossfade the areas use) or from the RECORDED files (public/assets/music/<stem>[.<instrument>].ogg), and swaps the instrument while the piece plays, at the same spot.
 // Extra recordings to audition (e.g. fight-music previews) can be dropped into this folder as .m4a (git-ignored) and listed in EXTRA; a missing file is simply not listed.
 // Controller + keyboard (the controller-reachable rule): D-pad up / down (arrows) = choose a piece, Cross (Enter / Space) = play it / pause, D-pad left / right (arrows) = instrument,
 // Square (E) = Live / Recorded, Triangle (F) = swap fade, Circle (Esc) = back to the game.
 import { createLiveMusic, type LiveMusic } from '../../src/audio/liveMusic.ts'
-import { FIGHT_TRACK, TRACKS, MUSIC_INSTRUMENT_TEXT } from '../../src/content/about.ts'
+import { FIGHT_TRACKS, fightTrackOf, TRACKS, MUSIC_INSTRUMENT_TEXT } from '../../src/content/about.ts'
 import { RECORDED_INSTRUMENTS, type MusicArea } from '../../src/sim/musicArea.ts'
 
 const INSTRUMENTS = Object.keys(MUSIC_INSTRUMENT_TEXT) as MusicArea[]
@@ -15,7 +15,7 @@ const EXTRA: { file: string; title: string; sub: string }[] = [
   { file: '2026-11-28-fight-agitato-strings.m4a', title: 'Song without Words, Op. 19 No. 5', sub: 'Mendelssohn · strings preview · 170 bpm' },
 ]
 type Entry = { kind: 'piece'; stem: string; title: string; sub: string } | { kind: 'extra'; file: string; title: string; sub: string }
-const entries: Entry[] = [...Object.entries(TRACKS), [FIGHT_TRACK.stem, FIGHT_TRACK] as const].map(([stem, t]) => ({ kind: 'piece', stem, title: t.title, sub: stem === FIGHT_TRACK.stem ? `${t.composer} · the fight's music (strings in the game)` : t.composer })) // (Q774: the fight's Scherzo, last: not in the playlist)
+const entries: Entry[] = [...Object.entries(TRACKS), ...FIGHT_TRACKS.map((t) => [t.stem, t] as const)].map(([stem, t]) => ({ kind: 'piece', stem, title: t.title, sub: fightTrackOf(stem) ? `${t.composer} · the fight's music (strings in the game)` : t.composer })) // (Q774: the fight's Scherzo, last: not in the playlist)
 
 const $ = (id: string): HTMLElement => document.getElementById(id) as HTMLElement
 let engine: 'live' | 'recorded' = 'live', fadeIx = 0, inst: MusicArea = 'piano', cursor = 0, playing = false, duration = 0

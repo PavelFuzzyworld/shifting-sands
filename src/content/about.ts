@@ -8,8 +8,14 @@ export const DIARY_URL = 'https://github.com/PavelFuzzyworld/shifting-sands/blob
 
 /** The music the game can play (Q333): the file stem in public/assets/music/ -> what the pause screen shows. The order is the playlist's (one after the other, then round again). */
 export const TRACKS: Record<string, { title: string; composer: string; score: string }> = EN.about.tracks
-/** Q774 (Pavel, 2026-11-29): the ONE piece that plays during a fight (the Scherzo, on strings). `stem` is its file stem in public/assets/music/; it is NOT in TRACKS (not in the playlist, not in the Music tab's list, never chosen by "next music"). */
-export const FIGHT_TRACK: { readonly stem: string; title: string; composer: string; score: string } = { stem: 'mendelssohn-scherzo-op16-2', ...EN.about.fightTrack }
+/** Q774 (Pavel, 2026-11-29) + Q788: the pieces that play during a fight (the Scherzo and Song without Words Op. 19 No. 5, both on strings), in the engine's turn order (src/audio/fightMusic.ts FIGHT_STEMS; a test checks they match).
+ *  `stem` is the file stem in public/assets/music/; they are NOT in TRACKS (not in the playlist, not in the Music tab's list, never chosen by "next music"). */
+export const FIGHT_TRACKS: readonly { readonly stem: string; title: string; composer: string; score: string }[] = [
+  { stem: 'mendelssohn-scherzo-op16-2', ...EN.about.fightTrack },
+  { stem: 'mendelssohn-sww-op19-5', ...EN.about.fightTrack2 },
+]
+/** The fight piece with this file stem, if it is one. */
+export const fightTrackOf = (stem: string | null | undefined): (typeof FIGHT_TRACKS)[number] | undefined => FIGHT_TRACKS.find((t) => t.stem === stem)
 /** The credit every piece shares (the Music tab's piece list shows it under the selected piece, with its own `score` line). */
 export const MUSIC_RENDER_CREDIT: string = EN.about.musicRenderCredit
 /** The Music tab's piece list (Pavel, 2026-11-18; on the Sound tab before Q735): the row words. */

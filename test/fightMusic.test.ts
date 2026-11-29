@@ -1,8 +1,8 @@
 // Q774 (Pavel, 2026-11-29): the fight's music: the pure fade / switch decision, the piece's files and credits. The engine's behavior (loads, loop, Music off) is in test/engineMusic.test.ts.
 import { existsSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { FIGHT_INSTRUMENT, FIGHT_STEM, fightMusicStep, newFightMusic } from '../src/audio/fightMusic.ts'
-import { FIGHT_TRACK, TRACKS } from '../src/content/about.ts'
+import { FIGHT_INSTRUMENT, FIGHT_STEMS, fightMusicStep, isFightStem, nextFightStem, newFightMusic } from '../src/audio/fightMusic.ts'
+import { FIGHT_TRACKS, fightTrackOf, TRACKS } from '../src/content/about.ts'
 import { MUSIC_AREAS } from '../src/sim/musicArea.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 
@@ -33,22 +33,36 @@ describe('fightMusicStep', () => {
   })
 })
 
-describe('the fight piece', () => {
-  it('is its own stem outside the playlist, played on a real instrument', () => {
-    expect(FIGHT_TRACK.stem).toBe(FIGHT_STEM)
-    expect(Object.keys(TRACKS)).not.toContain(FIGHT_STEM)
+describe('the fight pieces (Q774, Q788)', () => {
+  const SCORES: Record<string, { file: string; typesetter: string; bpm: number }> = {
+    'mendelssohn-scherzo-op16-2': { file: 'mutopia-1653-mendelssohn-scherzo-op16-2', typesetter: 'Andrew C. Norman', bpm: 160 },
+    'mendelssohn-sww-op19-5': { file: 'mutopia-0989-mendelssohn-sww-op19-5', typesetter: 'Neil Puttock', bpm: 170 }, // (the typesetters are the .ly headers' maintainer: facts, not wording)
+  }
+  it('the engine stems match the credits, in the same order, outside the playlist, on a real instrument', () => {
+    expect(FIGHT_TRACKS.map((t) => t.stem)).toEqual([...FIGHT_STEMS])
+    expect(FIGHT_STEMS).toHaveLength(2)
+    for (const st of FIGHT_STEMS) {
+      expect(Object.keys(TRACKS)).not.toContain(st); expect(isFightStem(st)).toBe(true); expect(fightTrackOf(st)!.stem).toBe(st)
+      const t = fightTrackOf(st)!; expect(t.title.length).toBeGreaterThan(0); expect(t.composer.length).toBeGreaterThan(0)
+      expect(t.score).toContain(SCORES[st]!.typesetter) // (the credit and the provenance row name the same person)
+      expect(readFileSync('docs/art-provenance.md', 'utf8')).toContain(SCORES[st]!.typesetter)
+    }
+    expect(isFightStem('reverie')).toBe(false); expect(isFightStem(null)).toBe(false)
     expect(MUSIC_AREAS).toContain(FIGHT_INSTRUMENT)
-    expect(FIGHT_TRACK.title.length).toBeGreaterThan(0); expect(FIGHT_TRACK.composer.length).toBeGreaterThan(0)
-    expect(FIGHT_TRACK.score).toContain('Andrew C. Norman') // (the typesetter in the .ly header; a fact, not wording)
-    expect(readFileSync('docs/art-provenance.md', 'utf8')).toContain('Andrew C. Norman') // (the credit and the provenance row name the same person)
   })
-  it('has its recordings (strings render in the plain files), its MIDI with a real tempo, its score and licence note', () => {
-    for (const ext of ['ogg', 'm4a', 'mid']) expect(existsSync(`public/assets/music/${FIGHT_STEM}.${ext}`), ext).toBe(true)
-    expect(existsSync(`public/assets/licenses/music-${FIGHT_STEM}.txt`)).toBe(true)
-    for (const ext of ['ly', 'mid']) expect(existsSync(`tools/music/scores/mutopia-1653-mendelssohn-scherzo-op16-2.${ext}`), ext).toBe(true)
-    const mid = readFileSync(`public/assets/music/${FIGHT_STEM}.mid`)
-    const i = mid.indexOf(Buffer.from([0xff, 0x51, 0x03])); expect(i).toBeGreaterThan(0)
-    const us = (mid[i + 3]! << 16) | (mid[i + 4]! << 8) | mid[i + 5]!
-    expect(Math.round(60_000_000 / us)).toBe(160)
+  it('take turns: each stem is followed by the other, an unknown one by the first', () => {
+    expect(nextFightStem(FIGHT_STEMS[0])).toBe(FIGHT_STEMS[1]); expect(nextFightStem(FIGHT_STEMS[1])).toBe(FIGHT_STEMS[0])
+    expect(nextFightStem(null)).toBe(FIGHT_STEMS[0]); expect(nextFightStem('reverie')).toBe(FIGHT_STEMS[0])
+  })
+  it('have their recordings (strings render in the plain files), their MIDI with a real tempo, their score and licence note', () => {
+    for (const st of FIGHT_STEMS) {
+      for (const ext of ['ogg', 'm4a', 'mid']) expect(existsSync(`public/assets/music/${st}.${ext}`), `${st}.${ext}`).toBe(true)
+      expect(existsSync(`public/assets/licenses/music-${st}.txt`)).toBe(true)
+      for (const ext of ['ly', 'mid']) expect(existsSync(`tools/music/scores/${SCORES[st]!.file}.${ext}`), ext).toBe(true)
+      const mid = readFileSync(`public/assets/music/${st}.mid`)
+      const i = mid.indexOf(Buffer.from([0xff, 0x51, 0x03])); expect(i).toBeGreaterThan(0)
+      const us = (mid[i + 3]! << 16) | (mid[i + 4]! << 8) | mid[i + 5]!
+      expect(Math.round(60_000_000 / us)).toBe(SCORES[st]!.bpm)
+    }
   })
 })
