@@ -6,9 +6,9 @@ import { shoutText } from '../content/shout.ts'
 import { villageText } from '../content/village.ts'
 import { TIER_NAMES, vesselText } from '../content/vessel.ts'
 import { TIER_ORDER, type ShipOffer } from './shipSwitch.ts'
-import type { SkillSet } from './skills.ts'
+import type { SkillId, SkillSet } from './skills.ts'
 import type { HaroldStage } from './characters.ts'
-import { skillsText } from '../content/skills.ts'
+import { skillsText, type SkillSay } from '../content/skills.ts'
 import type { TierVessel } from './vessel.ts'
 import { MENU_ROWS_MAX } from './menuList.ts'
 import { ringOf } from './holdList.ts'
@@ -64,17 +64,17 @@ export interface VillageInfo {
   /** Q374: the player sails the dinghy (no timber, no sail logo; only scenes and `?vessel=dinghy`). */
   dinghy?: true
   /** Q376 slice 2: the sand ship's hull points now and when whole; the Harbour master's repair choice shows while it is damaged and costs coins (`coins` = what the purse holds, src/sim/encounter.ts `repairOffer`). */
-  hull?: { now: number; max: number; coins: number; /** Q657 S2: the price of a point with the crew's Engineer (default TUNING.money.repairPoint). */ per?: number }
+  hull?: { now: number; max: number; coins: number; /** Q657 S2: the price of a point with the crew's Engineer (default TUNING.money.repairPoint). */ per?: number; /** Q747 slice 4: the crew's Engineer and who gives it. */ say?: SkillSay }
   /** Q400: sleep until morning; `ok` = sleeping is allowed (Q540: always, at any hour; it was dusk or night only, Q400; the greyed branch in src/sim/visit.ts stays for a later rule). Undefined: no choice. */
   sleep?: { ok: boolean }
   /** Q505: the Harbour master's Ships screen (every tier free at every dock): the ship sailed now, the tiers offered (greyed with the reason when what is aboard does not fit), what is aboard; `editing` = the village list shows the Ships screen (Q584: its title and status lines). */
   ships?: { current: TierVessel | 'dinghy'; offers: readonly ShipOffer[]; travellers: number; used: number; cap: number; editing: boolean }
   /** Q657 S3 (Q406): the Inn's hire crew screen: the villagers who can be hired now (at most TUNING.skills.hireShown: name, trait names, skills, the cut they ask in %), the Mate spots still free (0 = every row greyed: nobody is pushed out), `missing` = this village's lost people not home yet (Pavel 2026-11-24: "hiring only unlocks once the lost are back home": > 0 greys every row), `editing` = the village list shows that screen. */
-  hire?: { offers: readonly { name: string; /** Q660: a character's title and what they give (src/sim/characters.ts). */ title?: string; perk?: string; traits: readonly string[]; skills: SkillSet; cut: number }[]; free: number; missing?: number; editing: boolean }
+  hire?: { offers: readonly { name: string; /** Q660: a character's title and what they give (src/sim/characters.ts). */ title?: string; perk?: string; traits: readonly string[]; skills: SkillSet; cut: number; /** Q747 slice 2: the cut they first ask (before your best Trader haggled it), and the skills they would raise in your crew (shown even with no free spot). */ raw?: number; raise?: readonly { skill: SkillId; from: number; to: number }[] }[]; free: number; missing?: number; editing: boolean }
   /** Q662: the Store (Q720: its own row on the village list's top, beside the Inn) (a real dock only: never the shout form or the dinghy). `open` = this village trades (all its lost home and a built dock: src/sim/goods.ts canTradeAt), `missing` = its lost not home yet; `buy` = what the purse and the free hold pay for, `sale` = what selling here brings (supplies bought ELSEWHERE: the gross = capital + profit before the crew's cut, `pct` = the profit as a percentage of the capital), `back` = the supplies bought HERE, sold back at cost; `aboard` supplies, the hold `used` of `cap`; `editing` = the village list shows the Store screen. */
   /** Q660 S2: this village is Harold's (the Store's face): his stage, 0 not asked ... 7 Edith paid (src/sim/characters.ts); the Store screen offers his favour (0), 'Show Harold' (2), Edith's story (3: main.ts reports 7 instead on a world with no Edith) and 'Show Harold' (6). */
   harold?: { stage: HaroldStage }
-  trade?: { open: boolean; missing: number; buy: BuyQuote; /** Q669: the most that can be bought (the quantity row's top; the arrows show above 1). */ buyMax?: number; /** Q686: the purse, shown first on the Store's status lines. */ coins?: number; sale: { n: number; gross: number; profit: number; pct: number }; back: { n: number; capital: number }; aboard: number; used: number; cap: number; editing: boolean }
+  trade?: { open: boolean; missing: number; buy: BuyQuote; /** Q669: the most that can be bought (the quantity row's top; the arrows show above 1). */ buyMax?: number; /** Q686: the purse, shown first on the Store's status lines. */ coins?: number; sale: { n: number; gross: number; profit: number; pct: number; /** Q747 slice 4: the crew's Trader and who gives it. */ say?: SkillSay }; back: { n: number; capital: number }; aboard: number; used: number; cap: number; editing: boolean }
 }
 
 export function statusLines(i: VillageInfo): string[] {

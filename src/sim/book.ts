@@ -10,15 +10,15 @@ import type { MenuRow, Rect } from './uiKit.ts'
 import { battleText } from '../content/battle.ts'
 import { hasHull, vesselClass, type Vessel } from './vessel.ts'
 import { tradeText } from '../content/trade.ts'
-import { holdSize, holdUsed, seatsOf } from './hold.ts'
+import { holdCap, holdSize, holdUsed, seatsOf } from './hold.ts'
 import { stepTab } from './menuList.ts'
 import { TUNING } from './tuning.ts'
 import { TRAVEL_TEXT } from '../content/menu.ts'
 import type { TravelRow } from './fastTravel.ts'
-import { SKILL_IDS, type SkillId, cutOf, haggledCut, pointsLeft, pointsSpent, traitsOf, type SkillSet } from './skills.ts'
+import { SKILL_IDS, type SkillId, type SkillSource, cutOf, engineerCargo, haggledCut, pointsLeft, pointsSpent, traitsOf, type SkillSet } from './skills.ts'
 import { characterText } from '../content/characters.ts'
-import { crewBreakdown, skillEffects, type EffectsCtx, type SkillBreakdown } from './skillView.ts'
-import { SKILL_NAMES, TRAIT_NAMES, breakdownText, compactSkills, clip, signed, skillEffectText, skillsText } from '../content/skills.ts'
+import { crewBreakdown, crewDelta, skillEffects, type CrewPerson, type EffectsCtx, type SkillBreakdown } from './skillView.ts'
+import { SKILL_NAMES, SKILL_SHORT, TRAIT_NAMES, breakdownText, compactSkills, clip, signed, skillEffectText, skillsText } from '../content/skills.ts'
 
 export type { BookTab }
 export const BOOK_TABS: readonly BookTab[] = ['quests', 'news', 'almanac', 'photos', 'inventory', 'personnel', 'purse', 'ship', 'races', 'villages'] // (Q239: Races before Villages, hidden until a first finish; Q660 S1c: Photos after the Almanac; Q655: Villages = fast travel, last so the other tabs keep their places)
@@ -58,6 +58,8 @@ export interface BookInfo {
   hired?: readonly { spot: number; name: string; skills: SkillSet; cut: number; village: string; /** Q660: a character's title, level and jobs (done / the jobs for the next level, none at the top). */ character?: { title: string; level: number; done: number; next?: number } }[]
   /** Q747: where each of the crew's skills comes from (src/sim/skillView.ts crewBreakdown): the Skills screen's rows and status line. Absent in older tests: just you. */
   breakdown?: Record<SkillId, SkillBreakdown>
+  /** Q747 slice 2: the working people and the ship's sources behind the breakdown: the Mate picker says what each traveller would add (src/sim/skillView.ts crewDelta). */
+  crewOf?: { people: readonly CrewPerson[]; sources: readonly SkillSource[] }
   /** Q747: the ship the effect lines' numbers are about. */
   effectsCtx?: EffectsCtx
   /** Q636: the Crew tab is choosing who works at spot k (its picker shows instead of the list; Q657 S3: at a hired spot it is the 'Let them go' screen). */
@@ -136,6 +138,15 @@ function breakdownLine(d: SkillBreakdown): string {
   for (const x of d.bonuses) parts.push(bonusText(x))
   return parts.join(' · ')
 }
+/** Q747 slice 2: ' · +Trader 3' for each skill a traveller would raise the crew to when they take a spot (a phone: '+T3 +P2', with no village or trait); '' when they would raise nothing or their skills are not known. */
+const raiseNote = (b: BookInfo, s: SkillSet | undefined): string => {
+  if (!s || !b.crewOf) return ''
+  return crewDelta(b.crewOf.people, b.crewOf.sources, s).map((x) => (b.touch ? ' ' : ' · ') + (b.touch ? skillsText('mateRaiseTouch', { short: SKILL_SHORT[x.skill], to: x.to }) : skillsText('mateRaise', { skill: SKILL_NAMES[x.skill], to: x.to }))).join('')
+}
+/** Q747 slice 4: the Pilot's share of the top speed in % (the crew's level; 0 at level 1), from the same effect line the Skills screen shows. */
+const pilotPct = (b: BookInfo): number => (b.crew && b.crew.pilot > TUNING.skills.min ? skillEffects('pilot', b.crew.pilot, b.effectsCtx ?? { vessel: b.vessel }).find((e) => e.id === 'pilotSpeed')?.v.pct ?? 0 : 0)
+/** Q747 slice 4: the hold room the crew's Engineer adds (0 below its level). */
+const engineerRoom = (b: BookInfo): number => (b.crew ? holdCap(b.vessel, engineerCargo(b.crew)) - holdCap(b.vessel) : 0) // (the dinghy's hold is 0 and the Engineer adds nothing to it: the same rule as the cap itself)
 /** Q657 S3: the Crew tab's held row that sends a hired hand home. */
 export const BOOK_LETGO_ROW = /^letgo:\d+$/
 /** Q657 / Q747 slice 5: the Skills screen's skill rows: PRESSED, they open that skill's page. */
@@ -202,7 +213,10 @@ export function bookInfoRows(tab: 'inventory' | 'personnel' | 'purse' | 'ship', 
     }
     if (b.crewPick !== undefined) { // the picker: who works at this spot
       const seats = seatsOf(b.vessel), order = new Map(b.travellers.map((t, i) => [t.id, i]))
-      return [...freeTravellers(b.travellers, b.mates, b.vessel).map((t) => info(`pick:${t.id}`, t.name, bookText((order.get(t.id) ?? 0) >= seats ? 'fromInHold' : 'from', { village: t.village }) + (firstTrait(t.skills) ? ` · ${firstTrait(t.skills)}` : ''), true)), { id: 'back', label: bookText('pickBack'), enabled: true }] // (no `back: true`: chooseCrew handles it as a row, as the Almanac entry's Back)
+      return [...freeTravellers(b.travellers, b.mates, b.vessel).map((t) => {
+        const raise = raiseNote(b, t.skills), from = bookText((order.get(t.id) ?? 0) >= seats ? 'fromInHold' : 'from', { village: t.village }) + (firstTrait(t.skills) ? ` · ${firstTrait(t.skills)}` : '')
+        return info(`pick:${t.id}`, t.name, b.touch && raise ? raise.trimStart() : from + raise, true) // (a phone's note is at most 26 characters: with a raise to show, it is the raise alone, '+P3 +F4')
+      }), { id: 'back', label: bookText('pickBack'), enabled: true }] // (no `back: true`: chooseCrew handles it as a row, as the Almanac entry's Back)
     }
     const seats = seatsOf(b.vessel), nameOf = new Map(b.travellers.map((t) => [t.id, mateNote(t.name, t.skills, b.crew)])), canFill = freeTravellers(b.travellers, b.mates, b.vessel).length > 0 && Array.from({ length: mateSpots(b.vessel) }, (_, k) => k).some((k) => mateAt(b.mates, k) < 0 && !hireAt(k))
     const spots = Array.from({ length: mateSpots(b.vessel) }, (_, k) => { const id = mateAt(b.mates, k), h = hireAt(k), name = id >= 0 ? nameOf.get(id) : h ? (h.character ? characterText(`${h.character.next !== undefined ? 'crewNote' : 'crewNoteMax'}${b.touch ? 'Touch' : ''}` as 'crewNote', { name: h.name, title: h.character.title, lv: h.character.level, done: h.character.done, next: h.character.next, cut: h.cut }) : skillsText('hiredNote', { name: h.name, cut: h.cut })) : undefined; return info(`spot:${k}`, MATE_ROLE, name ?? bookText('spotEmpty'), name !== undefined || canFill) })
@@ -219,9 +233,9 @@ export function bookInfoRows(tab: 'inventory' | 'personnel' | 'purse' | 'ship', 
   let rows = [
     info('vessel', bookText('vessel'), bookText(b.vessel === 'ship' ? 'vesselShip' : b.vessel === 'shipSmall' ? 'vesselShipSmall' : b.vessel === 'shipLarge' ? 'vesselShipLarge' : b.vessel === 'sailboat' ? 'vesselSailboat' : 'vesselDinghy')),
     info('logo', bookText('logo'), bookText('logoNote', { emblem: ICON_NAMES[b.logo.icon] ?? b.logo.icon, colour: COLOUR_NAMES[b.logo.colour] ?? b.logo.colour })),
-    info('speed', bookText('speed'), bookText('speedNote', { speed: Math.round(b.topSpeed) })),
+    info('speed', bookText('speed'), pilotPct(b) > 0 ? bookText('speedNoteSkill', { speed: Math.round(b.topSpeed), pct: pilotPct(b) }) : bookText('speedNote', { speed: Math.round(b.topSpeed) })), // (Q747 slice 4: the Pilot's share, only above level 1)
     info('work', bookText('work'), bookText('workNote', { n: workTaken(b.vessel, b.mates, b.hired), cap: vesselClass(b.vessel).work })), // Q608 / Q636: the spots taken (the captain's and the Mates'), of all of them
-    info('room', bookText('room'), bookText(travellerRoom(b.vessel) ? 'roomNote' : 'roomNoSeats', { n: travellerRoom(b.vessel), cap: b.holdCap })),
+    info('room', bookText('room'), bookText(`${travellerRoom(b.vessel) ? 'roomNote' : 'roomNoSeats'}${engineerRoom(b) > 0 ? (b.touch ? 'SkillTouch' : 'Skill') : ''}` as 'roomNote', { n: travellerRoom(b.vessel), cap: b.holdCap, x: engineerRoom(b) })), // (Q747 slice 4: the Engineer's extra hold room is named)
     ...(hasHull(b.vessel) && b.hull ? [info('hull', bookText('hull'), battleText('hullNote', { n: b.hull.now, max: b.hull.max }))] : []),
   ]
   for (const id of ['logo', 'vessel', 'speed', 'work']) if (rows.length > max) rows = rows.filter((r) => r.id !== id)

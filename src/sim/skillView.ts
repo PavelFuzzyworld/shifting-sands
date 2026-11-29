@@ -44,6 +44,14 @@ export function crewBreakdown(people: readonly CrewPerson[], sources: readonly S
   return out
 }
 
+/** One skill a newcomer would raise: the crew's level now and with them. */
+export interface CrewRaise { skill: SkillId; from: number; to: number }
+/** Q747 slice 2: what a person with skills `add` would add to the crew: every skill whose crew level (crewSkills, bonuses and all) is higher with them working than without; nothing when they are no better than the best already there. */
+export function crewDelta(people: readonly CrewPerson[], sources: readonly SkillSource[], add: SkillSet): CrewRaise[] {
+  const now = crewSkills(people.map((p) => p.skills), sources), more = crewSkills([...people.map((p) => p.skills), add], sources)
+  return SKILL_IDS.filter((k) => more[k] > now[k]).map((k) => ({ skill: k, from: now[k], to: more[k] }))
+}
+
 /** The ids of the effect lines (the words are SKILL_EFFECT_TEXT, src/content/skills.ts). */
 export type SkillEffectId =
   | 'pilotNone' | 'pilotSpeed' | 'pilotTurn'
@@ -66,6 +74,8 @@ function noneLine(k: SkillId): SkillEffect {
   return { id: 'engineerNone', v: { pct: pct(e.engineerRepair), cool: pct(b.engineer) } }
 }
 
+/** The points a Trader of `level` adds to the return of a supply trade (the Store's sale, the houseboat's): the same difference the effect line shows. */
+export const traderPoints = (level: number): number => pct(tradeRate(0, level) - tradeRate(0, TUNING.skills.min))
 /** What skill `k` at `level` does, line by line (at most three), with the real numbers of this ship. Level 1: one 'no bonus yet' line saying what each level adds. */
 export function skillEffects(k: SkillId, level: number, ctx: EffectsCtx): SkillEffect[] {
   const guns = ctx.vessel !== 'dinghy' && tierOf(ctx.vessel).gunsPerSide > 0
@@ -81,7 +91,7 @@ export function skillEffects(k: SkillId, level: number, ctx: EffectsCtx): SkillE
   }
   if (k === 'trader') return [
     { id: 'traderIncome', v: { pct: pct(traderMul({ trader: level }) - 1) } },
-    { id: 'traderTrade', v: { pts: pct(tradeRate(0, level) - tradeRate(0, TUNING.skills.min)) } },
+    { id: 'traderTrade', v: { pts: traderPoints(level) } },
     { id: 'traderHaggle', v: { n: TUNING.skills.haggle * (level - TUNING.skills.min), floor: TUNING.skills.cutFloor } },
   ]
   const cargo = engineerCargo({ engineer: level })

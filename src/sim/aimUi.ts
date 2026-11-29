@@ -12,6 +12,7 @@ import { holdOff, holdShare as shareOf, newHoldList, stepFocus, stepHold, stepLi
 import { TUNING } from './tuning.ts'
 import { yieldShareOf } from './purse.ts'
 import type { MenuRow } from './menuList.ts'
+import type { SkillSay } from '../content/skills.ts'
 import { AMMOS, DEFENCES, INTERACTS, weaponsOf, type Ammo, type DefenceId, type EntryId, type InteractId } from './weapons.ts'
 
 export interface AimUi {
@@ -39,7 +40,7 @@ export type StripId = 'cannons' | 'defence' | 'interact' | 'leave'
 export type ValueRow = 'cannons' | 'defence' | 'interact'
 export const isValueRow = (e: StripId): e is ValueRow => e !== 'leave'
 /** `fightOn` false = the panel is open on a pirate before any shot: Brace, Patch and Yield have nothing to do yet (refused with 'noFight'). */
-export interface AimCtx { f: Fight; poses: Poses; grid: readonly GridSlot[]; /** The player's coins (the Yield description says what a yield would cost). */ coins?: number; fightOn?: boolean; /** The developer overrides (Q586 seam). */ dev?: DevOverrides }
+export interface AimCtx { f: Fight; poses: Poses; grid: readonly GridSlot[]; /** The player's coins (the Yield description says what a yield would cost). */ coins?: number; fightOn?: boolean; /** The developer overrides (Q586 seam). */ dev?: DevOverrides; /** Q747 slice 3: the crew's level of each skill and who gives it (src/main.ts): a description names the person only when the fight's own level is the same (a saved fight keeps its own snapshot). */ skillFrom?: Partial<Record<'pilot' | 'fighter' | 'engineer', SkillSay>> }
 
 /** What the player pressed this frame (Pavel 2026-11-20): `target` = the left stick / W A S D (a screen direction over the target labels), `act` = the D-pad / arrow keys (the action strip: up / down step it, greyed entries skipped; on a value row left / right change its choice; in the Yield question every direction steps the focus), `hold` = Cross is down (a held mouse button / finger on the focused strip row counts); `press` / `pointerRow` = the question's rows, as `ListInput` (src/sim/holdList.ts). */
 export interface UiInput { target?: Dir; act?: Dir; hold: boolean; press?: number; pointerRow?: number }

@@ -187,7 +187,7 @@ export function drawHubMenu(v: HubMenuView): void {
       const rect = { x: slot.x, y: slot.y + gap, w: slot.w, h: slot.h - 2 * gap }, focus = i === v.sel
       if (v.held?.id === r.id && r.enabled) { // (Q676: a held button on a page, an opened photo's 'Delete this photo': the hold list's ring at its right end, or the border fill for a finger / the mouse, as a held row)
         const q = ringOf(rect, s, v.touch)
-        drawRow(rect, r.label, r.note, focus ? 'focus' : 'normal', theme, s, q.w + 14 * s)
+        drawRow(rect, r.label, r.note, focus ? 'focus' : 'normal', theme, s, v.touch ? 0 : q.w + 14 * s) // (touch draws no ring, only the border fill: nothing to leave room for, so the label keeps the size its button gives it, held or not)
         if (v.touch || holdByPointer()) { if (focus && v.held.progress > 0) drawBorderFill(rect, v.held.progress, s); if (!v.touch && focus) drawRowRing(q, true, 0, crossGlyph(v.family), s, 1) }
         else if (focus) drawRowRing(q, true, v.held.progress, crossGlyph(v.family), s, 1)
         return

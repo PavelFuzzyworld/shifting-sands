@@ -4,6 +4,8 @@
 // `marinaChoices` when the info says `marina`), chosen the village list's way (`VISIT_CHOOSE`; `VISIT_HOLD` holds sleep and sellGoods), so the panel keeps the village screens' size (5 places on desktop and touch; on touch the
 // compact layout, Q746). A sale goes into the purse's ledger with v = the place id (MARINA_VI + index, so the Logbook's Purse tab names the houseboat village) and takes every lot (they were all bought at villages). A houseboat village is place id MARINA_VI + index (src/sim/marinas.ts).
 import { marinaText } from '../content/marinas.ts'
+import { tradeMention, type SkillSay } from '../content/skills.ts'
+import { traderPoints } from './skillView.ts'
 import { sleepText } from '../content/sleep.ts'
 import { villageText } from '../content/village.ts'
 import { afterSale, saleQuote, type Cargo, type SaleQuote } from './goods.ts'
@@ -16,7 +18,7 @@ export interface MarinaInfo {
   /** Sleeping is allowed (the Inn's rule, `canSleep`). */
   sleepOk: boolean
   /** What the keeper pays for the supplies aboard: the units, the coins in all (capital + profit), the profit and its percent of the capital. n 0 = nothing to sell. */
-  sale: { n: number; gross: number; profit: number; pct: number }
+  sale: { n: number; gross: number; profit: number; pct: number; /** Q747 slice 4: the crew's Trader and who gives it. */ say?: SkillSay }
   /** The news lines, one per found village (`marinaNewsLines`). */
   news: readonly string[]
 }
@@ -27,7 +29,7 @@ export const MARINA_AT = -1
 /** The menu's choices, in order (Set sail is added after them by the village list's top screen). */
 export function marinaChoices(i: MarinaInfo): VisitRow[] {
   const sell: VisitRow = i.sale.n > 0
-    ? { id: 'sellGoods', label: marinaText('sell'), desc: marinaText('sellDesc', { n: i.sale.n, profit: i.sale.profit, pct: i.sale.pct }), enabled: true, note: marinaText('sellNote', { gross: i.sale.gross }) }
+    ? { id: 'sellGoods', label: marinaText('sell'), desc: marinaText('sellDesc', { n: i.sale.n, profit: i.sale.profit, pct: i.sale.pct }) + tradeMention(i.sale.say, i.sale.say ? traderPoints(i.sale.say.v) : 0), enabled: true, note: marinaText('sellNote', { gross: i.sale.gross }) }
     : { id: 'sellGoods', label: marinaText('sell'), desc: marinaText('sellNothingDesc'), enabled: false, note: marinaText('sellNothing') }
   const sleep: VisitRow = i.sleepOk
     ? { id: 'sleep', label: sleepText('row'), desc: marinaText('sleepDesc'), enabled: true }

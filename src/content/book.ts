@@ -9,7 +9,7 @@ export const BOOK_TAB_NAMES: Record<BookTab, string> = { quests: 'Quests', news:
 export type BookTextId =
   | 'holdToss' | 'inventoryStatus' | 'timber' | 'each' | 'fromInHold' | 'spotEmpty' | 'pickBack' | 'pickStatus' | 'crewStatus' | 'eachToss' | 'inventoryOver'
   | 'personnelNone' | 'from' | 'andMoreRows' | 'you' | 'missing' | 'waitingAt' | 'riding'
-  | 'shipStatusDinghy' | 'shipStatusSailboat' | 'shipStatusShip' | 'shipStatusShipSmall' | 'shipStatusShipLarge' | 'vessel' | 'vesselDinghy' | 'vesselSailboat' | 'vesselShip' | 'vesselShipSmall' | 'vesselShipLarge' | 'work' | 'workNote' | 'logo' | 'logoNote' | 'speed' | 'speedNote' | 'room' | 'roomNote' | 'roomNoSeats' | 'hull'
+  | 'shipStatusDinghy' | 'shipStatusSailboat' | 'shipStatusShip' | 'shipStatusShipSmall' | 'shipStatusShipLarge' | 'vessel' | 'vesselDinghy' | 'vesselSailboat' | 'vesselShip' | 'vesselShipSmall' | 'vesselShipLarge' | 'work' | 'workNote' | 'logo' | 'logoNote' | 'speed' | 'speedNote' | 'speedNoteSkill' | 'room' | 'roomNote' | 'roomNoteSkill' | 'roomNoteSkillTouch' | 'roomNoSeats' | 'roomNoSeatsSkill' | 'roomNoSeatsSkillTouch' | 'hull'
 
 export const BOOK_TEXT: Record<BookTextId, string> = {
   holdToss: 'toss', // Q694: the footer's word for Cross / Enter on a lumber or supplies row ('hold: toss')
@@ -45,16 +45,21 @@ export const BOOK_TEXT: Record<BookTextId, string> = {
   logoNote: '{emblem}, {colour}',
   speed: 'Top speed',
   speedNote: '{speed} m/s',
+  speedNoteSkill: '{speed} m/s · Pilot +{pct} %', // Q747 slice 4: the Pilot's share, only above level 1
   room: 'Room', // Q608 (was 'Room for travellers' = the seats): the seats for people (the captain stands at the helm) and the hold for cargo (a load of lumber takes 2 units, a lost traveller past the seats 1)
   roomNote: '{n} seats · hold {cap}',
+  roomNoteSkill: '{n} seats · hold {cap} (+{x} Engineer)', // Q747 slice 4: the crew's Engineer adds hold room
+  roomNoteSkillTouch: '{n} seats · hold {cap} (+{x} E)', // a phone's note is at most 26 characters
+  roomNoSeatsSkillTouch: 'no seats · hold {cap} (+{x} E)',
   roomNoSeats: 'no seats · hold {cap}',
+  roomNoSeatsSkill: 'no seats · hold {cap} (+{x} Engineer)',
   hull: 'Hull',
   work: 'Working spots',
   workNote: '{n} of {cap}', // Q608: working spots taken (the captain's, and anyone assigned) of all of them
 }
 
-export const bookText = (id: BookTextId, v: { n?: number; cap?: number; s?: number; seats?: number; a?: number; b?: number; size?: number; button?: string; village?: string; emblem?: string; colour?: string; speed?: number } = {}): string =>
-  BOOK_TEXT[id].replace('{n}', String(v.n ?? 0)).replace('{cap}', String(v.cap ?? 0)).replace('{s}', String(v.s ?? 0)).replace('{seats}', String(v.seats ?? 0)).replace('{a}', String(v.a ?? 0)).replace('{b}', String(v.b ?? 0)).replace('{size}', String(v.size ?? 0)).replace('{button}', v.button ?? 'Choose').replace('{village}', v.village ?? 'a village').replace('{emblem}', v.emblem ?? '').replace('{colour}', v.colour ?? '').replace('{speed}', String(v.speed ?? 0))
+export const bookText = (id: BookTextId, v: { n?: number; cap?: number; s?: number; seats?: number; a?: number; b?: number; size?: number; button?: string; village?: string; emblem?: string; colour?: string; speed?: number; pct?: number; x?: number } = {}): string =>
+  BOOK_TEXT[id].replace('{n}', String(v.n ?? 0)).replace('{cap}', String(v.cap ?? 0)).replace('{s}', String(v.s ?? 0)).replace('{seats}', String(v.seats ?? 0)).replace('{a}', String(v.a ?? 0)).replace('{b}', String(v.b ?? 0)).replace('{size}', String(v.size ?? 0)).replace('{button}', v.button ?? 'Choose').replace('{village}', v.village ?? 'a village').replace('{emblem}', v.emblem ?? '').replace('{colour}', v.colour ?? '').replace('{speed}', String(v.speed ?? 0)).replace('{pct}', String(v.pct ?? 0)).replace('{x}', String(v.x ?? 0))
 
 export const DINGHY_ROLE = 'Rower'
 /** The captain: you (Q403; on every vessel but the dinghy since Q608). */

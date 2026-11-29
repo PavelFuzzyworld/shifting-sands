@@ -13,7 +13,8 @@ import { logoText } from '../content/logo.ts'
 import { shoutText } from '../content/shout.ts'
 import { sleepText } from '../content/sleep.ts'
 import { vesselText } from '../content/vessel.ts'
-import { compactSkills, skillsText } from '../content/skills.ts'
+import { compactSkills, hireRaiseSentence, repairMention, skillsText, tradeMention } from '../content/skills.ts'
+import { traderPoints } from './skillView.ts'
 import { characterText } from '../content/characters.ts'
 import { villageText } from '../content/village.ts'
 import { tradeText } from '../content/trade.ts'
@@ -75,8 +76,10 @@ export function hireChoices(h: NonNullable<VillageInfo['hire']>): VisitRow[] {
     const first = o.traits[0], traits = o.traits.length ? o.traits.join(', ') : '-', skills = compactSkills(o.skills)
     const label = o.title ? characterText('hireLabel', { name: o.name, title: o.title }) : first ? skillsText('hireLabel', { name: o.name, trait: first }) : o.name // (Q660: a character's title stands where the first trait does)
     const missing = h.missing ?? 0, ok = missing === 0 && h.free > 0 // (Pavel 2026-11-24: "hiring only unlocks once the lost are back home": that reason first, then a free spot)
-    const desc = missing > 0 ? skillsText(missing === 1 ? 'descHireLost1' : 'descHireLost', { n: missing }) : h.free > 0 ? (o.perk ? characterText('descPerk', { perk: o.perk }) : '') + skillsText('descHire', { traits, skills, cut: o.cut }) : skillsText('descHireFull')
-    return choice(`hire:${k}`, label, desc, ok, missing > 0 ? skillsText('hireLost') : h.free > 0 ? skillsText('hireNote', { skills, cut: o.cut }) : skillsText('noSpot'))
+    const raise = o.raise ? hireRaiseSentence(o.raise) : '', talked = o.raw !== undefined && o.raw > o.cut ? skillsText('hireTalked', { raw: o.raw }) : '' // (Q747 slice 2: what they would add to the crew's levels, shown even with no free spot; the cut when your Trader talked it down)
+    const desc = missing > 0 ? skillsText(missing === 1 ? 'descHireLost1' : 'descHireLost', { n: missing }) : h.free > 0 ? (o.perk ? characterText('descPerk', { perk: o.perk }) : '') + skillsText('descHire', { traits, skills, cut: o.cut, raise, talked }) : skillsText('descHireFull', { raise }).trim()
+    const shown = compactSkills(o.skills, new Set((o.raise ?? []).map((x) => x.skill)))
+    return choice(`hire:${k}`, label, desc, ok, missing > 0 ? skillsText('hireLost') : h.free > 0 ? skillsText('hireNote', { skills: shown, cut: o.cut }) : skillsText('noSpot'))
   })
 }
 /** Q662: the Store screen's choices (Q720: reached from the top, beside the Inn): Buy supplies (a quantity, starting at the most the free hold and the purse allow: Left / Right step it, the note says how many for how much; greyed with the reason when this village does not trade yet, the hold is full or the purse is short), Sell supplies (while any bought elsewhere are aboard) and Sell back (while any bought here are aboard); all HELD like the rest of the village list. */
@@ -86,7 +89,7 @@ export function storeChoices(t: NonNullable<VillageInfo['trade']>): VisitRow[] {
   if (!t.open) out.push(choice('buyGoods', tradeText('buy'), closedDesc, false, closed))
   else if (t.buy.n > 0) out.push({ ...choice('buyGoods', tradeText('buy'), tradeText((t.buyMax ?? t.buy.n) > 1 ? 'descBuy' : 'descBuyOne', { price }), true, tradeText('buyNote', { n: t.buy.n, cost: t.buy.cost })), ...((t.buyMax ?? t.buy.n) > 1 ? { value: { text: String(t.buy.n) }, choose: 'hold' as const } : {}) }) // (Q669: with more than one to buy, the quantity: Left / Right step it, HOLD buys it)
   else out.push(choice('buyGoods', tradeText('buy'), tradeText(t.buy.why === 'noRoom' ? 'descNoRoom' : 'descNoCoins', { price }), false, tradeText(t.buy.why === 'noRoom' ? 'noRoom' : 'noCoins')))
-  if (t.sale.n > 0) out.push(t.open ? choice('sellGoods', tradeText('sell'), tradeText('descSell', { n: t.sale.n, profit: t.sale.profit, pct: t.sale.pct }), true, tradeText('sellNote', { gross: t.sale.gross })) : choice('sellGoods', tradeText('sell'), closedDesc, false, closed))
+  if (t.sale.n > 0) out.push(t.open ? choice('sellGoods', tradeText('sell'), tradeText('descSell', { n: t.sale.n, profit: t.sale.profit, pct: t.sale.pct }) + tradeMention(t.sale.say, t.sale.say ? traderPoints(t.sale.say.v) : 0), true, tradeText('sellNote', { gross: t.sale.gross })) : choice('sellGoods', tradeText('sell'), closedDesc, false, closed))
   if (t.back.n > 0) out.push(t.open ? choice('sellBack', tradeText('sellBack'), tradeText('descSellBack', { n: t.back.n }), true, tradeText('sellBackNote', { capital: t.back.capital })) : choice('sellBack', tradeText('sellBack'), closedDesc, false, closed))
   return out
 }
@@ -128,7 +131,7 @@ export function categoryChoices(screen: Screen, i: VillageInfo): VisitRow[] {
   if (screen === 'logo') return i.logo && !i.dinghy ? [{ ...choice('logoIcon', logoText('icon', i.logo), logoText('descIcon')), value: { text: logoText('icon', i.logo) } }, { ...choice('logoColour', logoText('colour', i.logo), logoText('descColour')), value: { text: logoText('colour', i.logo) } }] : [] // (Q366 / Q591: cheap and freely changed, so instant value rows)
   if (screen === 'harbour') {
     const out: VisitRow[] = []
-    if (i.hull && !i.dinghy && i.hull.now < i.hull.max) { const o = repairOffer(i.hull.now, i.hull.max, i.hull.coins, i.hull.per); out.push(choice('repair', battleText('repairRow'), villageText('descRepair'), o.enabled, o.note)) } // (Pavel 2026-11-20: it costs coins; greyed with the reason when the purse cannot pay one point)
+    if (i.hull && !i.dinghy && i.hull.now < i.hull.max) { const o = repairOffer(i.hull.now, i.hull.max, i.hull.coins, i.hull.per); out.push(choice('repair', battleText('repairRow'), villageText('descRepair') + repairMention(i.hull.per, TUNING.money.repairPoint, i.hull.say), o.enabled, o.note)) } // (Pavel 2026-11-20: it costs coins; greyed with the reason when the purse cannot pay one point)
     if (i.logo && !i.dinghy) out.push(choice('logo', logoText('row'), villageText('descLogo')))
     if (i.ships) out.push(choice('ships', vesselText('shipsRow'), villageText('descShips'))) // (Q505)
     return out
