@@ -1101,7 +1101,7 @@ export default {
     "hint": {
       "lh": "lighthouses stand on the coasts and islands",
       "ship": "trade ships call at the docks and sail the trade lanes",
-      "train": "the trains run along the dune ridges",
+      "train": "the trains wander the desert, carrying passengers and cargo",
       "herd": "herds graze on the green pastures",
       "pet": "house cats lounge in the villages",
       "bigcat": "lions and tigers roam the dunes",
