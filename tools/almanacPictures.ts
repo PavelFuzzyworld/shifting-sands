@@ -6,7 +6,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Plugin } from 'vite'
 import type { AlmanacId } from '../src/content/almanac.ts'
-import { readLanguage } from './contentText.ts'
+import { readLanguage, unmark } from './contentText.ts'
 
 export interface Staging {
   /** The test scene (src/sim/testScenes.ts). */
@@ -79,7 +79,7 @@ const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;'
 /** The review page `almanac-pictures/`: every entry's title and picture (or a note that it is missing), the game version and when it was baked. The pictures are at `../assets/almanac/`. */
 export function renderReview(have: ReadonlySet<string>, m: Manifest | undefined): string {
   // Q776: the titles straight from the YAML, not through src/content/almanac.ts: the Vite config loads this file, and a config that imports the generated text restarts the dev server on every YAML save.
-  const ALMANAC_TEXT = (readLanguage('en').almanac as { entries: Record<AlmanacId, { title: string }> }).entries
+  const ALMANAC_TEXT = ((unmark(readLanguage('en')) as { almanac: unknown }).almanac as { entries: Record<AlmanacId, { title: string }> }).entries
   const cards = (Object.keys(STAGING) as AlmanacId[]).map((id) => `<figure><h2>${esc(ALMANAC_TEXT[id].title)} <small>${esc(id)}</small></h2>${have.has(id) ? `<img src="../${pictureFileName(id)}" width="640" height="400" alt="${esc(ALMANAC_TEXT[id].title)}">` : '<p class="miss">No picture baked.</p>'}<figcaption>scene <code>${esc(STAGING[id].scene)}</code>${m?.pictures?.[id] ? `, baked ${esc(m.pictures[id]!)}` : ''}</figcaption></figure>`).join('\n')
   const meta = m ? `Version ${esc(m.version)} (build ${esc(m.build)}), last bake ${esc(m.baked)}.` : 'Not baked (run <code>npm run bake:almanac</code>).'
   return `<!doctype html>

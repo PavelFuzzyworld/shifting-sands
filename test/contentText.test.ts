@@ -1,6 +1,6 @@
 // Q776: the words in src/content/text/<lang>/*.yaml, compiled to <lang>.gen.ts by tools/contentText.ts.
 import { describe, expect, it } from 'vitest'
-import { generate, languages, readLanguage } from '../tools/contentText.ts'
+import { generate, languages, marked, readLanguage, unmark } from '../tools/contentText.ts'
 import EN from '../src/content/text/en.gen.ts'
 import { ALMANAC_ORDER } from '../src/sim/almanac.ts'
 
@@ -23,7 +23,7 @@ describe('content text (YAML)', () => {
   it('English exists, and every value is text (YAML did not turn one into a number, true/false or empty)', () => {
     expect(languages()).toContain('en')
     for (const lang of languages()) {
-      for (const [path, v] of leaves(readLanguage(lang))) {
+      for (const [path, v] of leaves(unmark(readLanguage(lang)))) { // (the text the game shows: a '* Villages*' slip leaves a space)
         expect(typeof v, `${lang}: ${path}`).toBe('string')
         const t = v as string
         expect(t.trim().length, `${lang}: ${path} is empty`).toBeGreaterThan(0)
@@ -43,6 +43,14 @@ describe('content text (YAML)', () => {
       expect([...tr.keys()].sort(), lang).toEqual([...en.keys()].sort())
       for (const [path, v] of tr) expect(placeholders(v as string), `${lang}: ${path}`).toEqual(placeholders(en.get(path) as string))
     }
+  })
+
+  it("Claude's words are marked with asterisks in the YAML; the game's text never has one", () => {
+    expect(unmark({ a: '*Villages*', b: ['*x* y'], c: { d: 'Pavel\'s' } })).toEqual({ a: 'Villages', b: ['x y'], c: { d: 'Pavel\'s' } })
+    expect(JSON.stringify(EN)).not.toContain('*')
+    const m = marked('en')
+    expect(m.map((r) => r.area)).toContain('almanac')
+    for (const r of m) expect(r.marked).toBeLessThanOrEqual(r.of)
   })
 
   it('almanac: one entry per Almanac id, no misspelt extras', () => {

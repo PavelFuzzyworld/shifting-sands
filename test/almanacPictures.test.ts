@@ -45,5 +45,6 @@ describe('the review page', () => {
     expect((html.match(/No picture baked/g) ?? []).length).toBe(ALMANAC_ORDER.length - 1)
     expect(html).toContain('0.5.0'); expect(html).toContain('abc123'); expect(html).toContain('2026-11-21 12:00')
     expect(renderReview(new Set(), undefined)).toContain('Not baked')
+    expect(html, "the titles without the YAML's asterisks (Claude's words, Q776)").not.toContain('*')
   })
 })

@@ -33,10 +33,24 @@ export function readLanguage(lang: string, dir = TEXT_DIR): Record<string, unkno
   return out
 }
 
+/** Pavel's mark (2026-11-28): text Claude wrote stands between asterisks in the YAML (`"*Villages*"`), and Pavel removes them as he rewrites it. The game
+ *  never shows them: every `*` is dropped here (no game text uses a real asterisk). */
+export const unmark = (v: unknown): unknown =>
+  typeof v === 'string' ? v.replaceAll('*', '') : Array.isArray(v) ? v.map(unmark) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, c]) => [k, unmark(c)])) : v
+
+/** How many strings of a language still hold Claude's words (an asterisk), per area and in all. */
+export function marked(lang = 'en', dir = TEXT_DIR): { area: string; marked: number; of: number }[] {
+  const count = (v: unknown, c = { marked: 0, of: 0 }): { marked: number; of: number } => {
+    if (typeof v === 'string') { c.of++; if (v.includes('*')) c.marked++ } else if (v && typeof v === 'object') for (const x of Object.values(v)) count(x, c)
+    return c
+  }
+  return Object.entries(readLanguage(lang, dir)).map(([area, v]) => ({ area, ...count(v) }))
+}
+
 /** The text of <lang>.gen.ts. */
 export function genSource(lang: string, dir = TEXT_DIR): string {
   return `// GENERATED from src/content/text/${lang}/*.yaml by tools/contentText.ts. Do not edit: change the YAML (the dev server and \`npm run text\` regenerate this).\n`
-    + `export default ${JSON.stringify(readLanguage(lang, dir), null, 2)}\n`
+    + `export default ${JSON.stringify(unmark(readLanguage(lang, dir)), null, 2)}\n`
 }
 
 /** Writes every <lang>.gen.ts that changed; returns the stale ones (with `check`, writes nothing). */
@@ -74,4 +88,7 @@ if (process.argv[1] && realpathSync(fileURLToPath(import.meta.url)) === realpath
   const stale = generate(check)
   if (check && stale.length) { console.error(`stale: ${stale.join(', ')} (run npm run text)`); process.exit(1) }
   console.log(stale.length ? `${check ? 'stale' : 'wrote'}: ${stale.join(', ')}` : 'content text up to date')
+  const m = marked()
+  const left = m.reduce((a, r) => a + r.marked, 0), all = m.reduce((a, r) => a + r.of, 0)
+  console.log(`Claude's words (between asterisks) still in ${left} of ${all} English strings${left ? ': ' + m.filter((r) => r.marked).map((r) => `${r.area} ${r.marked}/${r.of}`).join(', ') : ''}`)
 }
