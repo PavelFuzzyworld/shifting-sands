@@ -181,7 +181,7 @@ import { buildAnimalView, loadAnimalModels, type AnimalView } from './render/ani
 import { buildSandFishView, type SandFishView } from './render/sandfish.ts'
 import { blockedAt, makeTrainCtx, solidsNear, type TrainCtx } from './sim/trainWorld.ts'
 import { placeTrain, trainSpeed, CONSISTS, TRAIN_MODELS, census, newTrains, nearestTrain, slotFrame, personPoses, runnerPoses, trainColliders, RUNNER_HULL, stepTrains, trainVessels, trainMarks, trainStats, planDots, bodyPoint, carFrame, carPoseOf, trainDiscs, type TrainDisc, type TrainsState } from './sim/trains.ts'
-import { buildTrainView, drawTrainGlows, trainLightOn, updateTrainGlows, type TrainView } from './render/trains.ts'
+import { buildTrainView, drawTrainGlows, trainLightOn, updateTrainGlows, type TrainHide, type TrainView } from './render/trains.ts'
 import type { GLTFModel } from 'littlejsengine'
 import { SPEAR, PLAYER_CREW, crewAnimation, crewOf, crewPlacement, type CrewMember } from './sim/crew.ts'
 import { firstSeen, introLost, introPendingFor, tradeStarts, type StoryFlags } from './sim/story.ts'
@@ -232,7 +232,7 @@ import { edithShown, edithSite, nextPeak, swellPeriod, firstPeak, type EdithSite
 import { inRegion, isLineBand } from './sim/pirateLine.ts'
 import { WRECK_R, wreckLie, lineOfSight, canSee, battleSeedOf, beginEngage, endEngage, pirateColliders, pirateMarks, pirateHull, salvageWreck, stripHulk, repairedHull, spawnPirates, syncLargeBand, stepPirates, updateSight, inSight, wreckNear, type Pirate, type PirateCtx, type Pirates } from './sim/pirates.ts'
 import { stormEta, type StormView } from './sim/stormShelter.ts'
-import { newStorms, sceneStorms, stormsInSight, withRegion, spawnStormComing, spawnStormOnTop, stepStorms, stormMarks, stormArrival, stormGale, zoneGale, stormStrengthAt, stormToWarn, stormWallPuffs, newStormHide, prepareStormHide, hiddenByStorm, newStormHideClock, stormHideDue, stormHideDone, stormHideReset, furyCoreAt, stormStrengthOf, type Gale, type Puff, type Storm, type Storms } from './sim/storms.ts'
+import { newStorms, sceneStorms, stormsInSight, withRegion, spawnStormComing, spawnStormOnTop, stepStorms, stormMarks, stormArrival, stormGale, zoneGale, stormStrengthAt, stormToWarn, stormWallPuffs, newStormHide, prepareStormHide, hiddenByStorm, stormHideActive, dropStormHidden, newStormHideClock, stormHideDue, stormHideDone, stormHideReset, furyCoreAt, stormStrengthOf, type Gale, type Puff, type Storm, type Storms } from './sim/storms.ts'
 import { TIER_ORDER, type StormTier } from './sim/stormTiers.ts'
 import { drawLightning, setLightning, BOLT_LIFE, type BoltShape, type RingShape } from './render/lightning.ts'
 import { stormText } from './content/storms.ts'
@@ -514,6 +514,17 @@ const maskedSets = (): PropSets[] => { maskedBuf.length = 0; for (const p of pro
 function stormMask(ps: PropSets | undefined): void { if (ps && (stormHide.n || stormHide.region || ps.maskedCount())) ps.stormMask(stormHide) }
 /** The village wall torches hang on the walls: they are hidden with the places they stand at. */
 const maskTorches = (): number => maskWallTorches((x, z) => hiddenByStorm(stormHide, x, z))
+/** Q760 slice 2: is (x, z) where a storm hides things this frame? (Rendering only: the simulation, colliders and maps never ask.) The ship, its crew, lanterns and logo, the battle view, the maps and the lighthouses never go through it. */
+const hiddenAt = (x: number, z: number): boolean => stormHideActive(stormHide) && hiddenByStorm(stormHide, x, z)
+/** The trains' cars and lamps hide, but never the one the player is boarding, riding or leaving (every train-dock phase that moves the boat with it). */
+const trainHidden: TrainHide = (tr, x, z) => hiddenAt(x, z) && !(trainKinematic(trainDock) && trainDock.train === tr)
+/** Draw requests decided before the position test: the people on a ship's deck go with their hull (filled by updateCharacters, cleared every frame). */
+const deckKeys = new Set<string>()
+/** Draw requests that stay: the player's own crew, everything in a battle, and the deck people already decided by their hull. */
+const keepRequest = (r: { key: string }): boolean => r.key.startsWith('player:') || r.key.startsWith('pirate:') || deckKeys.has(r.key)
+const stormDrawn: (FleetItem | undefined)[] = [] // (reused: the fleet list the traffic view draws, a hidden ship's slot left empty)
+const stormLamps: LanternPoint[] = [], stormVillages: LampVillage[] = [] // (reused: the lamps and villages whose lights are lit)
+let findHideSig = 0, findHideBump = 0 // (the finds' view re-poses when the set of hidden finds changes)
 function refreshStormHide(): void {
   const c = render3D.camera.pos
   const sig = stormsOn && stormHideOn ? prepareStormHide(stormHide, storms, c.x, c.z, sim.x, sim.z) : (stormHide.n = 0, stormHide.region = undefined, 0)
@@ -557,6 +568,8 @@ const findLies = new Map<number, Lie>()
 let findLieSand = -1, findLieT = 0
 const lieOfFind = (f: Find): Lie => findLies.get(f.id) ?? findLie(SEED, f)
 const findExposed = (f: Find): boolean => lieOfFind(f).exposed
+/** Q760 slice 2: the lie the view draws: a find inside a storm is put away (scale 0) like one under the sand. */
+const lieOfFindShown = (f: Find): Lie => { const l = lieOfFind(f); return hiddenAt(f.x, f.z) ? { ...l, hidden: true } : l }
 const rebuildFindMarks = (): void => { findMarks = findList.filter((f) => finds.seen.includes(f.id) && findExposed(f)).map((f) => ({ x: f.x, z: f.z })) }
 /** The lies, the colliders' tops (findCols are in findList's order: a wreck has two) and the marks for the sand time now; the view re-poses on the version bump. */
 function relieFinds(): void {
@@ -1177,9 +1190,14 @@ function updateTraffic(dt = 1 / 60): void { // dt 0 = time frozen: nobody moves,
   fleetItems = npcPlacements.map((p, i) => { const t = traffic.ships[i]; return p && t ? { id: t.id, hull: t.hull, loaded: deckLoaded(t, world?.routes ?? []), p } : undefined })
   if (skiffsOn) for (const k of skiffPlacements(skiffs, SEED)) fleetItems.push({ id: `s${k.id}`, hull: k.hull, loaded: false, p: k.p })
   if (piratesOn) for (const q of pirates.ships) if (q.state !== 'beaten' && !(fight && fight.pirate === q)) fleetItems.push({ id: `p${q.id}`, hull: q.hull, loaded: false, p: placementAt(SEED, q, q.hull) }) // (a pirate in a fight is the battle view's own object; a wreck is drawn by the wreck view)
-  findView?.sync(findList, findsVersion, sim.x, sim.z, lieOfFind) // Q440 (Q681: settled into the sand, hidden under it)
-  wreckView?.update(piratesOn ? pirates.ships.filter((q) => q.state === 'beaten') : [], (q) => wreckLie(SEED, q))
-  { const e = edithNow(); edithView?.update(e, e ? edithShown(e, heightAt(SEED, e.x, e.z)) : 0, cam ? cam.pos3D.x : sim.x, cam ? cam.pos3D.z : sim.z) } // Q715 (drawn only while she shows, within range of the camera: the spyglass flies it)
+  { // Q760 slice 2: a find lying inside a storm is not drawn (the view re-poses when the set changes: a bump of the version)
+    let sig = 0
+    if (stormHideActive(stormHide)) for (let i = 0; i < findList.length; i++) if (hiddenByStorm(stormHide, findList[i]!.x, findList[i]!.z)) sig = (Math.imul(sig, 31) + findList[i]!.id + 1) | 0
+    if (sig !== findHideSig) { findHideSig = sig; findHideBump++ }
+  }
+  findView?.sync(findList, findsVersion + findHideBump, sim.x, sim.z, lieOfFindShown) // Q440 (Q681: settled into the sand, hidden under it)
+  wreckView?.update(piratesOn ? pirates.ships.filter((q) => q.state === 'beaten' && !hiddenAt(q.x, q.z)) : [], (q) => wreckLie(SEED, q))
+  { const e0 = edithNow(), e = e0 && !hiddenAt(e0.x, e0.z) ? e0 : undefined; edithView?.update(e, e ? edithShown(e, heightAt(SEED, e.x, e.z)) : 0, cam ? cam.pos3D.x : sim.x, cam ? cam.pos3D.z : sim.z) } // Q715 (drawn only while she shows, within range of the camera: the spyglass flies it)
   for (const r of runners) fleetItems.push({ id: r.id, hull: RUNNER_HULL, loaded: false, p: placementAt(SEED, r, RUNNER_HULL) }) // the Ridge Line's runners (Q260)
   if (SCENE?.lineup) for (const l of lineup) fleetItems.push({ id: l.id, hull: l.hull, loaded: false, p: placementAt(SEED, { x: l.x, z: l.z, heading: l.heading, vx: 0, vz: 0 }, l.hull) })
   const drawn = !isShipTier(playerVessel) && !ownBoatHidden() ? [...fleetItems, dinghyItem()] : fleetItems // (Q374 / Q403: the player's dinghy or sailboat is drawn like any hull; Q678: not while the spyglass is open)
@@ -1187,7 +1205,14 @@ function updateTraffic(dt = 1 / 60): void { // dt 0 = time frozen: nobody moves,
   for (const it of drawn) if (it && SAIL_RIGS[HULLS[it.hull].model]) sailRigs.step(it.id, it.p.heading, sceneWindFixed ?? windField(SEED, it.p.x, it.p.z, simTime), Math.hypot(it.p.vx, it.p.vz) > 0.5, simTime, dt)
   sailRigs.sweep()
   updateFleetLogos()
-  trafficView?.update(drawn, sim.x, sim.z, (it) => sailRigs.angle(it.id))
+  let shown = drawn
+  if (stormHideActive(stormHide)) { // Q760 slice 2: the ships inside a storm are not drawn (the player's own dinghy or sailboat, the last of `drawn` when it is there, never)
+    stormDrawn.length = 0
+    const own = drawn === fleetItems ? -1 : drawn.length - 1
+    for (let i = 0; i < drawn.length; i++) { const it = drawn[i]; stormDrawn.push(it && i !== own && hiddenByStorm(stormHide, it.p.x, it.p.z) ? undefined : it) }
+    shown = stormDrawn
+  }
+  trafficView?.update(shown, sim.x, sim.z, (it) => sailRigs.angle(it.id))
 }
 const sailRigs = makeSailRigs()
 /** Q376 slice 2: one tick of the pirates (src/sim/pirates.ts): they steer round the player, the traders, the skiffs, the runners, each other and the train cars; the sight rule decides what the maps show and when a band is first reported (the News tab); a stalker at the trigger range starts the fight (other pirates do not hunt while one is on). `dt` 0 = time frozen (nobody moves; the sight still runs). */
@@ -1239,7 +1264,7 @@ function updateFleetLogos(): void {
   fleetLogoItems.length = 0
   if (!logoAtlas || !villageLogoList.length) { fleetLogos?.update(fleetLogoItems); return }
   const range = Math.min(TUNING.traffic.viewRange, CAPS.trafficViewRange), scale = HULLS.sail.scale
-  const add = (id: string | number, p: { x: number; y: number; z: number; pitch: number; heading: number; roll: number }, logo: Logo | undefined, sc = scale): void => { if (logo && Math.hypot(p.x - sim.x, p.z - sim.z) <= range) fleetLogoItems.push({ x: p.x, y: p.y, z: p.z, pitch: p.pitch, heading: p.heading, roll: p.roll, scale: sc, logo, sail: sailRigs.angle(id) }) }
+  const add = (id: string | number, p: { x: number; y: number; z: number; pitch: number; heading: number; roll: number }, logo: Logo | undefined, sc = scale): void => { if (logo && Math.hypot(p.x - sim.x, p.z - sim.z) <= range && (id === 'player' || !hiddenAt(p.x, p.z))) fleetLogoItems.push({ x: p.x, y: p.y, z: p.z, pitch: p.pitch, heading: p.heading, roll: p.roll, scale: sc, logo, sail: sailRigs.angle(id) }) }
   if (skiffsOn) for (const k of skiffs.skiffs) if (k.hull === 'sail') { const v = k.va >= 0 ? k.va : k.vb; if (v >= 0) add(`s${k.id}`, placementAt(SEED, k, 'sail'), villageLogoList[v]) }
   if (SCENE?.lineup) lineup.forEach((l, i) => { if (l.hull === 'sail') add(l.id, placementAt(SEED, { x: l.x, z: l.z, heading: l.heading, vx: 0, vz: 0 }, 'sail'), villageLogoList[i % villageLogoList.length]) })
   if (playerVessel === 'sailboat' && !ownBoatHidden()) add('player', dinghyItem().p as { x: number; y: number; z: number; pitch: number; heading: number; roll: number }, playerLogo, HULLS.sailboat.scale) // (Q403: the player's own sail)
@@ -4198,6 +4223,7 @@ function updateGardens(): void {
 /** The crews of every vessel near the camera and of the player's ship go to the character view (it keeps the nearest few). `_dt` = seconds since the last call (0 while nothing runs; unused since Q608 took the sword swing's timer away). */
 function updateCharacters(_dt: number): void {
   if (!characterView) return
+  deckKeys.clear()
   const C = TUNING.characters, cam3 = render3D.camera.pos
   const range = Math.min(C.range, CAPS.charRange) // the quality ladder (Q294) can shorten it
   const reqs: CharacterRequest[] = []
@@ -4231,8 +4257,8 @@ function updateCharacters(_dt: number): void {
       const i = traffic.ships.findIndex((t) => t.id === r.ship), t = traffic.ships[i], it = fleetItems[i], site = strandedList[r.id], k = seen.get(r.ship) ?? 0
       seen.set(r.ship, k + 1)
       const spot = t && riderSpot(t.hull, k)
-      if (!it || !site || !spot || Math.hypot(it.p.x - cam3.x, it.p.z - cam3.z) > range + 30) continue
-      reqs.push({ key: `stranded:${site.id}`, model: site.model, ...crewPlacement(it.p, { ...spot }), clip: { name: 'idle', loop: true } })
+      if (!it || !site || !spot || Math.hypot(it.p.x - cam3.x, it.p.z - cam3.z) > range + 30 || hiddenAt(it.p.x, it.p.z)) continue // (Q760: the deck people go with their hull)
+      reqs.push({ key: `stranded:${site.id}`, model: site.model, ...crewPlacement(it.p, { ...spot }), clip: { name: 'idle', loop: true } }); deckKeys.add(`stranded:${site.id}`)
     }
   }
   if (trainsState) trainsState.pass.forEach((p, i) => { // Q621: the travelling pool's people aboard a trader (src/sim/folk.ts, loc 4) stand on its deck after Q550's riders
@@ -4240,8 +4266,9 @@ function updateCharacters(_dt: number): void {
     const si = traffic.ships.findIndex((t) => t.id === p.tr), t = traffic.ships[si], it = fleetItems[si], k = decks.get(p.tr) ?? 0
     decks.set(p.tr, k + 1)
     const spot = t && riderSpot(t.hull, k)
-    if (!it || !spot || Math.hypot(it.p.x - cam3.x, it.p.z - cam3.z) > range + 30) return
-    reqs.push({ key: p.site !== undefined ? `rails:s${p.site}` : `rails:${i}`, model: p.model, ...crewPlacement(it.p, { ...spot }), clip: { name: 'idle', loop: true } })
+    if (!it || !spot || Math.hypot(it.p.x - cam3.x, it.p.z - cam3.z) > range + 30 || hiddenAt(it.p.x, it.p.z)) return
+    const key = p.site !== undefined ? `rails:s${p.site}` : `rails:${i}`
+    reqs.push({ key, model: p.model, ...crewPlacement(it.p, { ...spot }), clip: { name: 'idle', loop: true } }); deckKeys.add(key)
   })
   if (scatter.waiting.length && world) { // Q550: the travellers waiting at a village stand at its pier (the pier-end standing places, spread out)
     const seen = new Map<number, number>()
@@ -4255,8 +4282,8 @@ function updateCharacters(_dt: number): void {
     }
   }
   for (const it of fleetItems) {
-    if (!it || Math.hypot(it.p.x - cam3.x, it.p.z - cam3.z) > range + 30) continue
-    for (const m of crewOf(it.hull, it.id, SEED)) reqs.push({ key: `${it.id}:${m.index}`, model: m.model, ...crewPlacement(it.p, m), clip: crewAnimation(m, it.id, simTime) })
+    if (!it || Math.hypot(it.p.x - cam3.x, it.p.z - cam3.z) > range + 30 || hiddenAt(it.p.x, it.p.z)) continue
+    for (const m of crewOf(it.hull, it.id, SEED)) { const key = `${it.id}:${m.index}`; reqs.push({ key, model: m.model, ...crewPlacement(it.p, m), clip: crewAnimation(m, it.id, simTime) }); deckKeys.add(key) }
   }
   guardFlames.length = 0
   guardPicks.length = 0
@@ -4295,6 +4322,7 @@ function updateCharacters(_dt: number): void {
     if (Math.hypot(q.x - cam3.x, q.z - cam3.z) > range + 30) continue
     reqs.push({ key: q.key, model: q.model, x: q.x, y: q.y, z: q.z, rotX: q.rotX, rotY: q.rotY, rotZ: q.rotZ, clip: q.clip })
   }
+  dropStormHidden(stormHide, reqs, keepRequest) // Q760 slice 2
   characterView.update(ownBoatHidden() || (lookS.on && lookS.view === 'boat') ? reqs.filter((r) => !r.key.startsWith('player:')) : reqs, cam3.x, cam3.z) // (Q678: the own boat's crew and characters are hidden with it while the spyglass is open; Pavel 2026-11-25: and in the train ride's BOAT view, which stands among them)
   for (const q of guardPicks) if (characterView.drawn(q.key)) guardFlames.push(q.flame) // (a guard the view left out, past its cap or range, burns no torch)
 }
@@ -4312,8 +4340,8 @@ function ensureTrainViews(): void {
 }
 /** Draws the trains this frame: the cars' poses and the night glows. */
 function updateTrains(): void {
-  if (trainsState && trainCtx) trainView?.update(trainsState, trainCtx.seed)
-  updateTrainGlows(trainsState, trainCtx?.seed, lanternNight(daylight.night, stormHere), trainRiding(trainDock) ? trainDock.train : undefined) // (Q641: the ridden train's headlamp pool)
+  if (trainsState && trainCtx) trainView?.update(trainsState, trainCtx.seed, stormHideActive(stormHide) ? trainHidden : undefined)
+  updateTrainGlows(trainsState, trainCtx?.seed, lanternNight(daylight.night, stormHere), trainRiding(trainDock) ? trainDock.train : undefined, stormHideActive(stormHide) ? trainHidden : undefined) // (Q641: the ridden train's headlamp pool)
 }
 /** The broadcast schedules of the explored trains (faint dots) and the trains whose cell is explored, for the maps. */
 const railMarks = (): { dots: [number, number][] } | undefined => (trainsState ? { dots: planDots(trainsState, mapEx()) } : undefined)
@@ -4332,8 +4360,8 @@ function stepPetsNow(now: number): void {
 function updateAnimals(dt = 0): void {
   if (!animalView) return
   const cam3 = render3D.camera.pos, A = agents.animals
-  if (A) { animalView.update(animalPoses(A, SEED, A.acc, { x: cam3.x, z: cam3.z, r: TUNING.animals.farRange }), cam3.x, cam3.z, dt); animalView.updatePastures(A.grass, cam3.x, cam3.z) }
-  if (agents.pets) animalView.updatePets(petPoses(agents.pets, villageShapes, world ? haroldOf(world)?.vi : undefined, agents.pets.acc, { x: cam3.x, z: cam3.z, r: TUNING.pets.range }), cam3.x, cam3.z, dt)
+  if (A) { animalView.update(dropStormHidden(stormHide, animalPoses(A, SEED, A.acc, { x: cam3.x, z: cam3.z, r: TUNING.animals.farRange })), cam3.x, cam3.z, dt); animalView.updatePastures(A.grass, cam3.x, cam3.z) }
+  if (agents.pets) animalView.updatePets(dropStormHidden(stormHide, petPoses(agents.pets, villageShapes, world ? haroldOf(world)?.vi : undefined, agents.pets.acc, { x: cam3.x, z: cam3.z, r: TUNING.pets.range })), cam3.x, cam3.z, dt)
 }
 /** The sand fish (Q261): `dt` = seconds of world time (0 while frozen: they hold still). */
 /** Is (x, z) inside a rock, mesa, wall or other static collider (the sand fish keep out of them)? */
@@ -4345,7 +4373,7 @@ function updateSandFish(dt: number): void {
   stepSchool(schoolState, ship, SEED, dt, CAPS.particleScale)
   if (schoolState.school?.fish.length) unlockAlmanac('sandfish', true)
   for (const e of schoolState.events) shipFx?.puff(e.x, heightAt(SEED, e.x, e.z) + 0.2, e.z)
-  schoolView.update(fishPoses(schoolState.school, SEED))
+  schoolView.update(dropStormHidden(stormHide, fishPoses(schoolState.school, SEED)))
 }
 /** Animals that leave sand furrows (one reused list): the sand fish (not while leaping), the herds' and prides' centres. Read-only. */
 const trailAnimals: TrailAnimal[] = []
@@ -4472,7 +4500,7 @@ const villageClock = (vi: number): number => ghostClock() + (villageHere(vi) ? v
 /** Every NPC vessel with lamps for the night lights: the traders and the skiffs (the ghost has none). */
 function lightVessels(): Vessel[] {
   const out: Vessel[] = []
-  fleetItems.forEach((it) => { if (it) out.push({ id: it.id, hull: it.hull, pose: it.p }) })
+  fleetItems.forEach((it) => { if (it && !hiddenAt(it.p.x, it.p.z)) out.push({ id: it.id, hull: it.hull, pose: it.p }) }) // (Q760: a ship inside a storm lights nothing)
   return out
 }
 /** The dotted route lines for the world map: the out leg of every route. */
@@ -4506,7 +4534,8 @@ function fxVessels(): ShipFxState[] {
   return out
 }
 
-const canSeeAt = (x: number, z: number): boolean => canSee((px, pz) => heightAt(SEED, px, pz), sim, { x, z }, localDust())
+/** Q760 slice 2: what a storm hides from the eye cannot be seen either (sightings, the spyglass, photos). */
+const canSeeAt = (x: number, z: number): boolean => !hiddenAt(x, z) && canSee((px, pz) => heightAt(SEED, px, pz), sim, { x, z }, localDust())
 /** Q376 slice 2: the pirates the maps show (in sight now, or lost from sight a few seconds ago, fading) and the routes where pirates were seen (shaded on the world map). */
 const stormPoints = (): ReturnType<typeof stormMarks> => (stormsOn ? stormMarks(storms, sim.x, sim.z, currentDust()) : []) // Q439: only storms in sight
 const piratePoints = (): ReturnType<typeof pirateMarks> => (piratesOn ? pirateMarks(pirates) : [])
@@ -6062,7 +6091,13 @@ function gameUpdateBody(): void {
   for (const s of campList) if (!rescuedSet.has(s.id) && s.camp[0] && Math.hypot(s.x - sim.x, s.z - sim.z) < 600) { const f = s.camp[0]; fireGlows.push({ x: f.x, y: s.y + 0.3, z: f.z }) } // an unrescued camp's fire is a night signal; a rescued one stays cold
   for (const ctx of marinaFolk) if (Math.hypot(ctx.m.cx - sim.x, ctx.m.cz - sim.z) < 600) for (const l of ctx.m.lanterns) fireGlows.push(l) // the houseboat villages' spear torches burn at night (Q238 slice 3: the village flames and glows, no light slot of their own)
   const lampNight = lanternNight(daylight.night, stormHere) // (Q558 S4: lanterns come on in a storm too)
-  updateLanterns(lampsNow(), lanternVillages, sim.x, sim.z, lampNight)
+  let lamps = lampsNow(), lampVillages = lanternVillages
+  if (stormHideActive(stormHide)) { // Q760 slice 2: a hidden village's lamps and light, and a camp's fire, light nothing
+    stormLamps.length = 0; for (const l of lamps) if (!hiddenByStorm(stormHide, l.x, l.z)) stormLamps.push(l)
+    stormVillages.length = 0; for (const v of lanternVillages) if (!hiddenByStorm(stormHide, v.cx, v.cz)) stormVillages.push(v)
+    lamps = stormLamps; lampVillages = stormVillages
+  }
+  updateLanterns(lamps, lampVillages, sim.x, sim.z, lampNight)
   setNightLevel(lanternLevel(lampNight)) // the fleet's lit windows
   vesselLights?.update(lightVessels(), sim.x, sim.z, lampNight)
   updateHighlights(highlightList, (x, z) => heightAt(SEED, x, z), 1 / 60, SEED, colliders) // the waypoint's light column (its far beacon hides behind the ground, walls and rocks: a line of sight on the colliders, as the lighthouses do) (constant glow; its shimmer runs on its own timer)

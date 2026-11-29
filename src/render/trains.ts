@@ -14,9 +14,12 @@ import { containerTint, onNightLevel } from './traffic.ts'
 import { buildWindowEmissiveMap } from './vesselLights.ts'
 import { submitTorches } from './torches.ts'
 
+/** Q760 slice 2: whether the car of train `train` at (x, z) is left undrawn (inside a storm seen from outside); never for the train the player rides (the caller's rule). */
+export type TrainHide = (train: number, x: number, z: number) => boolean
+
 export interface TrainView {
   /** Moves every car, load and coupling to its pose (call once per frame). */
-  update(st: TrainsState, seed: number): void
+  update(st: TrainsState, seed: number, hide?: TrainHide): void
   destroy(): void
 }
 
@@ -64,11 +67,12 @@ export function buildTrainView(catalog: Catalog): TrainView {
     put(BUOY_MODEL, (A.x + B.x) / 2, (A.y + B.y) / 2 - ROPE.drop - 0.3, (A.z + B.z) / 2, 0, 0, 1)
   }
   return {
-    update(st, seed) {
+    update(st, seed, hide) {
       for (const e of sets.values()) e.used = 0
       const poses = carPoses(st, seed)
       for (let i = 0; i < poses.length; i++) {
         const q = poses[i]!, car = CONSISTS[st.trains[q.train]!.kind][q.car]!, S = car.scale
+        if (hide && hide(q.train, q.x, q.z)) continue // (Q760: a hidden car draws nothing: no load, no rope to the next; the car before it skips its rope to this one below)
         put(q.model, q.x, q.y, q.z, q.rotX, q.rotY, S)
         const cp = Math.cos(q.rotX), sp = -Math.sin(q.rotX), sg = q.flip ? -1 : 1 // (a positive rotX tips the model's bow (+Z) down; a flipped car's bow points backwards along the line of travel)
         for (const l of car.loads) { // a load rides on its hull: the model's +Z toward the bow, the same yaw and pitch
@@ -77,7 +81,7 @@ export function buildTrainView(catalog: Catalog): TrainView {
         }
         const n = poses[i + 1], t = st.trains[q.train]!, ride = t.ride?.on && t.ride.open > 0.98 ? slotLugs(t, seed, ROPE.embed, BOAT_HITCH) : undefined
         if (ride && ride.bow && q.car === t.ride!.after) { lug(q, -(q.len / 2 - ROPE.embed), car.hitch, A); Object.assign(B, ride.bow); rope() } // (Q597: the coupled boat in line behind this car: a rope to its bow)
-        if (n && n.train === q.train) { // the coupling to the car behind: from this car's stern lug to the next one's bow lug
+        if (n && n.train === q.train && !(hide && hide(n.train, n.x, n.z))) { // the coupling to the car behind: from this car's stern lug to the next one's bow lug
           const c2 = CONSISTS[st.trains[n.train]!.kind][n.car]!
           if (ride && q.car === t.ride!.after) { Object.assign(A, ride.stern); lug(n, n.len / 2 - ROPE.embed, c2.hitch, B); rope(); continue } // (Q597 slice 2: the boat between: from its stern to the next car)
           lug(q, -(q.len / 2 - ROPE.embed), car.hitch, A) // (the model's forward is the direction of travel for a car, away from it for a flipped one: the pose's fx, fz is the direction of travel either way)
@@ -100,9 +104,10 @@ const poolCol = new Color(1, 0.9, 0.7, 1), poolAt = { x: 0, y: -1000, z: 0 }
 /** Q641: whether the ridden train's headlamp pool is lit (for the debug line and the perf report's light count). */
 export const trainLightOn = (): number => (pool && pool.intensity > 0 ? 1 : 0)
 /** Call every frame: the night factor (0 day .. 1 night), the trains' state and the train the player rides (Q641: its headlamp lights the sand ahead with the one train light slot, LIGHT_SLOTS_TRAIN; off by day, when not riding, and on the quality ladder's lighthouse-lamp step). */
-export function updateTrainGlows(st: TrainsState | undefined, seed: number | undefined, night: number, ridden?: number): void {
+export function updateTrainGlows(st: TrainsState | undefined, seed: number | undefined, night: number, ridden?: number, hide?: TrainHide): void {
   level = lanternLevel(night)
   glows = st && seed !== undefined && level > 0 ? trainGlows(st, seed) : []
+  if (hide && glows.length) { const g = glows as TrainGlow[]; let k = 0; for (let i = 0; i < g.length; i++) if (!hide(g[i]!.train, g[i]!.x, g[i]!.z)) g[k++] = g[i]!; g.length = k } // (Q760: a hidden train's headlamps burn no flame and no glow, by the caller's train rule (never the ridden train): the glows are a fresh list each frame, filtered in place)
   const T = TUNING.trains
   if (!pool) pool = new Light3D(vec3(0, 0, 0), T.poolRadius, poolCol, 0)
   const t = st && ridden !== undefined ? st.trains[ridden] : undefined, p = t && seed !== undefined && level > 0 && CAPS.lighthouseLight ? headPool(t, seed) : undefined

@@ -1,7 +1,9 @@
 // Q760: what lies inside a storm is not drawn while the wall is seen from outside (src/sim/storms.ts StormHide, src/render/propSets.ts stormMask).
 import { describe, expect, it, vi } from 'vitest'
-import { hiddenByStorm, newStormHide, newStormHideClock, stormHideDone, stormHideDue, stormHideReset, prepareStormHide, stormHideTouchesBox, stormRadius, stormGrowth, stormStrengthAt, type Storm, type Storms } from '../src/sim/storms.ts'
+import { dropStormHidden, hiddenByStorm, newStormHide, stormHideActive, newStormHideClock, stormHideDone, stormHideDue, stormHideReset, prepareStormHide, stormHideTouchesBox, stormRadius, stormGrowth, stormStrengthAt, type Storm, type Storms } from '../src/sim/storms.ts'
 import { TUNING } from '../src/sim/tuning.ts'
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { cutOffRegion, inRegion, lineDistance, nearestOnLine } from '../src/sim/pirateLine.ts'
 import type { Placed } from '../src/sim/village.ts'
 
@@ -205,5 +207,45 @@ describe('stormHide: the refresh clock', () => {
     expect(stormHideDue(c, 0, false, 6)).toBe(false)
     stormHideReset(c)
     expect(stormHideDue(c, 0, false, 6)).toBe(true) // a rebuilt world
+  })
+})
+
+describe('dropStormHidden (Q760 slice 2: the ships, animals, characters... lists)', () => {
+  const st = withStorm(mk())
+  const list = (): { x: number; z: number; key: string }[] => [{ x: 0, z: 0, key: 'a' }, { x: 60, z: 40, key: 'player:1' }, { x: 0, z: 900, key: 'c' }, { x: -50, z: 20, key: 'd' }]
+  it('drops what stands inside, in place, keeping the rest in order', () => {
+    const h = newStormHide(); prepareStormHide(h, st, FAR, FAR, FAR, FAR)
+    expect(stormHideActive(h)).toBe(true)
+    const l = list(), out = dropStormHidden(h, l)
+    expect(out).toBe(l)
+    expect(l.map((q) => q.key)).toEqual(['c'])
+  })
+  it("keeps what the protect rule names (the player's own), inside or not", () => {
+    const h = newStormHide(); prepareStormHide(h, st, FAR, FAR, FAR, FAR)
+    expect(dropStormHidden(h, list(), (q) => q.key.startsWith('player:')).map((q) => q.key)).toEqual(['player:1', 'c'])
+  })
+  it('drops nothing while the eye is inside the storm or no storm hides', () => {
+    const h = newStormHide(); prepareStormHide(h, st, 0, 0, FAR, FAR)
+    expect(stormHideActive(h)).toBe(false)
+    expect(dropStormHidden(h, list()).length).toBe(4)
+  })
+})
+
+describe('Q760 slice 2: what never hides (src/main.ts)', () => {
+  const src = readFileSync(fileURLToPath(new URL('../src/main.ts', import.meta.url)), 'utf8')
+  it("keeps the player's crew, the battle and the deck people decided by their hull", () => {
+    expect(src).toMatch(/const keepRequest = [^\n]*'player:'[^\n]*'pirate:'[^\n]*deckKeys\.has/)
+    expect(src).toMatch(/deckKeys\.clear\(\)/)
+  })
+  it('never hides the train the boat is boarding, riding or leaving, cars and lamps alike', () => {
+    expect(src).toMatch(/const trainHidden: TrainHide = [^\n]*!\(trainKinematic\(trainDock\) && trainDock\.train === tr\)/)
+    expect(src).toMatch(/updateTrainGlows\([^\n]*\? trainHidden : undefined\)/)
+  })
+  it("never drops the player's own dinghy or sailboat from the drawn fleet", () => {
+    expect(src).toMatch(/const own = drawn === fleetItems \? -1 : drawn\.length - 1/)
+    expect(src).toMatch(/i !== own && hiddenByStorm/)
+  })
+  it('what a storm hides cannot be seen (sightings, spyglass, photos)', () => {
+    expect(src).toMatch(/const canSeeAt = [^\n]*!hiddenAt\(x, z\) && canSee\(/)
   })
 })

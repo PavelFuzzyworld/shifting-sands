@@ -356,6 +356,17 @@ export const deepInRegion = (r: Region, x: number, z: number): boolean => inRegi
 /** Is (x, z) hidden by a storm now? */
 export const hiddenByStorm = (h: StormHide, x: number, z: number): boolean => hiddenByMoving(h, x, z) || (!!h.region && deepInRegion(h.region, x, z))
 
+/** Is any storm hiding anything now (the cheap early-out before a per-object check)? */
+export const stormHideActive = (h: StormHide): boolean => h.n > 0 || !!h.region
+/** Q760 slice 2: drops, IN PLACE (nothing allocated), the entries of `list` standing where a storm hides, but keeps those `protect` names (the player's own); returns `list`. */
+export function dropStormHidden<T extends { x: number; z: number }>(h: StormHide, list: T[], protect?: (t: T) => boolean): T[] {
+  if (!stormHideActive(h)) return list
+  let k = 0
+  for (let i = 0; i < list.length; i++) { const t = list[i]!; if ((protect && protect(t)) || !hiddenByStorm(h, t.x, t.z)) list[k++] = t }
+  list.length = k
+  return list
+}
+
 /** Could anything in the box be hidden by a MOVING storm now? */
 export function stormHideTouchesMoving(h: StormHide, x0: number, z0: number, x1: number, z1: number): boolean {
   for (let i = 0; i < h.n; i++) {

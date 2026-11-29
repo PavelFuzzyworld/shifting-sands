@@ -968,7 +968,7 @@ export function personPoses(st: TrainsState, seed: number, now: number): PersonP
 }
 
 /** A glow to draw at night: a headlight (the bow lamp of the head, the stern lamp of the last car). */
-export interface TrainGlow { x: number; y: number; z: number; size: number; kind: 'head'; /** The way the lamp faces (unit, on the ground plane): out of the train's end (Q630, Pavel 2026-11-23: "can the torch be directional and just illuminate forward?"). */ dx: number; dz: number }
+export interface TrainGlow { x: number; y: number; z: number; size: number; kind: 'head'; /** The train's index (Q760: a hidden train's lamps go with its cars). */ train: number; /** The way the lamp faces (unit, on the ground plane): out of the train's end (Q630, Pavel 2026-11-23: "can the torch be directional and just illuminate forward?"). */ dx: number; dz: number }
 /** How strongly a headlight's glow shows to a viewer at (x, y, z), 0..1: full straight ahead of the lamp, fading toward the side (0.05 square on), none from behind (the tug's own deck, the look-around TUG view: Pavel 2026-11-23, "it's blinding"). ((cos + 0.3) / 1.3)^2 of the angle between the lamp's facing and the line to the viewer. */
 export function glowFacing(g: TrainGlow, x: number, y: number, z: number): number {
   const vx = x - g.x, vy = y - g.y, vz = z - g.z, d = Math.hypot(vx, vy, vz)
@@ -988,14 +988,15 @@ export const poolStep = (on: number, want: boolean, dt: number): number => Math.
 /** The ends' headlights (the leading end bright, the other dim), each at the lamp height of the hull there, facing out of its end. */
 export function trainGlows(st: TrainsState, seed: number): TrainGlow[] {
   const T = TUNING.trains, out: TrainGlow[] = []
-  for (const t of st.trains) {
+  for (let ti = 0; ti < st.trains.length; ti++) {
+    const t = st.trains[ti]!
     if (t.sink > 0.5) continue
     const ro = trainLength(t.kind) + 0.5 + (t.ride && t.ride.after < CONSISTS[t.kind].length - 1 ? t.ride.open * (t.ride.len + TUNING.trains.carGap) : 0)
     const front = bodyPoint(t, -0.5), rear = bodyPoint(t, ro), cars = CONSISTS[t.kind]
     const fb = bodyPoint(t, 4), rb = bodyPoint(t, ro - 4.5), fl = Math.hypot(front.x - fb.x, front.z - fb.z) || 1, rl = Math.hypot(rear.x - rb.x, rear.z - rb.z) || 1 // (the facing: out of each end along the body)
-    out.push({ x: front.x, y: heightAt(seed, front.x, front.z) + cars[0]!.lampUp, z: front.z, size: T.headlight, kind: 'head', dx: (front.x - fb.x) / fl, dz: (front.z - fb.z) / fl })
+    out.push({ x: front.x, y: heightAt(seed, front.x, front.z) + cars[0]!.lampUp, z: front.z, size: T.headlight, kind: 'head', train: ti, dx: (front.x - fb.x) / fl, dz: (front.z - fb.z) / fl })
     if (t.ride && t.ride.after >= cars.length - 1) continue // (Q630: a boat riding at the END is the train's end: no tail lamp between the last car and it, facing it)
-    out.push({ x: rear.x, y: heightAt(seed, rear.x, rear.z) + cars[cars.length - 1]!.lampUp, z: rear.z, size: T.headlight * 0.35, kind: 'head', dx: (rear.x - rb.x) / rl, dz: (rear.z - rb.z) / rl })
+    out.push({ x: rear.x, y: heightAt(seed, rear.x, rear.z) + cars[cars.length - 1]!.lampUp, z: rear.z, size: T.headlight * 0.35, kind: 'head', train: ti, dx: (rear.x - rb.x) / rl, dz: (rear.z - rb.z) / rl })
   }
   return out
 }

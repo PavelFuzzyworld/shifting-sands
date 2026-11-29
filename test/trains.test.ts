@@ -103,6 +103,7 @@ describe('trains: they never stop', () => {
     expect(nearestTrain(st, t.x, t.z)).toBeLessThan(trainLength('passenger'))
     expect(nearestTrain(st, 1e6, 1e6)).toBeGreaterThan(1e5)
     expect(trainGlows(st, 1)).toHaveLength(4)
+    expect(trainGlows(st, 1).every((g) => st.trains[g.train] !== undefined)).toBe(true) // (Q760: each lamp names its train, so a hidden train's lamps go with its cars and the ridden one's stay)
     { const [f, r] = trainGlows(st, 1), b = bodyPoint(t, 10); expect((f!.x - b.x) * f!.dx + (f!.z - b.z) * f!.dz).toBeGreaterThan(0); expect((r!.x - b.x) * r!.dx + (r!.z - b.z) * r!.dz).toBeGreaterThan(0); expect(Math.hypot(f!.dx, f!.dz)).toBeCloseTo(1, 6) } // (Q630: the head lamp faces forward, the tail lamp backward)
     { t.ride = { after: CONSISTS[t.kind].length - 1, len: 6, hw: 2, open: 1, want: 1, on: true }; expect(trainGlows(st, 1)).toHaveLength(3); t.ride = undefined } // (Q630: a boat riding at the END: no tail lamp facing it)
     const ex = newExplored()
@@ -347,7 +348,7 @@ describe('trains: the car frame (Q312)', () => {
 describe('Q630: the headlights are directional (Pavel 2026-11-23: "can the torch be directional and just illuminate forward?")', () => {
   it('each glow faces out of its end; glowFacing is full ahead, weak square on, none from behind (the tug view)', async () => {
     const { glowFacing } = await import('../src/sim/trains.ts')
-    const g = { x: 0, y: 3, z: 0, size: 10, kind: 'head' as const, dx: 0, dz: -1 }
+    const g = { x: 0, y: 3, z: 0, size: 10, kind: 'head' as const, train: 0, dx: 0, dz: -1 }
     expect(glowFacing(g, 0, 3, -50)).toBeCloseTo(1, 9)
     expect(glowFacing(g, 50, 3, 0)).toBeCloseTo((0.3 / 1.3) ** 2, 9)
     expect(glowFacing(g, 0, 4, 3)).toBe(0) // (the eye behind the lamp, on the tug's deck)
@@ -378,7 +379,7 @@ describe('Q641: the pool fades and is wired to the ridden train', () => {
     expect(on).toBeGreaterThan(0.4); expect(on).toBeLessThan(0.6)
     for (let i = 0; i < 120; i++) on = poolStep(on, true, 1 / 60); expect(on).toBe(1)
     for (let i = 0; i < 120; i++) on = poolStep(on, false, 1 / 60); expect(on).toBe(0)
-    expect(readFileSync('src/main.ts', 'utf8')).toMatch(/updateTrainGlows\(trainsState, trainCtx\?\.seed, lanternNight\(daylight\.night, stormHere\), trainRiding\(trainDock\) \? trainDock\.train : undefined\)/)
+    expect(readFileSync('src/main.ts', 'utf8')).toMatch(/updateTrainGlows\(trainsState, trainCtx\?\.seed, lanternNight\(daylight\.night, stormHere\), trainRiding\(trainDock\) \? trainDock\.train : undefined, [^)]*\)/)
     expect(readFileSync('src/render/trains.ts', 'utf8')).toMatch(/CAPS\.lighthouseLight \? headPool\(t, seed\)/)
     expect(readFileSync('src/sim/quality.ts', 'utf8')).toMatch(/lighthouse \/ train lamps off/)
   })
