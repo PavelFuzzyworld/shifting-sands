@@ -72,9 +72,9 @@ tracks:
     composer: Franz Schubert
     score: "Score: Ph. Raynaud, Mutopia Project, Public Domain"
 fightTrack:
-  title: "*Scherzo in E minor*"
-  composer: "*Felix Mendelssohn*"
-  score: "*Score: Andrew C. Norman, Mutopia Project, Public Domain*"
+  title: "Scherzo in E minor"
+  composer: "Felix Mendelssohn"
+  score: "Score: Andrew C. Norman, Mutopia Project, Public Domain"
 musicRenderCredit: Played with the FreePats "Upright Piano KW" soundfont, CC0.
 musicMenu:
   selectAll: Select all
@@ -137,8 +137,8 @@ about:
     - >-
       More music, public domain Mutopia Project scores: Schumann, Romance Op. 28 No. 2 (Rune Zedeler); Joplin,
       Solace (Magnus Lewis-Smith); Beethoven, Sonata No. 25, Andante (Stelios Samelis); Gottschalk, The Dying
-      Swan; Schubert, Impromptu D 935 No. 2 (Ph. Raynaud). *The music of a fight: Mendelssohn, Scherzo in E minor
-      Op. 16 No. 2 (Andrew C. Norman), also Mutopia Project, public domain.*
+      Swan; Schubert, Impromptu D 935 No. 2 (Ph. Raynaud). The music of a fight: Mendelssohn, Scherzo in E minor
+      Op. 16 No. 2 (Andrew C. Norman), also Mutopia Project, public domain.
     - >-
       Text: Fraunces, Copyright 2020 The Fraunces Project Authors (github.com/undercasetype/Fraunces), SIL
       Open Font License 1.1.

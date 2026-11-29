@@ -4,7 +4,7 @@
 
 Every control in the current build, for the DualSense, the keyboard and touch, with the details behind each row.
 
-The words of the on-screen controls panel, the footers' hints and the touch help are in `src/content/text/en/controls.yaml` (Q779; filled in by `src/content/controls.ts`); `src/input/bindings.ts` keeps which button does what and which screen owns it. The pad panel has three versions only: sailing, looking around on a train, and the spyglass; the Logbook, fights, docking scenes, the village menu and conversations never draw it and rely on their own footers. In look-around and the spyglass a button that does nothing there has no label at all (no 'not used' lines, Pavel 2026-11-29). This page is the long form and is not read by the game.
+The words of the on-screen controls panel, the footers' hints and the touch help are in `src/content/text/en/controls.yaml` (Q779; filled in by `src/content/controls.ts`); `src/input/bindings.ts` keeps which button does what and which screen owns it. The pad panel has three versions only: sailing, looking around on a train, and the spyglass; the Logbook, fights, docking scenes, the village menu and conversations never draw it and rely on their own footers. On every screen of the panel (sailing, look-around, the spyglass) a button that does nothing there has no label at all (sailing: Circle) (no 'not used' lines, Pavel 2026-11-29). This page is the long form and is not read by the game.
 
 **Contents**
 

@@ -24,7 +24,7 @@ describe('the controls text', () => {
   })
 
   it('the Logbook tab names in the panel\'s lines come from book.yaml', () => {
-    const line = CONTROLS_TEXT.pad.play.r1.toLowerCase()
+    const line = CONTROLS_TEXT.pad.play.r1!.toLowerCase()
     const placeholders: Record<string, keyof typeof BOOK_TAB_NAMES> = { lcQuests: 'quests', lcLog: 'news', lcAlmanac: 'almanac', lcPhotos: 'photos', lcInventory: 'inventory', lcCrew: 'personnel', lcPurse: 'purse', lcShip: 'ship', lcVillages: 'villages' }
     for (const [ph, tab] of Object.entries(placeholders)) if (EN.controls.pad.play.r1.includes(`{${ph}}`)) expect(line, ph).toContain(BOOK_TAB_NAMES[tab].toLowerCase())
   })

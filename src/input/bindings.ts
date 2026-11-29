@@ -44,11 +44,12 @@ const DEBUG_LOCAL = !!import.meta.env?.DEV
 const PLAY_SLOTS: readonly PadSlot[] = ['l2', 'l1', 'share', 'dpad', 'lstick', 'r2', 'r1', 'options', 'north', 'east', 'west', 'south', 'rstick']
 /** (The two debug tails are dev-only words: they stay in code.) */
 const PLAY_TAIL: Partial<Record<PadSlot, string>> = DEBUG_LOCAL ? { l1: '; hold: debug mode', share: '; with L1: send a picture to Claude' } : {} // (Q609 / Q614: the send is local runs only, on every screen)
-export const PAD_CONTROLS: readonly PadControl[] = PLAY_SLOTS.map((slot) => ({ slot, label: T.pad.play[slot] + (PLAY_TAIL[slot] ?? ''), works: true }))
+/** A button with no line in pad.play (it does nothing while sailing, e.g. Circle) gets no label, like look-around and the spyglass (Pavel 2026-11-29: no 'not used' lines). */
+export const PAD_CONTROLS: readonly PadControl[] = PLAY_SLOTS.flatMap((slot) => (T.pad.play[slot] ? [{ slot, label: T.pad.play[slot] + (PLAY_TAIL[slot] ?? ''), works: true }] : []))
 
 /** Q630: looking around while the boat rides a train (src/sim/lookAround.ts): the views, the turn and the way back; the menus still open and look-around resumes in the same view when they close; Cross does nothing (go back first to leave the train). */
 /** A screen that owns some buttons, for look-around and the spyglass: only the buttons with a line there; a button that does nothing on that screen gets no label (Pavel 2026-11-29: no 'not used' lines). In PAD_CONTROLS order. */
-const ownOnly = (own: Partial<Record<PadSlot, PadControl>>): readonly PadControl[] => PAD_CONTROLS.flatMap((c) => (own[c.slot] ? [own[c.slot]!] : []))
+const ownOnly = (own: Partial<Record<PadSlot, PadControl>>): readonly PadControl[] => PLAY_SLOTS.flatMap((slot) => (own[slot] ? [own[slot]!] : []))
 export const PAD_LOOK_CONTROLS: readonly PadControl[] = ownOnly(rows(T.pad.look))
 /** Q677: the spyglass (src/sim/spyglass.ts): it owns the right stick, the D-pad and Circle; the world stands still. */
 const GLASS_ROWS = rows(T.pad.glass)

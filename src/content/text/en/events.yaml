@@ -35,5 +35,5 @@ eventPage:
   statusEmpty: "What you change in the world is listed here"
   empty: "Nothing has happened yet"
 toast:
-  home: "*Traveler is home: {village} {n}/{of}*"
-  restored: "*{village} is whole again: trading resumes*"
+  home: "Traveler is home: {village} {n}/{of}"
+  restored: "{village} is whole again: trading resumes"

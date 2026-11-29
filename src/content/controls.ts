@@ -35,7 +35,7 @@ type Entries<K extends string> = Record<K, KeyWords>
 
 export const CONTROLS_TEXT = {
   /** The panel's line for each pad button, by screen (sailing, look-around, the spyglass). */
-  pad: { play: C.pad.play as Record<PadSlot, string>, look: C.pad.look as Partial<Record<PadSlot, string>>, glass: C.pad.glass as Partial<Record<PadSlot, string>>, glassCamera: C.pad.glassCamera },
+  pad: { play: C.pad.play as Partial<Record<PadSlot, string>>, look: C.pad.look as Partial<Record<PadSlot, string>>, glass: C.pad.glass as Partial<Record<PadSlot, string>>, glassCamera: C.pad.glassCamera },
   padNames: C.padNames as Record<PadFamilyName, Record<PadSlot, string>>,
   stickClick: C.stickClick as Record<PadFamilyName, string>,
   /** The footers' small words, shared by the pad and the keyboard hints. */

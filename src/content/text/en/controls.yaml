@@ -5,9 +5,8 @@
 #
 # Some lines name things that have their own words elsewhere; the game fills those in, so a rewrite there follows here:
 #   {lcQuests} {lcAlmanac} {lcInventory} {lcCrew} {lcPurse}     one Logbook tab's name, lower case (book.yaml)
-#   {keepNew} {keepOld}                                          the photo retake panel's choices (photos.yaml)
-#   {mayor} the village list's row (village.yaml); {undock} the train's row (trains.yaml)
-#   {catchUp}                                                    the words for catching up with a busy train (trains.yaml)
+#   {undock} the train's row (trains.yaml)
+#   (also available, used by no line now: {keepNew} {keepOld} the photo retake panel's choices, photos.yaml; {mayor} the village list's row, village.yaml; {catchUp} catching up with a busy train, trains.yaml)
 # (touchButtons: the words on the touch screen's buttons; padFooter.skip and the keyboard's "Backspace: skip" hint use cinematic.skip's keys.)
 # Other placeholders: {label} = the key's own line (keyboard spyglass with a camera), {hold} = the word for the held row, {button} = the name of the pad button that steps the legend (map.legendNext).
 #
@@ -19,39 +18,37 @@
 # with *, { or [, a colon followed by a space, a # after a space). A {placeholder} may appear more than once in a line, or not at all; keep its name exactly as it is.
 # Keep a footer's words short (a label of at most 34 characters) and a touch callout (`touch`, `gestures`) at most 26 characters.
 
-# ---- The pad: what each button does (the panel lists one line per button; look-around and the spyglass list only the buttons that do something there, the others get no label) ----
+# ---- The pad: what each button does (the panel lists one line per button that does something on that screen; a button with no line gets no label) ----
 pad:
-  # Sailing: every button once.
+  # Sailing: each button at most once (Circle has no line: it does nothing while sailing).
   play:
     l2: "Brake / slow down"
     l1: "Tap: show / hide this panel"
     share: "World map (also the touchpad press)"
     dpad: "Zoom (up / down), lanterns (left), next music (right; hold: music off, press again: on)"
-    lstick: "*Steer*"
+    lstick: "Steer"
     r2: "Throttle / speed up"
     r1: "Logbook: {lcQuests}, {lcAlmanac}, {lcInventory}, {lcCrew}, {lcPurse}, fast travel."
     options: "Pause menu"
     north: "Minimap: near / mid / far / off"
-    east: "*Riding a train: hold 0.5 s to look around (hold again to go back); not used while sailing (closes the pause menu and the spyglass)*"
-    west: "*Aim at a pirate: freezes time (only with one in sight within 120 m, or in a fight)*"
-    south: "*Interact, hold: 1 s take aboard / bring home / salvage / dig; 2 s dock / get in line / train (a busy train: {catchUp}) / shout / leave a train you ride; Race: {mayor} > Race (hold Cross); pass every mark; hold Cross 1.2 s to quit*"
+    west: "Participate in a fight"
+    south: "Interact"
     rstick: "Look around; R3: spyglass"
   # Looking around while the boat rides a train. Here and in the spyglass a button with no line does nothing on that screen and gets no label.
   look:
-    share: "*World map (also the touchpad press; look-around resumes after)*"
-    dpad: "*Look around: previous / next view (up / down; left = lanterns and right = music keep working): from your boat, from the tug, trackside (a camera beside the track that follows the train)*"
-    r1: "*Logbook (look-around resumes after)*"
-    options: "*Pause menu (look-around resumes in the same view after)*"
-    east: "*Look around: hold 0.5 s to go back*"
-    rstick: "*Look around: turn the view (R3: the spyglass from the boat and tug views; trackside: back to the view's start)*"
+    share: "World map"
+    dpad: "Look around: up/down =  previous / next view; left = lanterns; right = music"
+    r1: "Logbook"
+    options: "Pause menu"
+    east: "Look around: hold 0.5 s to go back"
+    rstick: "Look around"
   # The spyglass: it owns the right stick, the D-pad and Circle; the world stands still.
   glass:
-    dpad: "*Spyglass: zoom in / out (up / down; on the retake choice, left / right pick a button)*"
-    options: "*Pause menu (the spyglass stays up after)*"
-    east: "*Spyglass: close (on the retake choice: keep the old photo)*"
-    south: "*Spyglass, on the retake choice (a second photo of the same subject): {keepNew} / {keepOld}, one press*"
-    rstick: "*Spyglass: aim (R3 closes it)*"
-  glassCamera: "*Spyglass: take a photo of what is centered (a second photo of the same subject asks which to keep; a full roll of 30 free photos refuses)*"  # the spyglass's Square line once the player has a camera
+    dpad: "Spyglass: zoom (up / down)"
+    options: "Pause menu"
+    east: "Spyglass: close"
+    rstick: "Spyglass: aim"
+  glassCamera: "Spyglass: take a photo of what is centered" # the spyglass's Square line once the player has a camera
 padNames:
   playstation:
     l1: "L1"
@@ -102,19 +99,19 @@ stickClick:
 
 # The footers' small words, shared by the pad and the keyboard hints (a pad footer shows a picture of the button and one of these words after it).
 words:
-  tab: "*tab*"
-  select: "*select*"
-  change: "*change*"
-  selectChange: "*select / change*"
-  choose: "*choose*"
-  activate: "*activate*"
-  resume: "*resume*"
-  cancel: "*cancel*"
-  back: "*back*"
-  close: "*close*"
-  pause: "*pause*"
-  click: "*click*"
-  soon: " *(soon)*"
+  tab: "tab"
+  select: "select"
+  change: "change"
+  selectChange: "select / change"
+  choose: "choose"
+  activate: "activate"
+  resume: "resume"
+  cancel: "cancel"
+  back: "back"
+  close: "close"
+  pause: "pause"
+  click: "click"
+  soon: " (soon)"
 
 # The keyboard's footer hints: `keys` (the key names) and `label` (what they do); a footer is "keys: label" for each entry, three spaces apart.
 # An entry without `label` uses the shared word of that name (`words`, village.yaml's footers or talk.yaml's).
@@ -122,13 +119,13 @@ keyFooter:
   glass:
     aim:
       keys: "arrows / W A S D / drag"
-      label: "*aim*"
+      label: "aim"
     zoom:
       keys: "- / = / wheel"
-      label: "*zoom*"
+      label: "zoom"
     photo:
       keys: "F"
-      label: "*photo*"
+      label: "photo"
     close:
       keys: "Y / Esc / Backspace"
     pause:
@@ -136,31 +133,31 @@ keyFooter:
   battle:
     target:
       keys: "W A S D"
-      label: "*target label*"
+      label: "target label"
     action:
       keys: "Up / Down"
-      label: "*action*"
+      label: "action"
     choice:
       keys: "Left / Right"
-      label: "*change the choice*"
+      label: "change the choice"
     doIt:
       keys: "Hold Enter / Space"
-      label: "*do it*"
+      label: "do it"
     mouse:
       keys: "Mouse"
-      label: "*click a label or row, hold a row to do it*"
+      label: "click a label or row, hold a row to do it"
     pause:
       keys: "P"
   battleList:
     choose:
       keys: "Up / Down"
-      label: "*choose*"
+      label: "choose"
     doIt:
       keys: "Hold Enter / Space"
-      label: "*do it*"
+      label: "do it"
     mouse:
       keys: "Mouse"
-      label: "*click a row, hold it to do it*"
+      label: "click a row, hold it to do it"
     pause:
       keys: "P"
   title:
@@ -184,7 +181,7 @@ keyFooter:
   cinematic:
     skip:
       keys: "Backspace"
-      label: "*skip the scene*"
+      label: "skip the scene"
     pause:
       keys: "P / Esc"
   dock:
@@ -194,7 +191,7 @@ keyFooter:
       keys: "Enter / Space"
     goUndock:
       keys: "Backspace / Esc"
-      label: "*go to {undock}*"
+      label: "go to {undock}"
     click:
       keys: "Mouse"
     pause:
@@ -212,7 +209,7 @@ keyFooter:
       keys: "Backspace / Esc"
     holdRow:
       keys: "Mouse"
-      label: "*hold a row*"
+      label: "hold a row"
     click:
       keys: "Mouse"
     pause:
@@ -232,7 +229,7 @@ keyFooter:
       keys: "X"
     closeBack:
       keys: "Q / Esc"
-      label: "*close / back*"
+      label: "close / back"
   menu:
     tab:
       keys: "Q / E (Tab)"
@@ -246,7 +243,7 @@ keyFooter:
       keys: "Mouse"
     resume:
       keys: "P / Esc"
-      label: "*resume (Esc first cancels a Reset)*"
+      label: "resume (Esc first cancels a Reset)"
   retake:
     select:
       keys: "Left / Right"
@@ -256,125 +253,125 @@ keyFooter:
       keys: "Esc"
 
 # The quests footer's word for a held choice ({hold} = what the hold does, from the row: "add a point", "toss"...).
-questsHold: "*hold: {hold}*"
+questsHold: "hold: {hold}"
 
 # The pad footers that have their own words (the shared ones are `words`).
 padFooter:
-  target: "*target*"
-  skip: "*skip*"
-  holdDo: "*hold: do*"
-  camera: "*camera*"
-  actionChoice: "*action / choice*"
+  target: "target"
+  skip: "skip"
+  holdDo: "hold: do"
+  camera: "camera"
+  actionChoice: "action / choice"
 
 # The world map's footer hints (a pad shows the picture of the button and `label`, the keyboard `keys: label`; `keys` are the pad's names for its buttons).
 map:
   pad:
     close:
       keys: "Circle / touchpad / Share"
-      label: "*close*"
+      label: "close"
     cursor:
       keys: "left stick"
-      label: "*move cursor*"
+      label: "move cursor"
     pan:
       keys: "right stick"
-      label: "*pan*"
+      label: "pan"
     zoom:
       keys: "D-pad up / down"
-      label: "*zoom*"
+      label: "zoom"
     waypoint:
       keys: "Cross"
-      label: "*waypoint here (again: remove); hold on a village: travel*"
+      label: "waypoint here (again: remove); hold on a village: travel"
     clear:
       keys: "Square"
-      label: "*clear waypoint*"
+      label: "clear waypoint"
     legend:
       keys: "Triangle"
-      label: "*legend (show / hide)*"
+      label: "legend (show / hide)"
   keys:
     close:
       keys: "M / Esc / Backspace"
-      label: "*close*"
+      label: "close"
     cursor:
       keys: "W A S D"
-      label: "*move cursor (or click)*"
+      label: "move cursor (or click)"
     pan:
       keys: "arrows"
-      label: "*pan*"
+      label: "pan"
     zoom:
       keys: "- / ="
-      label: "*zoom*"
+      label: "zoom"
     waypoint:
       keys: "Enter / Space"
-      label: "*waypoint here (again: remove); hold on a village: travel*"
+      label: "waypoint here (again: remove); hold on a village: travel"
     clear:
       keys: "Delete / X"
-      label: "*clear waypoint*"
+      label: "clear waypoint"
     legend:
       keys: "L"
-      label: "*legend (show / hide)*"
+      label: "legend (show / hide)"
   touch:
-    line1: "*one finger: pan   two fingers: zoom   X: close   Legend: show / hide what the marks mean*"
-    line2: "*tap: move cursor   WP button (or tap the cursor again): waypoint, again to remove   hold WP or a finger on a village with a dock: travel*"
-  legendNext: "*{button}: next part, then hide*" # under a legend that needs several parts: {button} = the name of the button that steps it
-  legendButton: "*Legend button*"
+    line1: "one finger: pan   two fingers: zoom   X: close   Legend: show / hide what the marks mean"
+    line2: "tap: move cursor   WP button (or tap the cursor again): waypoint, again to remove   hold WP or a finger on a village with a dock: travel"
+  legendNext: "{button}: next part, then hide" # under a legend that needs several parts: {button} = the name of the button that steps it
+  legendButton: "Legend button"
   legendKey: "L"
 
 # The keyboard panel: one line per key (the key pictures are code).
 keyboard:
-  steer: "*Steer*"
-  speedUp: "*Speed up (Up or W)*"
-  brake: "*Brake (Down, S or Space)*"
-  zoom: "*Zoom the camera*"
-  drag: "*Drag: turn the camera*"
-  cameraBack: "*Camera back behind the ship*"
-  list: "*Show / hide this list*"
-  pause: "*Pause menu (also Esc)*"
-  map: "*World map*"
-  music: "*Next music piece*"
-  speaker: "*Click the speaker: music off / on*"
-  minimapNorth: "*Minimap: north up / heading up*"
-  lanterns: "*Ship lanterns: auto / on / off*"
-  minimapRange: "*Minimap: near / mid / far / off*"
-  logbook: "*Logbook (quests and more)*"
-  interact: "*Interact (also Enter, or hold)*"
-  trainLook: "*On a train: hold to look around*"
-  aim: "*Aim at a pirate in sight*"
-  spyglass: "*Spyglass*"
-spyglassCamera: "*{label} (F there: photo)*" # the spyglass line once the player has a camera ({label} = the line above)
+  steer: "Steer"
+  speedUp: "Speed up (Up or W)"
+  brake: "Brake (Down, S or Space)"
+  zoom: "Zoom the camera"
+  drag: "Drag: turn the camera"
+  cameraBack: "Camera back behind the ship"
+  list: "Show / hide this list"
+  pause: "Pause menu (also Esc)"
+  map: "World map"
+  music: "Next music piece"
+  speaker: "Click the speaker: music off / on"
+  minimapNorth: "Minimap: north up / heading up"
+  lanterns: "Ship lanterns: auto / on / off"
+  minimapRange: "Minimap: near / mid / far / off"
+  logbook: "Logbook (quests and more)"
+  interact: "Interact (also Enter, or hold)"
+  trainLook: "On a train: hold to look around"
+  aim: "Aim at a pirate in sight"
+  spyglass: "Spyglass"
+spyglassCamera: "{label} (F there: photo)" # the spyglass line once the player has a camera ({label} = the line above)
 
 # The touch help ("?"): one short callout beside each button and area (at most 26 characters), by action / area.
 touch:
-  throttle: "*Throttle: slide up (stays)*"
-  brake: "*Brake: below the line*"
-  togglePause: "*Pause menu*"
-  openMap: "*Map*"
-  openQuests: "*Logbook*"
-  openAim: "*Aim*"
-  openGlass: "*Spyglass*"
-  cycleMinimap: "*Minimap range*"
-  interact: "*Interact: tap or hold*"
-  look: "*View: look around*"
-  toggleControls: "*Help*"
+  throttle: "Throttle: slide up (stays)"
+  brake: "Brake: below the line"
+  togglePause: "Pause menu"
+  openMap: "Map"
+  openQuests: "Logbook"
+  openAim: "Aim"
+  openGlass: "Spyglass"
+  cycleMinimap: "Minimap range"
+  interact: "Interact: tap or hold"
+  look: "View: look around"
+  toggleControls: "Help"
 gestures:
-  steer: "*Drag here: steer*"
-  look: "*Drag elsewhere: camera*"
-  pinch: "*Two fingers: zoom*"
+  steer: "Drag here: steer"
+  look: "Drag elsewhere: camera"
+  pinch: "Two fingers: zoom"
 
 # The words drawn on the touch buttons (the buttons whose names are not in dock.yaml, spyglass.yaml or menu.yaml). `aboard` is the interact button's word before the game picks one.
 touchButtons:
-  map: "*Map*"
-  legend: "*Legend*"
-  book: "*Book*"
-  waypoint: "*WP*"
-  aim: "*Aim*"
-  skip: "*Skip*"
-  go: "*Go*"
-  brake: "*Brake*"
-  tilt: "*Tilt*"
-  aboard: "*Aboard*"
+  map: "Map"
+  legend: "Legend"
+  book: "Book"
+  waypoint: "WP"
+  aim: "Aim"
+  skip: "Skip"
+  go: "Go"
+  brake: "Brake"
+  tilt: "Tilt"
+  aboard: "Aboard"
 
 # Button names the game speaks of in other texts (the Almanac notice, the spyglass's button).
 buttons:
-  logbookTouch: "*LOGBOOK*" # the touch button
+  logbookTouch: "LOGBOOK" # the touch button
   logbookKey: "Q"
   spyglassKey: "Y"

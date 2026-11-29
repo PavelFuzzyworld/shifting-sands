@@ -10,10 +10,10 @@
 # A {placeholder} may appear more than once in a line, or not at all; keep its name exactly as it is.
 dock:
   hold: "Hold to dock at {village}" # no dock number: only the village matters
-  slowLand: "*Slow down to bring them home*" # a stranded traveler's village is close but the boat is too fast
-  slowBoard: "*Slow down to take them aboard*"
-  holdLand: "*Bring home ({count})*" # shown after "Hold to" with the first letter made small; {count} = how many travelers
-  holdBoard: "*Take aboard*"
+  slowLand: "Slow down to bring them home" # a stranded traveler's village is close but the boat is too fast
+  slowBoard: "Slow down to take them aboard"
+  holdLand: "Bring home ({count})" # shown after "Hold to" with the first letter made small; {count} = how many travelers
+  holdBoard: "Take aboard"
   tooFast: "Slow down to dock"
   noPath: "No clear way to the dock from here: sail out in front of the harbor"
   noPathClose: "Too close to the dock to turn: sail clear into open desert first"

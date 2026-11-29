@@ -10,7 +10,7 @@
 # Keep the quotes around the short lines ("*Villages*" becomes "Villages"): without them some lines break or are cut short (a line starting
 # with *, { or [, a colon followed by a space, a # after a space). The long texts (after >-) never need quotes.
 # A {placeholder} may appear more than once in a line, or not at all; keep its name exactly as it is.
-travelerFallback: "*A traveler*"
+travelerFallback: "A traveler"
 femaleNames:
   - "Mary"
   - "Patricia"

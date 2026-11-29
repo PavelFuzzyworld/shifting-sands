@@ -533,27 +533,25 @@ export default {
         "r1": "Logbook: {lcQuests}, {lcAlmanac}, {lcInventory}, {lcCrew}, {lcPurse}, fast travel.",
         "options": "Pause menu",
         "north": "Minimap: near / mid / far / off",
-        "east": "Riding a train: hold 0.5 s to look around (hold again to go back); not used while sailing (closes the pause menu and the spyglass)",
-        "west": "Aim at a pirate: freezes time (only with one in sight within 120 m, or in a fight)",
-        "south": "Interact, hold: 1 s take aboard / bring home / salvage / dig; 2 s dock / get in line / train (a busy train: {catchUp}) / shout / leave a train you ride; Race: {mayor} > Race (hold Cross); pass every mark; hold Cross 1.2 s to quit",
+        "west": "Participate in a fight",
+        "south": "Interact",
         "rstick": "Look around; R3: spyglass"
       },
       "look": {
-        "share": "World map (also the touchpad press; look-around resumes after)",
-        "dpad": "Look around: previous / next view (up / down; left = lanterns and right = music keep working): from your boat, from the tug, trackside (a camera beside the track that follows the train)",
-        "r1": "Logbook (look-around resumes after)",
-        "options": "Pause menu (look-around resumes in the same view after)",
+        "share": "World map",
+        "dpad": "Look around: up/down =  previous / next view; left = lanterns; right = music",
+        "r1": "Logbook",
+        "options": "Pause menu",
         "east": "Look around: hold 0.5 s to go back",
-        "rstick": "Look around: turn the view (R3: the spyglass from the boat and tug views; trackside: back to the view's start)"
+        "rstick": "Look around"
       },
       "glass": {
-        "dpad": "Spyglass: zoom in / out (up / down; on the retake choice, left / right pick a button)",
-        "options": "Pause menu (the spyglass stays up after)",
-        "east": "Spyglass: close (on the retake choice: keep the old photo)",
-        "south": "Spyglass, on the retake choice (a second photo of the same subject): {keepNew} / {keepOld}, one press",
-        "rstick": "Spyglass: aim (R3 closes it)"
+        "dpad": "Spyglass: zoom (up / down)",
+        "options": "Pause menu",
+        "east": "Spyglass: close",
+        "rstick": "Spyglass: aim"
       },
-      "glassCamera": "Spyglass: take a photo of what is centered (a second photo of the same subject asks which to keep; a full roll of 30 free photos refuses)"
+      "glassCamera": "Spyglass: take a photo of what is centered"
     },
     "padNames": {
       "playstation": {
@@ -2291,7 +2289,7 @@ export default {
   },
   "villageNames": {
     "names": [
-      "Wander Wharf",
+      "Ted's Folly",
       "Indy Dunes",
       "Yakima",
       "Tempest",
@@ -2299,21 +2297,9 @@ export default {
       "Dry Gullet",
       "Goldbar",
       "Beecher's Hope",
-      "Cascadia ",
-      "Sandhaven",
-      "Dry Wells",
-      "Ember Quay",
-      "Saltwick",
-      "Mirage Landing",
-      "Duneport",
-      "Cinder Cove",
-      "Wyrm's Rest",
-      "Hollow Anchor",
-      "Rusthaven",
-      "Gale's End",
-      "Sunken Keel",
-      "Palm Reach",
-      "Whisper Dock"
+      "Cascadia Landing",
+      "The Docks",
+      "Gant"
     ]
   }
 }

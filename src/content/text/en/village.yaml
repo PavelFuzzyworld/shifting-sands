@@ -58,7 +58,7 @@ homeBackReply: "Good"
 ownHome: "{who} made it home to {village} on their own, and left you a reward. +{n}"
 ownHomeMany: "{who} made it home to {village} on their own, and left you a reward. +{n}"
 stepOff: "{who} will find their own way home from {village}."
-namesJoin: "*{list} and {last}*" # a list of names: "A, B and C" ({list} = all but the last, joined by commas; with two names "A and B")
+namesJoin: "{list} and {last}" # a list of names: "A, B and C" ({list} = all but the last, joined by commas; with two names "A and B")
 stepOffMany: "{who} will find their own way home from {village}."
 timberThanks: "Lumber! Everyone to the wall: {village} has a new dock!"
 timberReward: "Here is {n} for the lumber."

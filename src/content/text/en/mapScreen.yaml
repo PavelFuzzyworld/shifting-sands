@@ -10,17 +10,17 @@
 
 # The title strip: the wide form (a desktop), the two lines of a phone with room, and the one line of a small phone.
 stats:
-  wide: "*{pct}% explored   villages found {found} / {n}*"
-  explored: "*{pct}% explored*"
-  villages: "*villages {found} / {n}*"
-  short: "*{pct}% · {found}/{n} villages*"
+  wide: "{pct}% explored   villages found {found} / {n}"
+  explored: "{pct}% explored"
+  villages: "villages {found} / {n}"
+  short: "{pct}% · {found}/{n} villages"
 # The lines under the cursor.
 readout:
-  atShip: "*at the ship*"
-  fromShip: "*{distance} {direction} of the ship*"
-  nearVillage: "*near {village}, {distance}*"
-  waypoint: "*waypoint {distance} {direction} of the cursor*"
+  atShip: "at the ship"
+  fromShip: "{distance} {direction} of the ship"
+  nearVillage: "near {village}, {distance}"
+  waypoint: "waypoint {distance} {direction} of the cursor"
 # The waypoint line on the play screen (from the ship).
-waypointHint: "*Waypoint {distance} {direction}*"
+waypointHint: "Waypoint {distance} {direction}"
 # The legend's title when it needs several parts.
-legendPage: "*{title} ({page} of {pages})*"
+legendPage: "{title} ({page} of {pages})"

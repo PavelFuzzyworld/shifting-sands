@@ -51,5 +51,5 @@ skip: "SKIP" # the touch button
 tapNext: "tap to go on" # on a phone
 
 # The summary of a loss names where the people you picked up wait: {first} and {second} are village names. Two villages: villagesTwo; more than two: the first two, then villagesMany.
-villagesTwo: "*{first} and {second}*"
-villagesMany: "*{first}, {second} and elsewhere*"
+villagesTwo: "{first} and {second}"
+villagesMany: "{first}, {second} and elsewhere"
