@@ -279,9 +279,9 @@ describe('Q558 S4: wiring in src/main.ts', () => {
   })
   it('every lantern consumer is lit by lanternNight (village, fleet, vessels, ship, trains)', () => {
     expect(src).toMatch(/const lampNight = lanternNight\(daylight\.night, stormHere\)/)
-    expect(src).toMatch(/updateLanterns\(lamps, lampVillages, sim\.x, sim\.z, lampNight\)/)
+    expect(src).toMatch(/updateLanterns\(lamps, lampVillages, vc\.x, vc\.z, lampNight\)/)
     expect(src).toMatch(/setNightLevel\(lanternLevel\(lampNight\)\)/)
-    expect(src).toMatch(/vesselLights\?\.update\(lightVessels\(\), sim\.x, sim\.z, lampNight\)/)
+    expect(src).toMatch(/vesselLights\?\.update\(lightVessels\(\), vc\.x, vc\.z, lampNight\)/)
     expect(src).toMatch(/settings\.shipLanterns, lanternNight\(daylight\.night, stormHere\), dt/)
     expect(src).toMatch(/updateTrainGlows\(trainsState, trainCtx\?\.seed, lanternNight\(daylight\.night, stormHere\)/)
   })

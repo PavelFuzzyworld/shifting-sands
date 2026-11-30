@@ -187,7 +187,7 @@ describe('main.ts wiring (Q818 S1)', () => {
     for (const l of main.split('\n').filter((q) => /stepTraffic\(|stepSkiffs\(|stepAgents\(/.test(q))) expect(l).not.toMatch(/focusState|anchorsNow|streamFocus/)
   })
   it('the far anchor reads the ending\'s stream focus, the sight\'s target (or where it was) and the camera\'s look-at; the world rebuild resets it; the dev switch is DEV only', () => {
-    expect(main).toContain('wantFocus({ stream: streamFocus, sight: sightAt, look })')
+    expect(main).toContain('wantFocus({ stream: streamFocus, sight: sightAt, look }, { x: sim.x, z: sim.z })')
     expect(main).toContain('sightTarget(sight.kind, sight.id) ?? sight.gone')
     expect(main).toContain('camPoseNow.ax')
     expect(main).toContain('streamFocus = undefined; resetViewFocus()')

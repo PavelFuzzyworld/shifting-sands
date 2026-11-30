@@ -787,12 +787,15 @@ function separate(ships: readonly Trader[], routes: readonly Route[]): void {
     }
 }
 
+/** Whether a ship is stepped in full this tick (each tick, with avoidance): within TUNING.traffic.fullRange of the player, or with no player. Farther away ships move in coarse lumps (Q818 S2: the view draws only the ones stepped in full, until Q819 smooths the far ones). */
+export const steppedInFull = (t: { x: number; z: number }, player?: { x: number; z: number }): boolean => !player || Math.hypot(t.x - player.x, t.z - player.z) <= TUNING.traffic.fullRange
+
 /** Advances every ship by `dt` (1/60 s): near the player (TUNING.traffic.fullRange) each tick with avoidance, farther away once every coarseTicks ticks along the route only. */
 export function stepTraffic(tr: Traffic, ctx: TrafficCtx, dt: number): void {
   const T = TUNING.traffic
   tr.tick++
   for (const t of tr.ships) {
-    const near = !ctx.player || Math.hypot(t.x - ctx.player.x, t.z - ctx.player.z) <= T.fullRange
+    const near = steppedInFull(t, ctx.player)
     if (near) stepOne(t, tr, ctx, dt, true)
     else if ((tr.tick + t.id) % T.coarseTicks === 0) stepOne(t, tr, ctx, dt * T.coarseTicks, false)
   }

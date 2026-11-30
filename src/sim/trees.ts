@@ -101,15 +101,16 @@ export function nightfall(felled: Felled): number {
  * Counts the regrow clocks down by `dt` (Q784: the game passes 0 and lets `nightfall` set them to 0; call only while playing). A palm whose clock is out and
  * whose spot is farther than regrowDistance from the ship (x, z) is forgotten, i.e. it grows back; otherwise it waits. Live tiles
  * holding a regrown palm are released from the stream so that `updatePropStream` lays them out again with the palm; they are returned
- * so the view can destroy their instances.
+ * so the view can destroy their instances. Q818 S2: the optional `view` point (where the camera looks) keeps a palm down too within regrowDistance of it
+ * (Pavel 2026-11-30: "rendering isn't tied to the player vessel, but rather to the camera": nothing grows back in front of the camera).
  */
-export function regrow(st: PropStream, felled: Felled, dt: number, x: number, z: number, grown?: string[]): PropTile[] {
+export function regrow(st: PropStream, felled: Felled, dt: number, x: number, z: number, grown?: string[], view?: { x: number; z: number }): PropTile[] {
   const T = TUNING.props.tile
   let released: PropTile[] | undefined
   for (const [k, left] of felled) {
     const next = Math.max(0, left - dt)
     const [px, pz] = keyPos(k)
-    if (next > 0 || Math.hypot(px - x, pz - z) <= TUNING.trees.regrowDistance) { felled.set(k, next); continue }
+    if (next > 0 || Math.hypot(px - x, pz - z) <= TUNING.trees.regrowDistance || (view && Math.hypot(px - view.x, pz - view.z) <= TUNING.trees.regrowDistance)) { felled.set(k, next); continue }
     felled.delete(k)
     grown?.push(k) // (Q784: the caller clears the lumber logs this tree left)
     // A palm's trunk is inside the tile of its prop (the trunk offset is smaller than the model's spacing radius), so exactly one tile holds it.

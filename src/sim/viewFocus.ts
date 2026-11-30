@@ -18,13 +18,15 @@ export const newFocusState = (): FocusState => ({ far: undefined, idle: 0 })
 
 /**
  * The point the camera shows that the stream should load, by priority: (a) a scene's own stream focus (the ending), (b) the sight scene's target, (c) the spyglass's ground point (S3),
- * (d) where the camera looks now. Which one is "wanted" does not depend on the distance: `stepFocus` ignores a point near the ship.
+ * (d) where the camera looks now. With the ship's place given, a source within `minGap` of the ship does not count (it needs no far anchor) and does not block the ones below it:
+ * a sight 31 m away while the camera looks 568 m off gives the look-at (found in the S2 shots: a liner's first sight near the ship hid a far look-at). Without the ship, the first present source wins.
  */
-export function wantFocus(i: { stream?: Pt; sight?: Pt; glass?: Pt; look?: Pt }): Want | undefined {
-  if (i.stream) return { x: i.stream.x, z: i.stream.z, src: 'stream' }
-  if (i.sight) return { x: i.sight.x, z: i.sight.z, src: 'sight' }
-  if (i.glass) return { x: i.glass.x, z: i.glass.z, src: 'glass' }
-  if (i.look) return { x: i.look.x, z: i.look.z, src: 'look' }
+export function wantFocus(i: { stream?: Pt; sight?: Pt; glass?: Pt; look?: Pt }, ship?: Pt, minGap = TUNING.viewFocus.minGap): Want | undefined {
+  const far = (p: Pt | undefined): p is Pt => !!p && (!ship || Math.hypot(p.x - ship.x, p.z - ship.z) > minGap)
+  if (far(i.stream)) return { x: i.stream.x, z: i.stream.z, src: 'stream' }
+  if (far(i.sight)) return { x: i.sight.x, z: i.sight.z, src: 'sight' }
+  if (far(i.glass)) return { x: i.glass.x, z: i.glass.z, src: 'glass' }
+  if (far(i.look)) return { x: i.look.x, z: i.look.z, src: 'look' }
   return undefined
 }
 

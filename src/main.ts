@@ -306,7 +306,7 @@ import { beatAlpha, lossBeats, lossDarkBeats, newOutScene, sceneBlack, sceneKind
 import { drawOutcome, outcomeSkipRect } from './ui/outcome.ts'
 import { createJumpWatch } from './sim/jumpWatch.ts'
 import { consumeRelocation, noteRelocation } from './sim/relocations.ts'
-import { berthClaims, berthedAt, clearBerths, deckLoaded, encodeTraffic, hullColliders, dormantRoute, hullOf, leavingLane, originOf, placementAt, shipCount, spawnTraffic, stepTraffic, takeHail, trafficKey, waitsForPlayer, type ShipPlacement, type Traffic } from './sim/traffic.ts'
+import { berthClaims, berthedAt, clearBerths, deckLoaded, encodeTraffic, hullColliders, dormantRoute, hullOf, leavingLane, originOf, placementAt, shipCount, spawnTraffic, steppedInFull, stepTraffic, takeHail, trafficKey, waitsForPlayer, type ShipPlacement, type Traffic } from './sim/traffic.ts'
 import { directionAt, isOpen, legDashes, pointAt, worldSeedFor, type Route } from './sim/routes.ts'
 import { fovForSpeed, smoothFov } from './sim/fov.ts'
 import { crunchPulse, hitPulse, shipFeel, shipMotion } from './input/shipHaptics.ts'
@@ -1352,13 +1352,15 @@ const VIEWFOCUS_OFF = import.meta.env.DEV && PARAMS.get('viewfocus') === 'off'
 const resetViewFocus = (): void => { focusState = newFocusState(); focusLastMs = 0 }
 /** The stream anchors now: the ship's place (sim, not the smoothed ship object) and the far view anchor, if any. */
 const anchorsNow = () => streamAnchors({ x: sim.x, z: sim.z }, focusState.far)
+/** Q818 S2 (Pavel 2026-11-30: "change it so the rendering isn't tied to the player vessel, but rather to the camera"): the RENDER CENTRE, the point the detail follows (lantern and vessel lights, lighthouse pool, fire glows, traffic and find views, fleet logos, vessel dust, dune remesh order, regrowth, camp fade). The camera's live look-at (the eased pivot in normal play, so nothing changes there); the ship before the first camera placement; and with `?viewfocus=off` (dev only) always the ship, for the A/B shots. Gameplay (stepping, colliders, audio, rumble, the jump watch) stays on `sim`. A later slice's spyglass ground hit goes in here, first. */
+const viewCentre = (): { x: number; z: number } => !VIEWFOCUS_OFF && camPoseNow ? { x: camPoseNow.ax, z: camPoseNow.az } : { x: sim.x, z: sim.z }
 /** Once a frame, BEFORE the chunk, village and prop updaters: where the camera wants the world (priority: the ending's stream focus, the sight's target, the glass's point (a later slice), where the camera looks). */
 function updateViewFocus(): void {
   const now = performance.now(), dt = focusLastMs ? Math.min(0.25, (now - focusLastMs) / 1000) : 0 // (real seconds: a sight freezes the world's time)
   focusLastMs = now
   const sightAt = !VIEWFOCUS_OFF && sight ? sightTarget(sight.kind, sight.id) ?? sight.gone : undefined
   const look = !VIEWFOCUS_OFF && camPoseNow ? { x: camPoseNow.ax, z: camPoseNow.az } : undefined
-  focusState = stepFocus(focusState, wantFocus({ stream: streamFocus, sight: sightAt, look }), { x: sim.x, z: sim.z }, dt)
+  focusState = stepFocus(focusState, wantFocus({ stream: streamFocus, sight: sightAt, look }, { x: sim.x, z: sim.z }), { x: sim.x, z: sim.z }, dt)
 }
 /** Streams the props with the stream anchors (the ship, and a far view anchor: Q818): builds the tiles within TUNING.props.loadRange (at most `budget` per call, nearest first) and releases those beyond releaseRange of every anchor. The tiles' colliders come and go in the stream's hash; the instanced sets here. */
 function updatePropSets(budget = TUNING.props.tilesPerFrame): void {
@@ -1401,9 +1403,10 @@ function setCampGone(ids: Set<number>): void {
 function updateCamps(): void {
   if (!campFadeAt.size) return
   let next: Set<number> | undefined
+  const vc = viewCentre()
   for (const [id, at] of campFadeAt) {
     const st = strandedList[id]
-    if (!st || simTime < at || Math.hypot(st.x - sim.x, st.z - sim.z) <= TUNING.stranded.campFadeRange) continue
+    if (!st || simTime < at || Math.hypot(st.x - sim.x, st.z - sim.z) <= TUNING.stranded.campFadeRange || Math.hypot(st.x - vc.x, st.z - vc.z) <= TUNING.stranded.campFadeRange) continue // (Q818 S2: nor in front of the camera)
     ;(next ??= new Set(campGone)).add(id)
     campFadeAt.delete(id)
   }
@@ -1469,7 +1472,7 @@ function updateTraffic(dt = 1 / 60): void { // dt 0 = time frozen: nobody moves,
   }
   for (const r of runners) if (Math.hypot(r.x - sim.x, r.z - sim.z) < T.collideRange) near.push(...hullColliders(r, RUNNER_HULL, dt > 0)) // the runners are ships like the skiffs: solid, with their velocity
   if (near.length || npcHash.all.length) { npcHash.cells.clear(); npcHash.all.length = 0; addColliders(npcHash, near) }
-  fleetItems = npcPlacements.map((p, i) => { const t = traffic.ships[i]; return p && t ? { id: t.id, hull: t.hull, loaded: deckLoaded(t, world?.routes ?? []), p } : undefined })
+  fleetItems = npcPlacements.map((p, i) => { const t = traffic.ships[i]; return p && t && steppedInFull(t, sim) ? { id: t.id, hull: t.hull, loaded: deckLoaded(t, world?.routes ?? []), p } : undefined }) // (Q818 S2: a trader is drawn only while stepped in full, i.e. within fullRange of the player: the far ones move in 0.5 s lumps; Q819 will smooth them and lift this)
   if (skiffsOn) for (const k of skiffPlacements(skiffs, SEED)) fleetItems.push({ id: `s${k.id}`, hull: k.hull, loaded: false, p: k.p })
   if (piratesOn) for (const q of pirates.ships) if (q.state !== 'beaten' && !(fight?.foe.kind === 'pirate' && fight.foe.p === q)) fleetItems.push({ id: `p${q.id}`, hull: q.hull, loaded: false, p: placementAt(SEED, q, q.hull) }) // (a pirate in a fight is the battle view's own object; a wreck is drawn by the wreck view)
   { // Q760 slice 2: a find lying inside a storm is not drawn (the view re-poses when the set changes: a bump of the version)
@@ -1477,7 +1480,8 @@ function updateTraffic(dt = 1 / 60): void { // dt 0 = time frozen: nobody moves,
     if (stormHideActive(stormHide)) for (let i = 0; i < findList.length; i++) if (hiddenByStorm(stormHide, findList[i]!.x, findList[i]!.z)) sig = (Math.imul(sig, 31) + findList[i]!.id + 1) | 0
     if (sig !== findHideSig) { findHideSig = sig; findHideBump++ }
   }
-  findView?.sync(findList, findsVersion + findHideBump, sim.x, sim.z, lieOfFindShown) // Q440 (Q681: settled into the sand, hidden under it)
+  const vcFinds = viewCentre()
+  findView?.sync(findList, findsVersion + findHideBump, vcFinds.x, vcFinds.z, lieOfFindShown) // Q440 (Q681: settled into the sand, hidden under it)
   wreckView?.update(piratesOn ? pirates.ships.filter((q) => q.state === 'beaten' && !hiddenAt(q.x, q.z)) : [], (q) => wreckLie(SEED, q))
   trophyView?.update(trophyPlacesNow(), simTime, cam ? cam.pos3D.x : sim.x, cam ? cam.pos3D.z : sim.z) // Q802: the trophies (a cup within range of the camera, turning slowly; a liner's rides on the liner)
   { const e0 = edithNow(), e = e0 && !hiddenAt(e0.x, e0.z) ? e0 : undefined; edithView?.update(e, e ? edithShown(e, heightAt(SEED, e.x, e.z)) : 0, cam ? cam.pos3D.x : sim.x, cam ? cam.pos3D.z : sim.z) } // Q715 (drawn only while she shows, within range of the camera: the spyglass flies it)
@@ -1495,7 +1499,8 @@ function updateTraffic(dt = 1 / 60): void { // dt 0 = time frozen: nobody moves,
     for (let i = 0; i < drawn.length; i++) { const it = drawn[i]; stormDrawn.push(it && i !== own && hiddenByStorm(stormHide, it.p.x, it.p.z) ? undefined : it) }
     shown = stormDrawn
   }
-  trafficView?.update(shown, sim.x, sim.z, (it) => sailRigs.angle(it.id))
+  const vcTraffic = viewCentre()
+  trafficView?.update(shown, vcTraffic.x, vcTraffic.z, (it) => sailRigs.angle(it.id))
 }
 const sailRigs = makeSailRigs()
 /** Q376 slice 2: one tick of the pirates (src/sim/pirates.ts): they steer round the player, the traders, the skiffs, the runners, each other and the train cars; the sight rule decides what the maps show and when a band is first reported (the News tab); a stalker at the trigger range starts the fight (other pirates do not hunt while one is on). `dt` 0 = time frozen (nobody moves; the sight still runs). */
@@ -1604,8 +1609,8 @@ function stepBaseDinghy(dt: number): void {
 function updateFleetLogos(): void {
   fleetLogoItems.length = 0
   if (!logoAtlas || !villageLogoList.length) { fleetLogos?.update(fleetLogoItems); return }
-  const range = Math.min(TUNING.traffic.viewRange, CAPS.trafficViewRange), scale = HULLS.sail.scale
-  const add = (id: string | number, p: { x: number; y: number; z: number; pitch: number; heading: number; roll: number }, logo: Logo | undefined, sc = scale): void => { if (logo && Math.hypot(p.x - sim.x, p.z - sim.z) <= range && (id === 'player' || !hiddenAt(p.x, p.z))) fleetLogoItems.push({ x: p.x, y: p.y, z: p.z, pitch: p.pitch, heading: p.heading, roll: p.roll, scale: sc, logo, sail: sailRigs.angle(id) }) }
+  const range = Math.min(TUNING.traffic.viewRange, CAPS.trafficViewRange), scale = HULLS.sail.scale, vc = viewCentre() // (Q818 S2: the logos draw within the range of the render centre, as the hulls do)
+  const add = (id: string | number, p: { x: number; y: number; z: number; pitch: number; heading: number; roll: number }, logo: Logo | undefined, sc = scale): void => { if (logo && (id === 'player' || Math.hypot(p.x - vc.x, p.z - vc.z) <= range && !hiddenAt(p.x, p.z))) fleetLogoItems.push({ x: p.x, y: p.y, z: p.z, pitch: p.pitch, heading: p.heading, roll: p.roll, scale: sc, logo, sail: sailRigs.angle(id) }) }
   if (skiffsOn) for (const k of skiffs.skiffs) if (k.hull === 'sail') { const v = k.va >= 0 ? k.va : k.vb; if (v >= 0) add(`s${k.id}`, placementAt(SEED, k, 'sail'), villageLogoList[v]) }
   if (SCENE?.lineup) lineup.forEach((l, i) => { if (l.hull === 'sail') add(l.id, placementAt(SEED, { x: l.x, z: l.z, heading: l.heading, vx: 0, vz: 0 }, 'sail'), villageLogoList[i % villageLogoList.length]) })
   if (playerVessel === 'sailboat' && !ownBoatHidden()) add('player', dinghyItem().p as { x: number; y: number; z: number; pitch: number; heading: number; roll: number }, playerLogo, HULLS.sailboat.scale) // (Q403: the player's own sail)
@@ -5514,16 +5519,17 @@ function fxVessels(): ShipFxState[] {
   const moving = worldDt(freeze, 1) > 0 // (frozen time, the train menu or the debug freeze: nothing is moving, so nothing kicks up spray)
   const hk = vesselCls().hull, dh = hk ? MODEL_FOOTPRINTS[HULLS[hk].model]!.size : playerVessel === 'shipSmall' || playerVessel === 'shipLarge' ? MODEL_FOOTPRINTS[TUNING.tiers[playerVessel].model]!.size : undefined // (the dinghy's and the sailboat's own length and width for their wake and dust)
   const looking = lookS.on && lookS.view === 'boat', ridden = `train${trainDock.train}:` // Q630 (Pavel 2026-11-23: "dust is a detriment, drop it when we're in this mode"): while looking from your BOAT (the boat view only: Pavel 2026-11-23 "the dust should appear in the trackside views, only hide dust when standing on our ship"; the tug and trackside views show it), the boat and the train it rides kick up no dust (their wakes run on)
+  const vc = viewCentre() // (Q818 S2: the traders' and skiffs' dust and wakes within 250 m of the render centre; the player's own entry is always there)
   const out: ShipFxState[] = [{ ...sim, id: 'player', vx: sim.vx, vz: sim.vz, noDust: looking, ...(dh ? { halfLength: dh[2] / 2 * (hk ? HULLS[hk].scale : 1), halfWidth: dh[0] / 2 * (hk ? HULLS[hk].scale : 1) } : {}) }]
   for (const t of traffic.ships) {
     const H = hullOf(t), fp = MODEL_FOOTPRINTS[H.model]!.size, hl = fp[2] / 2 * H.scale, hw = fp[0] / 2 * H.scale
-    if (Math.hypot(t.x - sim.x, t.z - sim.z) > 250) continue
+    if (Math.hypot(t.x - vc.x, t.z - vc.z) > 250 || !steppedInFull(t, sim)) continue
     const [fx, fz] = forward(t.heading)
     out.push({ id: t.id, x: t.x, z: t.z, heading: t.heading, vx: moving ? fx * t.speed : 0, vz: moving ? fz * t.speed : 0, halfLength: hl, halfWidth: hw })
   }
   for (const k of skiffsOn ? skiffs.skiffs : []) { // the skiffs get a wake too
     const H = hullOf(k), fp = MODEL_FOOTPRINTS[H.model]!.size, hl = fp[2] / 2 * H.scale, hw = fp[0] / 2 * H.scale
-    if (Math.hypot(k.x - sim.x, k.z - sim.z) > 250) continue
+    if (Math.hypot(k.x - vc.x, k.z - vc.z) > 250) continue
     const [fx, fz] = forward(k.heading)
     out.push({ id: `s${k.id}`, x: k.x, z: k.z, heading: k.heading, vx: moving ? fx * k.speed : 0, vz: moving ? fz * k.speed : 0, halfLength: hl, halfWidth: hw })
   }
@@ -5640,7 +5646,7 @@ function tickRegrow(dt: number): void {
   regrowNight = night
   if (felled.size) {
     const before = felled.size, grown: string[] = []
-    for (const t of regrow(propStream, felled, 0, sim.x, sim.z, grown)) dropTileSets(t.key)
+    for (const t of regrow(propStream, felled, 0, sim.x, sim.z, grown, viewCentre())) dropTileSets(t.key)
     if (felled.size !== before) felledDirty = true // a palm grew back (the last one too: the cleared state is saved)
     if (grown.length && clearLogsAt(logs, grown) > 0) { saveLogsNow(); refreshLogView() }
     felledClockT += dt
@@ -5950,7 +5956,7 @@ function remeshChunk(hm: HeightMap, c: ChunkCache, t: number): void {
 /** Totals since the page loaded (the `sand` hook): chunks re-meshed, their time (ms) and the most in one frame. */
 const remeshStats = { chunks: 0, ms: 0, most: 0 }
 function remeshDunes(scrubbing: boolean): number {
-  const S = TUNING.sand, t = sandTime(), now = sandDriftAt(t), px = ship ? ship.pos3D.x : sim.x, pz = ship ? ship.pos3D.z : sim.z
+  const S = TUNING.sand, t = sandTime(), now = sandDriftAt(t), vc = viewCentre(), px = vc.x, pz = vc.z // (Q818 S2: the chunks nearest the render centre re-mesh first)
   const due: { hm: HeightMap; c: ChunkCache; w: number }[] = []
   let jump = false
   for (const hm of chunks.values()) {
@@ -6281,7 +6287,7 @@ async function gameInit(): Promise<void> {
   ;(window as unknown as { __spike: unknown }).__spike = {
     chunks: () => chunks.size,
     /** Q818, for tests and screenshots: the far view anchor and what is wanted of it, the counts alive (terrain chunks, prop tiles and how many hold colliders, villages) and what is still to build. */
-    viewFocus: () => { const pl = planChunks(chunks, anchorsNow(), VIEW, CHUNK, TUNING.world.size); return { off: VIEWFOCUS_OFF, far: focusState.far ? [Math.round(focusState.far.x), Math.round(focusState.far.z)] : null, idle: +focusState.idle.toFixed(2), chunks: chunks.size, tiles: propStream?.tiles.size ?? 0, solidTiles: propStream ? [...propStream.tiles.values()].filter((t) => t.solid).length : 0, villages: aliveVillages.size, pending: pl.make.length, behind: pl.drop.length } },
+    viewFocus: () => { const pl = planChunks(chunks, anchorsNow(), VIEW, CHUNK, TUNING.world.size); const vc = viewCentre(); return { off: VIEWFOCUS_OFF, centre: [Math.round(vc.x), Math.round(vc.z)], far: focusState.far ? [Math.round(focusState.far.x), Math.round(focusState.far.z)] : null, idle: +focusState.idle.toFixed(2), chunks: chunks.size, tiles: propStream?.tiles.size ?? 0, solidTiles: propStream ? [...propStream.tiles.values()].filter((t) => t.solid).length : 0, villages: aliveVillages.size, pending: pl.make.length, behind: pl.drop.length } },
     /** Q373, for tests and screenshots: the main menu's state (up, rows, selection, pending confirm) and the player kind it was built for. */
     title: () => ({ up: titleUp, rows: titleRowsNow(), ride: titleRideNow(), riding: trainRiding(trainDock) ? trainDock.train : undefined, sel: title.focus, confirming: title.armed === 'new', returning: returningPlayer, storyDone: STORY_DONE, yaw: cam?.yaw }),
     /** Q372: when each loading step started (ms after the page script ran) and when the game loop began. */
@@ -6750,6 +6756,8 @@ async function gameInit(): Promise<void> {
       }
       return v
     },
+    /** Q818 S2 shots: the orbit camera looks at the ground point (x, z) instead of at the ship; the render centre follows it (cleared by the next camera reset or teleport). Harmless in production: like clearView it is only reachable from the console. */
+    aimView: (x: number, z: number) => { shotAim = { x, y: heightAt(SEED, x, z) + 6, z } },
     view: (yaw: number, pitch: number, distance: number) => { shotAim = undefined; TUNING.camera.swingDelay = 1e9; TUNING.camera.distanceMin = Math.min(TUNING.camera.distanceMin, distance); cam.yaw = sim.heading + yaw; cam.pitch = pitch; cam.distance = distance; lift = 0; occlusion.occl = 1; cam.snap() },
   }
   loadingMark('ready')
@@ -7179,8 +7187,9 @@ function gameUpdateBody(): void {
   updatePostFx(aoActive(settings.ambientOcclusion, touchShown(devices)) && CAPS.ao)
   lapSkip() // (the input and menu work above belongs to no phase)
   fireGlows.length = 0
-  for (const s of campList) if (!rescuedSet.has(s.id) && s.camp[0] && Math.hypot(s.x - sim.x, s.z - sim.z) < 600) { const f = s.camp[0]; fireGlows.push({ x: f.x, y: s.y + 0.3, z: f.z }) } // an unrescued camp's fire is a night signal; a rescued one stays cold
-  for (const ctx of marinaFolk) if (Math.hypot(ctx.m.cx - sim.x, ctx.m.cz - sim.z) < 600) for (const l of ctx.m.lanterns) fireGlows.push(l) // the houseboat villages' spear torches burn at night (Q238 slice 3: the village flames and glows, no light slot of their own)
+  const vc = viewCentre() // (Q818 S2: everything below follows the render centre: the fire glows, the lantern and vessel lights, the lighthouse pool)
+  for (const s of campList) if (!rescuedSet.has(s.id) && s.camp[0] && Math.hypot(s.x - vc.x, s.z - vc.z) < 600) { const f = s.camp[0]; fireGlows.push({ x: f.x, y: s.y + 0.3, z: f.z }) } // an unrescued camp's fire is a night signal; a rescued one stays cold
+  for (const ctx of marinaFolk) if (Math.hypot(ctx.m.cx - vc.x, ctx.m.cz - vc.z) < 600) for (const l of ctx.m.lanterns) fireGlows.push(l) // the houseboat villages' spear torches burn at night (Q238 slice 3: the village flames and glows, no light slot of their own)
   const lampNight = lanternNight(daylight.night, stormHere) // (Q558 S4: lanterns come on in a storm too)
   let lamps = lampsNow(), lampVillages = lanternVillages
   if (stormHideActive(stormHide)) { // Q760 slice 2: a hidden village's lamps and light, and a camp's fire, light nothing
@@ -7188,11 +7197,11 @@ function gameUpdateBody(): void {
     stormVillages.length = 0; for (const v of lanternVillages) if (!hiddenByStorm(stormHide, v.cx, v.cz)) stormVillages.push(v)
     lamps = stormLamps; lampVillages = stormVillages
   }
-  updateLanterns(lamps, lampVillages, sim.x, sim.z, lampNight)
+  updateLanterns(lamps, lampVillages, vc.x, vc.z, lampNight)
   setNightLevel(lanternLevel(lampNight)) // the fleet's lit windows
-  vesselLights?.update(lightVessels(), sim.x, sim.z, lampNight)
+  vesselLights?.update(lightVessels(), vc.x, vc.z, lampNight)
   updateHighlights(highlightList, (x, z) => heightAt(SEED, x, z), 1 / 60, SEED, colliders) // the waypoint's light column (its far beacon hides behind the ground, walls and rocks: a line of sight on the colliders, as the lighthouses do) (constant glow; its shimmer runs on its own timer)
-  updateLighthouses(repairScene && repairLh ? lighthouseList.map((l) => (l === repairLh ? { ...l, lit: false } : l)) : lampScene && lampLh && !lampScene.lit ? lighthouseList.map((l) => (l === lampLh ? { ...l, lit: false } : l)) : lighthouseList, sim.x, sim.z, daylight.night, worldShown ? worldDt(freeze, 1 / 60) : 0, SEED, colliders) // the beam turns on its own spin timer (world seconds: stops while frozen; not the day clock)
+  updateLighthouses(repairScene && repairLh ? lighthouseList.map((l) => (l === repairLh ? { ...l, lit: false } : l)) : lampScene && lampLh && !lampScene.lit ? lighthouseList.map((l) => (l === lampLh ? { ...l, lit: false } : l)) : lighthouseList, vc.x, vc.z, daylight.night, worldShown ? worldDt(freeze, 1 / 60) : 0, SEED, colliders) // the beam turns on its own spin timer (world seconds: stops while frozen; not the day clock)
   lap('lights')
   if ((toastInBand() || talkUp() || kinematic(dock) || dock.phase === 'waiting') && msgs.list.some((m) => m.tag === 'arrived')) msgs = { ...msgs, list: msgs.list.filter((m) => m.tag !== 'arrived') } // (Q331: the arrival toast is dropped under a touch menu: the menu's title already names the village; Q470: and under the welcome, which names it too)
   msgs = trimMessages(stepMessages(msgs, 1 / 60))

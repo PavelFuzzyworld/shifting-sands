@@ -126,7 +126,7 @@ export function buildTrafficView(catalog: Catalog, capacity: number): TrafficVie
         if (!it) continue
         const p = it.p
         ownBoat = it.id === 'player'
-        if (Math.hypot(p.x - px, p.z - pz) > range) continue
+        if (!ownBoat && Math.hypot(p.x - px, p.z - pz) > range) continue // (the player's own boat is always drawn: Q818 S2, the render centre can be far from it)
         const hull = HULLS[it.hull]
         put(setFor(hull.model), p.x, p.y, p.z, p, hull.scale)
         const rig = rigOf(hull.model)

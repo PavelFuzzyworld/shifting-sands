@@ -14,6 +14,12 @@ describe('wantFocus: priority', () => {
     expect(wantFocus({ look: p(4) })).toEqual({ x: 4, z: 0, src: 'look' })
     expect(wantFocus({})).toBeUndefined()
   })
+  it('a higher source within minGap of the ship does not block a lower, far one (a sight 31 m away, a look-at 568 m away: the look-at)', () => {
+    const ship = { x: -425, z: 305 }
+    expect(wantFocus({ sight: { x: -394, z: 294 }, look: { x: 144, z: -103 } }, ship)).toEqual({ x: 144, z: -103, src: 'look' })
+    expect(wantFocus({ stream: { x: -420, z: 300 }, sight: { x: 200, z: 305 }, look: { x: 144, z: -103 } }, ship)).toMatchObject({ src: 'sight' }) // (order kept among far ones)
+    expect(wantFocus({ sight: { x: -394, z: 294 }, look: { x: -400, z: 300 } }, ship)).toBeUndefined() // (all near: none)
+  })
 })
 
 describe('stepFocus: the far anchor', () => {
