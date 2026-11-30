@@ -31,6 +31,7 @@ event:
   timberSold: "Lumber sold at {village}: +{n} {coin}"
   lhRebuilt: "*Lighthouse rebuilt near {village}; the builder stays on*"
   nwLit: "*The Night Watch was lit by a keeper from {village}, who stays on*"
+  baseSeen: "*Found: the pirate base, near {village}*"
 eventPage:
   title: "Log"
   status: "Newest first"

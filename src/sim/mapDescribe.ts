@@ -27,6 +27,8 @@ export interface DescribeCtx {
   finds?: readonly Spot[]
   /** Q715: Edith's place, once marked. */
   statue?: Spot
+  /** Q772 S1: the pirate base once seen (`down`: its ruin). */
+  pirateBase?: Spot & { down: boolean }
   stranded?: readonly Spot[]
   traders?: readonly Spot[]
   pirates?: readonly Spot[]
@@ -74,6 +76,7 @@ export function describeAt(x: number, z: number, c: DescribeCtx): { id: Describe
   if (near(c.finds, 15)) return { id: 'find' }
   if (c.statue && near([c.statue], 20)) return { id: 'statue' }
   if (near(c.stranded, 15)) return { id: 'stranded' }
+  if (c.pirateBase && near([c.pirateBase], 30)) return { id: c.pirateBase.down ? 'pirateBaseRuin' : 'pirateBase' }
   if (near(c.pirates, 20)) return { id: 'pirate' }
   if (near(c.traders, 20)) return { id: 'trader' }
   if (c.storm && c.storm(x, z) > 0.05) return { id: 'storm' }

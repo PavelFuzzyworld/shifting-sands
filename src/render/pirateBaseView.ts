@@ -1,0 +1,36 @@
+// Q772 S1: the pirate base's view. ONE instanced set per model (the base's ~60 pieces are about a dozen draw calls), built once when the world is built (free sailing, or a scene that asks for it: never Utopia), from
+// src/sim/baseLayout.ts. Every piece stands on its place or (in `fallen`, or all of them after the base is destroyed: its ruins) lies where it fell (`fallenPose`). The sets join the storm mask like every prop set (the base stands
+// inside the south-west storm: from outside a full storm hides it). Later slices move single pieces (a crumbling tower) through `setFallen`.
+import { basePieces, basePlacements, fallenPose } from '../sim/baseLayout.ts'
+import type { Placed } from '../sim/village.ts'
+import { buildPropSets, type PropSets } from './propSets.ts'
+import type { Catalog } from './modelCatalog.ts'
+
+export interface PirateBaseView {
+  /** The prop sets (the storm mask runs over them: src/main.ts `maskedSets`). */
+  readonly ps: PropSets
+  /** How many pieces the base has and how many draw calls (one per model) they take. */
+  readonly pieces: number
+  readonly draws: number
+  /** Stands every piece on its place except those in `fallen` (or all of them with 'all'), which lie where they fell. */
+  setFallen(fallen: readonly number[] | 'all'): void
+  destroy(): void
+}
+
+export function buildPirateBaseView(catalog: Catalog, seed: number, fallen: readonly number[] | 'all' = []): PirateBaseView | undefined {
+  const pieces = basePieces(seed)
+  if (!pieces.length) return undefined
+  const placed: Placed[] = basePlacements(seed, fallen), ps = buildPropSets(catalog, placed)
+  return {
+    ps, pieces: pieces.length, draws: ps.sets.length,
+    setFallen(next) {
+      const down = next === 'all' ? undefined : new Set(next)
+      pieces.forEach((p, i) => {
+        const rest = !down || down.has(i) ? fallenPose(seed, i) : undefined
+        if (rest) ps.place(placed[i]!, rest.x, rest.y, rest.z, rest.yaw, 1, rest.tilt)
+        else ps.place(placed[i]!, p.x, p.y, p.z, p.yaw, 1, 0)
+      })
+    },
+    destroy() { ps.destroy() },
+  }
+}

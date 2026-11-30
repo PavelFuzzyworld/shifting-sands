@@ -23,7 +23,7 @@ const open = async (query, viewport, touch) => {
   return page
 }
 const shot = (page, name) => page.screenshot({ path: shotPath(`screenshots/q772/${name}.png`) })
-const SIZES = [['desktop', { width: 1280, height: 720 }, false], ['touch-844x390', { width: 844, height: 390 }, true]]
+const SIZES = [['desktop', { width: 1280, height: 720 }, false], ['touch-844x390', { width: 844, height: 390 }, true]].filter(([l]) => !process.env.SIZE || l.startsWith(process.env.SIZE))
 const out = {}
 
 if (!process.env.ONLY || process.env.ONLY === 'storm') {
@@ -47,6 +47,50 @@ if (!process.env.ONLY || process.env.ONLY === 'storm') {
       }
       await page.context().close()
     }
+  }
+}
+if (!process.env.ONLY || process.env.ONLY === 'look') { // Q772 S1: the pirate base by day and night, from the scene's 130 m, up close (a stand point 65 m out, level with the walls) and from the first stand point round the side
+  for (const [label, vp, touch] of SIZES) {
+    for (const [scene, tag] of [['base', 'day'], ['base-night', 'night']]) {
+      const page = await open(`?scene=${scene}&notitle&nointro${touch ? '&touch' : ''}`, vp, touch)
+      await page.waitForTimeout(6000)
+      out[`${label}:${tag}`] = await page.evaluate(() => window.__spike.base())
+      await page.evaluate(() => window.__spike.view(0, 0.2, 32)) // (a scene opened by its URL starts with the camera facing north: look the way the ship heads)
+      await page.waitForTimeout(1500)
+      await shot(page, `${label}-base-${tag}-far`)
+      for (const name of ['near', 'side', 'close']) {
+        const to = await page.evaluate((name) => { // the stand points are the open places 60..80 m out: the nearest is 'near', the one most off the gate's line is 'side'
+          const b = window.__spike.base().spot, f = b.face, pts = b.stand.map(([x, z]) => ({ x, z, d: Math.hypot(x - b.x, z - b.z), t: Math.abs(Math.atan2(Math.sin(Math.atan2(z - b.z, x - b.x) - f), Math.cos(Math.atan2(z - b.z, x - b.x) - f))) }))
+          if (name === 'close') return { x: b.x + Math.cos(f) * 36, z: b.z + Math.sin(f) * 36, h: Math.atan2(Math.cos(f), Math.sin(f)) } // (36 m out on the gate's line, facing the gate: on the ground in front of it, not on open water)
+          const p = name === 'near' ? pts.sort((u, v) => u.d - v.d)[0] : pts.sort((u, v) => v.t - u.t)[0]
+          return p ? { x: p.x, z: p.z, h: Math.atan2(p.x - b.x, p.z - b.z) } : null
+        }, name)
+        if (!to) { out[`${label}:${tag}:${name}`] = 'no stand point'; continue }
+        await page.evaluate(([t, name]) => { window.__spike.teleport(t.x, t.z, t.h, false); window.__spike.view(0, name === 'close' ? 0.5 : 0.32, name === 'close' ? 34 : 40) }, [to, name]) // (the camera 40 m behind the ship (34 m and higher for 'close'), looking at the base)
+        await page.waitForTimeout(3500)
+        await shot(page, `${label}-base-${tag}-${name}`)
+      }
+      await page.context().close()
+    }
+  }
+}
+if (!process.env.ONLY || process.env.ONLY === 'sight') { // Q772 S1: the first-sight title scene ('You've just found / The pirate base'), the world map with its mark and legend row, and the Quests row
+  for (const [label, vp, touch] of SIZES) {
+    const page = await open(`?scene=base&notitle&nointro${touch ? '&touch' : ''}`, vp, touch)
+    await page.waitForTimeout(4000)
+    await page.evaluate(() => window.__spike.sightBase())
+    await page.waitForTimeout(9000)
+    await shot(page, `${label}-base-sight-orbit`)
+    await page.waitForTimeout(9000)
+    await shot(page, `${label}-base-sight-title`) // (the title comes with the circling at the end of the scene)
+    await page.keyboard.press('Backspace'); await page.waitForFunction(() => !window.__spike.story().want && !document.querySelector('#nothing'), null, { timeout: 5000 }).catch(() => {}); await page.waitForTimeout(16000) // (skip: the camera flies back, slowly in software rendering)
+    await page.evaluate(() => window.__spike.teleport(-383, 354, Math.PI, false))
+    await page.keyboard.down('Backquote'); await page.keyboard.press('KeyM'); await page.keyboard.up('Backquote') // (debug: reveal the whole map)
+    await page.waitForTimeout(500)
+    await page.keyboard.press('KeyM'); await page.waitForTimeout(1500)
+    out[`${label}:map`] = await page.evaluate(() => window.__spike.map())
+    await shot(page, `${label}-base-map`)
+    await page.context().close()
   }
 }
 console.log(JSON.stringify(out, null, 1))

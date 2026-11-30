@@ -11,7 +11,7 @@ describe('main.ts wiring (Q342)', () => {
     expect(src).toMatch(/const savePhotoReqNow = \(\): void => \{ if \(persistent && world && !UTOPIA && !SCENE\) savePhotoRequests\(world\.seed, photoBook\) \}/)
   })
   it('reset everything clears them (the trophies, Q802, and the lighthouse lumber pile after them, Q769: the 31st key)', () => {
-    expect(src).toMatch(/clearRaces\(seed\), clearPhotoRequests\(seed\), clearTrophies\(seed\), clearRepairPile\(seed\), clearNamed\(seed\)\]\.every\(Boolean\) \/\/ all thirty-two run/)
+    expect(src).toMatch(/clearRaces\(seed\), clearPhotoRequests\(seed\), clearTrophies\(seed\), clearRepairPile\(seed\), clearNamed\(seed\), clearBase\(seed\)\]\.every\(Boolean\) \/\/ all thirty-three run/)
   })
   it('a shot is credited at the shutter by its kind; a night request needs the night factor of the day clock at the tuned minimum', () => {
     expect(src).toMatch(/const kind = kindOfSubject\(key\)/)
@@ -28,7 +28,7 @@ describe('main.ts wiring (Q342)', () => {
     expect(src).toContain("else if (e.row === 'photoAsk') photoAskRow()"); expect(src).toContain("else if (e.row === 'photoShow') photoShowRow()")
     expect(src).toContain('activateQuest(`pq:take:${g}:`')
     expect(src).toContain("earnCoins('photo', r.pay, dock.vi)")
-    expect(src).toMatch(/raceBook\.requests\.length \|\| photoBook\.requests\.length \|\| namedBook\.seen\.length \? \{ extra: \[\.\.\.photoRows0, \.\.\.raceQuestRowsNow\(\), \.\.\.photoQuestRowsNow\(\), \.\.\.\(baseDown\(storyFlags\) \? \[\] : namedQuestRows\(/)
+    expect(src).toMatch(/raceBook\.requests\.length \|\| photoBook\.requests\.length \|\| namedBook\.seen\.length \|\| baseRows\.length \? \{ extra: \[\.\.\.photoRows0, \.\.\.raceQuestRowsNow\(\), \.\.\.photoQuestRowsNow\(\), \.\.\.\(baseDown\(storyFlags\) \? \[\] : namedQuestRows\(/)
   })
   it('villageInfoNow merges the photo info even without a race (dropping it fails here)', () => {
     expect(src).toMatch(/return i && \(r \|\| p \|\| t \|\| b\) \? \{ \.\.\.i, \.\.\.\(r \? \{ race: r \} : \{\}\), \.\.\.\(p \? \{ photo: p \} : \{\}\), \.\.\.\(t \? \{ trophy: t \} : \{\}\), \.\.\.\(b \? \{ bounty: b \} : \{\}\) \} : i/)

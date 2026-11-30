@@ -13,3 +13,5 @@ trainHead: "You've just discovered sand train"
 courseHead: "Your race:"
 stormHead: "*Both lighthouses are lit*" # the storm-lift scene, the small line
 stormName: "*The storm eases*" # the storm-lift scene, the big line
+baseHead: "*You've just found*" # the first sight of the pirate base, the small line
+baseName: "*The pirate base*" # ... the big line

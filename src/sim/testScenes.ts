@@ -25,6 +25,7 @@ import { canSee, lineOfSight, namedShip, pirateAt, sightRange, withLine, type Pi
 import { crewOfBand, namedHaunts, syncAfter } from './namedPirates.ts'
 import { isOpenSteer } from './openSteer.ts'
 import { cutOffRegion, inRegion, lineShips } from './pirateLine.ts'
+import { baseSpot } from './baseSpot.ts'
 import { heightAt } from './terrain.ts'
 import { lostOf, strandedSites, type RescueState } from './stranded.ts'
 import { sceneAnimals, type AnimalSceneKind } from './animals.ts'
@@ -44,7 +45,7 @@ import type { PhotoKind } from './photoRequests.ts'
 import { marinaNear } from './marinas.ts'
 
 /** `home-dock`: at the home village's dock (on the lane beside the quay), facing along the wall. `biome`: inside the scene's `biome`, facing the world centre. `rim`: near the edge, heading at it. `lane`: parked on a trade route's leg (the scene's `traffic.player`), facing along it. `ghost`: the scene's `ghost.ahead` m ahead of the ghost along its drift, facing it. `stranded`: 35 m from the world's first stranded camp, facing it (Q274 slice 3). `outcrop`: 55 m off the first rock village (Q286), at the foot of its staircase, facing it. `homecoming`: 20 m off village 1's dock, facing it, stopped (Q280). `island`: 70 m off the first island of the scene's `island` kind, facing it (a rock island: through the middle of its first gap). `dock` (Q302): the scene's `dock` village and slot: 'approach' = `DOCK_APPROACH` m out along the dock's lane facing it, stopped; 'docked' = on the moor pose with the village menu up. */
-export type SceneStart = 'origin' | 'uphill' | 'home-dock' | 'biome' | 'rim' | 'island' | 'lane' | 'ghost' | 'stranded' | 'rift' | 'outcrop' | 'marina' | 'forest' | 'forest-near' | 'lighthouse' | 'lighthouse-far' | 'repair' | 'nightwatch' | 'homecoming' | 'animals' | 'trains' | 'dock' | 'pirates' | 'line' | 'named' | 'race' | 'trophy'
+export type SceneStart = 'origin' | 'uphill' | 'home-dock' | 'biome' | 'rim' | 'island' | 'lane' | 'ghost' | 'stranded' | 'rift' | 'outcrop' | 'marina' | 'forest' | 'forest-near' | 'lighthouse' | 'lighthouse-far' | 'repair' | 'nightwatch' | 'homecoming' | 'animals' | 'trains' | 'dock' | 'pirates' | 'line' | 'named' | 'race' | 'trophy' | 'base'
 
 export interface Scene {
   name: string
@@ -128,6 +129,8 @@ export interface Scene {
   named?: { k: number; ahead: number; state?: PirateState }
   /** Q794: with `named`, the scene shows the AFTER-THE-BASE pair instead of the named ship (src/sim/namedPirates.ts `afterHaunt`: the small ship on the haunt of k = 1, the large on k = 0; the player is placed by `named` as usual). The pirate base is destroyed: no named ship, no line, no bands. */
   after?: boolean
+  /** Q772 S1: the pirate base (src/sim/baseLayout.ts; seed 1 only) stands in this scene; a `base` start puts the ship `ahead` m from its middle, facing it, on open water (the gate side first). Needs `world`; the base is NOT in the other scenes. */
+  base?: { ahead: number }
   /** Q440: the finds this scene shows (the builders are in src/sim/finds.ts): 'after' = three uncovered ahead (chest ~40 m, crate ~70 m, wreck ~110 m), 'chest' / 'wreck' = the ship is stopped near one half-buried find. */
   finds?: 'after' | 'chest' | 'wreck'
   /** For `island` starts: which kind of island. */
@@ -451,6 +454,10 @@ export const SCENES: readonly Scene[] = [
     seed: 1, world: true, props: true, noTraffic: true, wind: BEAM, start: 'line', gear: 0, speed: 0, time: { at: 'noon' }, vessel: 'sailboat', line: { ship: 3, ahead: 160, quiet: true }, storm: { at: 'region-light' }, script: () => none, seconds: 60 },
   { name: 'named-pirate', description: "Q771: Romulus, a named pirate ship, patrols its haunt inside the south-west region (the storm has lifted: none here). Noon, your large ship 150 m from it along its beat, facing it, in clear sight. The first sight of it: the title 'You've just seen / Romulus', a Log line and a Quests row 'Sink Romulus' (the scene's Log and Quests are held in memory; `__spike.sightNamed(0)` replays the title). Open the spyglass: its name and the crew's tilt (a gunner: Fighter 5).",
     seed: 1, world: true, props: true, noTraffic: true, wind: BEAM, start: 'named', gear: 0, speed: 0, time: { at: 'noon' }, vessel: 'shipLarge', named: { k: 0, ahead: 150, state: 'patrol' }, script: () => none, seconds: 60 },
+  { name: 'base', description: "Q772 S1 (Pavel 2026-11-29: \"a base with cannons\"): the pirates' base from the water, by day: an octagon of castle wall round a courtyard with a gate toward the water, eight corner towers (four with two cannons and a pennant), a tall keep with a black flag, a barracks, barrels, crates and cannon balls. Noon, your large ship 130 m off, facing it. The base is solid (sail at it: the ships stop at its wall), joins the storm mask and shows on the maps as a dark tower with a red pennant once seen (`__spike.sightBase()` replays the first-sight title 'You've just found / The pirate base'). It is not in the other scenes.",
+    seed: 1, world: true, props: true, noTraffic: true, wind: BEAM, start: 'base', gear: 0, speed: 0, time: { at: 'noon' }, vessel: 'shipLarge', base: { ahead: 130 }, script: () => none, seconds: 60 },
+  { name: 'base-night', description: "Q772 S1: the pirate base at night (scene 'base' at midnight): the dark walls and the keep against the stars, the ship's own lanterns the only light. The base has no lamps of its own yet.",
+    seed: 1, world: true, props: true, noTraffic: true, wind: BEAM, start: 'base', gear: 0, speed: 0, time: { at: 'midnight' }, vessel: 'shipLarge', base: { ahead: 130 }, script: () => none, seconds: 60 },
   { name: 'after-base', description: "Q794: the world after the pirate base is destroyed: one SMALL pirate ship patrols its beat inside the south-west region (the other, a LARGE one, patrols farther along the channel: scene 'after-base-large'); every other pirate has left. Noon, your large ship 150 m from the small one along its beat, facing it, in clear sight.",
     seed: 1, world: true, props: true, noTraffic: true, wind: BEAM, start: 'named', gear: 0, speed: 0, time: { at: 'noon' }, vessel: 'shipLarge', named: { k: 1, ahead: 150, state: 'patrol' }, after: true, script: () => none, seconds: 60 },
   { name: 'after-base-large', description: "Q794: the same world after the pirate base is destroyed, at the beat of the LARGE pirate ship (the south-west region's other pirate). Noon, your large ship 150 m from it along its beat, facing it, in clear sight.",
@@ -546,6 +553,17 @@ export function namedSpot(scene: Scene): { x: number; z: number; heading: number
     if (isOpenSteer(scene.seed, x, z, -1, -1, 0) && canSee(ground, { x, z }, h, 0)) return { x, z, heading: Math.atan2(x - h.x, z - h.z) }
   }
   return { x: h.x + dx * N.ahead, z: h.z + dz * N.ahead, heading: Math.atan2(dx, dz) }
+}
+/** Q772 S1: where the ship starts in a `base` scene: `ahead` m from the base's middle on open water, looking at it, on the gate's side first (then turning round the base, then nearer), or the first stand point. */
+export function baseStartSpot(scene: Scene): { x: number; z: number; heading: number } {
+  const sp = baseSpot(scene.seed), B = scene.base!
+  if (!sp) return { x: 0, z: 0, heading: 0 }
+  for (const f of [1, 0.85, 0.7, 0.55]) for (const turn of [0, 0.25, -0.25, 0.5, -0.5, 0.8, -0.8, 1.2, -1.2, Math.PI / 2, -Math.PI / 2, Math.PI]) {
+    const a = sp.face + turn, x = sp.x + Math.cos(a) * B.ahead * f, z = sp.z + Math.sin(a) * B.ahead * f
+    if (isOpenSteer(scene.seed, x, z, -1, -1, 0)) return { x, z, heading: Math.atan2(x - sp.x, z - sp.z) } // (forward is (-sin h, -cos h): the heading toward the base is atan2(ship - base))
+  }
+  const p = sp.stand[0]!
+  return { x: p.x, z: p.z, heading: Math.atan2(p.x - sp.x, p.z - sp.z) }
 }
 /** Q794: the pirates of an `after` scene: the pair, each on its haunt's beat (slot 0 small, slot 1 large). */
 function syncAfterScene(scene: Scene): Pirates {
@@ -794,6 +812,7 @@ export function sceneStart(scene: Scene): ShipState {
     : scene.start === 'pirates' ? (() => { const p = pirateSpot(scene); return newShip(p.x, p.z, p.heading) })()
     : scene.start === 'line' ? (() => { const p = lineSpot(scene); return newShip(p.x, p.z, p.heading) })()
     : scene.start === 'named' ? (() => { const p = namedSpot(scene); return newShip(p.x, p.z, p.heading) })()
+    : scene.start === 'base' ? (() => { const p = baseStartSpot(scene); return newShip(p.x, p.z, p.heading) })()
     : scene.start === 'animals' ? (() => { const p = animalsSpot(scene); return newShip(p.x, p.z, p.heading) })()
     : scene.start === 'trains' ? (() => { const p = trainsSpot(scene); return newShip(p.x, p.z, p.heading) })()
     : scene.start === 'rift' ? (() => { const p = riftSpot(getWorld(scene.seed)); return newShip(p.x, p.z, p.heading) })()

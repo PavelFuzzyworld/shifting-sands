@@ -14,7 +14,7 @@ const PALE = col(BIOME_RGB[1]!) // the dots are dark: drawn on a pale ground pat
 const MAP_INK = new Color(0.3, 0.18, 0.08)
 const C = {
   wall: col(MARK_RGB.villageWall), stranded: col(MARK_RGB.stranded),
-  outBase: col(MARK_RGB.outcropBase), lamp: col(MARK_RGB.lighthouseLamp), find: col(MARK_RGB.find), statue: col(MARK_RGB.statue),
+  outBase: col(MARK_RGB.outcropBase), lamp: col(MARK_RGB.lighthouseLamp), find: col(MARK_RGB.find), statue: col(MARK_RGB.statue), baseTower: col(MARK_RGB.pirateBaseTower), baseFlag: col(MARK_RGB.pirateBaseFlag), baseRuin: col(MARK_RGB.pirateBaseRuin),
   flag: col(MARK_RGB.forestFlag), passenger: col(MARK_RGB.trainPassenger), cargo: col(MARK_RGB.trainCargo), railDot: col(MARK_RGB.railDot, 0.7),
   ship: col(MARK_RGB.ship), waypoint: col(MARK_RGB.waypoint), race: col(MARK_RGB.raceCourse), raceFaint: col(MARK_RGB.raceCourse, 0.5), raceEdge: new Color(0.16, 0.1, 0.04, 0.85), raceEdgeFaint: new Color(0.16, 0.1, 0.04, 0.35), raceFill: new Color(0.16, 0.1, 0.04, 1), route: new Color(1, 1, 1, 0.7), warn: new Color(MARK_RGB.pirate[0], MARK_RGB.pirate[1], MARK_RGB.pirate[2], 0.34), warnMark: col(MARK_RGB.pirate), edge: new Color(1, 1, 1, 0.55), clear: new Color(0, 0, 0, 0),
 }
@@ -107,6 +107,12 @@ export function drawWarnMark(sx: number, sy: number, k = 1): void { drawIcon('wa
 export function drawFindMark(sx: number, sy: number, k = 1): void { drawIcon('gem', sx, sy, 22 * k, C.find, { outline: '#000' }) }
 /** Edith's place (Q715), once Harold has told her story: the Kenney chess queen icon (Q724: her own, not the stranded traveller's pawn) in pale stone with a dark outline. */
 export function drawStatueMark(sx: number, sy: number, k = 1): void { drawIcon('statue', sx, sy, 22 * k, C.statue, { outline: '#000' }) }
+/** Q772 S1: the pirate base, once seen: the Kenney tower icon in dark stone with a red pennant on its top and a dark outline; once the base is destroyed, the Kenney castle-wall icon in grey (its ruin). */
+export function drawPirateBaseMark(sx: number, sy: number, down = false, k = 1): void {
+  if (down) { drawIcon('castle', sx, sy, 28 * k, C.baseRuin, { outline: '#000' }); return }
+  drawIcon('tower', sx, sy + 1 * k, 30 * k, C.baseTower, { outline: '#000' })
+  drawIcon('pennant', sx + 7 * k, sy - 12 * k, 17 * k, C.baseFlag, { outline: '#000' })
+}
 /** A dust storm. Q741: with `sev` (0 Squall .. 3 Fury) one blob in that storm's colour (the compass strip uses a middle tone); without it the legend sample, two overlapping blobs, a light Squall and a deep-brown Fury (a stronger storm is drawn darker and less see-through). No heading arrow. */
 export function drawStormSymbol(sx: number, sy: number, k = 1, sev?: number): void {
   mini(sx, sy, k, (c) => {
@@ -141,6 +147,7 @@ export function drawMarkSymbol(kind: MarkKind, x: number, y: number, k: number, 
     case 'storm': drawStormSymbol(x, y, k); break
     case 'find': drawFindMark(x, y, k); break
     case 'statue': drawStatueMark(x, y, k); break
+    case 'pirateBase': drawPirateBaseMark(x, y + 2 * k, false, k); break
     case 'trainPassenger': drawTrainMark(x, y, 0, 'passenger', k); break
     case 'trainCargo': drawTrainMark(x, y, 0, 'cargo', k); break
     case 'railPlan': drawRect(vec2(x, y), vec2(40 * k, 18 * k), PALE, 0, false, true); for (const dx of [-12, 0, 12]) drawRailDot(x + dx * k, y, k); break

@@ -88,7 +88,7 @@ import { drawShipLanterns, resetShipLanterns, setShipFlamesOut, setShipLanternsH
 import { nextLanternMode } from './sim/shipLanterns.ts'
 import { LIGHT_SLOTS_LIGHTHOUSE, LIGHT_SLOTS_SHIP, LIGHT_SLOTS_VILLAGE, type LampVillage } from './sim/lanternLights.ts'
 import { sandDriftAt, sandTime, setPads, setSandTime, setTerrainOverride } from './sim/terrain.ts'
-import { addColliders, buildHash, chained, freeFraction, hullOf as playerHullOf, nearby, playerShipOffs, setPlayerTier, type Collider, type ColliderHash } from './sim/collision.ts'
+import { addColliders, buildHash, chained, removeColliders, freeFraction, hullOf as playerHullOf, nearby, playerShipOffs, setPlayerTier, type Collider, type ColliderHash } from './sim/collision.ts'
 import { newOcclusion, occludeCamera } from './sim/cameraOcclusion.ts'
 import { sampleFrame, drawFpsGraph } from './ui/fpsGraph.ts'
 import { drawCollisionCircles } from './render/debugCircles.ts'
@@ -110,7 +110,7 @@ import { courseName, raceText } from './content/races.ts'
 import { raceLine, type RaceLineView } from './sim/raceLine.ts'
 import { bestSplits, formatDelta, keepSplits, splitDelta, withSplits } from './sim/raceSplits.ts'
 import { raceCue, RACE_CUE_GAP, type RaceCueId } from './audio/raceSounds.ts'
-import { loadRaces, saveRaces, clearRaces, loadPhotoRequests, savePhotoRequests, clearPhotoRequests, loadTrophies, saveTrophies, clearTrophies, loadNamed, saveNamed, clearNamed } from './mapStore.ts'
+import { loadRaces, saveRaces, clearRaces, loadPhotoRequests, savePhotoRequests, clearPhotoRequests, loadTrophies, saveTrophies, clearTrophies, loadNamed, saveNamed, clearNamed, loadBase, clearBase } from './mapStore.ts'
 import { acceptPhotoRequest, creditPhoto, currentPhotoRung, distinctDoable, emptyPhotoBook, HOMED, kindOfSubject, ladderOf, photoInfoFor, photoQuestRows, showPhotoRequest, withdrawKind, type Doable, type PhotoBook, type PhotoGiver, type PhotoKind, type PhotoPlace, type PhotoReqInfo } from './sim/photoRequests.ts' // Q342: the Mayors' photo requests
 import { photoReqText, trophyText } from './content/photoRequests.ts'
 import { cupMid, emptyTrophyBook, findTrophy, getTrophies, trophyHidden, payTrophies, unpaidTrophies, type TrophyBook } from './sim/trophies.ts' // Q802: the trophies found by photographing them
@@ -176,6 +176,11 @@ import { SAIL_RIGS, makeSailRigs } from './render/sailRig.ts'
 import { LOGO_COLOURS, LOGO_ICONS, cycleLogo, defaultPlayerLogo, fixPlayerLogo, villageLogos, type Logo } from './sim/logos.ts'
 import { loadCatalog, loadShipModel, type Catalog } from './render/modelCatalog.ts'
 import { buildPropSets, type PropSets } from './render/propSets.ts'
+import { buildPirateBaseView, type PirateBaseView } from './render/pirateBaseView.ts'
+import { BASE_MODELS, baseColliders, basePieces } from './sim/baseLayout.ts'
+import { baseSpot } from './sim/baseSpot.ts'
+import { newBaseState, type BaseState } from './sim/baseSave.ts'
+import { baseQuestRows } from './sim/baseQuest.ts'
 import { buildTrafficView, setNightLevel, setStormToss, type FleetItem, type TrafficView } from './render/traffic.ts'
 import { buildGhostView, type GhostView } from './render/ghost.ts'
 import { buildVesselLights, type VesselLights } from './render/vesselLights.ts'
@@ -475,6 +480,12 @@ let felledSaveT = 0
 /** Q473: the lumber logs lying about (src/sim/logs.ts; saved per seed in free sailing) and their drawn set, rebuilt when the list changes. */
 let logs: Log[] = []
 let logSets: PropSets | undefined
+/** Q772 S1: the pirate base (src/sim/baseLayout.ts): its view (built once with the world: free sailing, or a scene that asks for it, never Utopia), the solid circles in their own hash (chained into the ships' colliders; emptied once the base is destroyed), whether they are in it now, and the base's saved damage (src/sim/baseSave.ts: S1 only reads it). */
+let baseView: PirateBaseView | undefined
+let baseHash: ColliderHash | undefined
+let baseSolid = false
+let baseCircles: Collider[] = []
+let baseState: BaseState = newBaseState()
 let logsSand = 0, logsDrift = false
 let felledClockT = 0
 let discovery: Discovery = newDiscovery()
@@ -536,7 +547,7 @@ const stormClock = newStormHideClock()
 let stormHideOn = true // (the test hook __spike.stormHide(false) draws everything as before Q760)
 let stormHideMs = 0, stormHideMsMax = 0 // (the last and the longest refresh, ms, for __spike.stormHideStats)
 const maskedBuf: PropSets[] = [] // (reused: the sets' list is rebuilt on every refresh)
-const maskedSets = (): PropSets[] => { maskedBuf.length = 0; for (const p of propSets.values()) maskedBuf.push(p); for (const p of stumpSets.values()) maskedBuf.push(p); for (const p of villageSets.values()) maskedBuf.push(p); for (const c of cropState.values()) maskedBuf.push(c.ps); if (logSets) maskedBuf.push(logSets); return maskedBuf }
+const maskedSets = (): PropSets[] => { maskedBuf.length = 0; for (const p of propSets.values()) maskedBuf.push(p); for (const p of stumpSets.values()) maskedBuf.push(p); for (const p of villageSets.values()) maskedBuf.push(p); for (const c of cropState.values()) maskedBuf.push(c.ps); if (logSets) maskedBuf.push(logSets); if (baseView) maskedBuf.push(baseView.ps); return maskedBuf }
 function stormMask(ps: PropSets | undefined): void { if (ps && (stormHide.n || stormHide.region || ps.maskedCount())) ps.stormMask(stormHide) }
 /** The village wall torches hang on the walls: they are hidden with the places they stand at. */
 const maskTorches = (): number => maskWallTorches((x, z) => hiddenByStorm(stormHide, x, z))
@@ -692,6 +703,8 @@ const edithCollider = (): Collider | undefined => {
 const haroldStoreStage = (): HaroldStage => { const st = haroldStage(charStates); return st === 3 && !edithNow() ? HAROLD_LAST : st }
 /** Q715: Edith's mark on the maps, once Harold has told her story (stage 4 on; it stays after). */
 const edithMark = (): { x: number; z: number } | undefined => { const e = haroldStage(charStates) >= 4 ? edithNow() : undefined; return e ? { x: e.x, z: e.z } : undefined }
+/** Q772 S1: the pirate base on the maps: once the player has seen it (or in a scene that shows it), its ruin once it is destroyed. */
+const pirateBaseMark = (): { x: number; z: number; down: boolean } | undefined => { const sp = baseView && world ? baseSpot(world.seed) : undefined; return sp && (!!storyFlags.baseSeen || baseDown(storyFlags) || !!SCENE?.base) ? { x: sp.x, z: sp.z, down: baseDown(storyFlags) && !SCENE } : undefined }
 /** Q715: how much of Edith stands out of the sand now (0..1), and the ground under her. */
 const edithShowing = (e: EdithSite): { shown: number; ground: number } => { const ground = heightAt(SEED, e.x, e.z); return { shown: edithShown(e, ground), ground } }
 let edithSeenT = 0
@@ -982,6 +995,7 @@ function setBaseDestroyed(on: boolean): void {
   notify(on ? 'Pirate base destroyed (debug)' : 'Pirate base standing (debug)', 2.5)
   applyRegionLevel() // (Q772 S0: the storm goes with the base; back, it is light or full by the flags)
   applyStoryStage()
+  applyBase() // (Q772 S1: the base falls to its ruins, or stands again)
 }
 /** Q794: is there no pirate line any more (the storm has lifted, or Utopia / the perfect world with both lamps lit, or the pirate base is down)? */
 const lineGoneNow = (): boolean => !!storyFlags.stormLifted || baseDown(storyFlags) || (allLitNow() && (UTOPIA || dockProg.perfect))
@@ -1027,8 +1041,10 @@ function setVillage(sc: Scene | undefined, buildSets = true): void {
   void world?.routes // plan the trade routes now (65-165 ms), not on the first tile of props
   if (world && !plainDunes()) edithSite(world.seed, true) // Q715: find Edith's place now (~0.3 s, once per seed and world build), not inside a later height read once the sand moves
   propStream = world && (!sc || sc.props) ? newPropStream(world.seed, world.villages.map((v) => v.village)) : undefined
-  colliders = chained(world?.hash, propStream?.hash, npcHash)
-  staticColliders = chained(world?.hash, propStream?.hash)
+  baseView?.destroy(); baseView = undefined // (Q772 S1: the base's view is built again at the end of this function; its circles stand in the ships' colliders beside the props')
+  baseHash = world && baseOnNow(sc) ? buildHash([]) : undefined; baseSolid = false; baseCircles = baseHash && world ? baseColliders(world.seed) : []
+  colliders = chained(world?.hash, propStream?.hash, baseHash, npcHash)
+  staticColliders = chained(world?.hash, propStream?.hash, baseHash)
   npcHash.cells.clear(); npcHash.all.length = 0 // no ships near a new world's start
   setPads(world ? world.pads : [])
   discovery = newDiscovery(world ? [0] : []) // the voyage starts at the home village: it is already found
@@ -1163,7 +1179,26 @@ function setVillage(sc: Scene | undefined, buildSets = true): void {
   resetDock()
   fogVersion++
   cellColors(sc ? sc.seed : BASE_SEED, sc?.terrain?.biome === 'dunes', explored.size, explored.cell) // the minimap's ground (and the world map's) is cached from here on, not built on the first frame
-  if (buildSets) { updateVillageSets(); updatePropSets(Infinity); refreshLogView() }
+  if (buildSets) { updateVillageSets(); updatePropSets(Infinity); refreshLogView(); buildBaseNow() }
+}
+/** Q772 S1: does this world have the pirate base standing in it? Free sailing (not Utopia: the perfect world has no pirates) and a scene that asks for it (`base`); never the flat-dunes scenes. */
+const baseOnNow = (sc: Scene | undefined): boolean => !!world && baseSpot(world.seed) !== undefined && (sc ? !!sc.base : !UTOPIA) && sc?.terrain?.biome !== 'dunes'
+/** Q772 S1: (re)builds the base's view and its saved damage; `applyBase` then sets the solid circles and the ruin by the story flags. */
+function buildBaseNow(): void {
+  baseView?.destroy(); baseView = undefined
+  if (!world || !baseHash || !catalog) return
+  baseState = persistent && !SCENE ? loadBase(world.seed, basePieces(world.seed).length) ?? newBaseState() : newBaseState()
+  baseView = buildPirateBaseView(catalog, world.seed, baseDown(storyFlags) && !SCENE ? 'all' : baseState.fallen)
+  stormMask(baseView?.ps)
+  applyBase()
+}
+/** Q772 S1: the base as the story flags say: standing (its circles solid, its pieces as saved) or, once it is destroyed, ruins (every piece lying, nothing solid). */
+function applyBase(): void {
+  if (!world || !baseHash) return
+  const down = baseDown(storyFlags) && !SCENE
+  if (down && baseSolid) { removeColliders(baseHash, baseCircles); baseSolid = false }
+  else if (!down && !baseSolid) { addColliders(baseHash, baseCircles); baseSolid = true }
+  baseView?.setFallen(down ? 'all' : baseState.fallen)
 }
 /** Q769: which lighthouses are repaired: the broken one(s) once the builder is at stage 3 (src/sim/characters.ts BuilderStage, in the characters save), or in the perfect world. `__spike.setLighthouseRepaired` sets the stage in memory (never saved by itself). */
 const repairedLighthouseIds = (): number[] => ((builderStage(charStates) === 3 || (!SCENE && (UTOPIA || dockProg.perfect))) && world ? getLighthouses(world.seed).filter((l) => l.broken).map((l) => l.id) : []) // (item 6: the perfect world, Utopia and the debug view, shows the tower whole and lit; a scene shows its own state)
@@ -2743,6 +2778,7 @@ function tradeStartsPoll(): void {
 /** Where the thing a sight scene follows is now (and which way it heads), or undefined when it is gone (a pirate that left or was beaten). */
 function sightTarget(k: SightKind, id: number): { x: number; z: number; h: number } | undefined {
   if (k === 'storm') { const r = storms.region; if (!r) return undefined; const n = nearestOnLine(r, sim.x, sim.z); return { x: n.x, z: n.z, h: 0 } } // (Q768: the point of the pirate line nearest the ship; the region stays, light, after the lighthouses: Q772 S0)
+  if (k === 'base') { const sp = baseView && world ? baseSpot(world.seed) : undefined; return sp ? { x: sp.x, z: sp.z, h: sp.face } : undefined } // (Q772 S1: the base's middle)
   if (k === 'train') { const t = trainsState?.trains[id]; return t ? { x: t.x, z: t.z, h: t.h } : undefined }
   const q = pirates.ships.find((p) => p.id === id)
   return q && q.state !== 'beaten' ? { x: q.x, z: q.z, h: q.heading } : undefined
@@ -2751,7 +2787,7 @@ function startSight(kind: SightKind, id: number, mark = true): boolean {
   const tg = sightTarget(kind, id)
   if (!tg || !world) return false
   if (kind === 'storm') { if (world) namedHaunts(world.seed); liftWant = false; beginIntro(); sight = { ...newSightScene(kind, id, tg.x, tg.z, playerView()), title: sightTitle('storm'), gone: { x: tg.x, z: tg.z } }; return true } // (Q768: no flag; the region fades over the scene, stepSight_)
-  if (mark && kind !== 'named') { const n = firstSeen(storyFlags, kind as 'pirate' | 'train', id); if (n) { storyFlags = n; saveStoryNow() } } // (Q771: a named ship's first sight is in `namedBook`, written when it was seen)
+  if (mark && kind !== 'named' && kind !== 'base') { const n = firstSeen(storyFlags, kind as 'pirate' | 'train', id); if (n) { storyFlags = n; saveStoryNow() } } // (Q771: a named ship's first sight is in `namedBook`, written when it was seen)
   if (kind === 'train') unlockAlmanac('trains') // (Q547: its scene says it: no notice)
   if (kind === 'pirate' && sightedToast) msgs = { ...msgs, list: msgs.list.filter((m) => m.text !== sightedToast) } // (the scene's title says it: no "Pirate sighted" in the top bar)
   const from = playerView()
@@ -2785,14 +2821,31 @@ function markStormLifted(): void {
   if (!persistent || !world || SCENE || UTOPIA || dockProg.perfect || !allLitBySavedStages(lhs.some((l) => l.broken), lhs.some((l) => !l.broken), builderStage(charStates), operatorStage(charStates))) return
   storyFlags = { ...storyFlags, stormLifted: true }; saveStoryNow()
 }
+/**
+ * Q772 S1 (Pavel 2026-11-29: the player learns of the pirate base only by SEEING it): the first time the base is within `TUNING.base.sightRange` m and not hidden by a storm, in any vessel (its guns reach any ship), the story flag `baseSeen` is saved, a Log line is added (its Quests row 'Destroy the pirate base' and its map mark follow the flag) and the title scene
+ * "You've just found / The pirate base" is wanted (`sightWant`; without a scene (Utopia, the opening, another scene waiting, the tour off) the Log line is the toast). Checked every 15th tick; free sailing only.
+ */
+let baseSeeT = 0
+function seeBase(): void {
+  const sp = baseView && world && !SCENE && !UTOPIA && persistent ? baseSpot(world.seed) : undefined
+  if (!sp || storyFlags.baseSeen || baseDown(storyFlags) || introPending || (baseSeeT = (baseSeeT + 1) % 15) !== 0) return
+  if (Math.hypot(sp.x - sim.x, sp.z - sim.z) > TUNING.base.sightRange || hiddenAt(sp.x, sp.z)) return
+  storyFlags = { ...storyFlags, baseSeen: true }; saveStoryNow()
+  const e: LogEvent = { kind: 'baseSeen', v: nearestVillageIndex(sp.x, sp.z) }
+  addEvent(e)
+  if (TUNING.arrival.tour && !sightWant && (!sight || sight.kind === 'storm')) sightWant = { kind: 'base', id: 0, age: 0 }
+  else notify(eventLine(e, world!.villages.map((v) => v.name)), 4)
+}
 /** Each tick: looks for a first sighting (a train in sight: every 15th tick, one at a time) and starts a wanted scene as soon as nothing else is up. */
 function updateSights(): void {
+  seeBase()
   if (liftWant && (!storms.region || regionK(storms) <= liftTarget())) liftWant = false
   if (!world || introPending || (SCENE || UTOPIA || !TUNING.arrival.tour) && !liftWant) return
   const free = !glass.on && !sight && !tour && !anyCine() && !anyMenu() && dock.phase === 'idle' && trainDock.phase === 'idle' && !pause.paused && !pause.map && !questsOpen && !titleUp && !fight && !blackout && !outScene && !boarding && !landing && !talk && !tourWant
   if (liftWant) { if (free) startSight('storm', 0, false); return } // (Q768: before any sighting, and nothing else of this function runs for it in a scene or Utopia; it waits for nothing else to be up, e.g. the rebuild scene)
   if (sightWant && (fight || sightWant.age > SIGHT_WANT_MAX || !sightTarget(sightWant.kind, sightWant.id) || (sightWant.kind === 'pirate' && storyFlags.pirate))) { // (a fight introduces the pirate itself; a want that waited too long or whose target left is dropped: the pirate's held-back toast is shown now, the flag stays unset)
     if (sightWant.toast && !storyFlags.pirate) notify(sightedToast = sightWant.toast, 4)
+    if (sightWant.kind === 'base' && world && baseView) notify(eventLine({ kind: 'baseSeen', v: nearestVillageIndex(baseSpot(world.seed)!.x, baseSpot(world.seed)!.z) }, world.villages.map((v) => v.name)), 4) // (Q772: a dropped base scene still says it once)
     sightWant = undefined
     return
   }
@@ -4145,14 +4198,14 @@ function timberSpotsNow(): { x: number; z: number }[] {
 /** What the Quests menu lists (src/sim/quests.ts), from the live state; undefined without a world. */
 function questWorldNow(): QuestWorld | undefined {
   if (!world) return undefined
-  const w = world, photoRows0 = characterQuestRows() // (once)
+  const w = world, photoRows0 = characterQuestRows(), baseRows = baseQuestRows(baseView ? baseSpot(w.seed) : undefined, !!storyFlags.baseSeen, baseDown(storyFlags), (x, z) => w.villages[nearestVillageIndex(x, z)]?.name ?? '') // (once; Q772 S1: the pirate base's row once seen)
   return {
     villages: w.villages.map((v, vi) => ({ name: v.name, x: v.village.cx, z: v.village.cz, found: discovery.found.includes(vi), docks: v.village.docks.length })),
     tasks: dockProg.tasks, timber: dockProg.timber, timberCap: timberCapNow(), timberSpots: timberSpotsNow(),
     rescue: w.villages.map((_, vi) => { if (!strandedList.length) return undefined; const p = villageProgress(w.seed, vi, { home: homeList }); return p.lost ? { lost: p.lost, home: p.home, aboard: aboardFor(strandedList, rescued, vi).length } : undefined }),
     camps: campList.filter((st) => !rescuedSet.has(st.id) && explored.bits[cellIndex(explored, st.x, st.z)] === 1).map((st) => ({ x: st.x, z: st.z, home: st.home })),
     scattered: scatter.waiting.some((x) => !x.mv) ? { waiting: scatter.waiting.filter((x) => !x.mv).map((x) => ({ key: `t${x.id}`, name: travellerName(x.id), vi: x.vi })) } : undefined,
-    ...(photoRows0.length || raceBook.requests.length || photoBook.requests.length || namedBook.seen.length ? { extra: [...photoRows0, ...raceQuestRowsNow(), ...photoQuestRowsNow(), ...(baseDown(storyFlags) ? [] : namedQuestRows(namedBook, namedHaunts(w.seed), (x, z) => w.villages[nearestVillageIndex(x, z)]?.name ?? ''))] } : {}),
+    ...(photoRows0.length || raceBook.requests.length || photoBook.requests.length || namedBook.seen.length || baseRows.length ? { extra: [...photoRows0, ...raceQuestRowsNow(), ...photoQuestRowsNow(), ...(baseDown(storyFlags) ? [] : namedQuestRows(namedBook, namedHaunts(w.seed), (x, z) => w.villages[nearestVillageIndex(x, z)]?.name ?? '')), ...baseRows] } : {}),
     ship: { x: sim.x, z: sim.z }, waypoint,
   }
 }
@@ -5115,7 +5168,7 @@ function cursorDescription(): string {
   const d = describeAt(mapCursor.x, mapCursor.z, {
     seed: SEED, dunesOnly: TERRAIN_DUNES(), explored: (x, z) => isExplored(mapEx(), Math.floor((x + half) / cell), Math.floor((z + half) / cell)),
     ship: sim, waypoint, villages: world ? world.villages.map((v, i) => ({ name: v.name, x: v.village.cx, z: v.village.cz, known: mapKnown(i) })) : [],
-    lighthouses: lighthouseMarks(), outcrops: outcropMarks(), marinas: marinaMarks(), forestPosts: forestMarks(), finds: findsOn ? findMarks : [], statue: edithMark(), stranded: strandedMarks(), traders: minimapTraders(), pirates: piratePoints(),
+    lighthouses: lighthouseMarks(), outcrops: outcropMarks(), marinas: marinaMarks(), forestPosts: forestMarks(), finds: findsOn ? findMarks : [], statue: edithMark(), pirateBase: pirateBaseMark(), stranded: strandedMarks(), traders: minimapTraders(), pirates: piratePoints(),
     storm: stormsOn && stormPoints().length ? (() => { const seen = stormsInSight(storms, sim.x, sim.z, currentDust()); return (x: number, z: number) => stormStrengthAt(seen, x, z) })() : undefined, // (storms IN SIGHT only)
     mPerPx: 1 / scaleOf(mapView, lay.map.w, lay.map.h),
   })
@@ -5676,6 +5729,7 @@ function loadScene(next: Scene | undefined): void {
   updateVillageSets() // the models are built once, at the new start
   updatePropSets(Infinity)
   refreshLogView() // (Q473: the logs of the world just left must not stay drawn; a scene or a reset starts with its own list)
+  buildBaseNow() // (Q772: setVillage(next, false) destroyed the base view; rebuilt here like the village sets)
   enterSceneDock()
   simTime = 0
   campFadeAt.clear() // (its times are on simTime)
@@ -5754,7 +5808,7 @@ async function gameInit(): Promise<void> {
   const shipModels = { shipSmall: await loadShipModel(base, TUNING.tiers.shipSmall.model), ship: await loadShipModel(base, TUNING.tiers.ship.model), shipLarge: await loadShipModel(base, TUNING.tiers.shipLarge.model) } // (Q497: one object per tier, only the vessel the player sails is shown)
   const pirateModels = new Map(await Promise.all((['pirateMedium', 'pirateSmall', 'pirateLarge'] as const).map(async (k) => [HULLS[k].model, await loadShipModel(base, HULLS[k].model)] as const))) // (Q376: untouched, so the pirate's sails and flags are separate nodes)
   loadingStep('models')
-  catalog = await loadCatalog(base, [...new Set([...buildWorld(BASE_SEED).villages.flatMap((v) => v.village.placements.map((p) => p.model)), ...PACK_PROP_MODELS, ...PROP_MODELS, ...DRESSING_MODELS, ...DOCK_MODELS, 'nature-path_woodCorner', 'nature-path_woodEnd', ...FLEET_MODELS, 'cannon', 'cannon-ball', 'ship-wreck', 'chest', 'crate', 'arena/trophy', ...ANIMAL_MODELS, ...TRAIN_MODELS])], (n, of) => loadingPart(n / of))
+  catalog = await loadCatalog(base, [...new Set([...buildWorld(BASE_SEED).villages.flatMap((v) => v.village.placements.map((p) => p.model)), ...PACK_PROP_MODELS, ...PROP_MODELS, ...DRESSING_MODELS, ...DOCK_MODELS, 'nature-path_woodCorner', 'nature-path_woodEnd', ...FLEET_MODELS, 'cannon', 'cannon-ball', 'ship-wreck', 'chest', 'crate', 'arena/trophy', ...BASE_MODELS, ...ANIMAL_MODELS, ...TRAIN_MODELS])], (n, of) => loadingPart(n / of))
   loadingStep('world'); await loadingYield()
   vesselLights = buildVesselLights()
   shipGuns = buildShipGuns(catalog)
@@ -5924,6 +5978,9 @@ async function gameInit(): Promise<void> {
     setNamedBook: (b: Partial<NamedBook>) => { namedBook = { ...namedBook, ...b }; return namedBook },
     /** Q771, for screenshots: plays the title scene "You've just seen / <name>" for named ship `k` (it must be in the world: a `named` scene, or after the storm has lifted). */
     sightNamed: (k: number) => startSight('named', NAMED_BASE + k, false),
+    sightBase: () => startSight('base', 0, false), // (Q772 S1: replays the first-sight title of the pirate base)
+    base: () => { const sp = world ? baseSpot(world.seed) : undefined; return { spot: sp ? { x: Math.round(sp.x), z: Math.round(sp.z), y: +sp.y.toFixed(1), face: +sp.face.toFixed(2), spread: +sp.spread.toFixed(1), stand: sp.stand.map((p) => [Math.round(p.x), Math.round(p.z)]) } : undefined, pieces: baseView?.pieces ?? 0, draws: baseView?.draws ?? 0, masked: baseView?.ps.maskedCount() ?? 0, circles: baseCircles.length, solid: baseSolid, seen: !!storyFlags.baseSeen, down: baseDown(storyFlags), fallen: baseState.fallen.length } }, // (Q772 S1)
+    setBaseFallen: (f: number[] | 'all') => baseView?.setFallen(f), // (Q772 S1: shows the pieces lying (rubble), in memory only)
     /** Q771 (local runs only): sets the story flag `stormLifted` (the named ships appear on their haunts once it is set, out of view). */
     setStormLifted: (on: boolean) => { if (!DEBUG_OK || SCENE || UTOPIA) return false; storyFlags = { ...storyFlags, stormLifted: on || undefined }; saveStoryNow(); return true },
     routePoint: (route: number, along: number) => { const r = world?.routes[route]; if (!r) return undefined; const [x, z] = pointAt(r.out, along), [dx, dz] = directionAt(r.out, along); return { x, z, heading: Math.atan2(-dx, -dz) } },
@@ -6390,7 +6447,7 @@ function resetEverything(): void {
   const seed = world?.seed
   shelfNow = undefined; closeRetake()
   if (persistent && seed !== undefined) void photoStore.clear(seed) // (Q660 S1c: the world's kept photos go with the rest; async, nothing waits for it)
-  const cleared = !persistent || seed === undefined ? true : [clearProgress(seed), clearFelled(seed), clearLogs(seed), clearRun(seed), clearTraffic(seed), clearRescue(seed), clearTrails(seed), clearAgents(seed), clearWeather(seed), clearTrains(seed), clearWaypoint(seed), clearDockProgress(seed), clearEvents(seed), clearPlayerLogo(seed), clearVessel(seed), clearPirates(seed), clearFight(seed), clearLossPending(seed), clearScatter(seed), clearPurse(seed), clearSkills(seed), clearStorms(seed), clearFinds(seed), clearStory(seed), clearAlmanac(seed), clearCargo(seed), clearCharacters(seed), clearRaces(seed), clearPhotoRequests(seed), clearTrophies(seed), clearRepairPile(seed), clearNamed(seed)].every(Boolean) // all thirty-two run, whatever one returns
+  const cleared = !persistent || seed === undefined ? true : [clearProgress(seed), clearFelled(seed), clearLogs(seed), clearRun(seed), clearTraffic(seed), clearRescue(seed), clearTrails(seed), clearAgents(seed), clearWeather(seed), clearTrains(seed), clearWaypoint(seed), clearDockProgress(seed), clearEvents(seed), clearPlayerLogo(seed), clearVessel(seed), clearPirates(seed), clearFight(seed), clearLossPending(seed), clearScatter(seed), clearPurse(seed), clearSkills(seed), clearStorms(seed), clearFinds(seed), clearStory(seed), clearAlmanac(seed), clearCargo(seed), clearCharacters(seed), clearRaces(seed), clearPhotoRequests(seed), clearTrophies(seed), clearRepairPile(seed), clearNamed(seed), clearBase(seed)].every(Boolean) // all thirty-three run, whatever one returns
   persistent = false // setVillage's own save of the world being left must not write the old state back
   felledDirty = false
   progressDirty = false
@@ -7611,7 +7668,7 @@ function gameRenderPostBody(): void {
       routes: routeLines().filter((r) => mapKnown(r.from) && mapKnown(r.to)), raceCourse: raceLineNow(),
       ship: { x: sim.x, z: sim.z, heading: sim.heading }, padConnected: gamepadConnected(), family,
       cursor: mapCursor, readout: { coord: cursorDescription(), fromShip: '', village: '', waypoint: '', travel: mapTravelNow() }, waypoint, // (Pavel, 2026-11-18: no position: what the cursor points at)
-      stranded: strandedMarks(), outcrops: outcropMarks(), marinas: marinaMarks(), lighthouses: lighthouseMarks(), rail: railMarks(), trains: trainDots(), forestPosts: forestMarks(), animals: animalDots(), traders: minimapTraders(), pirates: piratePoints(), storms: stormPoints(), finds: findsOn ? findMarks : undefined, statue: edithMark(), warnRoutes: warnLines(), ghost: ghostOn && ghostNow ? ghostNow : undefined, wind: TUNING.ship.windEnabled ? windNow() : undefined, closeRect: touchWidgets() && touchDom ? touchDom.layout().mapClose : undefined,
+      stranded: strandedMarks(), outcrops: outcropMarks(), marinas: marinaMarks(), lighthouses: lighthouseMarks(), rail: railMarks(), trains: trainDots(), forestPosts: forestMarks(), animals: animalDots(), traders: minimapTraders(), pirates: piratePoints(), storms: stormPoints(), finds: findsOn ? findMarks : undefined, statue: edithMark(), pirateBase: pirateBaseMark(), warnRoutes: warnLines(), ghost: ghostOn && ghostNow ? ghostNow : undefined, wind: TUNING.ship.windEnabled ? windNow() : undefined, closeRect: touchWidgets() && touchDom ? touchDom.layout().mapClose : undefined,
       legend: { page: legendNow(), part: legendPart, wind: TUNING.ship.windEnabled, trainPlan: TUNING.trains.showPlan, scale: touchWidgets() && touchDom ? touchDom.layout().scale : 1 },
     })
   }
@@ -7642,7 +7699,7 @@ function gameRenderPostBody(): void {
     drawMinimap({
       rect: hudNow().minimap, mode: settings.minimap, northUp: settings.minimapNorthUp,
       seed: SEED, dunesOnly: TERRAIN_DUNES(), explored: mapEx(), fogVersion, found: mapReveal ? -1 - discovery.found.length : discovery.found.length, ship: sim, now: performance.now() / 1000,
-      data: minimapData, waypoint, raceMark: raceGuideNow(), raceCourse: raceLineNow(), traders: hudTraders(), pirates: hudPirates(), storms: hudStorms(), finds: findsOn ? findMarks : undefined, statue: edithMark(), ghost: ghostOn && ghostNow ? ghostNow : undefined, stranded: strandedMarks(), homeBound: homeBoundMarks(), outcrops: outcropMarks(), marinas: marinaMarks(), lighthouses: lighthouseMarks(), rail: railMarks(), trains: hudTrains(), forestPosts: forestMarks(), animals: animalDots(), wind: TUNING.ship.windEnabled ? windNow() : undefined,
+      data: minimapData, waypoint, raceMark: raceGuideNow(), raceCourse: raceLineNow(), traders: hudTraders(), pirates: hudPirates(), storms: hudStorms(), finds: findsOn ? findMarks : undefined, statue: edithMark(), pirateBase: pirateBaseMark(), ghost: ghostOn && ghostNow ? ghostNow : undefined, stranded: strandedMarks(), homeBound: homeBoundMarks(), outcrops: outcropMarks(), marinas: marinaMarks(), lighthouses: lighthouseMarks(), rail: railMarks(), trains: hudTrains(), forestPosts: forestMarks(), animals: animalDots(), wind: TUNING.ship.windEnabled ? windNow() : undefined,
     })
   }
   if (!pause.map && !pause.paused && !cine && !docked && !fight?.aim && !glass.on && settings.minimap === 'off') drawPosition(hudNow().minimap, sim.x, sim.z, false, hudNow().safe) // Q275: the position stays when the minimap is off (Q434: bottom-left corner)

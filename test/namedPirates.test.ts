@@ -264,7 +264,7 @@ describe('the named ships: the save', () => {
     expect(clearNamed(1)).toBe(true); expect(mem.size).toBe(0); expect(loadNamed(1, 768).ships).toEqual([])
     delete (globalThis as { localStorage?: unknown }).localStorage
     const main = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8')
-    expect(main).toMatch(/clearTrophies\(seed\), clearRepairPile\(seed\), clearNamed\(seed\)\]\.every\(Boolean\)/)
+    expect(main).toMatch(/clearTrophies\(seed\), clearRepairPile\(seed\), clearNamed\(seed\), clearBase\(seed\)\]\.every\(Boolean\)/)
     expect(main).toContain('namedBook = emptyNamedBook()')
     expect(main).toMatch(/savePirates\(world\.seed, pirates\); saveNamed\(world\.seed, namedBook, pirates\)/)
   })

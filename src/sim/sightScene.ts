@@ -6,7 +6,8 @@ import { newShowOff, type OrbitSpec, type ShowOff, type ShowPose } from './arriv
 import { TUNING } from './tuning.ts'
 
 /** Q768: 'storm' = the perpetual south-west storm lifting once both lighthouses are lit (its place is a point on the pirate line; `id` unused). */
-export type SightKind = 'pirate' | 'train' | 'storm' | 'named'
+/** Q772 S1: 'base' = the pirate base seen for the first time (its middle; `id` unused). */
+export type SightKind = 'pirate' | 'train' | 'storm' | 'named' | 'base'
 
 export interface SightScene {
   kind: SightKind
@@ -18,6 +19,8 @@ export interface SightScene {
 /** How a `kind` thing is circled: a train is long, so the camera stands farther back. */
 export const sightOrbit = (kind: SightKind): OrbitSpec => (kind === 'storm'
   ? { up: 30, pitch: 0.3, dist0: 170, dist1: 150, turn: 0.12 } // (high and far back, a short sweep that stays on the player's side of the line: the wall is drawn only from outside the region)
+  : kind === 'base'
+  ? { up: 16, pitch: 0.24, dist0: 120, dist1: 96, turn: TUNING.arrival.sightTurn } // (the keep is 27 m tall and the wall 28 m across: far enough back to see it whole)
   : kind === 'train'
   ? { up: 5, pitch: 0.3, dist0: 120, dist1: 95, turn: TUNING.arrival.sightTurn }
   : { up: 4, pitch: 0.26, dist0: 44, dist1: 34, turn: TUNING.arrival.sightTurn })

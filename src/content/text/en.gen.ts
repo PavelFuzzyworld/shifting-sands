@@ -1083,7 +1083,8 @@ export default {
       "passedThrough": "A traveler of {other} came through {village}, still on the way home",
       "timberSold": "Lumber sold at {village}: +{n} {coin}",
       "lhRebuilt": "Lighthouse rebuilt near {village}; the builder stays on",
-      "nwLit": "The Night Watch was lit by a keeper from {village}, who stays on"
+      "nwLit": "The Night Watch was lit by a keeper from {village}, who stays on",
+      "baseSeen": "Found: the pirate base, near {village}"
     },
     "eventPage": {
       "title": "Log",
@@ -1121,6 +1122,7 @@ export default {
       "route": "Trade route",
       "trader": "Trade ship",
       "pirate": "Pirate ship in sight",
+      "pirateBase": "Pirate base",
       "storm": "Dust storm",
       "pirateRoute": "Route where pirates were seen",
       "trainPassenger": "Passenger train",
@@ -1263,6 +1265,8 @@ export default {
     "stranded": "A stranded traveler",
     "trader": "A trade ship",
     "pirate": "A pirate ship",
+    "pirateBase": "The pirate base",
+    "pirateBaseRuin": "The ruins of the pirate base",
     "storm": "A dust storm",
     "rim": "The edge of the world: cliffs",
     "forest": "A forest",
@@ -1800,7 +1804,9 @@ export default {
     ],
     "quest": {
       "sink": "Sink {name}",
-      "note": "Its waters lie near {village}"
+      "note": "Its waters lie near {village}",
+      "base": "Destroy the pirate base",
+      "baseNote": "Its walls rise near {village}"
     },
     "bounty": {
       "row": "Collect the pirate bounty",
@@ -1929,7 +1935,9 @@ export default {
     "trainHead": "You've just discovered sand train",
     "courseHead": "Your race:",
     "stormHead": "Both lighthouses are lit",
-    "stormName": "The storm eases"
+    "stormName": "The storm eases",
+    "baseHead": "You've just found",
+    "baseName": "The pirate base"
   },
   "skills": {
     "skillNames": {

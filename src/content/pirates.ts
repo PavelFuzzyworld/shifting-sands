@@ -12,8 +12,8 @@ export const namedNameOfBand = (id: number): string => (isNamedBand(id) ? namedN
 /** The title of the enemy's block in the targeting panel: a named ship's name, else undefined (the panel says 'Pirates'). */
 export const namedTitleOfShip = (shipId: string): string | undefined => { const k = namedKOfShip(shipId); return k >= 0 ? namedName(k) : undefined }
 
-export type PiratesTextId = 'questSink' | 'questNote' | 'bountyRow' | 'bountyDesc' | 'bountyDescOne' | 'bountyNote' | 'logSeen' | 'logDown' | 'logAllDown'
+export type PiratesTextId = 'questSink' | 'questNote' | 'questBase' | 'questBaseNote' | 'bountyRow' | 'bountyDesc' | 'bountyDescOne' | 'bountyNote' | 'logSeen' | 'logDown' | 'logAllDown'
 const T = EN.pirates
-const TEXT: Record<PiratesTextId, string> = { questSink: T.quest.sink, questNote: T.quest.note, bountyRow: T.bounty.row, bountyDesc: T.bounty.desc, bountyDescOne: T.bounty.descOne, bountyNote: T.bounty.note, logSeen: T.log.seen, logDown: T.log.down, logAllDown: T.log.allDown }
+const TEXT: Record<PiratesTextId, string> = { questSink: T.quest.sink, questNote: T.quest.note, questBase: T.quest.base, questBaseNote: T.quest.baseNote, bountyRow: T.bounty.row, bountyDesc: T.bounty.desc, bountyDescOne: T.bounty.descOne, bountyNote: T.bounty.note, logSeen: T.log.seen, logDown: T.log.down, logAllDown: T.log.allDown }
 export const piratesText = (id: PiratesTextId, v: { name?: string; village?: string; n?: number; pay?: number; total?: number } = {}): string =>
   withCoin(TEXT[id]).replaceAll('{name}', v.name ?? '').replaceAll('{village}', v.village ?? 'a village').replaceAll('{n}', String(v.n ?? 0)).replaceAll('{pay}', String(v.pay ?? 0)).replaceAll('{total}', String(v.total ?? 0))

@@ -9,7 +9,7 @@ import type { MapLayout, Rect } from '../sim/mapLayout.ts'
 import { ghostMarkStrength } from '../sim/minimapView.ts'
 import { LEGEND_HEADING } from '../content/legend.ts'
 import { stormMarkStyle, wrapLabel, type LegendPage, type LegendPanel } from '../sim/mapLegend.ts'
-import { drawAboardMark, drawAnimalMark, drawCursorMark, drawFindMark, drawStatueMark, drawForestPostMark, drawGhostMark, drawGroundSwatch, drawLighthouseMark, drawMarinaMark, drawMarkSymbol, drawNorthArrow, drawOutcropMark, drawPirateMark, drawWarnBand, drawWarnMark, drawRaceDash, drawRaceGate, drawRailDot, drawRouteSample, drawShipArrow, drawStrandedMark, drawTraderMark, drawTrainMark, drawVillageIcon, drawWaypointMark, drawWindMark } from './mapSymbols.ts'
+import { drawAboardMark, drawAnimalMark, drawCursorMark, drawFindMark, drawStatueMark, drawForestPostMark, drawGhostMark, drawGroundSwatch, drawLighthouseMark, drawMarinaMark, drawMarkSymbol, drawNorthArrow, drawOutcropMark, drawPirateBaseMark, drawPirateMark, drawWarnBand, drawWarnMark, drawRaceDash, drawRaceGate, drawRailDot, drawRouteSample, drawShipArrow, drawStrandedMark, drawTraderMark, drawTrainMark, drawVillageIcon, drawWaypointMark, drawWindMark } from './mapSymbols.ts'
 import { exploredCount, type Explored } from '../sim/explored.ts'
 import { TUNING } from '../sim/tuning.ts'
 import { mapIconScale, type SizeClass } from '../sim/villageSpec.ts'
@@ -80,6 +80,8 @@ export interface MapArgs {
   finds?: readonly { x: number; z: number }[]
   /** Q715: Edith's place once Harold has told her story (stage 4 on): a pale stone pawn. */
   statue?: { x: number; z: number }
+  /** Q772 S1: the pirate base once the player has seen it (`down`: destroyed, drawn as its ruin). */
+  pirateBase?: { x: number; z: number; down: boolean }
   /** The ghost ship (Q267) while it haunts the night: the minimap's white glow (no rim pointer here: the map shows the whole world). */
   ghost?: { x: number; z: number; alpha: number }
   /** The world wind (m/s vector) when wind is on, else undefined: a small blue arrow left of the north arrow. */
@@ -199,6 +201,10 @@ export function drawWorldMap(a: MapArgs): void {
   if (a.statue) { // Q715: Edith's place
     const [sx, sy] = worldToMap(view, mw, mh, a.statue.x, a.statue.z)
     if (sx >= -30 && sy >= -30 && sx <= mw + 30 && sy <= mh + 30) drawStatueMark(sx, sy)
+  }
+  if (a.pirateBase) { // Q772 S1: the pirate base (dark tower, red pennant; its ruin once it is down)
+    const [sx, sy] = worldToMap(view, mw, mh, a.pirateBase.x, a.pirateBase.z)
+    if (sx >= -30 && sy >= -30 && sx <= mw + 30 && sy <= mh + 30) drawPirateBaseMark(sx, sy, a.pirateBase.down)
   }
   // Lighthouses (explored): the Kenney tower icon (Q433), lamp yellow with a dark outline.
   for (const p of a.lighthouses ?? []) {

@@ -44,6 +44,8 @@ export interface MinimapArgs {
   finds?: readonly { x: number; z: number }[]
   /** Q715: Edith's place once Harold has told her story. */
   statue?: { x: number; z: number }
+  /** Q772 S1: the pirate base once seen (`down`: destroyed, its ruin). */
+  pirateBase?: { x: number; z: number; down: boolean }
   /** The world wind (m/s vector) when wind is on, else undefined. */
   wind?: { dx: number; dz: number }
   /** The ghost ship (Q267) while it haunts the night: an eerie white glow, and at the rim a pointer when it is beyond the range (so it can be found). */
@@ -112,6 +114,7 @@ const CSS = {
   wall: rgbHex(MARK_RGB.villageWall), railDot: rgbHex(MARK_RGB.railDot, 0.7), passenger: rgbHex(MARK_RGB.trainPassenger), cargo: rgbHex(MARK_RGB.trainCargo),
   trader: rgbHex(MARK_RGB.trader), pirate: rgbHex(MARK_RGB.pirate), find: rgbHex(MARK_RGB.find), statue: rgbHex(MARK_RGB.statue), ship: rgbHex(MARK_RGB.ship), wind: rgbHex(MARK_RGB.wind), waypoint: rgbHex(MARK_RGB.waypoint), raceMark: rgbHex(MARK_RGB.raceMark), raceCourse: rgbHex(MARK_RGB.raceCourse), raceFaint: rgbHex(MARK_RGB.raceCourse, 0.5), stranded: rgbHex(MARK_RGB.stranded),
   outBase: rgbHex(MARK_RGB.outcropBase), lamp: rgbHex(MARK_RGB.lighthouseLamp), marinaHull: rgbHex(MARK_RGB.marinaHull), marinaRoof: rgbHex(MARK_RGB.marinaRoof),
+  baseTower: rgbHex(MARK_RGB.pirateBaseTower), baseFlag: rgbHex(MARK_RGB.pirateBaseFlag), baseRuin: rgbHex(MARK_RGB.pirateBaseRuin),
   flag: rgbHex(MARK_RGB.forestFlag), herd: rgbHex(MARK_RGB.herd), cat: rgbHex(MARK_RGB.cat), housecat: rgbHex(MARK_RGB.housecat),
 }
 /** A Kenney arrow icon (Q433) centred at (x, y) pointing along the screen direction (dirX, dirY), `len` px from the centre to the tip, in `fill` with a dark outline. */
@@ -236,6 +239,13 @@ export function drawMinimap(a: MinimapArgs): void {
   if (a.statue) {
     const [mx, my] = worldToMini(a.statue.x, a.statue.z, a.ship.x, a.ship.z, theta, r, range)
     if (insideDisc(mx, my, r)) drawIcon('statue', cx + mx, cy + my, 11, CSS.statue, { outline: '#2a2418', ctx })
+  }
+  if (a.pirateBase) { // Q772 S1: the pirate base (dark tower, red pennant; its ruin once down), as on the world map
+    const [mx, my] = worldToMini(a.pirateBase.x, a.pirateBase.z, a.ship.x, a.ship.z, theta, r, range)
+    if (insideDisc(mx, my, r)) {
+      if (a.pirateBase.down) drawIcon('castle', cx + mx, cy + my, 14, CSS.baseRuin, { outline: '#2a2418', ctx })
+      else { drawIcon('tower', cx + mx, cy + my - 1, 15, CSS.baseTower, { outline: '#fff', ctx }); drawIcon('pennant', cx + mx + 4, cy + my - 7, 9, CSS.baseFlag, { outline: '#2a2418', ctx }) }
+    }
   }
   for (const p of a.lighthouses ?? []) {
     const [mx, my] = worldToMini(p.x, p.z, a.ship.x, a.ship.z, theta, r, range)

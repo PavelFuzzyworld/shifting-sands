@@ -25,6 +25,7 @@ import { almanacKey, decodeAlmanac, encodeAlmanac, type AlmanacState } from './s
 import { decodeVessel, encodeVessel, vesselKey, type SavedVessel, type Vessel } from './sim/vessel.ts'
 import { decodePirates, encodePirates, piratesKey, type Pirate, type Pirates } from './sim/pirates.ts'
 import { decodeNamed, encodeNamed, namedKey, type NamedBook } from './sim/namedPirates.ts'
+import { baseKey, decodeBase, encodeBase, type BaseState } from './sim/baseSave.ts'
 import { decodeStorms, encodeStorms, stormsKey, type Storms } from './sim/storms.ts'
 import { decodeFinds, emptyFinds, encodeFinds, findsKey, type FindsState } from './sim/finds.ts'
 import { decodeSaved, encodeSaved, fightKey, LOSS_PENDING, lossKey, lossPendingOf, type SavedFight } from './sim/fightSave.ts'
@@ -538,6 +539,17 @@ export function saveNamed(seed: number, book: NamedBook, st: Pirates): boolean {
 }
 export function clearNamed(seed: number): boolean {
   try { localStorage.removeItem(namedKey(seed)); return true } catch { return false }
+}
+/** Q772 S1: the pirate base's damage of a world seed (src/sim/baseSave.ts), or undefined when none is saved. `pieces` = how many pieces the base has now (a fallen id beyond it is dropped). */
+export function loadBase(seed: number, pieces: number): BaseState | undefined {
+  try { return decodeBase(localStorage.getItem(baseKey(seed)), pieces) } catch { return undefined }
+}
+export function saveBase(seed: number, s: BaseState): boolean {
+  try { localStorage.setItem(baseKey(seed), encodeBase(s)); return true } catch { return false }
+}
+/** Forgets the base's damage of a world seed (New game / Reset). */
+export function clearBase(seed: number): boolean {
+  try { localStorage.removeItem(baseKey(seed)); return true } catch { return false }
 }
 /** Q439: the dust storms of a world seed (src/sim/storms.ts). Undefined when nothing (or junk) is saved. */
 export function loadStorms(seed: number): Storms | undefined {
