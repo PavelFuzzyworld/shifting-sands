@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Debug attack toggle (Q790; Pavel 2026-11-29: "with it on, player's ship is indestructible and all player shots have 100% accuracy"): L1 + L2 (` + K) in a local run; on, fight shots at your ship miss and it never burns, storm lightning, the Fury and the rift swallow leave its hull alone, and all your shots hit (aim labels 100 %); off, normal play. Published builds never have it.
+- Local runs show a small "DEV: ..." line at the bottom left listing every debug mode that is on (pirates ignore you, attack, maps revealed, time frozen, utopia); hidden when none is (Q791; Pavel 2026-11-29: "it took me forever to figure out that i had the 'pirates ignore me' mode set").
 - No two Mayors ask for a photo of the same thing at once (Q789; Pavel 2026-11-29: "let's make sure that different characters give out different quests"): only the villages you have found take part, in village order, and a Mayor whose remaining subjects are all asked for or offered elsewhere has no photo job until one of them is done.
 - Ships cost money (Q783; Pavel 2026-11-29: "ships cost money", "owned ships stay yours"): the Harbor master's Ships for sale asks 150 / 400 / 900 coins for the small / medium / large ship (placeholders); every ship bought stays yours, switching back is free at any dock and each ship keeps its own hull while parked; a lost fight sinks only the ship you sailed. The sailboat is free and always yours.
 - Repairs at the starting village are free (Q782; Pavel 2026-11-28: "the starting village should be able to repair from the beginning"): one press mends the whole hull there.

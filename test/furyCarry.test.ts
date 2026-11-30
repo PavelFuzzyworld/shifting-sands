@@ -130,7 +130,7 @@ describe('Q558 S5: hull, cargo and the rest (main.ts)', () => {
   })
   it('beginCarry touches only the hull (a ship tier\'s): no cargo, coins, travellers or crew', () => {
     const body = /function beginCarry\([\s\S]*?\n}\n/.exec(main)![0]
-    expect(body).toMatch(/hasHull\(playerVessel\)\) playerHull = stormHull\(playerHull, TUNING\.fury\.hullHit\)/)
+    expect(body).toMatch(/hasHull\(playerVessel\) && !devNow\(\)\.attack\) playerHull = stormHull\(playerHull, TUNING\.fury\.hullHit\)/)
     expect(body).not.toMatch(/cargo|purse|coins|crew|stranded|travell|timber|hires/i)
     expect(body).toMatch(/f\.carried = true/) // (once per Fury)
   })

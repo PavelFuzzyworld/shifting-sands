@@ -561,3 +561,52 @@ describe('Q750: a pirate of the line fires on the sailboat', () => {
     expect(f.over).toMatchObject({ winner: null, how: 'escaped' }); expect(shipOf(f, 'you:0')!.status).toBe('escaped')
   })
 })
+
+describe('Q790: the debug attack toggle (DevOverrides.attack)', () => {
+  const ATTACK = { ...NO_DEV, attack: true }
+  const pirateFire = (f: Fight, dev?: typeof ATTACK) => act(f, { ship: 'pir:0', kind: 'fire', weapon: 'cannons', ammo: 'round', target: 'you:0', part: 'hull' }, side(), { dev })
+  it('on: every player shot has chance 100 and hits; the aim label says 100', () => {
+    const f = duel(3)
+    expect(aimChance(f, 'you:0', 'pir:0', 'hull', 'round', side(), { dev: ATTACK })).toBe(100)
+    const r = act(f, { ship: 'you:0', kind: 'fire', weapon: 'cannons', ammo: 'round', target: 'pir:0', part: 'hull' }, side(), { dev: ATTACK })
+    expect(r.ok).toBe(true)
+    const shots = r.events.filter((e): e is Extract<FightEvent, { kind: 'fired' }> => e.kind === 'fired').map((e) => e.shot)
+    expect(shots.length).toBeGreaterThan(0)
+    for (const s of shots) { expect(s.chance).toBe(100); expect(s.hit).toBe(true) }
+  })
+  it('on: a pirate shot at the player has chance 0, never hits, and the hull / fire stay as they were, over many seeds', () => {
+    for (let seed = 1; seed <= 40; seed++) {
+      const f = duel(seed), hull = shipOf(f, 'you:0')!.stats.hull
+      const r = pirateFire(f, ATTACK)
+      for (const e of r.events) if (e.kind === 'fired') { expect(e.shot.chance).toBe(0); expect(e.shot.hit).toBe(false) }
+      run(f, 10, side(), 0.05, { dev: ATTACK })
+      const me = shipOf(f, 'you:0')!
+      expect(me.stats.hull).toBe(hull); expect(me.fire).toBeUndefined(); expect(me.status).toBe('in')
+    }
+  })
+  it('on: a ball already in the air and a fire already burning do nothing to the player\'s ship', () => {
+    const f = duel(5), me = shipOf(f, 'you:0')!, hull = me.stats.hull
+    pirateFire(f); expect(f.flying.length).toBeGreaterThan(0)
+    me.fire = 1
+    run(f, 10, side(), 0.05, { dev: ATTACK })
+    expect(me.stats.hull).toBe(hull); expect(me.fire).toBeUndefined(); expect(me.status).toBe('in')
+  })
+  it('on: landNow with the dev frame does not land balls on the player either', () => {
+    const f = duel(6), hull = shipOf(f, 'you:0')!.stats.hull
+    pirateFire(f); landNow(f, 'pir:0', { dev: ATTACK })
+    expect(shipOf(f, 'you:0')!.stats.hull).toBe(hull)
+  })
+  it('off: unchanged (the same chance as without a dev frame; pirates can hit)', () => {
+    const f = duel(3), a = aimChance(f, 'you:0', 'pir:0', 'hull', 'round', side())
+    expect(a).toBeLessThan(100)
+    expect(aimChance(f, 'you:0', 'pir:0', 'hull', 'round', side(), { dev: NO_DEV })).toBe(a)
+    expect(aimChance(f, 'you:0', 'pir:0', 'hull', 'round', side(), { dev: { ...NO_DEV, attack: false } })).toBe(a)
+    let hits = 0
+    for (let seed = 1; seed <= 40; seed++) for (const e of pirateFire(duel(seed)).events) if (e.kind === 'fired' && e.shot.hit) hits++
+    expect(hits).toBeGreaterThan(0)
+  })
+  it('on: the player\'s side vs another pirate shot is not touched (only shots at the player\'s ship are zeroed)', () => {
+    const f = duel(3), pc = aimChance(f, 'pir:0', 'you:0', 'hull', 'round', side(), { dev: ATTACK })
+    expect(pc).toBeUndefined() // (0 % is not an aim label)
+  })
+})

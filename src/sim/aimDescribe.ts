@@ -34,7 +34,7 @@ export function describeEntry(ctx: AimCtx, ui: AimUi, partName: (p: Part) => str
   switch (ui.entry === 'defence' ? ui.defence : ui.entry === 'interact' ? ui.interact : ui.entry) { // (Q637: a Defence / Interact row describes its chosen choice)
     case 'cannons': {
       const t = shipOf(f, ui.target.ship), part = ui.target.part, A = ammoDef(ui.ammo)
-      const pct = aimChance(f, me.id, ui.target.ship, part, ui.ammo, ctx.poses)
+      const pct = aimChance(f, me.id, ui.target.ship, part, ui.ammo, ctx.poses, { dev: ctx.dev })
       const lines = [pct !== undefined ? describeText('shotChance', { pct, part: partName(part).toLowerCase() }) : describeText('shotNoChance', { part: partName(part).toLowerCase() })]
       if (t) {
         const s = t.stats
@@ -44,10 +44,10 @@ export function describeEntry(ctx: AimCtx, ui: AimUi, partName: (p: Part) => str
         else lines.push(describeText('shotCrew', { from: s.crew, to: Math.max(0, s.crew - 1), m: K.crewLostMorale }))
       }
       lines.push(describeText('shotReload', { s: secs(reloadOf(me, ui.ammo)) }))
-      return lines.join(' ') + skillLine(ctx, me, 'fighter', 'fightHit', pct !== undefined && pct !== aimChance({ ...f, ships: f.ships.map((x) => (x === me ? { ...me, skills: { ...me.skills, fighter: TUNING.skills.min } } : x)) }, me.id, ui.target.ship, part, ui.ammo, ctx.poses)) + skillLine(ctx, me, 'fighter', 'fightReload')
+      return lines.join(' ') + skillLine(ctx, me, 'fighter', 'fightHit', pct !== undefined && pct !== aimChance({ ...f, ships: f.ships.map((x) => (x === me ? { ...me, skills: { ...me.skills, fighter: TUNING.skills.min } } : x)) }, me.id, ui.target.ship, part, ui.ammo, ctx.poses, { dev: ctx.dev })) + skillLine(ctx, me, 'fighter', 'fightReload')
     }
     case 'brace': {
-      const foe = foesOf(f, me.id)[0], now = foe ? aimChance(f, foe.id, me.id, 'hull', 'round', ctx.poses) : undefined
+      const foe = foesOf(f, me.id)[0], now = foe ? aimChance(f, foe.id, me.id, 'hull', 'round', ctx.poses, { dev: ctx.dev }) : undefined
       const v = { s: secs(K.braceFor), cut: K.braceCut, cool: secs(coolOf(me, 'brace')) }
       if (now === undefined || me.stats.braced) return describeText('brace', v) + skillLine(ctx, me, 'engineer', 'fightCool')
       return describeText('braceNow', { ...v, now, ex: Math.max(K.hitMin, now - K.braceCut) }) + skillLine(ctx, me, 'engineer', 'fightCool')

@@ -217,7 +217,7 @@ function labels(p: AimDraw): void {
     if (focus) rect({ x: c.x - 3 * k, y: c.y - 3 * k, w: c.w + 6 * k, h: c.h + 6 * k }, GOLD_BRIGHT)
     else if (hot) rect({ x: c.x - 2 * k, y: c.y - 2 * k, w: c.w + 4 * k, h: c.h + 4 * k }, ink(GOLD, 0.8))
     drawInset(c, T, 0.3 * k)
-    const ch = gone ? undefined : aimChance(f, ui.actor, s.ship, s.part, ui.ammo, ctx.poses)
+    const ch = gone ? undefined : aimChance(f, ui.actor, s.ship, s.part, ui.ammo, ctx.poses, { dev: ctx.dev })
     const text = s.gone || (sh.status === 'in' && partCondition(sh.stats, s.part) <= 0 && s.part !== 'hull') ? battleText('partGone', { part: partName(s.part) }) : ch !== undefined ? battleText('chance', { part: partName(s.part), pct: ch }) : battleText('chanceNone', { part: partName(s.part) })
     fit(text, cx, cy - 2 * k, Math.min(c.h * 0.5, 15 * k), c.w - 8 * k, dim || ch === undefined ? GREY : focus ? GOLD : PARCH_INK, 'center')
     if (!gone) { const cond = partCondition(sh.stats, s.part), bw = c.w - 14 * k, bx = c.x + 7 * k, by = c.y + c.h - 6 * k; rect({ x: bx, y: by, w: bw, h: 2.5 * k }, TRACK); rect({ x: bx, y: by, w: bw * cond, h: 2.5 * k }, cond > 0.5 ? GREEN : cond > 0.25 ? GOLD : RED) }

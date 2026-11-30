@@ -81,7 +81,7 @@ describe('Q558 S5: a strike\'s hit', () => {
   it('main.ts: a hit costs only a SHIP tier\'s hull, and only while furyOk (the stormwind\'s exclusions); the NPC fleet is never touched', () => {
     const src = readFileSync('src/main.ts', 'utf8')
     expect(src).toMatch(/stepLightning\(lightning, storms, dt, live && furyOk\(\) \? sim : undefined\)/)
-    expect(src).toMatch(/if \(ev\.hit\) \{ if \(hasHull\(playerVessel\)\) playerHull = stormHull\(playerHull, TUNING\.fury\.strikeHit\)/)
+    expect(src).toMatch(/if \(ev\.hit\) \{ if \(hasHull\(playerVessel\) && !devNow\(\)\.attack\) playerHull = stormHull\(playerHull, TUNING\.fury\.strikeHit\)/)
     const ok = /const furyOk = \(\): boolean => ([^\n]+\n[^\n]+)/.exec(src)![1]!
     for (const need of ['stormsOn', 'blackout', 'shipKin()', 'vig', 'dockBuild', 'anyCine()', 'anyMenu()', '!fight', '!race', 'freeze.frozen', "trainDock.phase === 'idle'", "dock.phase === 'idle'"]) expect(ok, need).toContain(need.replace(/^!/, ''))
     const tr = readFileSync('src/render/traffic.ts', 'utf8')

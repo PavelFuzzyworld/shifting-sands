@@ -209,13 +209,19 @@ export function canDo(f: Fight, a: FightAction, poses: Poses, fr: Frame = {}): C
   return { ok: true, makesHostile: !isHostile(f, me.id, target.id) }
 }
 
+/** Q790 debug attack toggle (DevOverrides.attack, local runs only): the player's shots always hit (100 %) and shots at the player's ship never do (0 %); otherwise the rules' `chance` unchanged. */
+function attackChance(shooter: FightShip, target: FightShip, chance: number, fr: Frame): number {
+  if (!fr.dev?.attack) return chance
+  return shooter.who === 'player' ? 100 : target.who === 'player' ? 0 : chance
+}
+
 /** The hit chance (whole %) a shot of `ammo` from `shooter` at `part` of `target` would have now, or undefined when it cannot be aimed (no gun, outside the cannons' zone): the labels show it. A reloading battery still has a chance. */
 export function aimChance(f: Fight, shooter: ShipId, target: ShipId, part: Part, ammo: Ammo, poses: Poses, fr: Frame = {}): number | undefined {
   const me = shipOf(f, shooter), t = shipOf(f, target)
   if (!me || !t || t.status !== 'in' || !targetsOf(t.stats).includes(part)) return undefined
   const w = weaponDef('cannons'), geo = geoBetween(shooter, target, poses, fr)
   if (!geo || gunsTotal(me.stats) <= 0 || (!fr.frozen && !zoneCheck(geo.dist, geo.bearing).ok)) return undefined
-  const c = hitChance(t.stats, part, geo, w, ammo, shotDust(f.dust, me.who !== 'player'), fighterHitBonus(me.skills.fighter))
+  const c = attackChance(me, t, hitChance(t.stats, part, geo, w, ammo, shotDust(f.dust, me.who !== 'player'), fighterHitBonus(me.skills.fighter)), fr)
   return c > 0 ? c : undefined
 }
 
@@ -250,7 +256,7 @@ export function act(f: Fight, a: FightAction, poses: Poses, fr: Frame = {}): { o
   } else {
     const target = shipOf(f, a.target)!, w = weaponDef(a.weapon), geo = geoBetween(me.id, target.id, poses, fr)!, near = sideToward(poses[me.id]!, poses[target.id]!), mount = me.stats.guns[near] > 0 ? near : near === 'port' ? 'starboard' : 'port' // (the guns are ornaments: the shot is drawn from the side that faces the target, or the other one when that side's guns are silenced)
     if (setHostile(f, me.id, target.id)) ev.push({ kind: 'hostile', a: me.id, b: target.id })
-    const chance = hitChance(target.stats, a.part, geo, w, a.ammo, shotDust(f.dust, me.who !== 'player'), fighterHitBonus(me.skills.fighter))
+    const chance = attackChance(me, target, hitChance(target.stats, a.part, geo, w, a.ammo, shotDust(f.dust, me.who !== 'player'), fighterHitBonus(me.skills.fighter)), fr)
     for (let i = 0; i < me.stats.guns[mount]; i++) {
       const r = resolveShot(() => roll(f), a.part, chance, a.ammo)
       const shot: Shot = { from: me.id, to: target.id, weapon: a.weapon, ammo: a.ammo, mount, part: a.part, gun: i, facing: geo.facing, chance, hit: r.hit, crit: r.crit, damage: r.damage, firedAt: f.t + i * w.stagger, landsAt: f.t + i * w.stagger + geo.dist / w.speed }
@@ -333,7 +339,8 @@ export function stepFight(f: Fight, dt: number, poses: Poses, o: Frame & { dust?
     if (s.braceLeft > 0) { s.braceLeft = Math.max(0, s.braceLeft - dt); if (s.braceLeft <= 0) s.stats.braced = false }
     if (s.fire !== undefined) s.fire = Math.max(0, s.fire - dt)
   }
-  landShots(f, f.flying.filter((s) => s.landsAt <= f.t + 1e-9), ev)
+  landShots(f, f.flying.filter((s) => s.landsAt <= f.t + 1e-9), ev, o)
+  if (o.dev?.attack) for (const s of f.ships) if (s.who === 'player') s.fire = undefined // (Q790: the player's ship does not burn or sink)
   for (const s of f.ships) if (s.status === 'in' && s.fire !== undefined && s.fire <= 0) leave(f, s, 'sunk', ev)
   endCheck(f, ev)
   if (!f.over && !o.frozen) {
@@ -357,12 +364,13 @@ export function stepFight(f: Fight, dt: number, poses: Poses, o: Frame & { dust?
 }
 
 /** Lands `shots` (balls in `f.flying`) in order of landing: out of the air, the damage applied, a hull at 0 catches fire. */
-function landShots(f: Fight, shots: Shot[], ev: FightEvent[]): void {
+function landShots(f: Fight, shots: Shot[], ev: FightEvent[], fr: Frame = {}): void {
   const landed = [...shots].sort((a, b) => a.landsAt - b.landsAt)
   if (landed.length) f.flying = f.flying.filter((s) => !landed.includes(s))
   for (const shot of landed) {
     const t = shipOf(f, shot.to)
     if (!t) continue
+    if (fr.dev?.attack && t.who === 'player') continue // (Q790: a ball already in the air when the toggle went on does nothing to the player's ship)
     const before = partPoints(t.stats, shot.part), morale = t.stats.morale
     const fire = applyShot(t.stats, shot, t.who === 'player' ? PLAYER_CREW_FLOOR : 0) // (Q608: the captain stays aboard)
     ev.push({ kind: 'landed', shot, before, after: partPoints(t.stats, shot.part), moraleLost: morale - t.stats.morale })
@@ -371,10 +379,10 @@ function landShots(f: Fight, shots: Shot[], ev: FightEvent[]): void {
 }
 
 /** Q586: lands every ball of `from` still in flight NOW, without moving fight time (the dice were rolled when fired): the same damage and fire as at their landing; nothing counts down, nobody moves, the other ships' balls stay in the air. Then the end check. */
-export function landNow(f: Fight, from: ShipId): FightEvent[] {
+export function landNow(f: Fight, from: ShipId, fr: Frame = {}): FightEvent[] {
   const ev: FightEvent[] = []
   if (f.over) return ev
-  landShots(f, f.flying.filter((s) => s.from === from), ev)
+  landShots(f, f.flying.filter((s) => s.from === from), ev, fr)
   endCheck(f, ev)
   return ev
 }

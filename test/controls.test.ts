@@ -85,6 +85,17 @@ describe('control modes', () => {
     expect(decide(frame({ map: true, held: ['debug'], pressed: ['peace'] })).togglePirates).toBe(false)
     expect(decide(frame({ paused: true, pressed: ['peace'] })).togglePirates).toBe(false)
   })
+  it('Q790 debug (L1 / `): L2 / K toggles the attack mode (an edge); it does nothing without L1, on the map, paused or on a screen with its own controls', () => {
+    expect(decide(frame({ held: ['debug'], pressed: ['attack'] }))).toMatchObject({ mode: 'debug', toggleAttack: true })
+    expect(decide(frame({ held: ['debug'] })).toggleAttack).toBe(false)
+    expect(decide(frame({ pressed: ['attack'] })).toggleAttack).toBe(false)
+    expect(decide(frame({ map: true, held: ['debug'], pressed: ['attack'] })).toggleAttack).toBe(false)
+    expect(decide(frame({ paused: true, held: ['debug'], pressed: ['attack'] })).toggleAttack).toBe(false)
+    expect(decide(frame({ battle: 'aim', held: ['debug'], pressed: ['attack'] })).toggleAttack).toBe(false)
+    expect(PHYSICAL.pressed.attack).toEqual({ pad: 'l2', keys: ['KeyK'] })
+    expect(PHYSICAL.held.debug).toEqual({ pad: 'l1', keys: ['Backquote'] })
+    expect(decide(frame({ held: ['debug'], pressed: ['attack'], brake: 1 })).brake).toBe(1) // (L2 is also the brake: the press brakes while held, nothing else)
+  })
   it('map: Circle / Backspace / M / touchpad close it; play and debug buttons are inert; Options still pauses', () => {
     expect(decide(frame({ map: true, pressed: ['mapClose'] }))).toMatchObject({ mode: 'map', closeMap: true })
     expect(decide(frame({ map: true, pressed: ['map'] })).closeMap).toBe(true)

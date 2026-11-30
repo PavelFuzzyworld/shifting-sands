@@ -204,6 +204,7 @@ import { fillSkiffs, moorAtMarina, newSkiffs, skiffColliders, skiffPlacements, s
 import type { Vessel } from './sim/vesselLights.ts'
 import { makeShipFx, type ShipFx, type ShipFxState } from './render/shipFx.ts'
 import { makeSandTrailsView, type SandTrailsView } from './render/sandTrails.ts'
+import { devModesLabel } from './sim/devModes.ts'
 import { freezeToast, newFreeze, toggleFreeze, worldDt } from './sim/timeFreeze.ts'
 import { afkPiratesCalm, afkShouldPause, idleFor, newAfk, noteActive, padsActive } from './sim/afk.ts'
 import { advanceTrails, erodeTrails, newTrails, paintAnimalTrails, paintTrails, resetTrails, trailAt, trailErosion, trailSpotOk, type TrailAnimal } from './sim/sandTrails.ts'
@@ -324,7 +325,7 @@ const advanceSand = (dt: number): void => { if (dt > 0) setSandTime(sandTime() +
 /** Debug mode (L1 / ` held) exists only in local runs (the dev server); the published sites have none (Pavel, 2026-11-18, 0.2.1). */
 const DEBUG_OK = import.meta.env.DEV
 /** Q586 seam: the developer overrides now (src/sim/devOverrides.ts). Q593 fills this in (e.g. DEBUG_OK && l1Raw for Q592's "hold L1"); until then nothing is overridden, in every build. */
-const devNow = (): DevOverrides => NO_DEV
+const devNow = (): DevOverrides => DEBUG_OK && debugAttack ? { ...NO_DEV, attack: true } : NO_DEV // (Q790: the debug attack toggle; a published build never has it)
 /** Q385: `?shot` (store screenshots, tools/store-shots.mjs from marketing/shots.json): no test-scene description line and no toasts. */
 const SHOT = PARAMS.has('shot')
 /** `?shot=clean`: nothing at all over the 3D world (the store capsules' backgrounds). */
@@ -1256,6 +1257,9 @@ let sightedToast = ''
 /** Q441: the last moment of any input (src/sim/afk.ts), and the debug switch "pirates leave you alone" (L1 + Options / ` + O; Q508: kept across reloads and scene changes, PEACE_KEY below). */
 const afk = newAfk(performance.now() / 1000)
 /** Q508 (Pavel, 2026-11-20: "if i set 'pirates don't bug me', please have that propagate despite reloads or scene changes"): kept in localStorage (a dev setting, never in the published game's saves; Reset everything leaves it). */
+const ATTACK_KEY = 'shifting-sands:dev:attack'
+/** Q790 (Pavel 2026-11-29): the debug attack toggle (L1 + L2 / ` + K, local runs only; kept across reloads like the pirate peace): the player's ship is indestructible (fight shots at it miss, no fire, no storm / Fury / rift-swallow hull loss) and every player shot hits. Read through `devNow`. */
+let debugAttack = ((): boolean => { try { return import.meta.env.DEV && localStorage.getItem(ATTACK_KEY) === '1' } catch { return false } })()
 const PEACE_KEY = 'shifting-sands:dev:piratePeace'
 let piratePeace = ((): boolean => { try { return import.meta.env.DEV && localStorage.getItem(PEACE_KEY) === '1' } catch { return false } })()
 for (const ev of ['keydown', 'pointerdown', 'pointermove', 'wheel', 'touchstart'] as const) window.addEventListener(ev, () => noteActive(afk, performance.now() / 1000), { passive: true, capture: true })
@@ -1799,7 +1803,7 @@ function stepFuryLightning(dt: number, live: boolean): void {
     bolts.push({ x: b.x, z: b.z, y: heightAt(SEED, b.x, b.z), age: 0, id: b.id })
     if (d < TUNING.fury.seen) { flashK = Math.max(flashK, 1 - d / TUNING.fury.seen); flashT = TUNING.fury.flash }
   }
-  if (ev.hit) { if (hasHull(playerVessel)) playerHull = stormHull(playerHull, TUNING.fury.strikeHit); rumblePulse(1, 1, 300); saveRunNow() }
+  if (ev.hit) { if (hasHull(playerVessel) && !devNow().attack) playerHull = stormHull(playerHull, TUNING.fury.strikeHit); rumblePulse(1, 1, 300); saveRunNow() }
 }
 /** Q558 S5: how hard a Fury shakes a vessel at (x, z), 0..1: its strength there (the NPC ships' extra roll and heave, src/render/traffic.ts; visual only, nothing is damaged). */
 let furyShaking: Storm | undefined
@@ -1833,7 +1837,7 @@ function carryDropCheck(x0: number, z0: number): (x: number, z: number) => boole
 function beginCarry(f: Storm): void {
   carry = startCarry(sim.x, sim.z, f.dx, f.dz, lightningRand(lightning), carryDropCheck(sim.x, sim.z))
   f.carried = true
-  if (hasHull(playerVessel)) playerHull = stormHull(playerHull, TUNING.fury.hullHit)
+  if (hasHull(playerVessel) && !devNow().attack) playerHull = stormHull(playerHull, TUNING.fury.hullHit)
   rumblePulse(0.6, 1, 500)
   if (persistent && world) { saveStorms(world.seed, storms); saveRunNow() }
 }
@@ -3272,7 +3276,7 @@ function doAimAction(action: FightAction): void {
   const r = doFightAction(F.f, action, fightPoses(F), { dev })
   if (!r.ok) { uiPlay('back'); return }
   uiPlay('select')
-  const all = action.kind === 'fire' ? [...r.events, ...landNow(F.f, 'you:0'), ...strikeNow(F.f)] : [...r.events, ...strikeNow(F.f)]
+  const all = action.kind === 'fire' ? [...r.events, ...landNow(F.f, 'you:0', { dev }), ...strikeNow(F.f)] : [...r.events, ...strikeNow(F.f)]
   const A = F.aim!, poses = fightPoses(F), kind = action.kind === 'fire' ? 'cannons' : action.kind
   const show = newShow(kind, all, F.f, 'you:0', showSide(cam.yaw, poses['you:0']!, poses[pirateShipId(F.pirate)]!), before)
   const cued = new Set(show.cues.map((c) => c.e))
@@ -3370,7 +3374,7 @@ function startSwallow(hit: { x: number; z: number; nx: number; nz: number }): vo
   const vs = world.villages.map((w, vi) => ({ vi, x: w.village.cx, z: w.village.cz, docks: w.village.docks.length, found: SCENE !== undefined || UTOPIA || discovery.found.includes(vi) }))
   let vi: number | undefined, f: ReturnType<typeof arrivalFrame>
   for (const c of wakeCandidates(hit.x, hit.z, vs)) { const fr = arrivalFrame(c); if (fr) { vi = c; f = fr; break } }
-  const sw = swallowHull(playerHull, hasHull(playerVessel))
+  const sw = swallowHull(playerHull, hasHull(playerVessel) && !devNow().attack) // (Q790: with the debug attack toggle on, the swallow leaves the hull alone)
   playerHull = sw.hull
   fall = startFall({ x: sim.x, z: sim.z }, hit, heightAt(SEED, sim.x, sim.z) - sinkNow()) // (from the ship's centre, not the hull's edge: no pop at the start; the contact only gives the way in and the lip's pose)
   outScene = { s: newOutScene(swallowBeats(vi === undefined ? undefined : world.villages[vi]!.name, sw.hurt), 1), swallow: { vi, slot: f?.slot ?? -1, frame: f, pose: f ? { x: f.moor.x, z: f.moor.z, heading: f.moor.heading } : lipPose(hit, playerHullOf(sim).radius) } }
@@ -3574,7 +3578,7 @@ function stepFightLive(wdt: number): void {
   const f = F.f, poses = fightPoses(F)
   let ev: FightEvent[] = pendingEvents
   pendingEvents = []
-  if (F.on && wdt > 0 && !F.resolving) { const made = stepFight(f, wdt, poses, { dust: localDust() }); reportFightEvents(f, made); ev = [...ev, ...made] }
+  if (F.on && wdt > 0 && !F.resolving) { const made = stepFight(f, wdt, poses, { dust: localDust(), dev: devNow() }); reportFightEvents(f, made); ev = [...ev, ...made] }
   battleView!.setPoses(shipPoseNow(), piratePoseNow(F.pirate))
   battleView!.update(f, 1 / 60, ev, undefined)
   let save = F.on && saveDue(f)
@@ -5473,7 +5477,7 @@ async function gameInit(): Promise<void> {
     /** Q497, for screenshots: changes a ship's numbers in the running fight (e.g. the pirate's hull or morale) so an ending can be reached quickly. */
     fightTweak: (id: string, f: Partial<{ hull: number; morale: number; crew: number; fire: number | undefined }>) => { const s = fight && shipOf(fight.f, id); if (!s) return false; const { fire, ...rest } = f; Object.assign(s.stats, rest); if ('fire' in f) s.fire = fire; return true },
     /** Q497, for screenshots: runs `seconds` of fight time at once with the ships where they lie (the panel may stay open: the world is frozen but the rules and the picture run). */
-    fightAdvance: (seconds: number) => { const F = fight; if (!F || !battleView) return false; for (let i = 0; i < seconds * 60 && !F.f.over; i++) { const ev = stepFight(F.f, 1 / 60, fightPoses(F), { dust: localDust() }); reportFightEvents(F.f, ev); battleView.update(F.f, 1 / 60, [...pendingEvents, ...ev], F.aim?.mode === 'aim' ? F.aim.ui.target.part : undefined); pendingEvents = [] } if (F.f.over && !F.aim && !F.show) fightOver(); return true },
+    fightAdvance: (seconds: number) => { const F = fight; if (!F || !battleView) return false; for (let i = 0; i < seconds * 60 && !F.f.over; i++) { const ev = stepFight(F.f, 1 / 60, fightPoses(F), { dust: localDust(), dev: devNow() }); reportFightEvents(F.f, ev); battleView.update(F.f, 1 / 60, [...pendingEvents, ...ev], F.aim?.mode === 'aim' ? F.aim.ui.target.part : undefined); pendingEvents = [] } if (F.f.over && !F.aim && !F.show) fightOver(); return true },
     /** Q585 / Q586: finishes an action's show at once (the tools that do not need it): the rules are already final, so only the picture is skipped; the panel / the outcome comes back. */
     endShowNow: () => { const F = fight, S = F?.show; if (!F || !S || !battleView) return false; endShow(F, S); return true }, // (Q586: the rules are already final; only the picture is skipped)
     sightCheck: (x: number, z: number) => ({ canSee: canSeeAt(x, z) }),
@@ -6178,6 +6182,7 @@ function gameUpdateBody(): void {
   const act = decide(frame)
   claudeMode = act.mode
   if (act.mode === 'title') stepTitleMenu(act)
+  if (act.toggleAttack) { debugAttack = !debugAttack; try { if (debugAttack) localStorage.setItem(ATTACK_KEY, '1'); else localStorage.removeItem(ATTACK_KEY) } catch { /* blocked storage: this session only */ } notify(debugAttack ? 'Attack mode on: your ship cannot be hurt, every shot hits (debug)' : 'Attack mode off: normal fights (debug)', 2) } // L1 + L2 / ` + K (Q790)
   if (act.togglePirates) { piratePeace = !piratePeace; try { if (piratePeace) localStorage.setItem(PEACE_KEY, '1'); else localStorage.removeItem(PEACE_KEY) } catch { /* blocked storage: this session only */ } notify(piratePeace ? 'Pirates leave you alone (debug)' : 'Pirates hunt again (debug)', 2) } // L1 + Options / ` + O (Q441)
   debugHold = act.mode === 'debug' && l1T > TUNING.input.l1Tap
   showControlsDebug = debugHold || forceDebugView // (only once it is a HOLD: a tap is the overlay toggle and must not flash the debug view)
@@ -6845,6 +6850,13 @@ function drawClock(): void {
   if (freeze.frozen) drawTextScreen('TIME FROZEN', vec2(ex, e.y + 0.25 * e.h), fitSize(11, e.w, L.size.extra * 1.4, 9), new Color(0.45, 0.85, 1), 3, BLACK, align) // debug time freeze (Cross / B + L1): stays up until toggled
 }
 
+/** Q791: the debug modes that are on (pirates ignore you, attack, maps revealed, time frozen, utopia) as one small line bottom left, always (local runs only); nothing drawn when none is on. */
+function drawDevModes(): void {
+  const text = devModesLabel({ piratePeace, attack: debugAttack, mapReveal, frozen: freeze.frozen, utopia: UTOPIA })
+  if (!text) return
+  drawTextScreen(text, vec2(12, mainCanvasSize.y - 60), 15, new Color(1, 0.8, 0.3, 0.9), 3, BLACK, 'left')
+}
+
 /** Q239: the race timer ('0:24.6 · Mark 3 of 6', 'Start' while armed): the HUD layout's `race` rect, centred, gold-white on a dark backing (nothing in the centre of the screen: the top band). */
 function drawRaceTimer(): void {
   const text = raceHudNow()
@@ -7109,6 +7121,7 @@ function gameRenderPostBody(): void {
   if (TUNING.ship.windEnabled && !pause.map && !cine) drawWindCompass(110, H - 120)
   const touchPaused = touchWidgets() && pause.paused // the touch pause menu fills the screen: no clock or speed over its rows
   if (!pause.map && !touchPaused && !cine && !fight?.aim && !glass.on && !(docked && touchWidgets())) { drawSpeed(); drawClock() }
+  if (DEBUG_OK && !claudeShotWanted()) drawDevModes() // Q791: the debug modes that are on, local runs only
   if (!pause.paused && !pause.map && !cine && !fight?.aim && !glass.on && !questsUp && !docked && !talk && !anyMenu()) { drawRaceTimer(); drawRaceSplit() } // (Pavel's play-test 2026-11-26: the race line and arrow showed over the pause menu: only over the open world, like the waypoint hint)
   if (settings.compass && !fight && !pause.paused && !pause.map && !cine && !glass.on && !questsUp && !docked && !talk && !anyMenu() && cam) { // Q717: the compass strip (not in a fight, nor over a menu / the spyglass / a scene: the race line's conditions)
     const strip = hudNow().compass
