@@ -234,10 +234,10 @@ import { buildRaceGates, type RaceGates } from './render/raceGates.ts'
 import { buildWreckView, type WreckView } from './render/wrecks.ts'
 import { buildEdithView, type EdithView } from './render/edith.ts'
 import { edithShown, edithSite, nextPeak, swellPeriod, firstPeak, type EdithSite } from './sim/edith.ts'
-import { inRegion, isLineBand } from './sim/pirateLine.ts'
+import { inRegion, isLineBand, nearestOnLine } from './sim/pirateLine.ts'
 import { WRECK_R, wreckLie, lineOfSight, canSee, battleSeedOf, beginEngage, endEngage, pirateColliders, pirateMarks, pirateHull, salvageWreck, stripHulk, repairedHull, spawnPirates, syncLargeBand, stepPirates, updateSight, inSight, wreckNear, type Pirate, type PirateCtx, type Pirates } from './sim/pirates.ts'
 import { stormEta, type StormView } from './sim/stormShelter.ts'
-import { newStorms, sceneStorms, stormsInSight, withRegion, spawnStormComing, spawnStormOnTop, stepStorms, stormMarks, stormArrival, stormGale, zoneGale, stormStrengthAt, stormToWarn, stormWallPuffs, newStormHide, prepareStormHide, hiddenByStorm, stormHideActive, dropStormHidden, newStormHideClock, stormHideDue, stormHideDone, stormHideReset, furyCoreAt, stormStrengthOf, type Gale, type Puff, type Storm, type Storms } from './sim/storms.ts'
+import { newStorms, sceneStorms, stormsInSight, withRegion, liftRegion, spawnStormComing, spawnStormOnTop, stepStorms, stormMarks, stormArrival, stormGale, zoneGale, stormStrengthAt, stormToWarn, stormWallPuffs, newStormHide, prepareStormHide, hiddenByStorm, stormHideActive, dropStormHidden, newStormHideClock, stormHideDue, stormHideDone, stormHideReset, furyCoreAt, stormStrengthOf, type Gale, type Puff, type Storm, type Storms } from './sim/storms.ts'
 import { TIER_ORDER, type StormTier } from './sim/stormTiers.ts'
 import { drawLightning, setLightning, BOLT_LIFE, type BoltShape, type RingShape } from './render/lightning.ts'
 import { stormText } from './content/storms.ts'
@@ -990,7 +990,7 @@ function setVillage(sc: Scene | undefined, buildSets = true): void {
   charStates = persistent && world ? loadCharacters(world.seed) : new Map() // (Q660; Q769: read BEFORE the props are laid out: the builder's stage 3 = the lighthouse is repaired, a scene or Utopia starts with none, nothing leaks from the last world)
   if (sc?.builder?.stage !== undefined) charStates = withBuilderStage(charStates, sc.builder.stage) // (Q769: a scene starts the builder's job at its stage, in memory)
   repairPile = persistent && world ? loadRepairPile(world.seed) : sc?.builder?.pile ?? 0
-  if (world) setLighthouseRepairs(world.seed, repairedLighthouseIds())
+  if (world) setLighthouseRepairs(world.seed, repairedLighthouseIds(), litLighthouseIds())
   villageLogoList = world ? villageLogos(world.seed, world.villages.length) : []
   playerLogo = fixPlayerLogo((persistent && world ? loadPlayerLogo(world.seed) : undefined) ?? defaultPlayerLogo(world?.seed ?? BASE_SEED, villageLogoList), villageLogoList) // Q366: a saved logo that now clashes with a village's is moved to an allowed one
   playerLogoView?.set(playerLogo)
@@ -1038,7 +1038,8 @@ function setVillage(sc: Scene | undefined, buildSets = true): void {
   pirates = !piratesOn || !world ? { ships: [], warned: [], tick: 0 } : sc ? scenePirates(sc, world.routes) : (persistent ? loadPirates(world.seed, world.routes, TUNING.world.size / 2, world.seed) : undefined) ?? spawnPirates(world.seed, world.routes) // free sailing carries on from the save; Utopia and the scenes keep theirs in memory only
   stormsOn = !!world && TUNING.storms.enabled && (sc ? !!sc.storm : true)
   storms = !world ? newStorms(0) : sc ? newStorms(world.seed) : (persistent ? loadStorms(world.seed) : undefined) ?? newStorms(world.seed) // free sailing carries on from the save; Utopia and scenes start fresh and are never saved
-  if (world && stormsOn && !sc) withRegion(storms, world.seed) // Q518: the perpetual storm over the pirate line's cut-off region (free sailing and Utopia; a scene asks for it with storm.at 'region')
+  liftWant = false
+  if (world && stormsOn && !sc && !allLitNow()) withRegion(storms, world.seed) // Q768: not once both lighthouses are lit (the storm has lifted for good). Q518: the perpetual storm over the pirate line's cut-off region (free sailing and Utopia; a scene asks for it with storm.at 'region')
   stormsPending = sc?.storm?.at; stormsPendingTier = sc?.storm?.tier ?? 'dust'; stormHere = 0; stormNear = 0; setStormLight(0); stormWarnT = 0
   lightning = newLightning(); carry = undefined; dropFall(); bolts.length = 0; ringViews.length = 0; flashK = 0 // (Q558 S5)
   findsOn = !!world && TUNING.finds.enabled && (sc ? !!sc.finds : true)
@@ -1108,14 +1109,23 @@ function setVillage(sc: Scene | undefined, buildSets = true): void {
 }
 /** Q769: which lighthouses are repaired: the broken one(s) once the builder is at stage 3 (src/sim/characters.ts BuilderStage, in the characters save), or in the perfect world. `__spike.setLighthouseRepaired` sets the stage in memory (never saved by itself). */
 const repairedLighthouseIds = (): number[] => ((builderStage(charStates) === 3 || (!SCENE && (UTOPIA || dockProg.perfect))) && world ? getLighthouses(world.seed).filter((l) => l.broken).map((l) => l.id) : []) // (item 6: the perfect world, Utopia and the debug view, shows the tower whole and lit; a scene shows its own state)
+/** Q768 S0: which WHOLE lighthouses are lit (a broken one is lit by being rebuilt, above): every one in the perfect world; otherwise none yet (the Night Watch's fix, Q770, will add it). */
+const litLighthouseIds = (): number[] => ((nightWatchLit || !SCENE && (UTOPIA || dockProg.perfect)) && world ? getLighthouses(world.seed).filter((l) => !l.broken).map((l) => l.id) : [])
+/** Q768 S1: the whole lighthouse lit by the dev hook `__spike.setNightWatchLit` (in memory only, never saved; Q770's operator will light it for real). */
+let nightWatchLit = false
+/** Q768 (Pavel 2026-11-28: "once both lighthouses are on, the permanent dust storm stops"; 2026-11-29: no gate, "the storm can be dissipated at any moment"): every lighthouse of the world is lit. */
+const allLitNow = (): boolean => { const list = world ? getLighthouses(world.seed) : []; return list.length > 0 && list.every((l) => l.lit) }
+/** Q768: the storm-lift scene is waiting for a quiet moment (set when the last lighthouse lights while the region storm is still up; `updateSights` starts it). */
+let liftWant = false
 /** Q769: applies the repair state NOW: the registry, then the prop tiles holding the towers' pieces (dropped with their render sets, their colliders gone) are laid out again at once with the new state. */
 function applyRepairNow(): void {
   if (!world) return
-  const was = getLighthouses(world.seed).map((l) => l.repaired)
-  if (!setLighthouseRepairs(world.seed, repairedLighthouseIds())) return
+  const was = getLighthouses(world.seed).map((l) => `${l.repaired}${l.lit}`)
+  if (!setLighthouseRepairs(world.seed, repairedLighthouseIds(), litLighthouseIds())) return
+  if (storms.region && allLitNow()) liftWant = true // (Q768: the last one lit: the storm lifts in its own scene, after the rebuild scene)
   const list = getLighthouses(world.seed)
   if (propStream) {
-    const keys = [...new Set(list.flatMap((l, i) => (l.repaired !== was[i] ? lighthouseTileKeys(l) : [])))]
+    const keys = [...new Set(list.flatMap((l, i) => (`${l.repaired}${l.lit}` !== was[i] ? lighthouseTileKeys(l) : [])))]
     for (const t of dropTiles(propStream, keys)) dropTileSets(t.key)
     updatePropSets(Infinity)
   }
@@ -1301,7 +1311,7 @@ function updatePirates(dt: number): void {
     addEvent(e)
     const text = eventLine(e, world.villages.map((v) => v.name))
     if (!SCENE && !UTOPIA && TUNING.arrival.tour && !storyFlags.pirate && !introPending) { // (Q536: the very first pirate ever seen gets its scene and title instead of the toast: the scene says it. The toast of every pirate of the band is held back while the scene is wanted or on; if the scene is dropped (a fight, a timeout) the toast is shown then, so the sighting is never silently lost)
-      if (!sightWant && !sight) sightWant = { kind: 'pirate', id: q.id, age: 0, toast: text }
+      if (!sightWant && (!sight || sight.kind === 'storm')) sightWant = { kind: 'pirate', id: q.id, age: 0, toast: text } // (review Q768: line ships come out of the lifting storm: the first one's scene waits for the lift scene's end, its toast held)
       if (sightWant?.kind === 'pirate' || sight?.kind === 'pirate') continue
     }
     notify(sightedToast = text, 4)
@@ -2543,6 +2553,7 @@ function tradeStartsPoll(): void {
 }
 /** Where the thing a sight scene follows is now (and which way it heads), or undefined when it is gone (a pirate that left or was beaten). */
 function sightTarget(k: SightKind, id: number): { x: number; z: number; h: number } | undefined {
+  if (k === 'storm') { const r = storms.region; if (!r) return undefined; const n = nearestOnLine(r, sim.x, sim.z); return { x: n.x, z: n.z, h: 0 } } // (Q768: the point of the pirate line nearest the ship; once lifted, where it was)
   if (k === 'train') { const t = trainsState?.trains[id]; return t ? { x: t.x, z: t.z, h: t.h } : undefined }
   const q = pirates.ships.find((p) => p.id === id)
   return q && q.state !== 'beaten' ? { x: q.x, z: q.z, h: q.heading } : undefined
@@ -2550,7 +2561,8 @@ function sightTarget(k: SightKind, id: number): { x: number; z: number; h: numbe
 function startSight(kind: SightKind, id: number, mark = true): boolean {
   const tg = sightTarget(kind, id)
   if (!tg || !world) return false
-  if (mark) { const n = firstSeen(storyFlags, kind, id); if (n) { storyFlags = n; saveStoryNow() } }
+  if (kind === 'storm') { liftWant = false; beginIntro(); sight = { ...newSightScene(kind, id, tg.x, tg.z, playerView()), title: sightTitle('storm'), gone: { x: tg.x, z: tg.z } }; return true } // (Q768: no flag; the region fades over the scene, stepSight_)
+  if (mark) { const n = firstSeen(storyFlags, kind as 'pirate' | 'train', id); if (n) { storyFlags = n; saveStoryNow() } }
   if (kind === 'train') unlockAlmanac('trains') // (Q547: its scene says it: no notice)
   if (kind === 'pirate' && sightedToast) msgs = { ...msgs, list: msgs.list.filter((m) => m.text !== sightedToast) } // (the scene's title says it: no "Pirate sighted" in the top bar)
   const from = playerView()
@@ -2565,12 +2577,15 @@ function stepSight_(skip: boolean): void {
   const tg = sightTarget(sc.kind, sc.id)
   if (!tg && !sc.gone) sc.gone = { x: cam.pivot.x, z: cam.pivot.z } // (gone: the flight back starts from the place it was)
   const at = tg ?? sc.gone!
-  if (stepShowCam(sc.show, at.x, at.z, skip || (!tg && introPhase(sc.show) !== 'out'))) { sight = undefined; restoreAfterScene() }
+  if (sc.kind === 'storm') { const ph = introPhase(sc.show), sh = sc.show; storms.regionFade = ph === 'out' ? 0 : 1 - Math.max(0, Math.min(1, (sh.t - sh.hold - sh.fly) / sh.circle)) } // (Q768: the wall thins away while the camera circles; a Skip takes it at once)
+  if (stepShowCam(sc.show, at.x, at.z, skip || (!tg && introPhase(sc.show) !== 'out'))) { sight = undefined; restoreAfterScene(); if (sc.kind === 'storm') liftRegion(storms) }
 }
 /** Each tick: looks for a first sighting (a train in sight: every 15th tick, one at a time) and starts a wanted scene as soon as nothing else is up. */
 function updateSights(): void {
-  if (SCENE || UTOPIA || !TUNING.arrival.tour || !world || introPending) return
+  if (liftWant && !storms.region) liftWant = false
+  if (!world || introPending || (SCENE || UTOPIA || !TUNING.arrival.tour) && !liftWant) return
   const free = !glass.on && !sight && !tour && !anyCine() && !anyMenu() && dock.phase === 'idle' && trainDock.phase === 'idle' && !pause.paused && !pause.map && !questsOpen && !titleUp && !fight && !blackout && !outScene && !boarding && !landing && !talk && !tourWant
+  if (liftWant) { if (free) startSight('storm', 0, false); return } // (Q768: before any sighting, and nothing else of this function runs for it in a scene or Utopia; it waits for nothing else to be up, e.g. the rebuild scene)
   if (sightWant && (fight || sightWant.age > SIGHT_WANT_MAX || !sightTarget(sightWant.kind, sightWant.id) || (sightWant.kind === 'pirate' && storyFlags.pirate))) { // (a fight introduces the pirate itself; a want that waited too long or whose target left is dropped: the pirate's held-back toast is shown now, the flag stays unset)
     if (sightWant.toast && !storyFlags.pirate) notify(sightedToast = sightWant.toast, 4)
     sightWant = undefined
@@ -2734,6 +2749,7 @@ function startRepair(): void {
   charStates = withBuilderStage(charStates, r.stage); saveCharsNow()
   repairPile = 0; saveRepairPileNow()
   withdrawRuinsPhotos()
+  if (waypoint?.quest?.startsWith('builder:')) setWaypointNow(null) // (review: the rebuild may start up to 40 m off, outside the 30 m that clears a waypoint: the job's waypoint goes now, silently, so no toast follows the scene)
   addEvent({ kind: 'lhRebuilt', v: b.vi })
   applyRepairNow()
   repairLh = l
@@ -3460,7 +3476,7 @@ function startLoss(fine = 0): void {
   const places = every.some((vi) => vi !== wakeVi) ? every.filter((vi) => vi !== wakeVi) : every // (nobody is "picked up" to the very dock the player wakes at, who would just be aboard again: unless it is the only village there is)
   const res = scatterPeople(w?.seed ?? SEED, scatter.fights, { x: sim.x, z: sim.z, travellers: rescued.map((id) => ({ id, home: strandedList[id]?.home ?? 0 })), places }, campList.filter((c) => !rescuedSet.has(c.id)))
   const vi = wakeVi
-  const li = { coins: fine, hadTimber: dockProg.timber > 0, hadGoods: goodsCount(cargo) > 0, village: w?.villages[vi]?.name ?? 'the village', pickedUp: res.pickedUp, lost: res.lost, at: res.at.map((v) => w?.villages[v]?.name ?? 'a village') }
+  const li = { coins: fine, hadTimber: dockProg.timber > 0, hadGoods: goodsCount(cargo) > 0, village: w?.villages[vi]?.name ?? 'the village', pickedUp: res.pickedUp, lost: res.lost, at: res.at.map((v) => w?.villages[v]?.name ?? 'a village'), ...(builderStage(charStates) === 2 && w ? { builder: { name: builderNameNow(), village: w.villages[builderOf(w)?.vi ?? 0]?.name ?? '' } } : {}) }
   outScene = { s: newOutScene(lossBeats(li), lossDarkBeats(li)), loss: res, ...(fine > 0 ? { fine } : {}) }
   blackout = { t: 0, done: false, loss: true }
   stopRumble()
@@ -5318,7 +5334,7 @@ function loadScene(next: Scene | undefined): void {
   closeQuests() // (Q346: a new world never reopens an old Quests menu, e.g. New game while it was open)
   endBattle() // (Q376: every way into another world ends the fight and lets the time run again)
   if (buildScene() || vig || tour || sight) cam.target = ship
-  sight = undefined; sightWant = undefined // (Q536)
+  sight = undefined; sightWant = undefined // (Q536; Q768: a storm-lift scene cut short leaves nothing: the next world decides its region from the lit towers)
   resetLookNow() // (Q630)
   tour = undefined; tourWant = undefined; tourCam = undefined; introBars = 0; freeze.scene = false // (Q375: no old village's tour in a new world; Q620: nor its frozen time)
   dockBuild = undefined // (Q347: nor carries on an old build scene)
@@ -5911,6 +5927,7 @@ async function gameInit(): Promise<void> {
     /** The lighthouses (Q268) of this scene's seed, for the screenshots: position, tower base height, lamp position and where the beam points now. */
     /** Q769 slice 1: sets the in-memory repaired state of the broken lighthouse(s) (the builder's save is slice 2): the lamp room and roof stand on the tower again (no tilt, no fallen colliders), and the ruins photo requests are withdrawn silently. */
     repair: () => ({ offer: repairOfferNow, interact: interactNow, pile: repairPile, aboard: dockProg.timber, stage: builderStage(charStates), scene: repairScene ? { t: repairScene.t, bars: repairScene.bars, knocked: repairScene.knocked } : undefined, spot: (() => { const l = fallenNow(); return l ? repairSpotNow(l) : undefined })(), cam: { yaw: cam.yaw, pitch: cam.pitch, distance: cam.distance } }), // Q769 slice 3: the work spot's offer and the cinematic, for tests and screenshots
+    setNightWatchLit: (on: boolean) => { nightWatchLit = on; applyRepairNow(); return { lit: allLitNow(), want: liftWant, region: !!storms.region } }, // (Q768: lights the whole lighthouse in memory; with the other rebuilt, the storm lifts)
     setLighthouseRepaired: (on: boolean) => { charStates = withBuilderStage(charStates, on ? 3 : 0); applyRepairNow(); if (on) withdrawRuinsPhotos(); return builderStage(charStates) },
     lighthouses: () => lighthouseList.map((l) => ({ id: l.id, source: l.source, x: l.x, z: l.z, baseY: l.baseY, lamp: lampPos(l), angle: beamAngle(l, lighthouseSpin()), lit: l.lit, broken: l.broken, repaired: l.repaired })),
     /** Q238: the houseboat villages (marinas) of this scene's seed, for the screenshots and tests: place, size, the walkway's end, the mooring, the houseboats and the marks the maps show now. */
@@ -6471,7 +6488,7 @@ function gameUpdateBody(): void {
   audio.setMaster(audioMasterNow = masterGain(settings, pause.paused || questsOpen || titleUp, pause.map, document.hidden)) // (also while paused: the master ramps to 0)
   if (!soundToasted && feelT > 1 && (settings.soundOn || settings.musicOn) && audio.state() === 'locked' && devices.last === 'pad') { soundToasted = true; notify(toastText('soundStart'), 4) } // a pad press is no user gesture: say how to start it, once
   if (pause.paused || questsOpen || titleUp) { lookH.armed = false; lookH.t = 0; /* (Q630: the Circle that resumes must be let go before it counts) */ listsOff(); photoFlash = -1; if (fight?.aim) { const u = fight.aim.ui; holdOff(u); if (u.ask) holdOff(u.ask); if (u.out) holdOff(u.out) } /* (Q585 review: Cross pressed on Resume and kept down must not fill a fight row) */ updateShipLanternsNow(0); shipGuns?.update(shipPoseNow(), isShipTier(playerVessel) && !fight && !ownBoatHidden(), playerVessel); updateRaceGatesNow(); updateGardens(); updateCharacters(0); updateAnimals(); updateTrains(); haptics.update(); return } // (the characters keep animating while paused: the sword must keep following its hand) // the watchdog keeps running (a menu test pulse may be playing)
-  if (waypointReached(waypoint, sim.x, sim.z) && !waypoint?.quest?.startsWith('harold:edith|')) { setWaypointNow(null); notify(toastText('waypointReached'), 3) } // sailing within 30 m clears it (Q715: not Edith's: the player waits there for her, and her photo moves it on to Harold's village)
+  if (buildScene()) { /* (the rebuild / dock-build scene: the waypoint and quest checks wait until it ends, so no toast lands on it) */ } else if (waypointReached(waypoint, sim.x, sim.z) && !waypoint?.quest?.startsWith('harold:edith|')) { setWaypointNow(null); notify(toastText('waypointReached'), 3) } // sailing within 30 m clears it (Q715: not Edith's: the player waits there for her, and her photo moves it on to Harold's village)
   else if (waypoint?.quest && (questCheckT = (questCheckT + 1) % 30) === 0) checkQuestWaypoint(waypoint.quest) // Q353: a quest waypoint whose step is done moves on (Cut timber -> the village) or clears itself (checked twice a second)
   freeze.village = dock.phase === 'docked' && !!world // Q540: docked at a village (the village list, a conversation, the menu): the world clock, weather, traffic, pirates and storms hold still; not the docking / undocking cinematic
   villageExtra = freeze.village && !blackout?.sleep ? villageExtra + 1 / 60 : 0

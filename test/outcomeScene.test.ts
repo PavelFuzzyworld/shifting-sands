@@ -124,6 +124,11 @@ describe('the summary line', () => {
     const alone = { ...info, pickedUp: 0, lost: 0, at: [] }
     expect(lossBeats(alone).map((b) => b.text)).not.toContain(lossBeats(info)[2]!.text) // (Q608: alone aboard: no scattering line)
     expect(lossBeats(alone)).toHaveLength(4); expect(lossBeats(alone)[3]!.text).toBe(outcomeText('nobodyAboard'))
+    const otto = { name: 'Otto', village: 'Goldbar' }, home = outcomeText('builderHome', otto) // (Q769: the builder goes home after a loss: a last beat says so, over the world; alone aboard it replaces "You were alone aboard")
+    expect(home).toBe('Otto has gone home to Goldbar')
+    expect(lossBeats({ ...alone, builder: otto }).map((b) => b.text)).toEqual([...lossBeats(alone).slice(0, -1).map((b) => b.text), home])
+    expect(lossBeats({ ...info, builder: otto }).map((b) => b.text)).toEqual([...lossBeats(info).map((b) => b.text), home])
+    expect(lossDarkBeats({ ...info, builder: otto } as never)).toBe(lossDarkBeats(info))
     expect([lossDarkBeats(alone), lossDarkBeats(info)]).toEqual([2, LOSS_DARK_BEATS])
     expect(lossBeats(info)[2]!.text).toBe(outcomeText('lostScattered'))
     expect(lossBeats({ ...info, hadTimber: false })[1]!.text).toBe(outcomeText('lostScattered')); expect(lossBeats({ ...info, hadTimber: false, coins: 30 })[1]!.text).toBe(outcomeText('lostNoTimber')) // (Pavel 2026-11-28: an empty hold and no fine has no beat)

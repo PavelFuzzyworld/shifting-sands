@@ -1512,6 +1512,7 @@ export default {
     "lostSome": "{m} are lost in the desert",
     "lostNone": "Nobody is lost in the desert",
     "nobodyAboard": "You were alone aboard",
+    "builderHome": "{name} has gone home to {village}",
     "swallowed": "The abyss swallowed you",
     "swallowedSub": "and spat you back",
     "swallowWake": "You wake in {village}",
@@ -1855,7 +1856,9 @@ export default {
     "pirateHead": "You've just seen",
     "pirateName": "a pirate ship",
     "trainHead": "You've just discovered sand train",
-    "courseHead": "Your race:"
+    "courseHead": "Your race:",
+    "stormHead": "Both lighthouses are lit",
+    "stormName": "The storm is lifting"
   },
   "skills": {
     "skillNames": {

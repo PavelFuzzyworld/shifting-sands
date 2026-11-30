@@ -1,6 +1,6 @@
 # The words of the scene after a fight with pirates (the big captions over the screen), and of waking up after losing your ship or falling into a rift.
 # Each one is a short caption; a line ending in "Sub" is the smaller line under the caption before it.
-# Filled in by the game: {n} and {m} = numbers (lumber, coins or people), {village} = a village's name, {villages} = one or more village names,
+# Filled in by the game: {n} and {m} = numbers (lumber, coins or people), {village} = a village's name, {name} = a person's name, {villages} = one or more village names,
 # {coin} = the coin picture, {d} = how much the hull was patched, {a} → {b} = the hull's strength before and after,
 # {first} and {second} = two village names (villagesTwo, villagesMany: how {villages} is written).
 #
@@ -39,6 +39,7 @@ foundNone: "Nobody was picked up"
 lostSome: "{m} are lost in the desert"
 lostNone: "Nobody is lost in the desert"
 nobodyAboard: "You were alone aboard"
+builderHome: "*{name} has gone home to {village}*" # the lighthouse builder was aboard; he waits there to be taken aboard again
 swallowed: "The abyss swallowed you" # a ship that goes into a rift fast
 swallowedSub: "and spat you back"
 swallowWake: "You wake in {village}"

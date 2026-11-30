@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { decodeStorms, encodeStorms, newStorms, sceneStorms, withRegion, spawnStormComing, spawnStormOnTop, stepStorms, stormArrival, stormGrowth, stormInSight, stormMarks, stormRadius, stormStrengthAt, stormToWarn, stormWallPuffs, warnSeconds, type Puff, type Storm, type Storms } from '../src/sim/storms.ts'
+import { decodeStorms, encodeStorms, liftRegion, newStormHide, prepareStormHide, zoneGale, newStorms, regionK, sceneStorms, withRegion, spawnStormComing, spawnStormOnTop, stepStorms, stormArrival, stormGrowth, stormInSight, stormMarks, stormRadius, stormStrengthAt, stormToWarn, stormWallPuffs, warnSeconds, type Puff, type Storm, type Storms } from '../src/sim/storms.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 import { inRegion, linePointInto } from '../src/sim/pirateLine.ts'
 
@@ -278,6 +278,33 @@ describe('storms: the wall is FIXED in the world (Q736: the planes turned with t
     expect(a.length).toBeGreaterThan(0)
     const b = new Set(stormWallPuffs(st, camB[0], camB[1], 10, K.wallPuffs, []).map(key))
     expect(a.filter((k) => b.has(k)).length).toBeGreaterThan(a.length * 0.6)
+  })
+})
+
+describe('Q768: the perpetual storm lifts (both lighthouses lit)', () => {
+  it('regionFade scales its strength and its wall puffs; at 0 nothing is left; liftRegion removes it for good', () => {
+    const st = withRegion(newStorms(1), 1), r = st.region!
+    const mid: [number, number] = [0, 0], nxt: [number, number] = [0, 0]
+    linePointInto(r, r.length / 2, mid); linePointInto(r, r.length / 2 + 5, nxt)
+    let nx = -(nxt[1] - mid[1]), nz = nxt[0] - mid[0]; const l = Math.hypot(nx, nz); nx /= l; nz /= l
+    if (!inRegion(r, mid[0] + nx * 100, mid[1] + nz * 100)) { nx = -nx; nz = -nz }
+    const ix = mid[0] + nx * 100, iz = mid[1] + nz * 100, ox = mid[0] - nx * 200, oz = mid[1] - nz * 200 // (deep inside; outside, facing the wall)
+    expect(regionK(st)).toBe(1); expect(stormStrengthAt(st, ix, iz)).toBeCloseTo(1, 6)
+    const full = stormWallPuffs(st, ox, oz, 10, K.wallPuffs, []).map((p) => p.alpha)
+    st.regionFade = 0.25
+    expect(stormStrengthAt(st, ix, iz)).toBeCloseTo(0.25, 6)
+    const faded = stormWallPuffs(st, ox, oz, 10, K.wallPuffs, []).map((p) => p.alpha)
+    expect(faded.length).toBe(full.length); faded.forEach((a, i) => expect(a).toBeCloseTo(full[i]! * 0.25, 9))
+    st.regionFade = 0
+    expect(stormStrengthAt(st, ix, iz)).toBe(0); expect(stormWallPuffs(st, ox, oz, 10, K.wallPuffs, [])).toHaveLength(0)
+    st.regionFade = 0.4
+    expect(decodeStorms(encodeStorms(st))!.regionFade).toBeUndefined() // (not saved: a lifted world has no region at load)
+    const g = zoneGale(st, ix, iz, "sailboat", undefined, { s: 0, dx: 0, dz: 0 }); expect(g?.s ?? 0).toBeCloseTo(0.4, 6) // (the sailboat's zone wind fades with it)
+    const h = newStormHide(); prepareStormHide(h, st, ox, oz, ox, oz); expect(h.region).toBeUndefined() // (below half: nothing is hidden any more, and no map outline)
+    expect(stormMarks(st, ox, oz, 0).some((m) => m.sev === 2)).toBe(false)
+    st.regionFade = 0.6; prepareStormHide(h, st, ox, oz, ox, oz); expect(h.region).toBe(st.region)
+    liftRegion(st)
+    expect(st.region).toBeUndefined(); expect(regionK(st)).toBe(1); expect(stormStrengthAt(st, ix, iz)).toBe(0)
   })
 })
 

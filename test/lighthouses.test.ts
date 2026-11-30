@@ -345,6 +345,20 @@ describe('Q769: the repaired state of the broken lighthouse', () => {
       expect(setLighthouseRepairs(s, [])).toBe(true); expect(getLighthouses(s)[0]!.repaired).toBe(false)
     }
   })
+  it('Q768 S0: a WHOLE tower is lit by its own list (a change is reported once, its fire prop appears); a broken one is not lit by that list, only by being rebuilt', () => {
+    for (const s of SEEDS) {
+      const list = getLighthouses(s), whole = list.find((l) => !l.broken), broken = list.find((l) => l.broken)!
+      expect(list.every((l) => !l.lit)).toBe(true)
+      expect(setLighthouseRepairs(s, [], [broken.id])).toBe(false); expect(broken.lit).toBe(false)
+      if (!whole) continue
+      expect(setLighthouseRepairs(s, [], [whole.id])).toBe(true); expect(setLighthouseRepairs(s, [], [whole.id])).toBe(false)
+      expect(whole.lit).toBe(true); expect(whole.repaired).toBe(false); expect(broken.lit).toBe(false)
+      expect(lighthouseProps(whole).some((p) => p.model === LIGHTHOUSE_FIRE)).toBe(true)
+      resetLighthouseCache(); expect(getLighthouses(s).find((l) => l.id === whole.id)!.lit).toBe(true) // (a rebuild keeps it)
+      expect(setLighthouseRepairs(s, [broken.id], [whole.id])).toBe(true); expect(getLighthouses(s).every((l) => l.lit)).toBe(true)
+      expect(setLighthouseRepairs(s, [])).toBe(true); expect(getLighthouses(s).some((l) => l.lit)).toBe(false)
+    }
+  })
   it('another seed does not inherit the registry', () => {
     setLighthouseRepairs(1, [0]); expect(getLighthouses(2)[0]!.repaired).toBe(false)
     setLighthouseRepairs(2, []); expect(getLighthouses(1)[0]!.repaired).toBe(false)

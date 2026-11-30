@@ -53,6 +53,8 @@ export interface Storms {
   region?: Region
   /** Q558 S1: seconds of play time the perpetual storm has been simulated (not saved): its wall rolls with it, never with the clock. */
   regionAge?: number
+  /** Q768: the perpetual storm lifting (both lighthouses lit): 1 = full (absent), down to 0 over the lift scene; `liftRegion` then removes it. Not saved: a lifted world never gets its region back (main.ts skips `withRegion`). */
+  regionFade?: number
   /** Q558 S5: storms born so far, the play-time clock (s) and its value at the last Fury (-1 = none): the Fury spacing rule (src/sim/stormTiers.ts furyAllowed). Saved (v2); absent = 0 / 0 / -1. */
   born?: number
   clock?: number
@@ -61,6 +63,10 @@ export interface Storms {
 
 /** Gives `st` the perpetual storm of `seed`'s cut-off region (none for a seed without a line). Returns `st`. */
 export function withRegion(st: Storms, seed: number): Storms { st.region = cutOffRegion(seed); return st }
+/** Q768: how strong the perpetual storm is now, 0..1 (its lift fades it). */
+export const regionK = (st: Pick<Storms, 'regionFade'>): number => Math.max(0, Math.min(1, st.regionFade ?? 1))
+/** Q768: the perpetual storm is gone for good (the lift scene ended or was skipped). */
+export function liftRegion(st: Storms): void { st.region = undefined; st.regionFade = undefined; st.regionAge = undefined }
 
 const TAU = Math.PI * 2
 const smooth = (t: number): number => { const c = t <= 0 ? 0 : t >= 1 ? 1 : t; return c * c * (3 - 2 * c) }
@@ -118,7 +124,7 @@ function strengthOf(s: Storm, k: number, cx: number, cz: number, x: number, z: n
 
 /** The strongest storm's strength 0..1 at x, z (0 with no storms). */
 export function stormStrengthAt(st: Storms, x: number, z: number): number {
-  let m = st.region ? regionStormStrength(st.region, x, z) : 0
+  let m = st.region ? regionStormStrength(st.region, x, z) * regionK(st) : 0
   for (let i = 0; i < st.list.length; i++) {
     const s = st.list[i]!
     const v = strengthOf(s, growthAt(s, s.age), s.x, s.z, x, z)
@@ -146,7 +152,7 @@ export function stormGale(st: Storms, x: number, z: number, out: Gale = { s: 0, 
 /** Q750 (Pavel 2026-11-28: "Zone storm slows small boats"): inside the cut-off zone the perpetual region storm's wind acts on the SAILBOAT only (T1; the T2-T4 ships and the dinghy are untouched, as before), like a moving storm's core: top speed -35 % (15 -> 9.75 m/s, under the slowest line ship's 11) and the turn cut and wobble, with no drift (the region has no travel direction). It keeps the line unpassable for the one vessel that cannot fight it. `moving` = the moving storms' gale there (or none: the caller's exclusions); the result is the stronger of the two (its drift scaled to the moving storm's own share), or `moving` itself for any other vessel and outside the zone. Writes into `out`. */
 export function zoneGale(st: Storms, x: number, z: number, vessel: string, moving: Gale | undefined, out: Gale): Gale | undefined {
   if (vessel !== 'sailboat' || !st.region) return moving
-  const z0 = regionStormStrength(st.region, x, z)
+  const z0 = regionStormStrength(st.region, x, z) * regionK(st)
   if (z0 <= 0) return moving
   const m = moving ? moving.s : 0, dx = moving ? moving.dx : 0, dz = moving ? moving.dz : 0
   const k = m >= z0 ? 1 : m / z0
@@ -335,7 +341,7 @@ export function prepareStormHide(h: StormHide, st: Storms, camX: number, camZ: n
   }
   h.n = n
   const r = st.region
-  h.region = r && !inRegion(r, camX, camZ) && !inRegion(r, shipX, shipZ) ? r : undefined
+  h.region = r && regionK(st) > 0.5 && !inRegion(r, camX, camZ) && !inRegion(r, shipX, shipZ) ? r : undefined
   if (h.region) sig = (Math.imul(sig, 31) + 7919) | 0
   h.sig = sig
   return sig
@@ -424,7 +430,7 @@ export function stormMarks(st: Storms, px: number, pz: number, dust: number): re
     }
     markOut[used++] = m
   }
-  if (st.region && regionInSight(st.region, px, pz, dust)) { // Q518: the perpetual storm's outline is the region's: the line and the world's corner
+  if (st.region && regionK(st) > 0.5 && regionInSight(st.region, px, pz, dust)) { // Q518: the perpetual storm's outline is the region's: the line and the world's corner
     const poly = st.region.polygon
     let m = markPool[used]
     if (!m) { m = { x: 0, z: 0, dx: 0, dz: 0, pts: [], sev: 0 }; markPool[used] = m }
@@ -496,7 +502,7 @@ export function stormWallPuffs(st: Storms, camX: number, camZ: number, groundY: 
       }
     }
   }
-  if (st.region) used = regionPuffs(st.region, camX, camZ, groundY, count, out, used, st.regionAge ?? 0, view)
+  if (st.region && regionK(st) > 0) used = regionPuffs(st.region, camX, camZ, groundY, count, out, used, st.regionAge ?? 0, view, regionK(st))
   out.length = used
   return out
 }
@@ -509,7 +515,7 @@ function edgePoint(s: Storm, th: number, R: number, out: [number, number]): void
 
 /** Q518: the perpetual storm's wall seen from outside: up to `count` puffs (a normal storm's number: the same frame cost) in columns at FIXED places along the line (every 60 m, Q736), the ones on the stretch nearest the camera, fading
  *  in and out at the stretch's ends, each lying along the line, pushed `wallSize` / 3 m into the region, in the same rows and rolling with the region's own age counter (`Storms.regionAge`). */
-function regionPuffs(r: Region, camX: number, camZ: number, groundY: GroundY, count: number, out: Puff[], from: number, age: number, view?: WallView): number {
+function regionPuffs(r: Region, camX: number, camZ: number, groundY: GroundY, count: number, out: Puff[], from: number, age: number, view?: WallView, k = 1): number {
   const K = TUNING.storms, near = nearestOnLine(r, camX, camZ), rows = Math.max(1, Math.round(K.wallRows)), cols = Math.max(1, Math.floor(count / rows))
   if (inRegion(r, camX, camZ) || near.d > K.wallRange) return from
   const gap = 60, span = cols * gap, fade = 1 - near.d / K.wallRange, ends = gap * 1.5
@@ -534,7 +540,7 @@ function regionPuffs(r: Region, camX: number, camZ: number, groundY: GroundY, co
       p.x = lx + nx * inward * K.wallSize / 3; p.z = lz + nz * inward * K.wallSize / 3
       p.tx = tx; p.tz = tz; p.inward = inward
       p.y = gy + p.size * (0.05 + 0.34 * row)
-      p.alpha = K.wallAlpha * Math.min(1, fade * 2) * endFade
+      p.alpha = K.wallAlpha * Math.min(1, fade * 2) * endFade * k
       if (view) projectToShell(p, camX, view.camY, camZ, view.shell)
       used++
     }

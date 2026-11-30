@@ -1,4 +1,4 @@
-# The big white title of a first sighting (a village, a pirate ship, a train, a race course). The title has two lines: the small head over the big name.
+# The big white title of a first sighting (a village, a pirate ship, a train, a race course), and of the south-west storm lifting once both lighthouses are lit. The title has two lines: the small head over the big name.
 # The name is the village's name, the train's name, or the course's name (a pirate ship's is pirateName).
 #
 # Words between asterisks (*like this*) are Claude's placeholders: remove the asterisks when you rewrite them. The game never shows an asterisk.
@@ -11,3 +11,5 @@ pirateHead: "You've just seen"
 pirateName: "a pirate ship"
 trainHead: "You've just discovered sand train"
 courseHead: "Your race:"
+stormHead: "*Both lighthouses are lit*" # the storm-lift scene, the small line
+stormName: "*The storm is lifting*" # the storm-lift scene, the big line

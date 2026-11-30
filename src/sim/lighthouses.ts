@@ -145,8 +145,8 @@ function snapIsCurrent(a: Snap): boolean {
   return a.kitBury === TUNING.islands.kitBury && a.tile === TUNING.props.tile
 }
 /** Q769: the repaired lighthouses (ids) of one seed, applied to the cached list and to every rebuild of it. */
-let repairReg: { seed: number; ids: ReadonlySet<number> } | undefined
-const applyRepairs = (seed: number, list: Lighthouse[]): void => { for (const l of list) { l.repaired = l.broken && repairReg?.seed === seed && repairReg.ids.has(l.id); l.lit = l.repaired } } // (Pavel 2026-11-29: "let's just turn it on for now, there's no reason to not": a rebuilt tower is LIT (beam, fire, light pool); the other stays dark until Q768/Q770)
+let repairReg: { seed: number; ids: ReadonlySet<number>; lit: ReadonlySet<number> } | undefined
+const applyRepairs = (seed: number, list: Lighthouse[]): void => { for (const l of list) { const mine = repairReg?.seed === seed; l.repaired = l.broken && mine && repairReg!.ids.has(l.id); l.lit = l.repaired || (!l.broken && mine && repairReg!.lit.has(l.id)) } } // (Q768 S0: a whole tower is lit by its own list, `lit`: the Night Watch's fix, Q770; a broken one only by being rebuilt) // (Pavel 2026-11-29: "let's just turn it on for now, there's no reason to not": a rebuilt tower is LIT (beam, fire, light pool); the other stays dark until Q768/Q770)
 let tileCache: { list: Lighthouse[]; tiles: Map<string, IslandProp[]>; tile: number } | undefined
 /** The seed's lighthouses (built once; rebuilt when the islands, the outcrops or the tuning change). */
 export function getLighthouses(seed: number): readonly Lighthouse[] {
@@ -157,12 +157,12 @@ export function getLighthouses(seed: number): readonly Lighthouse[] {
 /** Forget the placement (after changing TUNING values it depends on). */
 export const resetLighthouseCache = (): void => { cache = undefined; tileCache = undefined; marksCache = undefined }
 /** Q769: sets which of the seed's lighthouses are repaired (ids of broken ones; others are ignored), replacing the registry (another seed's entry is dropped: pass `[]` on every world load so nothing leaks between worlds). Applies at once to the cached list and to every later rebuild, clears the tile cache; returns whether any lighthouse's `repaired` changed (the caller then drops the stale prop tiles, `lighthouseTileKeys`). */
-export function setLighthouseRepairs(seed: number, ids: readonly number[]): boolean {
-  repairReg = { seed, ids: new Set(ids) }
+export function setLighthouseRepairs(seed: number, ids: readonly number[], lit: readonly number[] = []): boolean {
+  repairReg = { seed, ids: new Set(ids), lit: new Set(lit) }
   if (!cache || cache.seed !== seed) return false // (no placement of this seed yet: its build applies the registry; a world load must not pay for a placement it may never use)
-  const list = getLighthouses(seed) as Lighthouse[], before = list.map((l) => l.repaired)
+  const list = getLighthouses(seed) as Lighthouse[], before = list.map((l) => l.repaired), wasLit = list.map((l) => l.lit)
   applyRepairs(seed, list)
-  const changed = list.some((l, i) => l.repaired !== before[i])
+  const changed = list.some((l, i) => l.repaired !== before[i] || l.lit !== wasLit[i])
   if (changed) { tileCache = undefined; marksCache = undefined }
   return changed
 }

@@ -8,7 +8,7 @@ import { riftNear } from './rifts.ts'
 import { heightAtRest } from './terrain.ts'
 import { TUNING } from './tuning.ts'
 
-/** Q768 HOOK (later: "all villages repaired + all village quests done"): is the repair job open to the player now? Today always: the builder can be asked at once. Every row of the job (the Mayor's, the Quests tab's, the work spot's offer) reads this, so the gate is one line here. */
+/** Is the repair job open to the player now? Always (Pavel 2026-11-29: "let's remove the lighthouse gate: they lighthouses can be fixed whenever"; the Q768 gate is dropped): the builder can be asked at once. Every row of the job (the Mayor's, the Quests tab's, the work spot's offer) reads this, so the gate is one line here. */
 export const repairJobOpen = (): boolean => true
 
 // ---- the lumber pile at the site (its own small save, per seed) ----
