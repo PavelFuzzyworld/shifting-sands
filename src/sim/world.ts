@@ -108,11 +108,22 @@ export const resetWorldCache = (): void => { cached = undefined; resetIslandCach
 
 /** Which villages should have their models alive: those within `load` metres of the ship, plus those already alive until they are beyond `release` metres. */
 export function activeVillages(prev: ReadonlySet<number>, x: number, z: number, centres: readonly { cx: number; cz: number }[], load = TUNING.world.loadRange, release = TUNING.world.releaseRange): Set<number> {
+  return activeVillagesAt(prev, [{ x, z, solid: true }], centres, load, release)
+}
+
+/** Q818 (Pavel 2026-11-30: "rendering isn't tied to the player vessel, but rather to the camera"): the same for several anchors (the ship, and a far view anchor): a village is alive when it is within `load` of any anchor, and stays alive until it is beyond `release` of every one. A village that only a NON-solid (far) anchor wants is started at most `maxNewFar` per call (a village's models are the heaviest thing to build: one a frame), nearest first; those the ship wants are never held back. So up to two village discs can be alive at once. */
+export function activeVillagesAt(prev: ReadonlySet<number>, anchors: readonly { x: number; z: number; solid: boolean }[], centres: readonly { cx: number; cz: number }[], load = TUNING.world.loadRange, release = TUNING.world.releaseRange, maxNewFar = Infinity): Set<number> {
   const out = new Set<number>()
+  const far: { i: number; d: number }[] = []
   centres.forEach((c, i) => {
-    const d = Math.hypot(c.cx - x, c.cz - z)
-    if (d < load || (prev.has(i) && d < release)) out.add(i)
+    let dAny = Infinity, dSolid = Infinity
+    for (const a of anchors) { const d = Math.hypot(c.cx - a.x, c.cz - a.z); if (d < dAny) dAny = d; if (a.solid && d < dSolid) dSolid = d }
+    if (prev.has(i) ? dAny < release : false) out.add(i)
+    else if (dSolid < load) out.add(i)
+    else if (dAny < load) far.push({ i, d: dAny })
   })
+  far.sort((p, q) => p.d - q.d)
+  for (const f of far.slice(0, maxNewFar)) out.add(f.i)
   return out
 }
 

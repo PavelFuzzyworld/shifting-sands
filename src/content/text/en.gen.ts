@@ -1080,7 +1080,6 @@ export default {
       "The sea lanes are safe",
       "The lighthouses shine over a quiet desert"
     ],
-    "endHead": "The pirates are gone",
     "endName": "The end",
     "thanks": "Thanks for playing"
   },

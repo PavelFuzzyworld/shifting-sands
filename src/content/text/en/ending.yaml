@@ -2,7 +2,7 @@
 #
 # stormDies:  the caption while the south-west storm dies away.
 # tour:  the captions at the START of the flight round the world: each fades in, holds and fades out, one after the other; only then do the credits start rolling (no caption shows while they roll).
-# endHead, endName:  the card on the flight home, the small line over the big one.
+# endName:  the card on the flight home (Pavel 2026-11-30: "drop the bit about pirates and just say 'the end'").
 # thanks:  the last line of the credits.
 #
 # Words between asterisks (*like this*) are Claude's placeholders: remove the asterisks when you rewrite them. The game never shows an asterisk.
@@ -14,6 +14,5 @@ stormDies: "*The storm that guarded the pirates dies away*"
 tour:
   - "*The sea lanes are safe*"
   - "*The lighthouses shine over a quiet desert*"
-endHead: "*The pirates are gone*"
 endName: "*The end*"
 thanks: "*Thanks for playing*"

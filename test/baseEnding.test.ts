@@ -192,7 +192,7 @@ describe('main.ts wiring (static)', () => {
   it('the camera is the ending\'s: no occlusion pull-in, the world streams in round it in the flight, the credits are drawn under the bars', () => {
     expect(main).toMatch(/if \(!endingRun && occludeCamera\(/)
     expect(main).toContain('streamFocus = e.phase === \'tour\' || e.phase === \'home\' ? { x: p.x, z: p.z } : undefined')
-    expect(main).toContain('streamFocus?.x ?? ship.pos3D.x'); expect(main).toContain('streamFocus?.x ?? sim.x')
+    expect(main).toContain('wantFocus({ stream: streamFocus,'); expect(main).toContain('planChunks(chunks, anchorsNow(),') // (Q818: the flight is the far view anchor's first priority; the ship's area stays loaded)
     expect(main.indexOf("endingRun?.e.phase === 'tour' && !pause.map && !pause.paused) drawCredits(")).toBeLessThan(main.indexOf('drawLetterbox(W, H, bars)'))
   })
   it('the credits play on the piano; the dev routes and the spike hooks exist', () => {
@@ -239,7 +239,7 @@ describe('review fixes', () => {
   it('polish: Skip in the flight home goes to its end, toasts are dropped during the ending, chunk builds are capped, the Log line is added once', () => {
     expect(main).toContain("if (skip && e.phase === 'home'")
     expect(main).toContain('if (endingOn(endingRun?.e)) return')
-    expect(main).toContain('if (streamFocus && made >= 2) break')
+    expect(main).toContain('if (!m.solid && far++ >= TUNING.viewFocus.chunksPerFrame) break') // (Q818: far chunks are capped a frame)
     expect(main).toContain("if (!eventLog.some((e) => e.kind === 'baseDown')) addEvent(")
     expect(main).toContain('storms.regionDieFrom = undefined; applyRegionLevel()')
     expect(main).toContain('function killStorm(): void { liftRegion(storms); stormHide.region = undefined; stormHideReset(stormClock) }')

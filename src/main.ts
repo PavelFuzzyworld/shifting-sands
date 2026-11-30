@@ -95,7 +95,9 @@ import { sampleFrame, drawFpsGraph } from './ui/fpsGraph.ts'
 import { drawCollisionCircles } from './render/debugCircles.ts'
 import { islandAt } from './sim/islands.ts'
 import { MODEL_FOOTPRINTS } from './sim/modelFootprints.ts'
-import { PACK_PROP_MODELS, PROP_MODELS, dropTiles, newPropStream, solidPart, updatePropStream, type PropPlacement, type PropStream } from './sim/props.ts'
+import { PACK_PROP_MODELS, PROP_MODELS, dropTiles, newPropStream, solidPart, updatePropStreamAt, type PropPlacement, type PropStream } from './sim/props.ts'
+import { newFocusState, stepFocus, streamAnchors, wantFocus, type FocusState } from './sim/viewFocus.ts'
+import { planChunks } from './sim/chunkPlan.ts'
 import { fell, isNightfall, nightfall, regrow, type Felled } from './sim/trees.ts'
 import { explosion, palmDebris, stoneChips } from './render/debris.ts'
 import { biomeWeightsAt, dominantBiome } from './sim/biomes.ts'
@@ -123,7 +125,7 @@ import { edgeRadius, forestTint, getForests } from './sim/forests.ts'
 import { exploredForestPosts, folkCtxOf, folkPose, settleForest, stepForest, type FolkCtx } from './sim/forestFolk.ts'
 import { marinaFolkCtxs, marinaPose, settleMarina, stepMarina, type MarinaFolkCtx } from './sim/marinaFolk.ts'
 import { exploredOutcrops, inhCtxOf, inhabitantPose, settleOutcrop, stepOutcrop, walkGraphOf, type InhCtx } from './sim/inhabitants.ts'
-import { activeVillages, buildWorld, getWorld, resetWorldCache, setDockLevels, type World } from './sim/world.ts'
+import { activeVillagesAt, buildWorld, getWorld, resetWorldCache, setDockLevels, type World } from './sim/world.ts'
 import { acceptTimberTask, deliverTimber, dockLevelOf, encodeDockProgress, loadTimber, markVisited, migrateVisited, flagLegacyVisited, savesFreeSailing, newDockProgress, type DockProgress } from './sim/dockProgress.ts'
 import { SHOUT_RANGE, shoutFrame, shoutOffer, type ShoutOffer } from './sim/shout.ts'
 import { shoutText } from './content/shout.ts'
@@ -1343,10 +1345,26 @@ function withdrawRuinsPhotos(): void {
   photoBook = r.book; savePhotoReqNow()
   if (waypoint?.quest && r.keys.includes(waypoint.quest)) setWaypointNow(null)
 }
-/** Streams the props with the ship: builds the tiles within TUNING.props.loadRange (at most `budget` per call, nearest first) and releases those beyond releaseRange. The tiles' colliders come and go in the stream's hash; the instanced sets here. */
+/** Q818 (Pavel 2026-11-30: "when a camera moves to show the player something, that something can be far away ... change it so the rendering isn't tied to the player vessel, but rather to the camera"): the far view anchor (src/sim/viewFocus.ts). The world streams in round the ship (solid) AND round it: the ending's flight (`streamFocus`), a sight scene's target, the point the camera looks at. Nothing round the ship is released while the camera is away; gameplay stays on the ship. `?viewfocus=off` (dev only) = no far anchor but the ending's: the old, ship-only streaming, for A/B shots. */
+let focusState: FocusState = newFocusState()
+let focusLastMs = 0
+const VIEWFOCUS_OFF = import.meta.env.DEV && PARAMS.get('viewfocus') === 'off'
+const resetViewFocus = (): void => { focusState = newFocusState(); focusLastMs = 0 }
+/** The stream anchors now: the ship's place (sim, not the smoothed ship object) and the far view anchor, if any. */
+const anchorsNow = () => streamAnchors({ x: sim.x, z: sim.z }, focusState.far)
+/** Once a frame, BEFORE the chunk, village and prop updaters: where the camera wants the world (priority: the ending's stream focus, the sight's target, the glass's point (a later slice), where the camera looks). */
+function updateViewFocus(): void {
+  const now = performance.now(), dt = focusLastMs ? Math.min(0.25, (now - focusLastMs) / 1000) : 0 // (real seconds: a sight freezes the world's time)
+  focusLastMs = now
+  const sightAt = !VIEWFOCUS_OFF && sight ? sightTarget(sight.kind, sight.id) ?? sight.gone : undefined
+  const look = !VIEWFOCUS_OFF && camPoseNow ? { x: camPoseNow.ax, z: camPoseNow.az } : undefined
+  focusState = stepFocus(focusState, wantFocus({ stream: streamFocus, sight: sightAt, look }), { x: sim.x, z: sim.z }, dt)
+}
+/** Streams the props with the stream anchors (the ship, and a far view anchor: Q818): builds the tiles within TUNING.props.loadRange (at most `budget` per call, nearest first) and releases those beyond releaseRange of every anchor. The tiles' colliders come and go in the stream's hash; the instanced sets here. */
 function updatePropSets(budget = TUNING.props.tilesPerFrame): void {
   if (!propStream || !catalog) return
-  const { built, released } = updatePropStream(propStream, streamFocus?.x ?? sim.x, streamFocus?.z ?? sim.z, streamFocus ? budget * 3 : budget, felled, CAPS.propLoadRange) // (Q772 S5: the flight round the world builds round the camera, faster)
+  const VF = TUNING.viewFocus, all = budget === Infinity // (an unbudgeted call = a scene start: all the ship's tiles at once; a far anchor's still come at its own pace)
+  const { built, released } = updatePropStreamAt(propStream, anchorsNow(), budget, (all ? TUNING.props.tilesPerFrame : budget) * VF.tilesPerFrame, felled, CAPS.propLoadRange, all || !focusState.far ? Infinity : VF.releaseTiles) // (Q818: the ship's tiles are built at the normal pace, a far view anchor's faster: the flight round the world, a sight of a far place)
   for (const t of released) dropTileSets(t.key)
   for (const t of built) buildTileSets(t)
 }
@@ -5633,10 +5651,10 @@ function tickRegrow(dt: number): void {
     if (felledSaveT >= 2) saveFelledNow()
   }
 }
-/** Builds the models of the villages within loadRange of the ship and releases those beyond releaseRange (decisions.md: six villages of meshes are not kept alive). */
+/** Builds the models of the villages within loadRange of a stream anchor and releases those beyond releaseRange of every one (decisions.md: six villages of meshes are not kept alive; Q818: up to two discs). */
 function updateVillageSets(): void {
   if (!world || !catalog) return
-  const next = activeVillages(aliveVillages, streamFocus?.x ?? sim.x, streamFocus?.z ?? sim.z, world.villages.map((v) => v.village)) // (Q772 S5: round the camera in the flight round the world)
+  const next = activeVillagesAt(aliveVillages, anchorsNow(), world.villages.map((v) => v.village), TUNING.world.loadRange, TUNING.world.releaseRange, TUNING.viewFocus.villagesPerFrame) // (Q818: round the ship and a far view anchor: up to two discs of villages alive; a far one is started one a frame)
   const changed = next.size !== aliveVillages.size || [...next].some((i) => !aliveVillages.has(i))
   aliveVillages = next
   for (const [i, ps] of villageSets) if (!aliveVillages.has(i)) { ps.destroy(); villageSets.delete(i); const cs = cropState.get(i); if (cs) { cs.ps.destroy(); cropState.delete(i) } } // (the crops' instanced sets go with the village's)
@@ -5953,24 +5971,18 @@ function remeshDunes(scrubbing: boolean): number {
 }
 
 function updateChunks(): void {
-  const ccx = Math.floor((streamFocus?.x ?? ship.pos3D.x) / CHUNK), ccz = Math.floor((streamFocus?.z ?? ship.pos3D.z) / CHUNK) // (Q772 S5: the flight round the world streams in round the camera)
-  let made = 0 // (Q772 S5: in the flight round the world at most 2 chunks are built a frame, the rest next frames: no hitch)
-  for (let dz = -VIEW; dz <= VIEW; dz++)
-    for (let dx = -VIEW; dx <= VIEW; dx++) {
-      if (streamFocus && made >= 2) break
-      const key = `${ccx + dx},${ccz + dz}`
-      // Chunks well outside the bounded world are not built (the rim hides them).
-      const outside = (c: number): boolean => c * CHUNK > TUNING.world.size / 2 + CHUNK || (c + 1) * CHUNK < -TUNING.world.size / 2 - CHUNK
-      if (outside(ccx + dx) || outside(ccz + dz)) continue
-      if (!chunks.has(key)) { const hm = makeChunk(ccx + dx, ccz + dz); chunks.set(key, hm); trailView?.attach(ccx + dx, ccz + dz, hm); made++ }
-    }
-  for (const [key, hm] of chunks) {
+  // Q818 (Pavel 2026-11-30: "rendering isn't tied to the player vessel, but rather to the camera"): chunks round the ship (all at once) and round a far view anchor (a few a frame, no hitch).
+  const plan = planChunks(chunks, anchorsNow(), VIEW, CHUNK, TUNING.world.size)
+  let far = 0
+  for (const m of plan.make) {
+    if (!m.solid && far++ >= TUNING.viewFocus.chunksPerFrame) break
+    const hm = makeChunk(m.cx, m.cz); chunks.set(m.key, hm); trailView?.attach(m.cx, m.cz, hm)
+  }
+  for (const key of focusState.far ? plan.drop.slice(0, TUNING.viewFocus.releaseChunks) : plan.drop) { // (the release budget only while a far anchor exists or lingers: with none, a jump releases at once, as before)
     const [x, z] = key.split(',').map(Number) as [number, number]
-    if (Math.abs(x - ccx) > VIEW + 1 || Math.abs(z - ccz) > VIEW + 1) {
-      trailView?.detach(x, z)
-      hm.destroy()
-      chunks.delete(key)
-    }
+    trailView?.detach(x, z)
+    chunks.get(key)!.destroy()
+    chunks.delete(key)
   }
 }
 
@@ -6060,7 +6072,7 @@ function loadScene(next: Scene | undefined): void {
   if (buildScene() || vig || tour || sight || endingRun) cam.target = ship
   sight = undefined; sightWant = undefined // (Q536; Q768: a storm-lift scene cut short leaves nothing: the next world decides its region from the lit towers)
   resetLookNow() // (Q630)
-  endingRun = undefined; endingWant = undefined; streamFocus = undefined // (Q772 S5: a new world never carries on an old ending: it is decided again when its base is built)
+  endingRun = undefined; endingWant = undefined; streamFocus = undefined; resetViewFocus() // (Q772 S5: a new world never carries on an old ending: it is decided again when its base is built; Q818: nor a far view anchor of the old one)
   tour = undefined; tourWant = undefined; tourCam = undefined; introBars = 0; freeze.scene = false // (Q375: no old village's tour in a new world; Q620: nor its frozen time)
   dockBuild = undefined // (Q347: nor carries on an old build scene)
   repairScene = undefined; repairLh = undefined; repairCam = undefined; repairOfferNow = undefined // (Q769: nor an old rebuild scene)
@@ -6268,6 +6280,8 @@ async function gameInit(): Promise<void> {
   if (burnMs > 0) TUNING.perf.burnMs = Math.min(40, burnMs)
   ;(window as unknown as { __spike: unknown }).__spike = {
     chunks: () => chunks.size,
+    /** Q818, for tests and screenshots: the far view anchor and what is wanted of it, the counts alive (terrain chunks, prop tiles and how many hold colliders, villages) and what is still to build. */
+    viewFocus: () => { const pl = planChunks(chunks, anchorsNow(), VIEW, CHUNK, TUNING.world.size); return { off: VIEWFOCUS_OFF, far: focusState.far ? [Math.round(focusState.far.x), Math.round(focusState.far.z)] : null, idle: +focusState.idle.toFixed(2), chunks: chunks.size, tiles: propStream?.tiles.size ?? 0, solidTiles: propStream ? [...propStream.tiles.values()].filter((t) => t.solid).length : 0, villages: aliveVillages.size, pending: pl.make.length, behind: pl.drop.length } },
     /** Q373, for tests and screenshots: the main menu's state (up, rows, selection, pending confirm) and the player kind it was built for. */
     title: () => ({ up: titleUp, rows: titleRowsNow(), ride: titleRideNow(), riding: trainRiding(trainDock) ? trainDock.train : undefined, sel: title.focus, confirming: title.armed === 'new', returning: returningPlayer, storyDone: STORY_DONE, yaw: cam?.yaw }),
     /** Q372: when each loading step started (ms after the page script ran) and when the game loop began. */
@@ -7573,6 +7587,7 @@ function gameUpdateBody(): void {
   cam.pitchRange = vec2(TUNING.camera.pitchMin, TUNING.camera.pitchMax)
   cam.swingSmoothing = TUNING.camera.swingSmoothing
   lapSkip() // (camera, haptics and panel work above belongs to no phase)
+  updateViewFocus()
   updateChunks()
   lap('chunks')
   perfCtx.remesh = remeshDunes(act.scrub > 0); rideSand(act.scrub > 0) // (Q681 slice 4: the dunes drift)
@@ -8156,7 +8171,7 @@ function gameRenderPostBody(): void {
     if (!(trainBars && trainDock.phase === 'locked')) drawCaption(captionKept, W, H, bars, captionLogo) // (Q639 review: the train menu is up: the closing bars' last words are gone)
     const title = tour ? sightTitle(tour.course ? 'course' : 'village', tour.name) : sight?.title, sc = (tour ?? sight)?.show
     if (title && sc) drawTitleCard(title.head, title.name, introTitleAlpha(sc), W, H, bars) // Q375: the village's name in big white letters between the bars; Q536: the same for the first pirate and each train: the small head over the big name
-    if (endingRun) drawTitleCard(ENDING_TEXT.endHead, ENDING_TEXT.endName, endCardAlpha(endingRun.e), W, H, bars, true) // (Q772 S5: the end card on the flight home)
+    if (endingRun) drawTitleCard('', ENDING_TEXT.endName, endCardAlpha(endingRun.e), W, H, bars, true) // (Q772 S5: the end card on the flight home)
     if (!touchWidgets() && ((anyCine() && dock.phase !== 'waiting') || fight?.show)) drawSkipHint(family, W, H, bars) // (Q586: an action's show can be skipped in every phase; Q620 review: not while the bars only fade out after a scene)
   }
   if (barsNow() <= 0.001 && lookBars > 0.001 && !pause.map && !pause.paused && !questsOpen) { // Q630: look-around's thin letterbox (not part of barsNow: the scenes' captions and Skip hint read that); its hint in the bottom bar

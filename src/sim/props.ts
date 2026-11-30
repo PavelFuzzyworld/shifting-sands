@@ -12,6 +12,7 @@ import { BIOMES, biomeWeightsAt } from './biomes.ts'
 import { addColliders, buildHash, removeColliders, type Collider, type ColliderHash } from './collision.ts'
 import { CAMP_MODELS, getIslands, spacing as modelSpacing, islandKeepOut, islandPropsInTile, KIT_DECOR_MODELS, KIT_ROCK_MODELS, KIT_TREE_MODELS, MESA_MODELS, rockFootRadius, SPIRE_CACTUS_MODELS, WOODED_DECOR_MODELS, type Island, type IslandProp } from './islands.ts'
 import { riftNear } from './rifts.ts'
+import type { StreamAnchor } from './viewFocus.ts' // (Q818: a point the stream loads round; `solid` = the ship, a far view anchor is view-only)
 import { ARENA_MODELS, FOREST_MODELS, MARINA_MODELS, RACE_MODELS } from './kenneyPacks.ts'
 import { forestNear, forestPropsInTile } from './forests.ts'
 import { outcropNear, outcropPropsInTile } from './outcrops.ts'
@@ -91,6 +92,8 @@ export interface PropTile {
   lazyStumps: Map<PropPlacement, PropPlacement>
   /** Q473: the lazy stumps that have been revealed (also in `stumps`): the view draws them as one small set of their own, so a felled forest tree never rebuilds the tile's big set. */
   revealed: PropPlacement[]
+  /** Q818: are this tile's colliders in the stream's hash? A tile that only a far view anchor (a camera looking at a far place) keeps alive is view-only (false): nothing steers by it. Laid out solid; `updatePropStreamAt` sets it. */
+  solid: boolean
 }
 
 /** Radius (m) of the circle a prop keeps to itself: no two props' circles overlap. Half the larger side of the model's box (a kit boulder's or tent's fitted circles may reach a little further: see `spacing` in islands.ts). */
@@ -273,7 +276,7 @@ export function layoutTile(seed: number, tx: number, tz: number, centres: readon
   if (!plainDunes()) { const towers = outcropTowers(seed); for (const p of [...outcropPropsInTile(seed, tx, tz).filter((q) => !underTower(towers, q)), ...forestPropsInTile(seed, tx, tz), ...lighthousePropsInTile(seed, tx, tz), ...marinaPropsInTile(seed, tx, tz)]) commit(p.model, p.kind, p.x, p.z, p.yaw, p.scale, p) }
   // The stranded travellers' camp props whose tile this is: decoration, not solid (no collider), lying on the ground like the village dressing.
   for (const c of camps) for (const p of c.camp) if (Math.floor(p.x / T) === tx && Math.floor(p.z / T) === tz) commit(p.model, 'kitDecor', p.x, p.z, p.yaw, p.scale)
-  return { key: tileKey(tx, tz), tx, tz, props, mounds, colliders, solidProps, stumps, lazyStumps, revealed: [] }
+  return { key: tileKey(tx, tz), tx, tz, props, mounds, colliders, solidProps, stumps, lazyStumps, revealed: [], solid: true }
 }
 
 /** The tiles alive around the ship and the colliders of their solid props. */
@@ -300,46 +303,80 @@ function tileInWorld(tx: number, tz: number): boolean {
   return tx * T < lim && (tx + 1) * T > -lim && tz * T < lim && (tz + 1) * T > -lim
 }
 
+/** Metres from (x, z) to the nearest of `anchors` (Infinity for none), and the same for the solid ones only. */
+function nearestOf(tx: number, tz: number, anchors: readonly StreamAnchor[]): { any: number; solid: number } {
+  let any = Infinity, solid = Infinity
+  for (const a of anchors) { const d = tileDistance(tx, tz, a.x, a.z); if (d < any) any = d; if (a.solid && d < solid) solid = d }
+  return { any, solid }
+}
+
 /**
- * Brings the stream up to date for a ship at (x, z): releases the tiles beyond releaseRange, builds the missing tiles within
- * loadRange nearest first, at most `budget` of them (default tilesPerFrame; pass Infinity to build them all at once, e.g. at a
- * scene start). Palms in `felled` (trees.ts) are left out of a built tile (no prop, no collider). Returns what changed so the view can build or destroy its instances.
+ * Brings the stream up to date for the anchors (the ship = solid; optionally a far view anchor): releases the tiles beyond the release range of EVERY anchor
+ * (at most `releaseBudget` per call, the farthest first), builds the missing tiles within loadRange of any anchor nearest first, at most `budget` of those near
+ * a solid anchor and `focusBudget` of those only a far anchor wants (default tilesPerFrame; pass Infinity to build them all at once, e.g. at a scene start).
+ * A tile's colliders are in the hash exactly as a ship-only stream would have them (built within loadRange of a solid anchor, kept until releaseRange): a far-only tile is view-only, and its colliders go in
+ * when the ship comes within loadRange (and out when it is beyond releaseRange again), so the ship, the traders, the skiffs and the runners steer exactly as without the far view.
+ * `releaseBudget` caps only how many tiles are let go per call (the caller passes Infinity when there is no far anchor: releases then happen at once, as before); their colliders always go at once.
+ * Palms in `felled` (trees.ts) are left out of a built tile (no prop, no collider). Returns what changed so the view can build or destroy its instances.
  */
-export function updatePropStream(st: PropStream, x: number, z: number, budget = TUNING.props.tilesPerFrame, felled?: ReadonlyMap<string, number>, loadCap = Infinity): { built: PropTile[]; released: PropTile[] } {
+export function updatePropStreamAt(st: PropStream, anchors: readonly StreamAnchor[], budget = TUNING.props.tilesPerFrame, focusBudget = budget, felled?: ReadonlyMap<string, number>, loadCap = Infinity, releaseBudget = Infinity): { built: PropTile[]; released: PropTile[] } {
   const P = TUNING.props, T = P.tile
   const load = Math.min(P.loadRange, loadCap) // the quality ladder (Q294) can shorten the range; the release range follows it by the same amount
   const release = Math.max(P.releaseRange - (P.loadRange - load), load + T)
   const released: PropTile[] = []
-  for (const [k, t] of st.tiles)
-    if (tileDistance(t.tx, t.tz, x, z) >= release) {
-      st.tiles.delete(k)
-      removeColliders(st.hash, t.colliders)
-      released.push(t)
+  const gone: { t: PropTile; d: number }[] = []
+  for (const t of st.tiles.values()) {
+    const n = nearestOf(t.tx, t.tz, anchors)
+    if (n.any >= release) { // (no anchor keeps it: it goes, and its colliders go NOW even when the release itself waits for the budget)
+      if (t.solid) { t.solid = false; removeColliders(st.hash, t.colliders) }
+      gone.push({ t, d: n.any })
+      continue
     }
-  const want: { tx: number; tz: number; d: number }[] = []
-  for (let tx = Math.floor((x - load) / T); tx <= Math.floor((x + load) / T); tx++)
-    for (let tz = Math.floor((z - load) / T); tz <= Math.floor((z + load) / T); tz++) {
-      if (st.tiles.has(tileKey(tx, tz)) || !tileInWorld(tx, tz)) continue
-      const d = tileDistance(tx, tz, x, z)
-      if (d < load) want.push({ tx, tz, d })
-    }
-  want.sort((a, b) => a.d - b.d)
+    const solid = t.solid ? n.solid < release : n.solid < load // (the stream's own hysteresis: a ship-only stream builds within load and keeps until release, so the hash is the same)
+    if (solid && !t.solid) { t.solid = true; addColliders(st.hash, t.colliders) }
+    else if (!solid && t.solid) { t.solid = false; removeColliders(st.hash, t.colliders) }
+  }
+  gone.sort((a, b) => b.d - a.d)
+  for (const g of gone.slice(0, releaseBudget)) {
+    st.tiles.delete(g.t.key)
+    released.push(g.t)
+  }
+  const near: { tx: number; tz: number; d: number }[] = [], far: { tx: number; tz: number; d: number }[] = []
+  const seen = new Set<string>()
+  for (const a of anchors)
+    for (let tx = Math.floor((a.x - load) / T); tx <= Math.floor((a.x + load) / T); tx++)
+      for (let tz = Math.floor((a.z - load) / T); tz <= Math.floor((a.z + load) / T); tz++) {
+        const key = tileKey(tx, tz)
+        if (seen.has(key) || st.tiles.has(key) || !tileInWorld(tx, tz)) continue
+        seen.add(key)
+        const n = nearestOf(tx, tz, anchors)
+        if (n.solid < load) near.push({ tx, tz, d: n.solid })
+        else if (n.any < load) far.push({ tx, tz, d: n.any })
+      }
+  near.sort((a, b) => a.d - b.d)
+  far.sort((a, b) => a.d - b.d)
   const built: PropTile[] = []
-  for (const w of want.slice(0, budget)) {
+  for (const w of [...near.slice(0, budget), ...far.slice(0, focusBudget)]) {
     const t = layoutTile(st.seed, w.tx, w.tz, st.centres)
     if (felled?.size) applyFelled(t, felled)
+    t.solid = nearestOf(w.tx, w.tz, anchors).solid < load
     st.tiles.set(t.key, t)
-    addColliders(st.hash, t.colliders)
+    if (t.solid) addColliders(st.hash, t.colliders)
     built.push(t)
   }
   return { built, released }
+}
+
+/** The tiles alive round one (solid) point: `updatePropStreamAt` with the ship as the only anchor. */
+export function updatePropStream(st: PropStream, x: number, z: number, budget = TUNING.props.tilesPerFrame, felled?: ReadonlyMap<string, number>, loadCap = Infinity): { built: PropTile[]; released: PropTile[] } {
+  return updatePropStreamAt(st, [{ x, z, solid: true }], budget, budget, felled, loadCap)
 }
 
 /** Drops every tile (a scene change or a tuning rebuild); returns them so the view can destroy its instances. */
 export function clearPropStream(st: PropStream): PropTile[] {
   const all = [...st.tiles.values()]
   st.tiles.clear()
-  for (const t of all) removeColliders(st.hash, t.colliders)
+  for (const t of all) if (t.solid) removeColliders(st.hash, t.colliders)
   return all
 }
 
@@ -350,7 +387,7 @@ export function dropTiles(st: PropStream, keys: readonly string[]): PropTile[] {
     const t = st.tiles.get(k)
     if (!t) continue
     st.tiles.delete(k)
-    removeColliders(st.hash, t.colliders)
+    if (t.solid) removeColliders(st.hash, t.colliders)
     out.push(t)
   }
   return out

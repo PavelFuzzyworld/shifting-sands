@@ -2,4 +2,4 @@
 // The scene itself is src/sim/baseEnding.ts; the credits are the About tab's (src/content/about.ts ABOUT_SECTIONS) plus `thanks` (src/sim/creditsLayout.ts).
 import EN from './text/en.gen.ts'
 
-export const ENDING_TEXT: { readonly stormDies: string; readonly tour: readonly string[]; readonly endHead: string; readonly endName: string; readonly thanks: string } = EN.ending
+export const ENDING_TEXT: { readonly stormDies: string; readonly tour: readonly string[]; readonly endName: string; readonly thanks: string } = EN.ending
