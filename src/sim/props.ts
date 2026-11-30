@@ -136,7 +136,7 @@ export function moundGround(seed: number, x: number, z: number, F: number): numb
   return g
 }
 
-const tileKey = (tx: number, tz: number): string => `${tx},${tz}`
+export const tileKey = (tx: number, tz: number): string => `${tx},${tz}`
 
 /** Is (x, z) with radius `r` free of villages (their flat pad and its blend), of the rim ramp and (given the seed) of the rifts? */
 export function isClear(x: number, z: number, r: number, centres: readonly { cx: number; cz: number; padExtra?: number }[], islands: readonly Island[] = [], seed?: number): boolean {
@@ -341,4 +341,17 @@ export function clearPropStream(st: PropStream): PropTile[] {
   st.tiles.clear()
   for (const t of all) removeColliders(st.hash, t.colliders)
   return all
+}
+
+/** Q769: forgets the built tiles `keys` (`tileKey`: `tx,tz`) and their colliders, as the release loop of `updatePropStream` does; the next update builds them again (a lighthouse changing from fallen to repaired). Returns the dropped tiles so the view can destroy their instances. */
+export function dropTiles(st: PropStream, keys: readonly string[]): PropTile[] {
+  const out: PropTile[] = []
+  for (const k of keys) {
+    const t = st.tiles.get(k)
+    if (!t) continue
+    st.tiles.delete(k)
+    removeColliders(st.hash, t.colliders)
+    out.push(t)
+  }
+  return out
 }

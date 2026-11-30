@@ -82,7 +82,7 @@ import { buildHighlights, type Highlight } from './sim/highlights.ts'
 import { WAYPOINT_REMOVE_R, setWaypoint, waypointHint, waypointReached, type Waypoint } from './sim/waypoint.ts'
 import { CURSOR_TAP_R, clampCursor, cursorAt, cursorOnShip, followCursor, moveCursor, onCursor, type MapCursor } from './sim/mapCursor.ts'
 import { drawLighthouses, lighthouseBeams, lighthouseLightOn, lighthouseSpin, spinLighthouses, updateLighthouses } from './render/lighthouses.ts'
-import { beamAngle, exploredLighthouses, getLighthouses, lampPos, sightHidden, type Lighthouse } from './sim/lighthouses.ts'
+import { beamAngle, exploredLighthouses, getLighthouses, isFallen, lampPos, lighthouseTileKeys, setLighthouseRepairs, sightHidden, type Lighthouse } from './sim/lighthouses.ts'
 import { drawShipLanterns, resetShipLanterns, setShipFlamesOut, setShipLanternsHidden, shipLightsOn, updateShipLanterns } from './render/shipLanterns.ts'
 import { nextLanternMode } from './sim/shipLanterns.ts'
 import { LIGHT_SLOTS_LIGHTHOUSE, LIGHT_SLOTS_SHIP, LIGHT_SLOTS_VILLAGE, type LampVillage } from './sim/lanternLights.ts'
@@ -93,7 +93,7 @@ import { sampleFrame, drawFpsGraph } from './ui/fpsGraph.ts'
 import { drawCollisionCircles } from './render/debugCircles.ts'
 import { islandAt } from './sim/islands.ts'
 import { MODEL_FOOTPRINTS } from './sim/modelFootprints.ts'
-import { PACK_PROP_MODELS, PROP_MODELS, newPropStream, solidPart, updatePropStream, type PropPlacement, type PropStream } from './sim/props.ts'
+import { PACK_PROP_MODELS, PROP_MODELS, dropTiles, newPropStream, solidPart, updatePropStream, type PropPlacement, type PropStream } from './sim/props.ts'
 import { fell, isNightfall, nightfall, regrow, type Felled } from './sim/trees.ts'
 import { palmDebris } from './render/debris.ts'
 import { biomeWeightsAt, dominantBiome } from './sim/biomes.ts'
@@ -110,7 +110,7 @@ import { raceLine, type RaceLineView } from './sim/raceLine.ts'
 import { bestSplits, formatDelta, keepSplits, splitDelta, withSplits } from './sim/raceSplits.ts'
 import { raceCue, RACE_CUE_GAP, type RaceCueId } from './audio/raceSounds.ts'
 import { loadRaces, saveRaces, clearRaces, loadPhotoRequests, savePhotoRequests, clearPhotoRequests } from './mapStore.ts'
-import { acceptPhotoRequest, creditPhoto, currentPhotoRung, distinctDoable, emptyPhotoBook, HOMED, kindOfSubject, ladderOf, photoInfoFor, photoQuestRows, showPhotoRequest, type Doable, type PhotoBook, type PhotoGiver, type PhotoKind, type PhotoPlace, type PhotoReqInfo } from './sim/photoRequests.ts' // Q342: the Mayors' photo requests
+import { acceptPhotoRequest, creditPhoto, currentPhotoRung, distinctDoable, emptyPhotoBook, HOMED, kindOfSubject, ladderOf, photoInfoFor, photoQuestRows, showPhotoRequest, withdrawKind, type Doable, type PhotoBook, type PhotoGiver, type PhotoKind, type PhotoPlace, type PhotoReqInfo } from './sim/photoRequests.ts' // Q342: the Mayors' photo requests
 import { photoReqText } from './content/photoRequests.ts'
 import { exploredMarinas, getMarinas, marinaAtVi, marinaDockSource, marinaNear, marinaOfVi, marinaSourceAt, marinaVi, resetMarinaCache, toWorld as marinaPoint, type Marina } from './sim/marinas.ts'
 import { marinaNewsLines, marinaNewsTalk, marinaSale, marinaSaleInfo, sellAtMarina } from './sim/marinaVisit.ts'
@@ -968,6 +968,7 @@ function setVillage(sc: Scene | undefined, buildSets = true): void {
   else if (!sc && dockProgLoaded !== BASE_SEED) { const hadDock = hasDockProgress(BASE_SEED); dockProg = loadDockProgress(BASE_SEED); dockProgLoaded = BASE_SEED; flagLegacyVisited(dockProg, hadDock, hasSavedWorld(BASE_SEED, TUNING.world.size / 2)) } // (Q338: free sailing is built from the saved dock progression, read once; test scenes are the perfect world)
   setDockLevels(sc || UTOPIA ? undefined : (vi) => dockLevelOf(dockProg, vi, DOCK_SLOTS), encodeDockProgress(dockProg))
   world = sc ? sceneWorld(sc) : getWorld(BASE_SEED)
+  if (world) { lighthouseRepairedOn = false; setLighthouseRepairs(world.seed, repairedLighthouseIds()) } // (Q769: every world load starts from its saved repairs, none yet in slice 1: nothing leaks from the last world or scene)
   shelfNow = undefined; refreshShelf() // (Q676: the photo shelf's cache is read as the world loads, so the first shutter knows it)
   void world?.routes // plan the trade routes now (65-165 ms), not on the first tile of props
   if (world && !plainDunes()) edithSite(world.seed, true) // Q715: find Edith's place now (~0.3 s, once per seed and world build), not inside a later height read once the sand moves
@@ -1092,6 +1093,28 @@ function setVillage(sc: Scene | undefined, buildSets = true): void {
   fogVersion++
   cellColors(sc ? sc.seed : BASE_SEED, sc?.terrain?.biome === 'dunes', explored.size, explored.cell) // the minimap's ground (and the world map's) is cached from here on, not built on the first frame
   if (buildSets) { updateVillageSets(); updatePropSets(Infinity); refreshLogView() }
+}
+/** Q769 slice 1: which lighthouses are repaired. In memory only for now (the save comes with the builder, slice 2); `__spike.setLighthouseRepaired` flips it. */
+let lighthouseRepairedOn = false
+const repairedLighthouseIds = (): number[] => (lighthouseRepairedOn && world ? getLighthouses(world.seed).filter((l) => l.broken).map((l) => l.id) : [])
+/** Q769: applies the repair state NOW: the registry, then the prop tiles holding the towers' pieces (dropped with their render sets, their colliders gone) are laid out again at once with the new state. */
+function applyRepairNow(): void {
+  if (!world) return
+  const was = getLighthouses(world.seed).map((l) => l.repaired)
+  if (!setLighthouseRepairs(world.seed, repairedLighthouseIds())) return
+  const list = getLighthouses(world.seed)
+  if (propStream) {
+    const keys = [...new Set(list.flatMap((l, i) => (l.repaired !== was[i] ? lighthouseTileKeys(l) : [])))]
+    for (const t of dropTiles(propStream, keys)) dropTileSets(t.key)
+    updatePropSets(Infinity)
+  }
+}
+/** Q769: a repaired lighthouse is no photo job any more: the unpaid rows asking for one are withdrawn silently (saved), and the waypoint goes if it pointed at one of them. */
+function withdrawRuinsPhotos(): void {
+  const r = withdrawKind(photoBook, 'lh')
+  if (!r.keys.length) return
+  photoBook = r.book; savePhotoReqNow()
+  if (waypoint?.quest && r.keys.includes(waypoint.quest)) setWaypointNow(null)
 }
 /** Streams the props with the ship: builds the tiles within TUNING.props.loadRange (at most `budget` per call, nearest first) and releases those beyond releaseRange. The tiles' colliders come and go in the stream's hash; the instanced sets here. */
 function updatePropSets(budget = TUNING.props.tilesPerFrame): void {
@@ -2150,7 +2173,7 @@ function photoInfoNow(vi: number): PhotoReqInfo | undefined {
 /** Q342 (Pavel 2026-11-27: "if a quest can't be completed yet, it should probably not appear"): can a photo of `kind` be taken in the world NOW? A trade ship is sailing, a train runs, a pirate ship is out, the ghost is haunting this world, the herds / big cats / house cats exist, the fallen lighthouse exists (Q785); the sand fish follow any fast ship, so always. The ladder is seed-fixed; this only decides which rung the Mayor offers. */
 const photoDoableNow = (kind: PhotoKind): boolean => {
   switch (kind) {
-    case 'lh': return lighthouseList.some((l) => l.broken)
+    case 'lh': return lighthouseList.some(isFallen) // (Q769: a repaired lighthouse is no photo request any more)
     case 'ship': return traffic.ships.some((t) => !/^(pirate|ghost)/.test(t.hull))
     case 'train': return !!trainsState && trainsState.trains.length > 0
     case 'pirate': return piratesOn && pirates.ships.some((q) => q.state !== 'beaten')
@@ -2195,7 +2218,7 @@ function scenePhotoSetup(sc: Scene): void {
 const nearestOf = <T extends { x: number; z: number }>(list: readonly T[], x: number, z: number): T | undefined => list.reduce<T | undefined>((best, o) => (!best || Math.hypot(o.x - x, o.z - z) < Math.hypot(best.x - x, best.z - z) ? o : best), undefined)
 /** Where a photo request's subject is to be found, for its Quests row's waypoint, near village (x, z): the fallen lighthouse (Q785), the nearest big cats' and house cats' home, the nearest herd where it is now; the rest (ships, trains, pirates, the ghost, sand fish) roam: the village itself. */
 function photoHomeNow(kind: PhotoKind, x: number, z: number): { x: number; z: number } | undefined {
-  if (kind === 'lh') return nearestOf(lighthouseList.filter((l) => l.broken), x, z) // (Q785: the fallen lighthouse)
+  if (kind === 'lh') return nearestOf(lighthouseList.filter(isFallen), x, z) // (Q785: the fallen lighthouse)
   if (kind === 'bigcat') { const c = nearestOf((agents.animals?.cats ?? []).map((k) => ({ x: k.hx, z: k.hz })), x, z); return c }
   if (kind === 'pet') return nearestOf((agents.pets?.groups ?? []).map((g) => ({ x: g.hx, z: g.hz })), x, z)
   if (kind === 'herd') return nearestOf(agents.animals?.herds ?? [], x, z)
@@ -2798,7 +2821,7 @@ const curBookTab = (): BookTab => { const t = bookTabsNow(); if (bookTab >= t.le
 function photoCandidates(): { key: SubjectKey; name: string; x: number; y: number; z: number }[] {
   const out: { key: SubjectKey; name: string; x: number; y: number; z: number }[] = []
   if (!world) return out
-  lighthouseList.forEach((l, i) => { if (explored.bits[cellIndex(explored, l.x, l.z)] === 1) out.push({ key: `lh:${i}`, name: characterText(l.broken ? 'subjLighthouseFallen' : 'subjLighthouse'), x: l.x, y: (l.baseY + lampPos(l).y) / 2, z: l.z }) })
+  lighthouseList.forEach((l, i) => { if (explored.bits[cellIndex(explored, l.x, l.z)] === 1) out.push({ key: `lh:${i}`, name: characterText(isFallen(l) ? 'subjLighthouseFallen' : 'subjLighthouse'), x: l.x, y: (l.baseY + lampPos(l).y) / 2, z: l.z }) })
   world.villages.forEach((v, vi) => { if (discovery.found.includes(vi)) out.push({ key: `v:${vi}`, name: v.name, x: v.village.cx, y: heightAt(SEED, v.village.cx, v.village.cz) + 5, z: v.village.cz }) })
   if (trainsState) for (const i of seenTrains(storyFlags.trains, almanac.unlocked.includes('trains'), trainsState.trains.length)) { const t = trainsState.trains[i]!; out.push({ key: `train:${i}`, name: characterText('subjTrain'), x: t.x, y: heightAt(SEED, t.x, t.z) + 3, z: t.z }) }
   for (const t of traffic.ships) if (!/^(pirate|ghost)/.test(t.hull) && canSeeAt(t.x, t.z)) out.push({ key: `ship:${t.id}`, name: characterText('subjShip'), x: t.x, y: heightAt(SEED, t.x, t.z) + 3, z: t.z })
@@ -2922,7 +2945,8 @@ function takePhoto(key: SubjectKey, choose = false, cand?: { key: string; name: 
 function creditPhotoRequests(key: SubjectKey): void {
   const kind = kindOfSubject(key)
   if (!kind || !world) return
-  if (kind === 'lh' && !lighthouseList[Number(key.slice(3))]?.broken) return // (Q785, Pavel 2026-11-29: "daytime photo of the ruins?": only the fallen lighthouse counts)
+  const lh = kind === 'lh' ? lighthouseList[Number(key.slice(3))] : undefined
+  if (kind === 'lh' && !(lh && isFallen(lh))) return // (Q785, Pavel 2026-11-29: "daytime photo of the ruins?": only the fallen lighthouse counts)
   const before = photoBook
   photoBook = creditPhoto(photoBook, kind, daylightAt(ghostClock()).night >= TUNING.photoRequests.nightMin, (g) => { const vi = giverVillage(g); return vi === undefined ? [] : photoLadderNow(vi) })
   if (photoBook === before) return
@@ -5742,7 +5766,9 @@ async function gameInit(): Promise<void> {
     /** Where train `i`'s middle is (for the screenshots' camera focus). */
     trainAt: (i: number, d = 20) => { const t = trainsState?.trains[i]; if (!t) return undefined; const p = bodyPoint(t, d); return { x: p.x, z: p.z, y: heightAt(SEED, p.x, p.z) } },
     /** The lighthouses (Q268) of this scene's seed, for the screenshots: position, tower base height, lamp position and where the beam points now. */
-    lighthouses: () => lighthouseList.map((l) => ({ id: l.id, source: l.source, x: l.x, z: l.z, baseY: l.baseY, lamp: lampPos(l), angle: beamAngle(l, lighthouseSpin()), lit: l.lit })),
+    /** Q769 slice 1: sets the in-memory repaired state of the broken lighthouse(s) (the builder's save is slice 2): the lamp room and roof stand on the tower again (no tilt, no fallen colliders), and the ruins photo requests are withdrawn silently. */
+    setLighthouseRepaired: (on: boolean) => { lighthouseRepairedOn = on; applyRepairNow(); if (on) withdrawRuinsPhotos() },
+    lighthouses: () => lighthouseList.map((l) => ({ id: l.id, source: l.source, x: l.x, z: l.z, baseY: l.baseY, lamp: lampPos(l), angle: beamAngle(l, lighthouseSpin()), lit: l.lit, broken: l.broken, repaired: l.repaired })),
     /** Q238: the houseboat villages (marinas) of this scene's seed, for the screenshots and tests: place, size, the walkway's end, the mooring, the houseboats and the marks the maps show now. */
     race: () => ({ phase: race?.phase, vi: race?.vi, next: race?.next, t: race?.t, voided: race?.voided, vessel: race?.vessel, hud: raceHudNow(), quitT: raceQuitT, offer: interactNow?.kind, mark: raceMarkNow(), want: raceWant, book: raceBook, courses: TERRAIN_DUNES() ? [] : getCourses(SEED).map((c) => ({ vi: c.vi, name: c.name, length: Math.round(c.length), marks: c.marks.map((m) => ({ x: Math.round(m.x), z: Math.round(m.z), heading: m.heading, half: m.half, kind: m.kind })) })) }), // Q239: the race state for tests and screenshots
     raceGates: () => raceGates?.count() ?? 0, // (Q239 gates redesign: how many race pieces stand)

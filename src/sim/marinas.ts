@@ -189,7 +189,7 @@ function placeOne(c: PlaceCtx, rng: () => number, size: MarinaSize, placed: read
     const xs = [0, 1, 2, 3].map((q) => toWorld(m, q % 2 ? uMax : uMin, q < 2 ? -hv : hv))
     for (let tx = Math.floor(Math.min(...xs.map((p) => p[0])) / T); tx <= Math.floor(Math.max(...xs.map((p) => p[0])) / T) && !shared; tx++)
       for (let tz = Math.floor(Math.min(...xs.map((p) => p[1])) / T); tz <= Math.floor(Math.max(...xs.map((p) => p[1])) / T); tz++)
-        if (islandPropsInTile(seed, tx, tz).length || outcropPropsInTile(seed, tx, tz).length || forestPropsInTile(seed, tx, tz).length || lighthousePropsInTile(seed, tx, tz).length) { shared = true; break }
+        if (islandPropsInTile(seed, tx, tz).length || outcropPropsInTile(seed, tx, tz).length || forestPropsInTile(seed, tx, tz).length || lighthousePropsInTile(seed, tx, tz, true).length) { shared = true; break } // (Q769: the lighthouses as PLACED, so a repair never moves a marina)
     if (shared) { rej('tiles'); continue }
     // the mooring lane: open water for boats 60 m each way, and its ends reached by the flood from the villages' berths (Q625)
     const [hx, hz] = toWorld(m, -K.laneOff, 0), dvx = -Math.sin(yaw), dvz = Math.cos(yaw), lead = K.lead

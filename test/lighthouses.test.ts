@@ -4,7 +4,7 @@ import { ENGINE_LIGHT_SLOTS, LIGHT_SLOTS_LIGHTHOUSE, LIGHT_SLOTS_NPC, LIGHT_SLOT
 import { newExplored, reveal } from '../src/sim/explored.ts'
 import { getIslands, islandProps, MESA_MODELS } from '../src/sim/islands.ts'
 import { buildHash } from '../src/sim/collision.ts'
-import { LIGHTHOUSE_FIRE, beaconScale, easeVisibility, lampHidden, lighthouseVisibility, LIGHTHOUSE_PIECES, mesaTowerSite, mesaTowers, underMesaTower, spireTopRadius, beamAngle, beamOn, exploredLighthouses, facingFlash, getLighthouses, lampPos, lighthouseOnOutcrop, nearTower, fallenCircles, lighthouseProps, lighthousePropsInTile, nearestLitLighthouse, outcropTowerSite, outcropTowers, placeLighthouses, resetLighthouseCache, spireTop, towerHalf, towerHeight, underTower, type Lighthouse } from '../src/sim/lighthouses.ts'
+import { fallenPiecePose, isFallen, lighthouseTileKeys, lighthousePropsInTile as propsInTile, setLighthouseRepairs, sightHidden, towerPiecePose, underFallen, LIGHTHOUSE_FIRE, beaconScale, easeVisibility, lampHidden, lighthouseVisibility, LIGHTHOUSE_PIECES, mesaTowerSite, mesaTowers, underMesaTower, spireTopRadius, beamAngle, beamOn, exploredLighthouses, facingFlash, getLighthouses, lampPos, lighthouseOnOutcrop, nearTower, fallenCircles, lighthouseProps, lighthousePropsInTile, nearestLitLighthouse, outcropTowerSite, outcropTowers, placeLighthouses, resetLighthouseCache, spireTop, towerHalf, towerHeight, underTower, type Lighthouse } from '../src/sim/lighthouses.ts'
 import { walkGraphOf } from '../src/sim/inhabitants.ts'
 import { MODEL_FOOTPRINTS, MODEL_TRIS } from '../src/sim/modelFootprints.ts'
 import { getOutcrops, outcropGround, outcropProps } from '../src/sim/outcrops.ts'
@@ -17,7 +17,7 @@ import { tier, ciTime } from './soak.ts'
 
 const SEEDS = [1, 2, 3, 4, 5, 6, 7, 8]
 const K = TUNING.lighthouses
-afterEach(() => { K.count = 2; K.sink = 0.15; resetLighthouseCache() })
+afterEach(() => { K.count = 2; K.sink = 0.15; setLighthouseRepairs(1, []); resetLighthouseCache() })
 
 describe('lighthouses: placement', () => {
   it('is deterministic per seed and differs between seeds', () => {
@@ -223,7 +223,7 @@ describe('lighthouses: props', () => {
 })
 
 describe('lighthouses: the beam, the light and the marks', () => {
-  const l: Lighthouse = { id: 0, yaw: 0, x: 100, z: -50, baseY: 10, source: 'spire', ref: 0, phase: 0.5, lit: true, broken: false, room: 10 }
+  const l: Lighthouse = { id: 0, yaw: 0, x: 100, z: -50, baseY: 10, source: 'spire', ref: 0, phase: 0.5, lit: true, broken: false, repaired: false, room: 10 }
   it('the beam turns revPerSec turns a second, steadily', () => {
     expect(beamAngle(l, 0)).toBe(0.5)
     expect(beamAngle(l, 1 / K.revPerSec) - beamAngle(l, 0)).toBeCloseTo(Math.PI * 2, 9)
@@ -303,7 +303,7 @@ describe('lighthouses: far beacon visibility (Pavel 2026-11-15: not through rock
     for (const seed of SEEDS) {
       const m = getIslands(seed).find((i) => i.kind === 'mesa')
       if (!m) continue
-      const l: Lighthouse = { id: 99, x: m.x + 300, z: m.z, baseY: 8, yaw: 0, source: 'spire', ref: -1, phase: 0, lit: true, broken: false, room: 10 }
+      const l: Lighthouse = { id: 99, x: m.x + 300, z: m.z, baseY: 8, yaw: 0, source: 'spire', ref: -1, phase: 0, lit: true, broken: false, repaired: false, room: 10 }
       expect(lampHidden(seed, m.x - 300, 3, m.z, l)).toBe(true)
       expect(lampHidden(seed, m.x - 300, 400, m.z, l)).toBe(false)
       return
@@ -313,7 +313,7 @@ describe('lighthouses: far beacon visibility (Pavel 2026-11-15: not through rock
   it('a lighthouse is not hidden by its own mesa, and a tall rock collider hides the lamp only while the line passes below its top', () => {
     const l = getLighthouses(1).find((x) => x.source === 'mesa')
     if (l) expect(lampHidden(1, l.x - 150, lampPos(l).y + 40, l.z, l)).toBe(false)
-    const lamp: Lighthouse = { id: 98, x: 4000, z: 4000, baseY: 40, yaw: 0, source: 'spire', ref: -1, phase: 0, lit: true, broken: false, room: 10 } // far from every island and tile
+    const lamp: Lighthouse = { id: 98, x: 4000, z: 4000, baseY: 40, yaw: 0, source: 'spire', ref: -1, phase: 0, lit: true, broken: false, repaired: false, room: 10 } // far from every island and tile
     const lp = lampPos(lamp), cx = lamp.x - 100, cz = lamp.z, hy = lp.y
     const rock = (top: number) => buildHash([{ x: lamp.x - 50, z: lamp.z, r: 8, kind: 'rock', top }])
     expect(lampHidden(1, cx, hy, cz, lamp, rock(hy + 20))).toBe(true)
@@ -331,3 +331,105 @@ describe('Q632: the beam stands still with the world (the wiring in main.ts)', (
     expect(src).toMatch(/updateDustMotes\(worldShown \? worldDt\(freeze, 1 \/ 60\) : 0,/)
   })
 })
+
+describe('Q769: the repaired state of the broken lighthouse', () => {
+  const T = () => TUNING.props.tile
+  it('placed unrepaired; setLighthouseRepairs repairs only broken ones, reports a change once, and a rebuild keeps it', () => {
+    for (const s of SEEDS) {
+      const [a, b] = getLighthouses(s)
+      expect(a!.repaired).toBe(false); expect(isFallen(a!)).toBe(true); if (b) expect(isFallen(b)).toBe(false)
+      expect(setLighthouseRepairs(s, [0, 1])).toBe(true); expect(setLighthouseRepairs(s, [0, 1])).toBe(false)
+      expect(a!.repaired).toBe(true); expect(isFallen(a!)).toBe(false); expect(a!.broken).toBe(true); if (b) expect(b.repaired).toBe(false) // (the whole one cannot be repaired)
+      resetLighthouseCache() // (a fresh placement is made unrepaired, then the registry applies again)
+      expect(getLighthouses(s)[0]!.repaired).toBe(true)
+      expect(setLighthouseRepairs(s, [])).toBe(true); expect(getLighthouses(s)[0]!.repaired).toBe(false)
+    }
+  })
+  it('another seed does not inherit the registry', () => {
+    setLighthouseRepairs(1, [0]); expect(getLighthouses(2)[0]!.repaired).toBe(false)
+    setLighthouseRepairs(2, []); expect(getLighthouses(1)[0]!.repaired).toBe(false)
+  })
+  it('a repaired tower is four standing pieces: no tilt, one stack, no fallen colliders; the tile of a fallen spot is empty of lighthouse pieces', () => {
+    for (const s of SEEDS) {
+      const l = getLighthouses(s)[0]!, fallen = lighthouseProps(l)
+      expect(fallen.filter((p) => p.tilt).length).toBe(2)
+      setLighthouseRepairs(s, [0])
+      const ps = lighthouseProps(l)
+      expect(ps.map((p) => p.model)).toEqual([...LIGHTHOUSE_PIECES]); expect(ps.every((p) => !p.tilt && p.x === l.x && p.z === l.z)).toBe(true)
+      for (const p of ps.slice(2)) expect(p.circles).toBeUndefined()
+      for (const at of l.fallen!) {
+        const t = layoutTile(s, Math.floor(at.x / T()), Math.floor(at.z / T()), placeVillages(s))
+        expect(t.props.some((p) => p.kind === 'lighthouse' && p.tilt), `seed ${s}`).toBe(false)
+        expect(t.colliders.some((c) => fallenCircles(l).some((f) => Math.hypot(c.x - f.x, c.z - f.z) < 0.01 && c.r === f.r)), `seed ${s}`).toBe(false)
+      }
+      expect(lighthousePropsInTile(s, Math.floor(l.fallen![0]!.x / T()), Math.floor(l.fallen![0]!.z / T())).some((p) => p.tilt)).toBe(false)
+    }
+  })
+  it('the crushed patch stays clear: underFallen still follows `broken`', () => {
+    for (const s of SEEDS) {
+      const l = getLighthouses(s)[0]!, c = fallenCircles(l)[0]!, p = { model: LIGHTHOUSE_PIECES[0]!, x: c.x, z: c.z, kind: 'palm' } as never
+      const before = underFallen(s, p)
+      setLighthouseRepairs(s, [0])
+      expect(underFallen(s, p), `seed ${s}`).toBe(before)
+    }
+    const l = getLighthouses(1)[0]!, c = fallenCircles(l)[0]!
+    setLighthouseRepairs(1, [0]); expect(underFallen(1, { x: c.x, z: c.z, model: LIGHTHOUSE_PIECES[2]!, kind: 'lighthouse' } as never)).toBe(true)
+  })
+  it('fallenPiecePose is exactly what brokenProps places; towerPiecePose is the standing stack', () => {
+    for (const s of SEEDS) {
+      const l = getLighthouses(s)[0]!, ps = lighthouseProps(l)
+      for (let k = 0; k < 2; k++) {
+        const f = fallenPiecePose(l, k)!, p = ps[2 + k]!
+        expect(f).toMatchObject({ x: p.x, y: p.y, z: p.z, yaw: p.yaw, tilt: p.tilt })
+      }
+      expect(fallenPiecePose(l, 2)).toBeUndefined()
+      const [top, roof] = [towerPiecePose(l, 0)!, towerPiecePose(l, 1)!]
+      setLighthouseRepairs(s, [0])
+      const whole = lighthouseProps(l)
+      expect(top).toMatchObject({ x: whole[2]!.x, y: whole[2]!.y, z: whole[2]!.z, yaw: whole[2]!.yaw, tilt: 0 }); expect(roof.y).toBeCloseTo(whole[3]!.y!, 9)
+      expect(towerPiecePose(l, 2)).toBeUndefined(); expect(fallenPiecePose(l, 0)).toBeDefined()
+      setLighthouseRepairs(s, [])
+    }
+  })
+  it('lighthouseTileKeys covers every piece in both states', () => {
+    for (const s of SEEDS) {
+      const l = getLighthouses(s)[0]!, keys = new Set(lighthouseTileKeys(l)), key = (p: { x: number; z: number }) => `${Math.floor(p.x / T())},${Math.floor(p.z / T())}`
+      for (const p of lighthouseProps(l)) expect(keys.has(key(p)), `seed ${s} fallen`).toBe(true)
+      setLighthouseRepairs(s, [0])
+      for (const p of lighthouseProps(l)) expect(keys.has(key(p)), `seed ${s} repaired`).toBe(true)
+      setLighthouseRepairs(s, [])
+    }
+  })
+  it('the stump height hides a point just above it only after the repair', () => {
+    const s = 1, l = getLighthouses(s)[0]!
+    const stump = l.baseY + LIGHTHOUSE_PIECES.slice(0, 2).reduce((a, m) => a + MODEL_FOOTPRINTS[m]!.size[1] * K.scale, 0)
+    // an eye 200 m away on the sky-high side looks at a target on the far side of the tower, level with a point 1 m above the stump
+    const eye = { x: l.x + 200, z: l.z }, to = { x: l.x - 200, y: stump + 1, z: l.z }
+    const look = () => sightHidden(s, eye.x, to.y, eye.z, to, undefined, -1)
+    const ground = (() => { for (let i = 1; i < 40; i++) { const x = eye.x + (to.x - eye.x) * i / 40; if (heightAtRest(s, x, l.z) + 0.5 > to.y) return true } return false })()
+    if (ground) return // (terrain in the way on this line: not a clean test for the seed)
+    expect(look()).toBe(false)
+    setLighthouseRepairs(s, [0]); expect(look()).toBe(true)
+  })
+})
+
+describe('Q769: placement never depends on the repair state', () => {
+  afterEach(() => { setLighthouseRepairs(38, []) })
+  it('the props as placed (the marina check) are the same before and after a repair (seed 38: a fallen-piece tile with nothing else on it)', () => {
+    const list = getLighthouses(38), broken = list.find((l) => l.broken)!
+    const keys = lighthouseTileKeys(broken), count = (): number[] => keys.map((k) => { const [x, z] = k.split(',').map(Number); return propsInTile(38, x!, z!, true).length })
+    const before = count()
+    expect(before.every((n) => n > 0)).toBe(true)
+    setLighthouseRepairs(38, [broken.id])
+    expect(isFallen(broken)).toBe(false)
+    expect(count()).toEqual(before)
+    expect(keys.some((k) => { const [x, z] = k.split(',').map(Number); return propsInTile(38, x!, z!).length === 0 })).toBe(true) // (the live props of a fallen spot's tile are gone)
+  })
+  it('a registry set before the placement is built is applied by the build (and costs no placement)', () => {
+    resetLighthouseCache()
+    expect(setLighthouseRepairs(38, [0])).toBe(false)
+    const l = getLighthouses(38).find((x) => x.broken)!
+    expect(l.repaired).toBe(l.id === 0)
+  })
+})
+

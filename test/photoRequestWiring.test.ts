@@ -60,11 +60,12 @@ describe('main.ts wiring (Q342)', () => {
     expect(src).toMatch(/const photoGiversNow = [^\n]*discovery\.found\.includes\(i\)/) // (Pavel 2026-11-29: "Found villages only")
   })
   it('Q785: only the fallen lighthouse is a photo-request subject (credit, kinds, doable, waypoint) and the glass names it apart', () => {
-    expect(src).toMatch(/if \(kind === 'lh' && !lighthouseList\[Number\(key\.slice\(3\)\)\]\?\.broken\) return/)
+    expect(src).toContain("const lh = kind === 'lh' ? lighthouseList[Number(key.slice(3))] : undefined")
+    expect(src).toContain("if (kind === 'lh' && !(lh && isFallen(lh))) return")
     expect(src).toContain("if (getLighthouses(w.seed).some((l) => l.broken)) kinds.add('lh')")
-    expect(src).toContain("case 'lh': return lighthouseList.some((l) => l.broken)")
-    expect(src).toContain("if (kind === 'lh') return nearestOf(lighthouseList.filter((l) => l.broken), x, z)")
-    expect(src).toContain("characterText(l.broken ? 'subjLighthouseFallen' : 'subjLighthouse')")
+    expect(src).toContain("case 'lh': return lighthouseList.some(isFallen)")
+    expect(src).toContain("if (kind === 'lh') return nearestOf(lighthouseList.filter(isFallen), x, z)")
+    expect(src).toContain("characterText(isFallen(l) ? 'subjLighthouseFallen' : 'subjLighthouse')")
   })
   it('the photo-request scenes: docked Mayor screens (mayor, show) and the fallen lighthouse at noon; scenePhotoSetup gives Harold\'s camera in memory only', () => {
     const sc = SCENES.filter((x) => x.photoReq)

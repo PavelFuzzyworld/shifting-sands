@@ -1,7 +1,7 @@
 // The Mayors' photo requests (Q342; Pavel 2026-11-27: a ladder like the race requests, any photo of the right subject counts): the ladder, the flow (accept -> photo AFTER accepting -> show -> pay once -> next rung), the night rung, the Mayor's row, the Quests rows.
 import { describe, expect, it } from 'vitest'
 import { photoReqText, photoWhat } from '../src/content/photoRequests.ts'
-import { acceptPhotoRequest, creditPhoto, currentPhotoRung, distinctDoable, emptyPhotoBook, photoOffers, type PhotoGiver, type Rung, KIND_ORDER, kindOfSubject, ladderOf, NIGHT_OK, photoChoices, photoInfoFor, photoQuestRows, showPhotoRequest, type PhotoBook, type PhotoKind, type PhotoPlace } from '../src/sim/photoRequests.ts'
+import { withdrawKind, acceptPhotoRequest, creditPhoto, currentPhotoRung, distinctDoable, emptyPhotoBook, photoOffers, type PhotoGiver, type Rung, KIND_ORDER, kindOfSubject, ladderOf, NIGHT_OK, photoChoices, photoInfoFor, photoQuestRows, showPhotoRequest, type PhotoBook, type PhotoKind, type PhotoPlace } from '../src/sim/photoRequests.ts'
 import { mayorKey } from '../src/sim/raceRequests.ts'
 import { screenChoices, visitHeld, visitSpec, VISIT_HOLD } from '../src/sim/visit.ts'
 import { allQuests, questNextStep, questRows, removedQuestKey, type QuestWorld } from '../src/sim/quests.ts'
@@ -237,5 +237,20 @@ describe('the Mayor\'s row and the Quests rows', () => {
     expect(questNextStep(shown, `pq:take:${G}:0|photoReq`)?.id).toBe(`pq:show:${G}:0`)
     expect(questNextStep(q, `pq:take:${G}:0|photoReq`)).toBeUndefined() // (the show row does not exist yet: it clears)
     expect(allQuests(q)).toHaveLength(1)
+  })
+})
+
+describe('Q769: withdrawKind (the fallen lighthouse is rebuilt: its photo job goes)', () => {
+  const r = (giver: string, rung: number, kind: PhotoKind, state: 'accepted' | 'taken' | 'paid') => ({ giver, rung, kind, night: false, state })
+  it('removes the unpaid rows of that kind, returns their quest keys, keeps paid rows and other kinds', () => {
+    const b = { requests: [r('mayor:1', 0, 'lh', 'paid'), r('mayor:2', 0, 'lh', 'accepted'), r('mayor:3', 1, 'lh', 'taken'), r('mayor:2', 1, 'herd', 'accepted')] }
+    const out = withdrawKind(b, 'lh')
+    expect(out.book.requests.map((q) => `${q.giver}:${q.rung}:${q.kind}`)).toEqual(['mayor:1:0:lh', 'mayor:2:1:herd'])
+    expect(out.keys).toContain('pq:take:mayor:2:0|photoReq'); expect(out.keys).toContain('pq:show:mayor:3:1|photoReq')
+    expect(out.keys.some((k) => k.includes('mayor:1:0') || k.includes('herd'))).toBe(false)
+  })
+  it('nothing to withdraw: the same book, no keys', () => {
+    const b = { requests: [r('mayor:1', 0, 'lh', 'paid')] }
+    expect(withdrawKind(b, 'lh')).toEqual({ book: b, keys: [] }); expect(withdrawKind(b, 'lh').book).toBe(b)
   })
 })

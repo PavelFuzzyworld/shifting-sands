@@ -37,7 +37,12 @@ export interface Lighthouse {
   room: number
   /** Q785: where the broken tower's lamp room and roof lie (world x, z, the sand's height y at rest, the way the piece points), or undefined when whole. */
   fallen?: { x: number; z: number; y: number; yaw: number }[]
+  /** Q769: a broken tower that has been rebuilt (the lamp room and roof stand on it again): runtime only, set by `setLighthouseRepairs` (false at placement). `broken` stays the placement fact (the seed's ladders and the crushed patch); `isFallen` is what is lying on the sand NOW. */
+  repaired: boolean
 }
+
+/** Q769: is the tower's lamp room and roof lying on the sand now (broken, and not yet repaired)? Visuals, collision and the photo request follow this; `underFallen` and the photo kinds stay on `broken`. */
+export const isFallen = (l: Lighthouse): boolean => l.broken && !l.repaired
 
 /** The tower's pieces from the bottom up (the pirate kit's tower models; the lamp room is `tower-top`). */
 export const LIGHTHOUSE_PIECES: readonly string[] = ['tower-base', 'tower-middle-windows', 'tower-top', 'tower-roof']
@@ -125,7 +130,7 @@ export function placeLighthouses(seed: number): Lighthouse[] {
     if (out.length >= K.count) break
     if (out.some((l) => Math.hypot(l.x - c.x, l.z - c.z) < K.minApart)) continue
     const broken = out.length === 0
-    out.push({ id: out.length, ...c, lit: false, broken, ...(broken ? { fallen: fallenSpots(seed, c) } : {}) }) // (Q785: both dark; the first, on the biggest top, broken)
+    out.push({ id: out.length, ...c, lit: false, broken, repaired: false, ...(broken ? { fallen: fallenSpots(seed, c) } : {}) }) // (Q785: both dark; the first, on the biggest top, broken)
   }
   return out
 }
@@ -139,19 +144,32 @@ function snapIsCurrent(a: Snap): boolean {
   for (const key in live) if (old[key] !== live[key]) return false
   return a.kitBury === TUNING.islands.kitBury && a.tile === TUNING.props.tile
 }
+/** Q769: the repaired lighthouses (ids) of one seed, applied to the cached list and to every rebuild of it. */
+let repairReg: { seed: number; ids: ReadonlySet<number> } | undefined
+const applyRepairs = (seed: number, list: Lighthouse[]): void => { for (const l of list) l.repaired = l.broken && repairReg?.seed === seed && repairReg.ids.has(l.id) }
 let tileCache: { list: Lighthouse[]; tiles: Map<string, IslandProp[]>; tile: number } | undefined
 /** The seed's lighthouses (built once; rebuilt when the islands, the outcrops or the tuning change). */
 export function getLighthouses(seed: number): readonly Lighthouse[] {
   const islands = getIslands(seed), outcrops = getOutcrops(seed)
-  if (!cache || cache.seed !== seed || cache.islands !== islands || cache.outcrops !== outcrops || !snapIsCurrent(cache.snap)) cache = { seed, islands, outcrops, snap: snapOf(), list: placeLighthouses(seed) }
+  if (!cache || cache.seed !== seed || cache.islands !== islands || cache.outcrops !== outcrops || !snapIsCurrent(cache.snap)) { cache = { seed, islands, outcrops, snap: snapOf(), list: placeLighthouses(seed) }; applyRepairs(seed, cache.list) }
   return cache.list
 }
 /** Forget the placement (after changing TUNING values it depends on). */
 export const resetLighthouseCache = (): void => { cache = undefined; tileCache = undefined; marksCache = undefined }
+/** Q769: sets which of the seed's lighthouses are repaired (ids of broken ones; others are ignored), replacing the registry (another seed's entry is dropped: pass `[]` on every world load so nothing leaks between worlds). Applies at once to the cached list and to every later rebuild, clears the tile cache; returns whether any lighthouse's `repaired` changed (the caller then drops the stale prop tiles, `lighthouseTileKeys`). */
+export function setLighthouseRepairs(seed: number, ids: readonly number[]): boolean {
+  repairReg = { seed, ids: new Set(ids) }
+  if (!cache || cache.seed !== seed) return false // (no placement of this seed yet: its build applies the registry; a world load must not pay for a placement it may never use)
+  const list = getLighthouses(seed) as Lighthouse[], before = list.map((l) => l.repaired)
+  applyRepairs(seed, list)
+  const changed = list.some((l, i) => l.repaired !== before[i])
+  if (changed) { tileCache = undefined; marksCache = undefined }
+  return changed
+}
 
 /** The tower's pieces as props: stacked from `baseY`, kind 'lighthouse', exact y. On an outcrop the first piece carries one solid circle (a spire's own circles cover it). */
 export function lighthouseProps(l: Lighthouse): IslandProp[] {
-  if (l.broken) return brokenProps(l)
+  if (isFallen(l)) return brokenProps(l)
   const s = TUNING.lighthouses.scale, out: IslandProp[] = []
   let y = l.baseY
   for (const model of LIGHTHOUSE_PIECES) {
@@ -199,10 +217,33 @@ function brokenProps(l: Lighthouse): IslandProp[] {
   for (const model of LIGHTHOUSE_PIECES.slice(0, STANDING)) { out.push({ model, kind: 'lighthouse', x: l.x, z: l.z, yaw: l.yaw, scale: s, y }); y += pieceHeight(model) }
   if (l.source === 'outcrop') { const p = out[0]!; p.circles = [{ x: l.x, z: l.z, r: towerHalf() - 0.2 }]; p.top = y; p.group = 0x7c1d + l.id }
   fallenCircles(l).forEach((c, k) => {
-    const at = l.fallen![k]!, model = LIGHTHOUSE_PIECES[STANDING + k]!, py = at.y + c.half * 0.85
-    out.push({ model, kind: 'lighthouse', x: at.x, z: at.z, yaw: at.yaw, tilt: Math.PI / 2, scale: s, y: py, circles: [{ x: c.x, z: c.z, r: c.r }], top: py + c.half, group: 0x7c2d + l.id * 4 + k })
+    const pose = fallenPiecePose(l, k)!
+    out.push({ model: LIGHTHOUSE_PIECES[STANDING + k]!, kind: 'lighthouse', x: pose.x, z: pose.z, yaw: pose.yaw, tilt: pose.tilt, scale: s, y: pose.y, circles: [{ x: c.x, z: c.z, r: c.r }], top: pose.y + c.half, group: 0x7c2d + l.id * 4 + k })
   })
   return out
+}
+/** Q769: a piece pose for the repair cinematic: where (x, y, z), the yaw and the quarter-turn tilt (rad) of the model, whose origin is its bottom centre. */
+export interface PiecePose { x: number; y: number; z: number; yaw: number; tilt: number }
+/** Q769: where fallen piece `k` (0: the lamp room, 1: the roof) of broken tower `l` lies (exactly what `brokenProps` places), or undefined when `l` has no such piece. */
+export function fallenPiecePose(l: Lighthouse, k: number): PiecePose | undefined {
+  const at = l.fallen?.[k], c = fallenCircles(l)[k]
+  if (!at || !c) return undefined
+  return { x: at.x, y: at.y + c.half * 0.85, z: at.z, yaw: at.yaw, tilt: Math.PI / 2 }
+}
+/** Q769: where fallen piece `k` stands once the tower is whole (what `lighthouseProps` places for a standing tower: the same stack). */
+export function towerPiecePose(l: Lighthouse, k: number): PiecePose | undefined {
+  if (k < 0 || k >= LIGHTHOUSE_PIECES.length - STANDING) return undefined
+  let y = l.baseY
+  for (let i = 0; i < STANDING + k; i++) y += pieceHeight(LIGHTHOUSE_PIECES[i]!)
+  return { x: l.x, y, z: l.z, yaw: l.yaw, tilt: 0 }
+}
+/** Q769: the prop-tile keys (`tx,tz`, props.ts `tileKey`) holding any piece of tower `l` in either state: the tower's own tile and the tiles of its fallen pieces (what to drop from a prop stream when the state changes). */
+export function lighthouseTileKeys(l: Lighthouse): string[] {
+  const T = TUNING.props.tile, keys = new Set<string>()
+  const add = (x: number, z: number): void => { keys.add(`${Math.floor(x / T)},${Math.floor(z / T)}`) }
+  add(l.x, l.z) // (the standing pieces)
+  for (const at of l.fallen ?? []) add(at.x, at.z) // (a fallen piece's prop stands at its spot: fallenPiecePose)
+  return [...keys]
 }
 /** Q785: the solid circle of each fallen piece of a broken tower (on the piece's middle: tipped a quarter turn the model's +Y lies along (sin yaw, cos yaw), the engine's R = Ry Rx Rz) and its half width. */
 export function fallenCircles(l: Lighthouse): { x: number; z: number; r: number; half: number }[] {
@@ -219,9 +260,13 @@ export function underFallen(seed: number, p: IslandProp): boolean {
 }
 
 /** The lighthouse props whose tile is (tx, tz), built once per seed and tuning. */
-export function lighthousePropsInTile(seed: number, tx: number, tz: number): readonly IslandProp[] {
+export function lighthousePropsInTile(seed: number, tx: number, tz: number, asPlaced = false): readonly IslandProp[] {
   const list = getLighthouses(seed) as Lighthouse[]
   const T = TUNING.props.tile
+  if (asPlaced && list.some((l) => l.repaired)) { // (Q769: the props as PLACED, every repair ignored (with no repair that is the live cache below): placement checks such as src/sim/marinas.ts read this, so a repair never moves a marina)
+    if (!placedCache || placedCache.list !== list || placedCache.tile !== T) placedCache = { list, tile: T, tiles: tilesOf(list.map((l) => ({ ...l, repaired: false })), T) }
+    return placedCache.tiles.get(`${tx},${tz}`) ?? []
+  }
   if (!tileCache || tileCache.list !== list || tileCache.tile !== T) {
     const tiles = new Map<string, IslandProp[]>()
     for (const l of list) for (const p of lighthouseProps(l)) {
@@ -233,6 +278,12 @@ export function lighthousePropsInTile(seed: number, tx: number, tz: number): rea
     tileCache = { list, tiles, tile: T }
   }
   return tileCache.tiles.get(`${tx},${tz}`) ?? []
+}
+let placedCache: { list: Lighthouse[]; tile: number; tiles: Map<string, IslandProp[]> } | undefined
+function tilesOf(list: readonly Lighthouse[], T: number): Map<string, IslandProp[]> {
+  const tiles = new Map<string, IslandProp[]>()
+  for (const l of list) for (const p of lighthouseProps(l)) { const k = `${Math.floor(p.x / T)},${Math.floor(p.z / T)}`, a = tiles.get(k); if (a) a.push(p); else tiles.set(k, [p]) }
+  return tiles
 }
 
 /** The lighthouse standing on outcrop `index`, if any (its walk graph keeps clear of the tower). */
@@ -401,7 +452,7 @@ export function sightHidden(seed: number, cx: number, cy: number, cz: number, to
   if (a > 1e-9) for (const l of getLighthouses(seed)) {
     const p = lampPos(l)
     if (Math.hypot(p.x - to.x, p.z - to.z) < OWN_RADIUS || (cx - p.x) ** 2 + (cz - p.z) ** 2 < R * R) continue
-    if (rayHitsBelow(seed, { x: p.x, z: p.z, r: R, kind: 'tower', top: l.baseY + (l.broken ? standingHeight() : towerHeight()) }, cx, cy, cz, dx, dy, dz, a)) return true // (Q785: a broken tower is its stump)
+    if (rayHitsBelow(seed, { x: p.x, z: p.z, r: R, kind: 'tower', top: l.baseY + (isFallen(l) ? standingHeight() : towerHeight()) }, cx, cy, cz, dx, dy, dz, a)) return true // (Q785: a broken tower is its stump)
   }
   return !!hash && colliderBlocks(seed, hash, cx, cy, cz, to)
 }

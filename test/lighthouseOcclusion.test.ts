@@ -52,7 +52,7 @@ describe('the beacon line of sight with the real colliders', () => {
   it('a village between the camera and the lamp does not hide it when the line is high above; a village wall low on the line does', () => {
     const seed = 1, w = getWorld(seed); setPads(w.pads)
     const v = w.villages[0]!.village, tower = v.colliders.find((c) => c.kind === 'tower')!
-    const lamp: Lighthouse = { id: 97, x: tower.x + 400, z: tower.z, baseY: 40, yaw: 0, source: 'spire', ref: -1, phase: 0, lit: true, broken: false, room: 10 }
+    const lamp: Lighthouse = { id: 97, x: tower.x + 400, z: tower.z, baseY: 40, yaw: 0, source: 'spire', ref: -1, phase: 0, lit: true, broken: false, repaired: false, room: 10 }
     const lp = lampPos(lamp), cx = tower.x - 400
     expect(lampHidden(seed, cx, lp.y + 200, tower.z, lamp, w.hash), 'the line passes far above the village').toBe(false)
     // a level line 9 m over the ground through a village tower (14 m) is below its top: the village hides the lamp

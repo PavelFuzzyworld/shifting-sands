@@ -4,7 +4,7 @@
 // The ladder is a pure function of the world seed and the village (`ladderOf`: only kinds the world HAS, no repeats, cheapest first), so it never changes between loads. Requests are keyed by GIVER (src/sim/raceRequests.ts `mayorKey`: 'mayor:<vi>' now; any villager later).
 // `PhotoBook` = the requests taken on (an open rung that nobody accepted is not stored). Pure: no engine, no DOM; src/sim/photoRequestSave.ts saves it, src/main.ts runs it.
 import { photoHint, photoReqText, photoWhat } from '../content/photoRequests.ts'
-import type { QuestRow } from './quests.ts'
+import { questKey, type QuestRow } from './quests.ts'
 import { stream } from './rng.ts'
 import { TUNING } from './tuning.ts'
 import type { VillageRowId } from './villageMenu.ts'
@@ -100,6 +100,14 @@ export function creditPhoto(b: PhotoBook, kind: PhotoKind, night: boolean, ladde
   const hit = (r: PhotoRequest): boolean => r.state === 'accepted' && r.kind === kind && (!r.night || night) && isCurrent(b, r, ladderFor(r.giver))
   if (!b.requests.some(hit)) return b
   return { requests: b.requests.map((r) => (hit(r) ? { ...r, state: 'taken' as const } : r)) }
+}
+
+/** Q769: withdraws every UNPAID request of `kind` (the subject is gone: the fallen lighthouse was rebuilt); paid rows stay. Returns the new book and the quest keys (`questKey`: `<id>|photoReq`, ids `pq:take:<giver>:<rung>` / `pq:show:<giver>:<rung>`) the withdrawn rows had: a waypoint set from one of them stores that key, so the caller can clear a waypoint that pointed at one. */
+export function withdrawKind(b: PhotoBook, kind: PhotoKind): { book: PhotoBook; keys: string[] } {
+  const gone = (r: PhotoRequest): boolean => r.kind === kind && r.state !== 'paid'
+  if (!b.requests.some(gone)) return { book: b, keys: [] }
+  const keys = b.requests.filter(gone).flatMap((r) => ['take', 'show'].map((w) => questKey({ id: `pq:${w}:${r.giver}:${r.rung}`, kind: 'photoReq' })))
+  return { book: { requests: b.requests.filter((r) => !gone(r)) }, keys }
 }
 
 /** Shows the taken photo: the rung becomes paid and the pay comes back (the caller earns the coins); undefined when no rung is taken. */
