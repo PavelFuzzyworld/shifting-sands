@@ -243,7 +243,7 @@ import { NAMED_BASE, isAfterBand, isNamedBand, namedK } from './sim/namedIds.ts'
 import { namedName } from './content/pirates.ts'
 import { WRECK_R, wreckLie, lineOfSight, canSee, battleSeedOf, beginEngage, endEngage, pirateColliders, pirateMarks, pirateHull, salvageWreck, stripHulk, repairedHull, spawnPirates, withBands, withLine, syncLargeBand, stepPirates, updateSight, inSight, wreckNear, type Pirate, type PirateCtx, type Pirates } from './sim/pirates.ts'
 import { stormEta, type StormView } from './sim/stormShelter.ts'
-import { newStorms, sceneStorms, stormsInSight, withRegion, liftRegion, spawnStormComing, spawnStormOnTop, stepStorms, stormMarks, stormArrival, stormGale, zoneGale, stormStrengthAt, stormToWarn, stormWallPuffs, newStormHide, prepareStormHide, hiddenByStorm, stormHideActive, dropStormHidden, newStormHideClock, stormHideDue, stormHideDone, stormHideReset, furyCoreAt, stormStrengthOf, type Gale, type Puff, type Storm, type Storms } from './sim/storms.ts'
+import { newStorms, sceneStorms, stormsInSight, withRegion, liftRegion, regionLevel, regionK, spawnStormComing, spawnStormOnTop, stepStorms, stormMarks, stormArrival, stormGale, zoneGale, stormStrengthAt, stormToWarn, stormWallPuffs, newStormHide, prepareStormHide, hiddenByStorm, stormHideActive, dropStormHidden, newStormHideClock, stormHideDue, stormHideDone, stormHideReset, furyCoreAt, stormStrengthOf, type Gale, type Puff, type Storm, type Storms } from './sim/storms.ts'
 import { TIER_ORDER, type StormTier } from './sim/stormTiers.ts'
 import { drawLightning, setLightning, BOLT_LIFE, type BoltShape, type RingShape } from './render/lightning.ts'
 import { stormText } from './content/storms.ts'
@@ -522,7 +522,7 @@ let namedBook: NamedBook = emptyNamedBook()
 /** Q439: the moving dust storms (src/sim/storms.ts): free sailing and Utopia have them; a scene only the one it asks for (built at the first tick, when the ship's start is known). stormHere = the storm strength 0..1 at the ship. */
 let storms: Storms = newStorms(0)
 let stormsOn = false
-let stormsPending: 'coming' | 'inside' | 'region' | 'wall' | undefined
+let stormsPending: 'coming' | 'inside' | 'region' | 'region-light' | 'wall' | undefined
 const galeNow: Gale = { s: 0, dx: 0, dz: 0 } // Q558 S4: the stormwind at the ship (reused)
 const zoneGaleNow: Gale = { s: 0, dx: 0, dz: 0 } // Q750: the merged one for the sailboat in the cut-off zone (reused)
 /** Q558 S4 / Q750: the stormwind for the player's ship this step: the moving storms' (none while docked, building a dock, in a race, in a fight or with the time frozen), and for the SAILBOAT alone the zone's perpetual storm on top (`zoneGale`: it also slows it in a fight, where the line ship is firing: the line stays unpassable); never in a race, docked or frozen either. */
@@ -980,6 +980,7 @@ function setBaseDestroyed(on: boolean): void {
   storyFlags = { ...storyFlags, baseDestroyed: on || undefined }
   saveStoryNow()
   notify(on ? 'Pirate base destroyed (debug)' : 'Pirate base standing (debug)', 2.5)
+  applyRegionLevel() // (Q772 S0: the storm goes with the base; back, it is light or full by the flags)
   applyStoryStage()
 }
 /** Q794: is there no pirate line any more (the storm has lifted, or Utopia / the perfect world with both lamps lit, or the pirate base is down)? */
@@ -1081,7 +1082,7 @@ function setVillage(sc: Scene | undefined, buildSets = true): void {
   trainsState = undefined
   if (trainCtx && world && (sc ? !!sc.trains : true)) trainsState = (sc ? sceneTrains(sc) : persistent ? loadTrains(world.seed, trainCtx) : undefined) ?? newTrains(trainCtx) // free sailing carries on from the save, a scene forces its own state
   ensureTrainViews()
-  piratesOn = !!world && (sc ? !!sc.pirates || !!sc.line || !!sc.named : true) // Q376 slice 2: free sailing and Utopia have pirates; a scene only the one it asks for
+  piratesOn = !!world && (sc ? !!sc.pirates || (!!sc.line && !sc.line.quiet) || !!sc.named : true) // Q376 slice 2: free sailing and Utopia have pirates; a scene only the one it asks for
   const baseGone = !sc && !!world && persistent && !!loadStory(world.seed)?.baseDestroyed // (Q794: the pirate base is destroyed: the route bands, the large band and the named ships are gone, the south-west pair has its place)
   const lineGone = baseGone || !sc && !!world && ((persistent && !!loadStory(world.seed)?.stormLifted) || (allLitNow() && (UTOPIA || dockProg.perfect))) // (the storm's own condition, below: also Utopia and the perfect world, which have no region storm) // (Q771: the storm has lifted: there is no pirate line any more, an old save's line ships are dropped)
   if (lineGone && world && piratesOn) namedHaunts(world.seed) // (the haunts' search takes about 0.7 s: at load, not in play)
@@ -1092,7 +1093,8 @@ function setVillage(sc: Scene | undefined, buildSets = true): void {
   storms = !world ? newStorms(0) : sc ? newStorms(world.seed) : (persistent ? loadStorms(world.seed) : undefined) ?? newStorms(world.seed) // free sailing carries on from the save; Utopia and scenes start fresh and are never saved
   liftWant = false
   const stormLiftedSaved = persistent && !!world && !!loadStory(world.seed)?.stormLifted // (Q768 review: the lift scene has played or been skipped before the reload)
-  if (world && stormsOn && !sc && !(allLitNow() && (stormLiftedSaved || UTOPIA || dockProg.perfect))) withRegion(storms, world.seed) // Q768: not once both lighthouses are lit AND the storm has lifted (a reload between the last lamp and the lift scene keeps the storm, and the scene then plays). Q518: the perpetual storm over the pirate line's cut-off region (free sailing and Utopia; a scene asks for it with storm.at 'region')
+  const regionLvl = !world || sc ? 1 : regionLevel(persistent ? loadStory(world.seed) ?? { intro: true } : { intro: true }, allLitNow(), UTOPIA || dockProg.perfect) // (Q772 S0: 0 = gone (the pirate base is down; Utopia / the perfect world with both lamps lit), the light level once the lighthouse scene has played, else 1)
+  if (world && stormsOn && !sc && regionLvl > 0) { withRegion(storms, world.seed); if (regionLvl < 1) storms.regionFade = regionLvl } // Q768 / Q772 S0: a reload between the last lamp and the lift scene keeps the full storm, and the scene then plays; after it, a LIGHT storm stays until the pirate base falls. Q518: the perpetual storm over the pirate line's cut-off region (free sailing and Utopia; a scene asks for it with storm.at 'region')
   if (persistent && allLitNow() && !stormLiftedSaved && !dockProg.perfect && storms.region) liftWant = true // (Q768 review: lit but not yet lifted: the scene plays now)
   stormsPending = sc?.storm?.at; stormsPendingTier = sc?.storm?.tier ?? 'dust'; stormHere = 0; stormNear = 0; setStormLight(0); stormWarnT = 0
   lightning = newLightning(); carry = undefined; dropFall(); bolts.length = 0; ringViews.length = 0; flashK = 0 // (Q558 S5)
@@ -1178,7 +1180,7 @@ function applyRepairNow(): void {
   if (!world) return
   const was = getLighthouses(world.seed).map((l) => `${l.repaired}${l.lit}`)
   if (!setLighthouseRepairs(world.seed, repairedLighthouseIds(), litLighthouseIds())) return
-  if (storms.region && allLitNow()) liftWant = true // (Q768: the last one lit: the storm lifts in its own scene, after the rebuild scene)
+  if (storms.region && allLitNow() && !storyFlags.stormLifted && regionK(storms) > liftTarget()) liftWant = true // (Q768: the last one lit: the storm eases in its own scene, after the rebuild scene; Q772 S0: only once, the light storm stays)
   const list = getLighthouses(world.seed)
   if (propStream) {
     const keys = [...new Set(list.flatMap((l, i) => (`${l.repaired}${l.lit}` !== was[i] ? lighthouseTileKeys(l) : [])))]
@@ -2740,7 +2742,7 @@ function tradeStartsPoll(): void {
 }
 /** Where the thing a sight scene follows is now (and which way it heads), or undefined when it is gone (a pirate that left or was beaten). */
 function sightTarget(k: SightKind, id: number): { x: number; z: number; h: number } | undefined {
-  if (k === 'storm') { const r = storms.region; if (!r) return undefined; const n = nearestOnLine(r, sim.x, sim.z); return { x: n.x, z: n.z, h: 0 } } // (Q768: the point of the pirate line nearest the ship; once lifted, where it was)
+  if (k === 'storm') { const r = storms.region; if (!r) return undefined; const n = nearestOnLine(r, sim.x, sim.z); return { x: n.x, z: n.z, h: 0 } } // (Q768: the point of the pirate line nearest the ship; the region stays, light, after the lighthouses: Q772 S0)
   if (k === 'train') { const t = trainsState?.trains[id]; return t ? { x: t.x, z: t.z, h: t.h } : undefined }
   const q = pirates.ships.find((p) => p.id === id)
   return q && q.state !== 'beaten' ? { x: q.x, z: q.z, h: q.heading } : undefined
@@ -2764,8 +2766,18 @@ function stepSight_(skip: boolean): void {
   const tg = sightTarget(sc.kind, sc.id)
   if (!tg && !sc.gone) sc.gone = { x: cam.pivot.x, z: cam.pivot.z } // (gone: the flight back starts from the place it was)
   const at = tg ?? sc.gone!
-  if (sc.kind === 'storm') { const ph = introPhase(sc.show), sh = sc.show; storms.regionFade = ph === 'out' ? 0 : 1 - Math.max(0, Math.min(1, (sh.t - sh.hold - sh.fly) / sh.circle)) } // (Q768: the wall thins away while the camera circles; a Skip takes it at once)
-  if (stepShowCam(sc.show, at.x, at.z, skip || (!tg && introPhase(sc.show) !== 'out'))) { sight = undefined; restoreAfterScene(); if (sc.kind === 'storm') { liftRegion(storms); markStormLifted() } }
+  if (sc.kind === 'storm') { const ph = introPhase(sc.show), sh = sc.show, lo = liftTarget(); storms.regionFade = ph === 'out' ? lo : 1 - (1 - lo) * Math.max(0, Math.min(1, (sh.t - sh.hold - sh.fly) / sh.circle)) } // (Q768 / Q772 S0: the wall thins away while the camera circles, down to the light storm (nothing in Utopia / the perfect world); a Skip takes it at once)
+  if (stepShowCam(sc.show, at.x, at.z, skip || (!tg && introPhase(sc.show) !== 'out'))) { sight = undefined; restoreAfterScene(); if (sc.kind === 'storm') { if (liftTarget() <= 0) liftRegion(storms); else storms.regionFade = liftTarget(); markStormLifted() } }
+}
+/** Q772 S0: the level the lighthouse scene eases the perpetual storm down to: the light storm, or nothing in Utopia / the perfect world (no storm there). */
+const liftTarget = (): number => (UTOPIA || dockProg.perfect ? 0 : TUNING.storms.regionLight)
+/** Q772 S0: sets the perpetual storm to the level the story flags give (the debug base toggle; the lighthouse scene and the load do their own): gone, light or full. */
+function applyRegionLevel(): void {
+  if (SCENE || !world || !stormsOn) return
+  const lvl = regionLevel(storyFlags, allLitNow(), UTOPIA || dockProg.perfect)
+  if (lvl <= 0) liftRegion(storms)
+  else { if (!storms.region) withRegion(storms, world.seed); storms.regionFade = lvl < 1 ? lvl : undefined }
+  stormHide.region = undefined; stormHideReset(stormClock) // (the masks are worked out again next frame)
 }
 /** Q768 review: the lift scene is over (played or skipped): the story flag says so, so a reload brings no storm back (only with both keepers done: the dev lights are never saved). */
 function markStormLifted(): void {
@@ -2775,7 +2787,7 @@ function markStormLifted(): void {
 }
 /** Each tick: looks for a first sighting (a train in sight: every 15th tick, one at a time) and starts a wanted scene as soon as nothing else is up. */
 function updateSights(): void {
-  if (liftWant && !storms.region) liftWant = false
+  if (liftWant && (!storms.region || regionK(storms) <= liftTarget())) liftWant = false
   if (!world || introPending || (SCENE || UTOPIA || !TUNING.arrival.tour) && !liftWant) return
   const free = !glass.on && !sight && !tour && !anyCine() && !anyMenu() && dock.phase === 'idle' && trainDock.phase === 'idle' && !pause.paused && !pause.map && !questsOpen && !titleUp && !fight && !blackout && !outScene && !boarding && !landing && !talk && !tourWant
   if (liftWant) { if (free) startSight('storm', 0, false); return } // (Q768: before any sighting, and nothing else of this function runs for it in a scene or Utopia; it waits for nothing else to be up, e.g. the rebuild scene)

@@ -53,8 +53,10 @@ export interface Storms {
   region?: Region
   /** Q558 S1: seconds of play time the perpetual storm has been simulated (not saved): its wall rolls with it, never with the clock. */
   regionAge?: number
-  /** Q768: the perpetual storm lifting (both lighthouses lit): 1 = full (absent), down to 0 over the lift scene; `liftRegion` then removes it. Not saved itself: the story flag `stormLifted` (src/sim/story.ts) says the lift has played, and main.ts skips `withRegion` only for a world that is all lit AND lifted. */
+  /** Q768 / Q772 S0: the perpetual storm's level: 1 = full (absent), eased down over the lighthouse scene to `TUNING.storms.regionLight` (a light storm stays); `liftRegion` removes it for good (the pirate base down, Utopia / the perfect world). Not saved itself: the story flags say which level a world loads at (`regionLevel`). */
   regionFade?: number
+  /** Q772 S0: the level `dieRegion` started from (not saved). */
+  regionDieFrom?: number
   /** Q558 S5: storms born so far, the play-time clock (s) and its value at the last Fury (-1 = none): the Fury spacing rule (src/sim/stormTiers.ts furyAllowed). Saved (v2); absent = 0 / 0 / -1. */
   born?: number
   clock?: number
@@ -66,7 +68,26 @@ export function withRegion(st: Storms, seed: number): Storms { st.region = cutOf
 /** Q768: how strong the perpetual storm is now, 0..1 (its lift fades it). */
 export const regionK = (st: Pick<Storms, 'regionFade'>): number => Math.max(0, Math.min(1, st.regionFade ?? 1))
 /** Q768: the perpetual storm is gone for good (the lift scene ended or was skipped). */
-export function liftRegion(st: Storms): void { st.region = undefined; st.regionFade = undefined; st.regionAge = undefined }
+export function liftRegion(st: Storms): void { st.region = undefined; st.regionFade = undefined; st.regionAge = undefined; st.regionDieFrom = undefined }
+
+/**
+ * Q772 S0 (Pavel 2026-11-30: "let's keep just a light storm in place, even after the lighthouses are up"): how strong the perpetual storm is for a world's story flags, 0..1. 0 = gone: the pirate base is down (`baseDestroyed`), or both lights are lit in Utopia / the perfect world (which have no storm).
+ * `TUNING.storms.regionLight` = the lighthouse scene has played (`stormLifted`): a light storm, passable, a thin wall, hiding nothing and with no map outline (it stays at or under 0.5, which `prepareStormHide` / `stormMarks` use as their limit). Otherwise 1 (full).
+ */
+export function regionLevel(f: { stormLifted?: boolean; baseDestroyed?: boolean }, allLit: boolean, perfect: boolean): number {
+  if (f.baseDestroyed === true || (allLit && perfect)) return 0
+  return f.stormLifted === true ? TUNING.storms.regionLight : 1
+}
+/** Q772 S0: the perpetual storm dying with the pirate base: `regionFade` eases down to 0 over `secs` (`t` = seconds so far), then the region is removed for good (`liftRegion`). Returns true once it is gone. */
+export function dieRegion(st: Storms, t: number, secs: number): boolean {
+  if (!st.region) return true
+  const from = Math.min(1, st.regionFade ?? 1)
+  if (st.regionDieFrom === undefined) st.regionDieFrom = from
+  const k = secs > 0 ? Math.max(0, Math.min(1, t / secs)) : 1
+  if (k >= 1) { liftRegion(st); return true }
+  st.regionFade = st.regionDieFrom * (1 - k)
+  return false
+}
 
 const TAU = Math.PI * 2
 const smooth = (t: number): number => { const c = t <= 0 ? 0 : t >= 1 ? 1 : t; return c * c * (3 - 2 * c) }
@@ -608,10 +629,11 @@ export function coreSpot(s: Storm, rand: () => number): { x: number; z: number }
 }
 
 /** A test scene's storms (held in memory): one coming at the player ('coming') or one over them ('inside'). */
-export function sceneStorms(seed: number, at: 'coming' | 'inside' | 'region' | 'wall', player: { x: number; z: number }, wind: { dx: number; dz: number }, tier: StormTier = 'dust'): Storms {
+export function sceneStorms(seed: number, at: 'coming' | 'inside' | 'region' | 'region-light' | 'wall', player: { x: number; z: number }, wind: { dx: number; dz: number }, tier: StormTier = 'dust'): Storms {
   const st = newStorms(seed)
   if (at === 'wall') spawnStormWall(st, player, wind, 200, tier)
   else if (at === 'region') withRegion(st, seed) // (Q518: only the perpetual storm of the cut-off region)
+  else if (at === 'region-light') { withRegion(st, seed); st.regionFade = TUNING.storms.regionLight } // (Q772 S0: the same, eased to the light storm both lighthouses leave)
   else if (at === 'coming') spawnStormComing(st, player, wind, tier)
   else spawnStormOnTop(st, player.x, player.z, wind, tier)
   return st

@@ -4,6 +4,9 @@ import { describe, expect, it } from 'vitest'
 import { newTalk, stepTalk } from '../src/sim/conversation.ts'
 import { introTalk } from '../src/sim/talks.ts'
 import { allLitBySavedStages } from '../src/sim/lighthouseRepair.ts'
+import { newStorms, newStormHide, prepareStormHide, regionK, regionLevel, dieRegion, sceneStorms, stormMarks, stormStrengthAt, stormWallPuffs, withRegion } from '../src/sim/storms.ts'
+import { TUNING } from '../src/sim/tuning.ts'
+import { inRegion, linePointInto } from '../src/sim/pirateLine.ts'
 import { baseDown, decodeStory, encodeStory, firstSeen, introLost, introPendingFor, storyKey, tradeStarts } from '../src/sim/story.ts'
 
 describe('the story flag', () => {
@@ -125,7 +128,7 @@ describe('baseDestroyed (Q794 groundwork)', () => {
   })
 })
 
-describe('the storm lift survives a reload (Q768 review)', () => {
+describe('the storm eases and survives a reload (Q768 review, Q772 S0)', () => {
   it('stormLifted is saved and read back; absent or not true means the scene has not played; older saves still load', () => {
     const f = { intro: true, stormLifted: true as const }
     expect(decodeStory(encodeStory(f))).toEqual(f)
@@ -133,12 +136,14 @@ describe('the storm lift survives a reload (Q768 review)', () => {
     expect(decodeStory('{"v":1,"intro":true}')!.stormLifted).toBeUndefined()
     expect(decodeStory('{"v":1,"intro":true,"stormLifted":"yes"}')!.stormLifted).toBeUndefined()
   })
-  it('main.ts: the region is made unless every tower is lit AND the lift played (or Utopia / the perfect world); a lit, unlifted free-sailing game wants the scene; the scene\'s end (or a skip) saves the flag', () => {
+  it('main.ts (Q772 S0): the region level comes from regionLevel at load (light after the lift played, gone only for the base / Utopia / the perfect world); a lit, unlifted free-sailing game wants the scene; the scene ends at the light level and saves the flag', () => {
     const src = readFileSync('src/main.ts', 'utf8')
     expect(src).toContain('const stormLiftedSaved = ')
-    expect(src).toMatch(/!\(allLitNow\(\) && \(stormLiftedSaved \|\| UTOPIA \|\| dockProg\.perfect\)\)\) withRegion\(storms, world\.seed\)/)
+    expect(src).toContain('regionLevel(persistent ? loadStory(world.seed) ?? { intro: true } : { intro: true }, allLitNow(), UTOPIA || dockProg.perfect)')
+    expect(src).toMatch(/regionLvl > 0\) \{ withRegion\(storms, world\.seed\); if \(regionLvl < 1\) storms\.regionFade = regionLvl \}/)
     expect(src).toMatch(/if \(persistent && allLitNow\(\) && !stormLiftedSaved && !dockProg\.perfect && storms\.region\) liftWant = true/)
-    expect(src).toMatch(/liftRegion\(storms\); markStormLifted\(\) \}/)
+    expect(src).toMatch(/if \(liftTarget\(\) <= 0\) liftRegion\(storms\); else storms\.regionFade = liftTarget\(\); markStormLifted\(\) \}/)
+    expect(src).not.toMatch(/\{ liftRegion\(storms\); markStormLifted\(\) \}/) // (no full lift any more)
     expect(src).toMatch(/function markStormLifted\(\)[\s\S]{0,500}stormLifted: true/)
   })
 })
@@ -149,5 +154,55 @@ describe('every lighthouse lit by saved stages (Q768 review)', () => {
     expect(allLitBySavedStages(true, true, 3, 2)).toBe(false); expect(allLitBySavedStages(true, true, 2, 3)).toBe(false)
     expect(allLitBySavedStages(true, false, 3, 0)).toBe(true); expect(allLitBySavedStages(false, true, 0, 3)).toBe(true)
     expect(allLitBySavedStages(true, false, 0, 3)).toBe(false); expect(allLitBySavedStages(false, false, 3, 3)).toBe(false)
+  })
+})
+
+describe('regionLevel (Q772 S0)', () => {
+  const L = TUNING.storms.regionLight
+  it('light stays <= 0.5 (so hiding and the map outline stay off) and above 0', () => { expect(L).toBeGreaterThan(0); expect(L).toBeLessThanOrEqual(0.5) })
+  it('truth table: base down or Utopia / perfect with both lit = 0; lift played = light; otherwise full', () => {
+    expect(regionLevel({}, false, false)).toBe(1)
+    expect(regionLevel({}, true, false)).toBe(1) // (lit, the scene not played yet)
+    expect(regionLevel({ stormLifted: true }, true, false)).toBe(L)
+    expect(regionLevel({ stormLifted: true }, false, false)).toBe(L)
+    expect(regionLevel({ baseDestroyed: true }, false, false)).toBe(0)
+    expect(regionLevel({ stormLifted: true, baseDestroyed: true }, true, false)).toBe(0)
+    expect(regionLevel({}, true, true)).toBe(0) // (Utopia / perfect world, both lit: no storm)
+    expect(regionLevel({}, false, true)).toBe(1) // (not lit yet: the storm is there)
+    expect(regionLevel({ baseDestroyed: false }, false, false)).toBe(1)
+  })
+  it('an old save with stormLifted loads at the light level', () => {
+    const f = decodeStory('{"v":1,"intro":true,"stormLifted":true}')!
+    expect(regionLevel(f, true, false)).toBe(L)
+  })
+  it('a light region does not hide anything and draws no map outline; its wall is thin and it stays passable', () => {
+    const st = withRegion(newStorms(1), 1); st.regionFade = L
+    const r = st.region!, mid: [number, number] = [0, 0], nxt: [number, number] = [0, 0]
+    linePointInto(r, r.length / 2, mid); linePointInto(r, r.length / 2 + 5, nxt)
+    let nx = -(nxt[1] - mid[1]), nz = nxt[0] - mid[0]; const l = Math.hypot(nx, nz); nx /= l; nz /= l
+    if (!inRegion(r, mid[0] + nx * 100, mid[1] + nz * 100)) { nx = -nx; nz = -nz }
+    const ox = mid[0] - nx * 200, oz = mid[1] - nz * 200, ix = mid[0] + nx * 100, iz = mid[1] + nz * 100
+    const h = newStormHide(); prepareStormHide(h, st, ox, oz, ox, oz)
+    expect(h.region).toBeUndefined()
+    expect(stormMarks(st, ox, oz, 0).some((m) => m.sev === 2)).toBe(false)
+    expect(stormStrengthAt(st, ix, iz)).toBeCloseTo(L, 6)
+    const full = withRegion(newStorms(1), 1)
+    const a = stormWallPuffs(full, ox, oz, 10, TUNING.storms.wallPuffs, []).map((p) => p.alpha), b = stormWallPuffs(st, ox, oz, 10, TUNING.storms.wallPuffs, []).map((p) => p.alpha)
+    expect(b.length).toBe(a.length); b.forEach((v, i) => expect(v).toBeCloseTo(a[i]! * L, 9))
+  })
+  it('dieRegion fades the light storm to nothing over its seconds, then removes it for good', () => {
+    const st = withRegion(newStorms(1), 1); st.regionFade = L
+    expect(dieRegion(st, 0, 5)).toBe(false); expect(regionK(st)).toBeCloseTo(L, 9)
+    expect(dieRegion(st, 2.5, 5)).toBe(false); expect(regionK(st)).toBeCloseTo(L / 2, 9)
+    expect(st.region).toBeDefined()
+    expect(dieRegion(st, 5, 5)).toBe(true)
+    expect(st.region).toBeUndefined(); expect(st.regionFade).toBeUndefined(); expect(st.regionDieFrom).toBeUndefined()
+    expect(dieRegion(st, 6, 5)).toBe(true) // (already gone)
+    const full = withRegion(newStorms(1), 1) // (from full)
+    dieRegion(full, 1, 4); expect(regionK(full)).toBeCloseTo(0.75, 9)
+  })
+  it('the scene storm-light has the light level and no line ships', () => {
+    const st = sceneStorms(1, 'region-light', { x: 0, z: 0 }, { dx: 1, dz: 0 })
+    expect(st.region).toBeDefined(); expect(regionK(st)).toBe(L)
   })
 })

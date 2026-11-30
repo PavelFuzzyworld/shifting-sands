@@ -1929,7 +1929,7 @@ export default {
     "trainHead": "You've just discovered sand train",
     "courseHead": "Your race:",
     "stormHead": "Both lighthouses are lit",
-    "stormName": "The storm is lifting"
+    "stormName": "The storm eases"
   },
   "skills": {
     "skillNames": {
