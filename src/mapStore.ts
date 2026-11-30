@@ -36,6 +36,8 @@ import { decodeRepairPile, encodeRepairPile, repairPileKey } from './sim/lightho
 import { decodeRaces, encodeRaces, racesKey } from './sim/raceSave.ts'
 import { decodePhotoRequests, encodePhotoRequests, photoRequestsKey } from './sim/photoRequestSave.ts'
 import { emptyPhotoBook, type PhotoBook } from './sim/photoRequests.ts'
+import { decodeTrophies, encodeTrophies, trophiesKey } from './sim/trophySave.ts'
+import { emptyTrophyBook, type TrophyBook } from './sim/trophies.ts'
 import { emptyRaceBook, type RaceBook } from './sim/raceRequests.ts'
 import { decodeScatter, emptyScatter, encodeScatter, scatterKey, type ScatterState } from './sim/scatter.ts'
 import { UI_KEY, decodeUi, encodeUi, type UiState } from './sim/uiRestore.ts'
@@ -629,6 +631,16 @@ export function savePhotoRequests(seed: number, b: PhotoBook): boolean {
 /** Forgets the photo requests of a world seed (reset everything, New game). */
 export function clearPhotoRequests(seed: number): boolean {
   try { localStorage.removeItem(photoRequestsKey(seed)); return true } catch { return false }
+}
+/** Q802: the trophies found and paid (src/sim/trophySave.ts) of a world seed: their own key (older builds never read it); empty when nothing is saved or storage is unavailable. */
+export function loadTrophies(seed: number): TrophyBook {
+  try { return decodeTrophies(localStorage.getItem(trophiesKey(seed))) } catch { return emptyTrophyBook() }
+}
+export function saveTrophies(seed: number, b: TrophyBook): boolean {
+  try { localStorage.setItem(trophiesKey(seed), encodeTrophies(b)); return true } catch { return false }
+}
+export function clearTrophies(seed: number): boolean {
+  try { localStorage.removeItem(trophiesKey(seed)); return true } catch { return false }
 }
 /** Q662: the trade goods (Supplies) aboard for a world seed: their own key (older builds never read it); empty when nothing is saved or storage is unavailable. */
 export function loadCargo(seed: number): Cargo {

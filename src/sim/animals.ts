@@ -154,13 +154,21 @@ export function newAnimals(seed: number): AnimalSim {
     const c: Cats = { id: i, species: sp, hx, hz, x: hx, z: hz, heading: rng() * Math.PI * 2, mode: 'rest', t: 0, dur: 5 + rng() * 40, hunger: rng() * 0.4, target: -1, foe: -1, cool: 0, lost: false, count: sp === 'lion' ? 2 + Math.floor(rng() * 2) : 1 + Math.floor(rng() * 2), tx: hx, tz: hz, rng: seedOf(seed, `cats:${i}`) }
     s.cats.push(c)
   }
+  // Q801 (Pavel 2026-11-29: "more herds of animals"): `moreCows` + `moreDeer` more herds, made AFTER the cats from their own stream and appended (ids after the first herds'), so every herd, pride and group above is exactly where it was before.
+  const more = stream(seed, 'animals:homes:more'), extra: ('cow' | 'deer')[] = [...Array<'cow'>(A.moreCows).fill('cow'), ...Array<'deer'>(A.moreDeer).fill('deer')]
+  extra.forEach((sp) => {
+    const id = s.herds.length, free = P.filter((p) => !used.has(p.index)), green = free.filter((p) => sp !== 'cow' || greenWeight(seed, p.x, p.z) >= 0.3)
+    const pool = green.length ? green : free.length ? free : [...P], p = pool[Math.floor(more() * pool.length)]!
+    used.add(p.index)
+    s.herds.push({ id, species: sp, hx: p.x, hz: p.z, pasture: p.index, x: p.x, z: p.z, heading: more() * Math.PI * 2, mode: 'graze', t: 0, dur: 0, count: 5 + Math.floor(more() * 4), birth: more() * A.birth, tx: p.x, tz: p.z, rng: seedOf(seed, `herd:${id}`) })
+  })
   return s
 }
 
 /** Is a saved / held state shaped for this world (same pasture count, herd and group numbers)? Otherwise the animals start afresh. */
 export function animalsValid(s: AnimalSim, seed: number): boolean {
   const A = TUNING.animals, P = getPastures(seed)
-  return s.v === 1 && s.grass.length === P.length && s.herds.length === (P.length ? A.cows + A.deer : 0) && s.cats.length === (P.length ? A.lions + A.tigers : 0)
+  return s.v === 1 && s.grass.length === P.length && s.herds.length === (P.length ? A.cows + A.deer + A.moreCows + A.moreDeer : 0) && s.cats.length === (P.length ? A.lions + A.tigers : 0)
 }
 
 // ---- moving ----
@@ -492,7 +500,7 @@ export function decodeAnimals(raw: unknown): AnimalSim | undefined {
 
 // ---- scenes ----
 
-export type AnimalSceneKind = 'herd' | 'hunt' | 'fight'
+export type AnimalSceneKind = 'herd' | 'hunt' | 'fight' | 'herdMore'
 export interface AnimalScene { sim: AnimalSim; ship: { x: number; z: number; heading: number } }
 
 /** A free spot `d` m from (x, z) for the ship: the first of 16 directions (starting at `from`) on open water that is at least 40 m from every `avoid` point, with the ship's heading facing (x, z) (the ship's heading convention: forward = (-sin, -cos)). */
@@ -511,13 +519,19 @@ function viewFrom(seed: number, x: number, z: number, d: number, from = 0, avoid
  * to the side; `fight` = a lion pride and a tiger group 40 m apart walking towards each other (cooldowns 0), the ship 60 m off. Undefined when the world has no animals.
  */
 export function sceneAnimals(seed: number, kind: AnimalSceneKind): AnimalScene | undefined {
-  const s = newAnimals(seed)
+  const s = newAnimals(seed), A0 = TUNING.animals
   if (!s.herds.length) return undefined
   const P = getPastures(seed)
   s.cats.forEach((c) => { c.mode = 'rest'; c.t = 0; c.dur = 1e9; c.hunger = 0; c.cool = 0 })
   const setAt = (o: { x: number; z: number }, x: number, z: number): void => { o.x = x; o.z = z }
   if (kind === 'herd') {
     const h = s.herds[0]!
+    s.grass[h.pasture] = 0.45
+    s.cats.forEach((c) => { setAt(c, c.hx + 3000, c.hz); c.cool = 1e9 })
+    return { sim: s, ship: viewFrom(seed, h.x, h.z, 50, 0, [h]) }
+  }
+  if (kind === 'herdMore') { // (Q801: the first herd added after the cats: it grazes a half eaten pasture 50 m ahead, the cats far away)
+    const h = s.herds[A0.cows + A0.deer] ?? s.herds[s.herds.length - 1]!
     s.grass[h.pasture] = 0.45
     s.cats.forEach((c) => { setAt(c, c.hx + 3000, c.hz); c.cool = 1e9 })
     return { sim: s, ship: viewFrom(seed, h.x, h.z, 50, 0, [h]) }

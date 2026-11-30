@@ -157,7 +157,7 @@ describe("Harold's rows, words and the flow in main.ts (Q660 S2)", () => {
     expect(src).toMatch(/const e = haroldStage\(charStates\) === 4 \? edithNow\(\) : undefined\n  if \(!e \|\| Math\.hypot\(e\.x - sim\.x, e\.z - sim\.z\) > findSightRange\(localDust\(\)\)\) return/); expect(src).toMatch(/shown < TUNING\.edith\.peekShow \|\| !lineOfSight\(/) // (the peek: stage 4 only, in sight range, a clear line)
     expect(src).toMatch(/waypointReached\(waypoint, sim\.x, sim\.z\) && !waypoint\?\.quest\?\.startsWith\('harold:edith\|'\)/) // (her waypoint is not 'reached': the player waits there)
     expect(src).toMatch(/e\.row === 'haroldEdith'\) haroldTellEdith\(\)/); expect(src).toMatch(/e\.row === 'haroldShowEdith'\) haroldShowEdith\(\)/)
-    expect((src.match(/earnCoins\('harold'/g) ?? []).length).toBe(2); expect((src.match(/earnCoins\('photo'/g) ?? []).length).toBe(1) // (Harold's pay is kind 'harold'; the one 'photo' payment is the Mayor's photo request, Q342: photoShowRow)
+    expect((src.match(/earnCoins\('harold'/g) ?? []).length).toBe(2); expect((src.match(/earnCoins\('photo'/g) ?? []).length).toBe(2) // (Harold's pay is kind 'harold'; the 'photo' payments are the Mayor's photo request, Q342: photoShowRow, and the trophies, Q802: trophyShowRow)
     expect(src).toMatch(/haroldRows\(haroldStage\(charStates\), /)
     expect(src).toMatch(/e\.row === 'haroldAsk'\) haroldAsk\(\)/); expect(src).toMatch(/e\.row === 'haroldShow'\) haroldShow\(\)/)
     expect(src).toMatch(/const cameraNow = \(\): boolean => hasCamera\(charStates\)/)

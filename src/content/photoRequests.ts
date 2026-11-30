@@ -16,3 +16,9 @@ export const photoWhat = (kind: string, night: boolean): string => `${WHAT[kind]
 export const photoHint = (kind: string): string => HINT[kind] ?? ''
 export const photoReqText = (id: PhotoReqTextId, v: { what?: string; pay?: number; village?: string; hint?: string } = {}): string =>
   withCoin(PHOTO_REQ_TEXT[id]).replaceAll('{what}', v.what ?? '').replaceAll('{pay}', String(v.pay ?? 0)).replaceAll('{village}', v.village ?? 'a village').replaceAll('{hint}', v.hint ?? '')
+
+/** The trophies (Q802): the Mayor's row, the notice and the Photos tab's count. */
+export type TrophyTextId = 'row' | 'desc' | 'descOne' | 'note' | 'toastFound' | 'status'
+const TROPHY_TEXT: Record<TrophyTextId, string> = EN.photoRequests.trophy
+export const trophyText = (id: TrophyTextId, v: { n?: number; pay?: number; total?: number; found?: number; of?: number } = {}): string =>
+  withCoin(TROPHY_TEXT[id]).replaceAll('{n}', String(v.n ?? 0)).replaceAll('{pay}', String(v.pay ?? 0)).replaceAll('{total}', String(v.total ?? 0)).replaceAll('{found}', String(v.found ?? 0)).replaceAll('{of}', String(v.of ?? 0))

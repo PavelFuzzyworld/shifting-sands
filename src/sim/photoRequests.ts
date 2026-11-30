@@ -1,17 +1,21 @@
 // The Mayors' photo requests (Q342; Pavel 2026-11-27: "any photo of the right subject counts", a LADDER like the race requests): every village's Mayor has a ladder of `TUNING.photoRequests.rungs` rungs, each asking for a photograph of one KIND of subject
-// (the fallen lighthouse, a trade ship, a train, a herd, a house cat, big cats, sand fish, a pirate ship, the ghost ship), ONE rung open at a time, paid once each (Pavel 2026-11-27: "if a quest can't be completed yet, it should probably not appear": a rung whose subject cannot be photographed NOW is not offered until it can be: `Doable`). One rung of every ladder is a NIGHT shot (whenever the world has a night-capable kind). The flow is the race requests' (nothing completes by itself: Q546):
+// (the fallen lighthouse, a trade ship, a train, a herd, a house cat, big cats, sand fish, a pirate ship, the ghost ship; Q801: a houseboat village, a rock village, a treehouse or lookout in a forest), ONE rung open at a time, paid once each (Pavel 2026-11-27: "if a quest can't be completed yet, it should probably not appear": a rung whose subject cannot be photographed NOW is not offered until it can be: `Doable`). One rung of every ladder is a NIGHT shot (whenever the world has a night-capable kind). The flow is the race requests' (nothing completes by itself: Q546):
 // ACCEPT at the Mayor (held), take the photo through the spyglass AFTER accepting (a photo taken before does not count; any photo of the right subject counts, nothing is judged), then SHOW it at the Mayor (held) to be paid and open the next rung.
 // The ladder is a pure function of the world seed and the village (`ladderOf`: only kinds the world HAS, no repeats, cheapest first), so it never changes between loads. Requests are keyed by GIVER (src/sim/raceRequests.ts `mayorKey`: 'mayor:<vi>' now; any villager later).
 // `PhotoBook` = the requests taken on (an open rung that nobody accepted is not stored). Pure: no engine, no DOM; src/sim/photoRequestSave.ts saves it, src/main.ts runs it.
-import { photoHint, photoReqText, photoWhat } from '../content/photoRequests.ts'
+import { photoHint, photoReqText, photoWhat, trophyText } from '../content/photoRequests.ts'
 import { questKey, type QuestRow } from './quests.ts'
 import { stream } from './rng.ts'
 import { TUNING } from './tuning.ts'
 import type { VillageRowId } from './villageMenu.ts'
 
-export type PhotoKind = 'lh' | 'pet' | 'herd' | 'ship' | 'train' | 'bigcat' | 'sandfish' | 'pirate' | 'ghost'
-/** Every kind, the cheaper first (the pay table's order, so a ladder's ties break the same way everywhere). */
-export const KIND_ORDER: readonly PhotoKind[] = ['lh', 'pet', 'herd', 'ship', 'train', 'bigcat', 'sandfish', 'pirate', 'ghost']
+export type PhotoKind = 'lh' | 'pet' | 'herd' | 'ship' | 'marina' | 'rock' | 'treehouse' | 'train' | 'bigcat' | 'sandfish' | 'pirate' | 'ghost'
+/** The nine kinds of Q342 / Q785, in the order their ladders were built from: the OLD ladder of every Mayor (rungs 0..3) is made from these alone, exactly as before Q801, so a saved book still matches (a paid kind stays paid at its rung). */
+const OLD_KINDS: readonly PhotoKind[] = ['lh', 'pet', 'herd', 'ship', 'train', 'bigcat', 'sandfish', 'pirate', 'ghost']
+/** Q801: the kinds added later; they are APPENDED to a ladder as extra rungs from their own stream (`TUNING.photoRequests.newRungs` of them), never shuffled into the old ones. */
+const NEW_KINDS: readonly PhotoKind[] = ['marina', 'rock', 'treehouse']
+/** Every kind, the cheaper first (the pay table's order). */
+export const KIND_ORDER: readonly PhotoKind[] = ['lh', 'pet', 'herd', 'ship', 'marina', 'rock', 'treehouse', 'train', 'bigcat', 'sandfish', 'pirate', 'ghost']
 /** The kinds a NIGHT shot can be asked for (something that sails out at night with its lights: the ghost is night-only anyway and the rest sit in the dark). Q785 (Pavel 2026-11-29: "daytime photo of the ruins?"): the lighthouses are dark, so 'lh' is a DAY shot of the fallen one (src/main.ts credits only the broken lighthouse). */
 export const NIGHT_OK: ReadonlySet<PhotoKind> = new Set<PhotoKind>(['ship', 'train', 'pirate'])
 
@@ -22,22 +26,25 @@ export function kindOfSubject(key: string): PhotoKind | undefined {
   return KIND_ORDER.find((x) => x === k)
 }
 
-/** The kinds whose subject has a place to go to (the fallen lighthouse, the big cats' and house cats' homes, a herd): the Quests row's waypoint points there and accepting activates it. The roaming kinds (ships, trains, pirates, the ghost, sand fish) have none: accepting sets no waypoint (it would point at the village you are docked at) and the row only carries a hint. */
-export const HOMED: ReadonlySet<PhotoKind> = new Set<PhotoKind>(['lh', 'pet', 'herd', 'bigcat'])
+/** The kinds whose subject has a place to go to (the fallen lighthouse, the big cats' and house cats' homes, a herd, a houseboat village, a rock village, a forest's treehouse or lookout): the Quests row's waypoint points there and accepting activates it. The roaming kinds (ships, trains, pirates, the ghost, sand fish) have none: accepting sets no waypoint (it would point at the village you are docked at) and the row only carries a hint. */
+export const HOMED: ReadonlySet<PhotoKind> = new Set<PhotoKind>(['lh', 'pet', 'herd', 'bigcat', 'marina', 'rock', 'treehouse'])
 
 export interface Rung { kind: PhotoKind; night: boolean; pay: number }
 const ladders = new Map<string, readonly Rung[]>()
-/** The ladder of the Mayor of village `vi` in world `seed`: `kinds` (the kinds this world HAS: seed facts only) shuffled by the village's own stream, the first `rungs` of them (a night-capable kind is forced in when the shuffle picked none), one night-capable kind among them asked at night, ordered by pay (cheapest first). Fewer rungs when the world has fewer kinds; none when it has none. */
+/** The ladder of the Mayor of village `vi` in world `seed` (Q801: the old rungs first, unchanged, then up to `newRungs` rungs of the new kinds): `kinds` (the kinds this world HAS: seed facts only) shuffled by the village's own stream, the first `rungs` of the old kinds (a night-capable kind is forced in when the shuffle picked none), one night-capable kind among them asked at night, ordered by pay (cheapest first). Fewer rungs when the world has fewer kinds; none when it has none. */
 export function ladderOf(seed: number, vi: number, kinds: ReadonlySet<PhotoKind>): readonly Rung[] {
   const memo = `${seed}:${vi}:${KIND_ORDER.filter((k) => kinds.has(k)).join(',')}`, hit = ladders.get(memo)
   if (hit) return hit
-  const rng = stream(seed, `photoReq:${vi}`), pool = KIND_ORDER.filter((k) => kinds.has(k))
+  const rng = stream(seed, `photoReq:${vi}`), pool = OLD_KINDS.filter((k) => kinds.has(k)) // (Q801: the old pool and the old stream: the old rungs are exactly what they were)
   for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [pool[i], pool[j]] = [pool[j]!, pool[i]!] }
   const chosen = pool.slice(0, TUNING.photoRequests.rungs), nightPick = rng()
   if (!chosen.some((k) => NIGHT_OK.has(k))) { const extra = pool.slice(chosen.length).find((k) => NIGHT_OK.has(k)); if (extra) chosen[chosen.length - 1] = extra } // (every ladder has its night rung whenever the world has a night-capable kind: the shuffle's last pick makes room)
   const nightKinds = chosen.filter((k) => NIGHT_OK.has(k)), night = nightKinds.length ? nightKinds[Math.floor(nightPick * nightKinds.length)] : undefined
   const pay = (k: PhotoKind, n: boolean): number => (TUNING.photoRequests.pay[k] ?? 0) + (n ? TUNING.photoRequests.nightBonus : 0)
-  const out = chosen.map((kind) => ({ kind, night: kind === night, pay: pay(kind, kind === night) })).sort((a, b) => a.pay - b.pay || KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind))
+  const out = chosen.map((kind) => ({ kind, night: kind === night, pay: pay(kind, kind === night) })).sort((a, b) => a.pay - b.pay || OLD_KINDS.indexOf(a.kind) - OLD_KINDS.indexOf(b.kind))
+  const rng2 = stream(seed, `photoReq:new:${vi}`), extra = NEW_KINDS.filter((k) => kinds.has(k)) // (Q801: then `newRungs` of the new kinds, their own shuffle, cheapest first, day shots)
+  for (let i = extra.length - 1; i > 0; i--) { const j = Math.floor(rng2() * (i + 1)); [extra[i], extra[j]] = [extra[j]!, extra[i]!] }
+  out.push(...extra.slice(0, TUNING.photoRequests.newRungs).map((kind) => ({ kind, night: false, pay: pay(kind, false) })).sort((a, b) => a.pay - b.pay || NEW_KINDS.indexOf(a.kind) - NEW_KINDS.indexOf(b.kind)))
   ladders.set(memo, out)
   return out
 }
@@ -132,6 +139,13 @@ export function photoChoices(i: PhotoReqInfo | undefined): PhotoChoice[] {
   if (i.state === 'open') return [{ id: 'photoAsk', label: photoReqText('askRow', args), desc: photoReqText('askDesc', args), enabled: true, note: photoReqText('askNote', args) }]
   if (i.state === 'accepted') return [{ id: 'photoAsk', label: photoReqText('askRow', args), desc: photoReqText('askAcceptedDesc', args), enabled: false, note: photoReqText('askNote', args) }]
   return [{ id: 'photoShow', label: photoReqText('showRow', args), desc: photoReqText('showDesc', args), enabled: true, note: photoReqText('showNote', args) }]
+}
+
+/** Q802: the Mayor's trophy row (every Mayor): 'Show the trophy photos' (held), paying `pay` coins for each trophy photographed and not shown yet; none when nothing waits. */
+export function trophyChoices(i: { n: number; pay: number } | undefined): PhotoChoice[] {
+  if (!i || i.n <= 0) return []
+  const args = { n: i.n, pay: i.pay, total: i.n * i.pay }
+  return [{ id: 'trophyShow', label: trophyText('row', args), desc: trophyText(i.n === 1 ? 'descOne' : 'desc', args), enabled: true, note: trophyText('note', args) }]
 }
 
 /** Where a giver's village is and, per kind, where the subject is to be found (undefined: the village itself): the Quests rows' waypoints. */

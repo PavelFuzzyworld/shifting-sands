@@ -1,4 +1,4 @@
-// Q660 slice S1c: the kept photos (src/sim/photoShelf.ts, src/photoStore.ts): one per subject, at most 40, the oldest dropped, newest first, a store that fails keeps the game going; the Logbook's Photos tab rows; the capture's crop and the wiring in main.ts.
+// Q660 slice S1c: the kept photos (src/sim/photoShelf.ts, src/photoStore.ts): one per subject, at most `TUNING.photo.max` (Q802: 60; 40 before), the oldest dropped, newest first, a store that fails keeps the game going; the Logbook's Photos tab rows; the capture's crop and the wiring in main.ts.
 import { describe, expect, it } from 'vitest'
 import { photoText } from '../src/content/photos.ts'
 import { readFileSync } from 'node:fs'
@@ -23,15 +23,15 @@ describe('the shelf plan', () => {
     expect(planPut([{ key: 'a', name: 'A', order: 4 }, { key: 'b', name: 'B', order: 2 }], 'c').order).toBe(5)
   })
   it('a retake drops the old record of the same subject; past the cap the oldest go, never the new one', () => {
-    const have = Array.from({ length: 40 }, (_, i) => ({ key: `k${i}`, name: `K${i}`, order: i }))
-    expect(planPut(have, 'k7')).toEqual({ order: 40, drop: ['k7'] }) // (replaced: 40 stay)
-    expect(planPut(have, 'new').drop).toEqual(['k0']) // (41st: the oldest)
-    expect([...planPut(have, 'new', 38).drop].sort()).toEqual(['k0', 'k1', 'k2']) // (a smaller cap: several)
+    const MAX = TUNING.photo.max, have = Array.from({ length: MAX }, (_, i) => ({ key: `k${i}`, name: `K${i}`, order: i }))
+    expect(planPut(have, 'k7')).toEqual({ order: MAX, drop: ['k7'] }) // (replaced: the cap stay)
+    expect(planPut(have, 'new').drop).toEqual(['k0']) // (one past the cap: the oldest)
+    expect([...planPut(have, 'new', MAX - 2).drop].sort()).toEqual(['k0', 'k1', 'k2']) // (a smaller cap: several)
     expect(planPut([], 'x', 1).drop).toEqual([]); expect(planPut([{ key: 'y', name: 'Y', order: 0 }], 'x', 1).drop).toEqual(['y'])
-    expect(TUNING.photo.max).toBe(40)
+    expect(TUNING.photo.max).toBe(60) // (Q802: 40 before; the trophies and the new places add up to 20 more subjects)
   })
   it('Q676: free roll photos never push a subject photo out (and the reverse); only a full roll refuses a NEW roll photo', () => {
-    const subjects = Array.from({ length: 40 }, (_, i) => ({ key: `k${i}`, name: `K${i}`, order: i })), rolls = Array.from({ length: 30 }, (_, i) => ({ key: `roll:${i + 1}`, name: `R${i + 1}`, order: 100 + i }))
+    const subjects = Array.from({ length: TUNING.photo.max }, (_, i) => ({ key: `k${i}`, name: `K${i}`, order: i })), rolls = Array.from({ length: 30 }, (_, i) => ({ key: `roll:${i + 1}`, name: `R${i + 1}`, order: 100 + i }))
     expect(planPut([...subjects, ...rolls], 'roll:31')).toEqual({ order: 130, drop: [], refused: true }) // (30 rolls: refused, nothing dropped)
     expect(planPut([...subjects, ...rolls.slice(1)], 'roll:31').drop).toEqual([]) // (29 rolls: kept, and it drops no subject even with 40 of them)
     expect(planPut([...subjects, ...rolls], 'k7').drop).toEqual(['k7']) // (a subject retake drops only its own old record, no roll photo)
@@ -72,13 +72,14 @@ describe('the store over a database', () => {
     expect(list.map((r) => r.key)).toEqual(['lh:0', 'train:2', 'v:1']); expect(list[0]!.name).toBe('LH again'); expect(await list[0]!.blob.text()).toBe('again')
     expect(list.map((r) => r.order)).toEqual([3, 2, 1]); expect((await st.list(2)).map((r) => r.key)).toEqual(['lh:0'])
   })
-  it('holds at most 40 a world: the 41st drops the oldest; a retake at the cap drops nothing', async () => {
+  it('holds at most `TUNING.photo.max` (60) a world: one past it drops the oldest; a retake at the cap drops nothing', async () => {
     const db = fake(), st = makeStore(db)
-    for (let i = 0; i < 45; i++) await st.put(1, `k${i}`, `K${i}`, blob(String(i)))
+    const MAX = TUNING.photo.max
+    for (let i = 0; i < MAX + 5; i++) await st.put(1, `k${i}`, `K${i}`, blob(String(i)))
     const list = await st.list(1)
-    expect(list.length).toBe(40); expect(list[0]!.key).toBe('k44'); expect(list.at(-1)!.key).toBe('k5'); expect(list.some((r) => r.key === 'k4')).toBe(false)
+    expect(list.length).toBe(MAX); expect(list[0]!.key).toBe(`k${MAX + 4}`); expect(list.at(-1)!.key).toBe('k5'); expect(list.some((r) => r.key === 'k4')).toBe(false)
     await st.put(1, 'k20', 'K20', blob('again'))
-    expect((await st.list(1)).length).toBe(40); expect((await st.list(1))[0]!.key).toBe('k20')
+    expect((await st.list(1)).length).toBe(MAX); expect((await st.list(1))[0]!.key).toBe('k20')
   })
   it('clear forgets one world only', async () => {
     const db = fake(), st = makeStore(db)

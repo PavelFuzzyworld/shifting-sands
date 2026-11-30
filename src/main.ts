@@ -110,9 +110,12 @@ import { courseName, raceText } from './content/races.ts'
 import { raceLine, type RaceLineView } from './sim/raceLine.ts'
 import { bestSplits, formatDelta, keepSplits, splitDelta, withSplits } from './sim/raceSplits.ts'
 import { raceCue, RACE_CUE_GAP, type RaceCueId } from './audio/raceSounds.ts'
-import { loadRaces, saveRaces, clearRaces, loadPhotoRequests, savePhotoRequests, clearPhotoRequests } from './mapStore.ts'
+import { loadRaces, saveRaces, clearRaces, loadPhotoRequests, savePhotoRequests, clearPhotoRequests, loadTrophies, saveTrophies, clearTrophies } from './mapStore.ts'
 import { acceptPhotoRequest, creditPhoto, currentPhotoRung, distinctDoable, emptyPhotoBook, HOMED, kindOfSubject, ladderOf, photoInfoFor, photoQuestRows, showPhotoRequest, withdrawKind, type Doable, type PhotoBook, type PhotoGiver, type PhotoKind, type PhotoPlace, type PhotoReqInfo } from './sim/photoRequests.ts' // Q342: the Mayors' photo requests
-import { photoReqText } from './content/photoRequests.ts'
+import { photoReqText, trophyText } from './content/photoRequests.ts'
+import { cupMid, emptyTrophyBook, findTrophy, getTrophies, trophyHidden, payTrophies, unpaidTrophies, type TrophyBook } from './sim/trophies.ts' // Q802: the trophies found by photographing them
+import { buildTrophyView, type TrophyView } from './render/trophies.ts'
+import { shipPoint } from './sim/shipLanterns.ts'
 import { exploredMarinas, getMarinas, marinaAtVi, marinaDockSource, marinaNear, marinaOfVi, marinaSourceAt, marinaVi, resetMarinaCache, toWorld as marinaPoint, type Marina } from './sim/marinas.ts'
 import { marinaNewsLines, marinaNewsTalk, marinaSale, marinaSaleInfo, sellAtMarina } from './sim/marinaVisit.ts'
 import { edgeRadius, forestTint, getForests } from './sim/forests.ts'
@@ -640,6 +643,9 @@ let purse: Purse = emptyPurse()
 let raceBook: RaceBook = emptyRaceBook()
 /** Q342: the Mayors' photo requests taken on (src/sim/photoRequests.ts; saved per world seed, never in Utopia or a scene). */
 let photoBook: PhotoBook = emptyPhotoBook()
+/** Q802: the trophies found (photographed) and paid (src/sim/trophies.ts; saved per world seed, never in Utopia or a scene). */
+let trophyBook: TrophyBook = emptyTrophyBook()
+let trophyView: TrophyView | undefined
 let race: Race | undefined
 let raceWant: number | undefined
 /** Q239: the course whose fly-over waits until AFTER this tick's scene step (`armWantedRace`; the start sits below `stepTour_` in the update, so the undocking's Skip of this tick never reaches it); dropped if anything else is up then, or the race is no longer armed (then it plays at the next arming). */
@@ -1096,6 +1102,7 @@ function setVillage(sc: Scene | undefined, buildSets = true): void {
   playerSkills = persistent && world && !UTOPIA ? loadSkills(world.seed) : BASE_SKILLS // (Q657)
   raceBook = persistent && world && !UTOPIA ? loadRaces(world.seed, world.villages.length) : emptyRaceBook() // (Q239: a scene or Utopia starts with no records; a race in progress is never saved)
   photoBook = persistent && world && !UTOPIA ? loadPhotoRequests(world.seed) : emptyPhotoBook() // (Q342: a scene or Utopia starts with none)
+  trophyBook = persistent && world && !UTOPIA ? loadTrophies(world.seed) : emptyTrophyBook() // (Q802)
   if (persistent && builderStage(charStates) === 3) withdrawRuinsPhotos() // (Q769: a repaired lighthouse is no photo job: idempotent, saved only when a row was withdrawn)
   race = undefined; raceWant = undefined; courseWant = undefined; raceQuitT = 0; raceQuitLatch = true; raceSceneGold = false; raceSplit = undefined
   if (world && sc?.terrain?.biome !== 'dunes') getCourses(world.seed) // (Q239: the race courses are placed now, behind the loading, not at the first tile: about a second)
@@ -1271,6 +1278,7 @@ function updateTraffic(dt = 1 / 60): void { // dt 0 = time frozen: nobody moves,
   }
   findView?.sync(findList, findsVersion + findHideBump, sim.x, sim.z, lieOfFindShown) // Q440 (Q681: settled into the sand, hidden under it)
   wreckView?.update(piratesOn ? pirates.ships.filter((q) => q.state === 'beaten' && !hiddenAt(q.x, q.z)) : [], (q) => wreckLie(SEED, q))
+  trophyView?.update(trophyPlacesNow(), simTime, cam ? cam.pos3D.x : sim.x, cam ? cam.pos3D.z : sim.z) // Q802: the trophies (a cup within range of the camera, turning slowly; a liner's rides on the liner)
   { const e0 = edithNow(), e = e0 && !hiddenAt(e0.x, e0.z) ? e0 : undefined; edithView?.update(e, e ? edithShown(e, heightAt(SEED, e.x, e.z)) : 0, cam ? cam.pos3D.x : sim.x, cam ? cam.pos3D.z : sim.z) } // Q715 (drawn only while she shows, within range of the camera: the spyglass flies it)
   for (const r of runners) fleetItems.push({ id: r.id, hull: RUNNER_HULL, loaded: false, p: placementAt(SEED, r, RUNNER_HULL) }) // the Ridge Line's runners (Q260)
   if (SCENE?.lineup) for (const l of lineup) fleetItems.push({ id: l.id, hull: l.hull, loaded: false, p: placementAt(SEED, { x: l.x, z: l.z, heading: l.heading, vx: 0, vz: 0 }, l.hull) })
@@ -1698,7 +1706,8 @@ function sellAtMarinaNow(): void {
 function villageInfoNow(): VillageInfo | undefined {
   const i = villageInfoBase(), r = i && !i.marina && !i.shout ? raceInfoNow(dock.vi) : undefined // (Q239: the Mayor's race rows: a real dock only)
   const p = i && !i.marina && !i.shout ? photoInfoNow(dock.vi) : undefined // (Q342: and the Mayor's photo request, with the camera)
-  return i && (r || p) ? { ...i, ...(r ? { race: r } : {}), ...(p ? { photo: p } : {}) } : i
+  const t = i && !i.marina && !i.shout ? trophyInfoNow() : undefined // (Q802: and the trophies waiting to be shown, at any Mayor)
+  return i && (r || p || t) ? { ...i, ...(r ? { race: r } : {}), ...(p ? { photo: p } : {}), ...(t ? { trophy: t } : {}) } : i
 }
 function villageInfoBase(): VillageInfo | undefined {
   if (marinaOfVi(dock.vi) !== undefined) return marinaInfoNow()
@@ -2037,6 +2046,7 @@ function onDockEvent(e: DockEvent): void {
       else if (e.row === 'raceReport') raceReportRow()
       else if (e.row === 'photoAsk') photoAskRow()
       else if (e.row === 'photoShow') photoShowRow()
+      else if (e.row === 'trophyShow') trophyShowRow()
       else if (e.row === 'haroldShow') haroldShow()
       else if (e.row === 'haroldEdith') haroldTellEdith()
       else if (e.row === 'haroldShowEdith') haroldShowEdith()
@@ -2262,10 +2272,15 @@ function photoKindsNow(): ReadonlySet<PhotoKind> {
   if (an.cats.length > 0) kinds.add('bigcat')
   if (petVillages(w.seed, w.villages.length, haroldOf(w)?.vi).length > 0) kinds.add('pet')
   if (spawnPirates(w.seed, w.routes).ships.length > 0) kinds.add('pirate')
+  if (!plainDunes()) { // (Q801: the places a Mayor can ask to see photographed: houseboat villages, rock villages, the treehouses and lookouts of the forests)
+    if (getMarinas(w.seed).length > 0) kinds.add('marina')
+    if (getOutcrops(w.seed).length > 0) kinds.add('rock')
+    if (getForests(w.seed).some((f) => f.posts.some((q) => q.kind !== 'ledge'))) kinds.add('treehouse')
+  }
   photoKindsMemo = { world: w, kinds }
   return kinds
 }
-const photoLadderNow = (vi: number): ReturnType<typeof ladderOf> => (world ? ladderOf(world.seed, vi, photoKindsNow()) : [])
+const photoLadderNow = (vi: number): ReturnType<typeof ladderOf> => (!world ? [] : SCENE?.photoReq?.kind ? [{ kind: SCENE.photoReq.kind, night: false, pay: TUNING.photoRequests.pay[SCENE.photoReq.kind] ?? 0 }] : ladderOf(world.seed, vi, photoKindsNow())) // (a scene with `photoReq.kind`: that one kind, Q801)
 /** Q789: the Mayors who compete for photo kinds, in village order: no two of them ask for the same kind (`photoOffers`). Pavel 2026-11-29 ("Found villages only"): only villages the player has FOUND (and the one docked at, or last docked at: found anyway), so a village not found yet holds no kind and fewer Mayors are left without a job; a request in play always counts (`photoOffers` keeps it). The photo-mayor / photo-show scenes show ONE Mayor's ladder: only that Mayor takes part there. */
 const photoGiversNow = (): PhotoGiver[] => (world ? world.villages.flatMap((_, i) => ((SCENE?.photoReq && SCENE.photoReq.at !== 'ruins' ? i === SCENE.photoReq.village : discovery.found.includes(i) || dock.vi === i || photoBook.requests.some((r) => r.giver === mayorKey(i) && r.state !== 'paid')) ? [{ giver: mayorKey(i), ladder: photoLadderNow(i) }] : [])) : [])
 /** Q789: what Mayor `vi` may offer now: doable, and no other Mayor asks for it. */
@@ -2287,8 +2302,15 @@ const photoDoableNow = (kind: PhotoKind): boolean => {
     case 'bigcat': return (agents.animals?.cats.length ?? 0) > 0
     case 'pet': return (agents.pets?.groups.length ?? 0) > 0
     case 'sandfish': return true
+    case 'marina': return seenMarinas().length > 0 // (Q801: found = its fog cell explored, as the maps' marks)
+    case 'rock': return foundOutcrops().length > 0
+    case 'treehouse': return foundTreehouses().length > 0
   }
 }
+/** Q801: the houseboat villages, rock villages and treehouse / lookout posts of the forests the player has found (the fog cell of their middle is explored): what a photo request can ask for and the spyglass can name. None in a scene with plain dunes (no props). */
+const seenMarinas = (): Marina[] => (TERRAIN_DUNES() ? [] : getMarinas(SEED).filter((m) => explored.bits[cellIndex(explored, m.cx, m.cz)] === 1))
+const foundOutcrops = (): ReturnType<typeof getOutcrops>[number][] => (outcropFolk.length ? getOutcrops(SEED).filter((o) => explored.bits[cellIndex(explored, o.x, o.z)] === 1) : [])
+const foundTreehouses = (): { f: ReturnType<typeof getForests>[number]; p: ReturnType<typeof getForests>[number]['posts'][number] }[] => (forestFolk.length ? getForests(SEED).flatMap((f) => f.posts.filter((q) => q.kind !== 'ledge' && explored.bits[cellIndex(explored, q.x, q.z)] === 1).map((q) => ({ f, p: q }))) : [])
 /** The village index a giver key stands for ('mayor:<vi>'), if it is one. */
 const giverVillage = (giver: string): number | undefined => { const m = /^mayor:(\d+)$/.exec(giver); return m ? Number(m[1]) : undefined }
 /** Q342: accepts the Mayor's open rung; its quest row points at where the subject is found. */
@@ -2312,6 +2334,12 @@ function scenePhotoSetup(sc: Scene): void {
   const pr = sc.photoReq
   if (!world || !pr) return
   charStates = withHaroldStage(charStates, 3)
+  if (sc.trophy?.at === 'mayor') trophyBook = { found: Array.from({ length: Math.min(sc.trophy.found ?? 0, getTrophies(world.seed).length) }, (_, i) => i), paid: [] } // (Q802: that many trophies photographed, none shown)
+  if (pr.at === 'camera') return
+  if (pr.kind) for (const m of getMarinas(world.seed)) reveal(explored, m.cx, m.cz) // (Q801: the places a request of that kind asks for are found)
+  if (pr.kind) for (const o of getOutcrops(world.seed)) reveal(explored, o.x, o.z)
+  if (pr.kind) for (const f of getForests(world.seed)) for (const q of f.posts) reveal(explored, q.x, q.z)
+  if (pr.kind) fogVersion++
   const real = world.villages.map((_, i) => i).filter((i) => marinaOfVi(i) === undefined)
   const vi = pr.at === 'ruins' ? real.find((i) => photoLadderNow(i).some((r) => r.kind === 'lh')) ?? pr.village : pr.village
   if (pr.at === 'ruins' && !photoLadderNow(vi).some((r) => r.kind === 'lh')) console.warn('photo-ruins: no village of this world has a lighthouse rung; the scene shows rung 0') // (review: the screenshots would mislead)
@@ -2327,12 +2355,52 @@ function photoHomeNow(kind: PhotoKind, x: number, z: number): { x: number; z: nu
   if (kind === 'bigcat') { const c = nearestOf((agents.animals?.cats ?? []).map((k) => ({ x: k.hx, z: k.hz })), x, z); return c }
   if (kind === 'pet') return nearestOf((agents.pets?.groups ?? []).map((g) => ({ x: g.hx, z: g.hz })), x, z)
   if (kind === 'herd') return nearestOf(agents.animals?.herds ?? [], x, z)
+  if (kind === 'marina') return nearestOf(seenMarinas().map((m) => ({ x: m.cx, z: m.cz })), x, z)
+  if (kind === 'rock') return nearestOf(foundOutcrops(), x, z)
+  if (kind === 'treehouse') return nearestOf(foundTreehouses().map((q) => q.p), x, z)
   return undefined
 }
 const photoQuestRowsNow = (): QuestRow[] => !world || !photoBook.requests.length ? [] : photoQuestRows(photoBook, (giver): PhotoPlace | undefined => {
   const vi = giverVillage(giver), w = vi === undefined ? undefined : world!.villages[vi]
   return w ? { name: w.name, x: w.village.cx, z: w.village.cz, ladder: photoLadderNow(vi!), home: (k) => photoHomeNow(k, w.village.cx, w.village.cz) } : undefined
 })
+// ---- Q802: the TROPHIES (src/sim/trophies.ts; Pavel 2026-11-29: ten of them, found by photographing, paid once each by ANY Mayor)
+const saveTrophiesNow = (): void => { if (persistent && world && !UTOPIA && !SCENE) saveTrophies(world.seed, trophyBook) }
+/** Where each trophy is now: a fixed one at its spot, a liner's on the liner's upper deck (the liner's own pose, wherever it sails; none while no such liner exists or it lies in a storm). None in a scene with plain dunes or in Utopia (no props there: nothing stands at the spots). */
+function trophyPlacesNow(): { id: number; x: number; y: number; z: number }[] {
+  if (!world || UTOPIA || plainDunes() || !propStream) return []
+  const out: { id: number; x: number; y: number; z: number }[] = []
+  for (const t of getTrophies(world.seed)) {
+    if (!t.deck) { if (!hiddenAt(t.x, t.z)) out.push({ id: t.id, x: t.x, y: t.y, z: t.z }); continue }
+    const i = traffic.ships.findIndex((q) => q.route === t.deck!.route && q.hull === t.deck!.hull), pose = i >= 0 ? fleetItems[i]?.p : undefined
+    if (!pose || hiddenAt(pose.x, pose.z)) continue
+    const m = shipPoint(pose, t.deck.bow, t.deck.side, t.deck.up)
+    out.push({ id: t.id, x: m.x, y: m.y, z: m.z })
+  }
+  return out
+}
+/** A photo had trophy `id` in the middle: it is found (once; the notice says how many are). */
+function creditTrophy(id: number): void {
+  if (!world || !Number.isInteger(id) || !getTrophies(world.seed).some((t) => t.id === id)) return
+  const b = findTrophy(trophyBook, id)
+  if (b === trophyBook) return
+  trophyBook = b; saveTrophiesNow()
+  notify(trophyText('toastFound', { found: b.found.length, of: getTrophies(world.seed).length }), 4)
+}
+/** What the Mayor's screen shows about the trophies: how many are found and not shown yet (undefined: none, or no camera). */
+function trophyInfoNow(): { n: number; pay: number } | undefined {
+  const n = unpaidTrophies(trophyBook).length
+  return n > 0 && cameraNow() ? { n, pay: TUNING.trophies.pay } : undefined
+}
+/** Any Mayor's held row: every photographed trophy not yet shown is paid, once each (crew cuts apply: `earnCoins`). */
+function trophyShowRow(): void {
+  const r = payTrophies(trophyBook)
+  if (!r.n) return
+  trophyBook = r.book; saveTrophiesNow()
+  notify(earnCoins('photo', r.n * TUNING.trophies.pay, dock.vi).text, 3.5)
+}
+/** The Photos tab's trophy count ('Trophies: 3 of 10'). */
+const trophyStatus = (): string => (world ? trophyText('status', { found: trophyBook.found.length, of: getTrophies(world.seed).length }) : '')
 /** Q239: the race ends: it is dropped; `why` says the notice (the abandoned / lost ones are one line each; an armed race that is cancelled says nothing). */
 function endRace(notice?: string): void {
   race = undefined; raceQuitT = 0; raceQuitLatch = true
@@ -3030,7 +3098,7 @@ function enterSceneDock(): void {
   if (!f) return
   dockAt(dock, f)
   dockCam = { yaw: f.moor.heading, pitch: 0.4, distance: dockPole() }
-  resetVisitList(); visitScreen = SCENE?.race?.at === 'mayor' || SCENE?.race?.at === 'report' || SCENE?.photoReq?.at === 'mayor' || SCENE?.photoReq?.at === 'show' || SCENE?.builder?.at === 'mayor' || SCENE?.operator?.at === 'mayor' ? 'mayor' : 'top'; pendingTalks = [] // (Q239: the race scenes open on the Mayor's screen)
+  resetVisitList(); visitScreen = SCENE?.race?.at === 'mayor' || SCENE?.race?.at === 'report' || SCENE?.photoReq?.at === 'mayor' || SCENE?.photoReq?.at === 'show' || SCENE?.trophy?.at === 'mayor' || SCENE?.builder?.at === 'mayor' || SCENE?.operator?.at === 'mayor' ? 'mayor' : 'top'; pendingTalks = [] // (Q239: the race scenes open on the Mayor's screen)
   if (SCENE?.almanac === 'all') { openQuests(); bookTab = bookTabsNow().indexOf('almanac'); const q = questWorldNow(); if (q) setBookFocus(firstRowOf(questMenuRows(q))) } // (Q544: the Almanac scene: the Logbook is open on the Almanac)
   if (SCENE?.talk === 'sailTips') talk = newTalk(sailTipsTalk(d!.village, sailTipsButtonsNow(), pointsLeft(playerSkills))) // (Q545: the first-sail tips scene)
   if (SCENE?.talk === 'intro') talk = newTalk(introTalk(d!.village, world!.villages[d!.village]!.name)) // (Q475: the new game's scene)
@@ -3113,6 +3181,10 @@ function photoCandidates(): { key: SubjectKey; name: string; x: number; y: numbe
   for (const k of agents.animals?.cats ?? []) if (canSeeAt(k.x, k.z)) out.push({ key: `bigcat:${k.id}`, name: characterText(k.species === 'lion' ? 'subjLions' : 'subjTigers'), x: k.x, y: heightAt(SEED, k.x, k.z) + 1.5, z: k.z })
   const fish = schoolState.school?.fish ?? []
   if (fish.length) { const fx = fish.reduce((a, f) => a + f.x, 0) / fish.length, fz = fish.reduce((a, f) => a + f.z, 0) / fish.length; out.push({ key: 'sandfish', name: characterText('subjSandfish'), x: fx, y: heightAt(SEED, fx, fz) + 1, z: fz }) }
+  for (const m of seenMarinas()) out.push({ key: `marina:${m.index}`, name: m.name, x: m.cx, y: heightAt(SEED, m.cx, m.cz) + 4, z: m.cz }) // Q801: the houseboat villages (named by their own name), the rock villages and the treehouses / lookouts the player has found
+  for (const o of foundOutcrops()) out.push({ key: `rock:${o.index}`, name: characterText('subjRock'), x: o.x, y: outcropGround(o, o.x, o.z) + 2, z: o.z })
+  for (const { f, p } of foundTreehouses()) out.push({ key: `treehouse:${f.index}:${p.id}`, name: characterText(p.kind === 'lookout' ? 'subjLookout' : 'subjTreehouse'), x: p.x, y: p.y + 1.5, z: p.z })
+  for (const q of trophyPlacesNow()) if (Math.hypot(q.x - sim.x, q.z - sim.z) < TUNING.trophies.glassRange && canSeeAt(q.x, q.z)) out.push({ key: `trophy:${q.id}`, name: characterText('subjTrophy'), x: q.x, y: q.y + cupMid(), z: q.z }) // Q802: a trophy, small: the spyglass finds it from far away
   const e = edithNow() // Q715: Edith, while half of her or more stands out of the sand ('a statue' until Harold has told her story)
   if (e) { const { shown, ground } = edithShowing(e); if (shown >= TUNING.edith.photoShow && canSeeAt(e.x, e.z)) out.push({ key: 'edith', name: characterText(haroldStage(charStates) >= 4 ? 'subjEdith' : 'subjStatue'), x: e.x, y: (ground + e.top) / 2, z: e.z }) }
   return out
@@ -3233,6 +3305,7 @@ function takePhoto(key: SubjectKey, choose = false, cand?: { key: string; name: 
 }
 /** Q342: a photo of `key` is a photo of its KIND for every Mayor's accepted request (credited at the shutter, even if the retake keeps the old picture); a night request needs a shot at night (the night factor of the day clock; the glass freezes the world and the clock). One notice naming the Mayors' villages: the request has moved on. */
 function creditPhotoRequests(key: SubjectKey): void {
+  if (key.startsWith('trophy:')) { creditTrophy(Number(key.slice(7))); return } // (Q802: a trophy is found by the photo, and paid at any Mayor: not a request)
   const kind = kindOfSubject(key)
   if (!kind || !world) return
   const lh = kind === 'lh' ? lighthouseList[Number(key.slice(3))] : undefined
@@ -3324,6 +3397,7 @@ function closeGlass(silent = false): void {
 /** The line of sight from the glass's eye to `c` is blocked (the ground, a mesa, a collider), kept per subject while the world stands still. */
 function glassHidden(c: GlassCand, eye: EyePose): boolean {
   let h = glassSight.get(c.key)
+  if (h === undefined && c.key.startsWith('trophy:')) { const t = world ? getTrophies(world.seed)[Number(c.key.slice(7))] : undefined; h = t ? trophyHidden(SEED, t, eye, c, colliders) : false; glassSight.set(c.key, h) } // (Q802: the cup's own small radius, and a rock village's walls)
   if (h === undefined) { const l = c.key.startsWith('lh:') ? lighthouseList[Number(c.key.slice(3))] : undefined; h = sightHidden(SEED, eye.x, eye.y, eye.z, c, colliders, l && l.source === 'mesa' ? l.ref : -1); glassSight.set(c.key, h) }
   return h
 }
@@ -4380,7 +4454,7 @@ function villagesStatus(): string {
   return n ? TRAVEL_TEXT.status : at ? `${TRAVEL_TEXT.here}: ${at}` : w.blocked === 'fight' ? TRAVEL_TEXT.fight : w.blocked === 'scene' ? TRAVEL_TEXT.scene : TRAVEL_TEXT.empty
 }
 /** The Photos tab's status line: how many photos, or how they come, or that the browser keeps none. */
-const photosStatus = (): string => { const n = photosShelf?.recs.length ?? 0; return n > 0 ? photoText(n === 1 ? 'statusOne' : 'statusCount', { n }) : photoText(photoStore.available ? 'statusNone' : 'statusNoStore') }
+const photosStatus = (): string => { const n = photosShelf?.recs.length ?? 0, t = trophyStatus(); return `${n > 0 ? photoText(n === 1 ? 'statusOne' : 'statusCount', { n }) : photoText(photoStore.available ? 'statusNone' : 'statusNoStore')}${t ? ` · ${t}` : ''}` }
 /** A kept picture (or a grey frame while it is decoded) drawn on the 2D overlay in `r`, with a thin dark frame. */
 function drawPhotoPicture(img: ImageBitmap | undefined, r: Rect, big: boolean): void {
   const g = mainContext, e = (big ? 3 : 2) * (bookScreen().l?.scale ?? 1)
@@ -5586,13 +5660,14 @@ async function gameInit(): Promise<void> {
   const shipModels = { shipSmall: await loadShipModel(base, TUNING.tiers.shipSmall.model), ship: await loadShipModel(base, TUNING.tiers.ship.model), shipLarge: await loadShipModel(base, TUNING.tiers.shipLarge.model) } // (Q497: one object per tier, only the vessel the player sails is shown)
   const pirateModels = new Map(await Promise.all((['pirateMedium', 'pirateSmall', 'pirateLarge'] as const).map(async (k) => [HULLS[k].model, await loadShipModel(base, HULLS[k].model)] as const))) // (Q376: untouched, so the pirate's sails and flags are separate nodes)
   loadingStep('models')
-  catalog = await loadCatalog(base, [...new Set([...buildWorld(BASE_SEED).villages.flatMap((v) => v.village.placements.map((p) => p.model)), ...PACK_PROP_MODELS, ...PROP_MODELS, ...DRESSING_MODELS, ...DOCK_MODELS, 'nature-path_woodCorner', 'nature-path_woodEnd', ...FLEET_MODELS, 'cannon', 'cannon-ball', 'ship-wreck', 'chest', 'crate', ...ANIMAL_MODELS, ...TRAIN_MODELS])], (n, of) => loadingPart(n / of))
+  catalog = await loadCatalog(base, [...new Set([...buildWorld(BASE_SEED).villages.flatMap((v) => v.village.placements.map((p) => p.model)), ...PACK_PROP_MODELS, ...PROP_MODELS, ...DRESSING_MODELS, ...DOCK_MODELS, 'nature-path_woodCorner', 'nature-path_woodEnd', ...FLEET_MODELS, 'cannon', 'cannon-ball', 'ship-wreck', 'chest', 'crate', 'arena/trophy', ...ANIMAL_MODELS, ...TRAIN_MODELS])], (n, of) => loadingPart(n / of))
   loadingStep('world'); await loadingYield()
   vesselLights = buildVesselLights()
   shipGuns = buildShipGuns(catalog)
   raceGates = buildRaceGates(catalog)
   wreckView = buildWreckView(catalog)
   edithView = buildEdithView(catalog)
+  trophyView = buildTrophyView(catalog)
   findView = buildFindView(catalog)
   damageTex = makeDamageTextures()
   battleView = buildBattleView({ catalog, shipModels: pirateModels, groundAt: (x, z) => heightAt(SEED, x, z), damage: damageTex })
@@ -6084,6 +6159,15 @@ async function gameInit(): Promise<void> {
     raceSet: (p: Partial<Race>) => { if (race) Object.assign(race, p) },
     raceBookSet: (b: RaceBook) => { raceBook = b },
     photoRequests: () => ({ book: photoBook, kinds: [...photoKindsNow()], ladders: world ? world.villages.map((_, vi) => (marinaOfVi(vi) === undefined ? photoLadderNow(vi) : [])) : [], camera: cameraNow(), night: daylightAt(ghostClock()).night }),
+    /** Q802 (tests, screenshots): the world's trophies (fixed spots; a liner's with where it is now), what is found and paid, and the spyglass's candidates among them. */
+    trophies: () => ({ list: world ? getTrophies(world.seed) : [], places: trophyPlacesNow(), book: trophyBook, info: trophyInfoNow(), status: trophyStatus() }),
+    trophyBookSet: (b: TrophyBook) => { trophyBook = b },
+    /** Q802 (tuning a liner's deck spot from a screenshot run): sets where the trophy rides on a liner hull (the placement is rebuilt). */
+    /** Q802 (debugging a cup that the glass does not name): is trophy `id` hidden from the glass's eye now with the colliders, for each own radius in `owns`? */
+    trophyHides: (id: number, owns: number[]) => { const t = world ? getTrophies(world.seed)[id] : undefined, eye = glassEyeNow(), p = trophyPlacesNow().find((q) => q.id === id); return t && p ? owns.map((o) => sightHidden(SEED, eye.x, eye.y, eye.z, { x: p.x, y: p.y + cupMid(), z: p.z }, colliders, -1, o)) : [] },
+    trophyTune: (hull: 'liner' | 'linerSmall', v: { bow?: number; side?: number; up?: number }) => { Object.assign(TUNING.trophies.liner[hull], v) },
+    /** Q801 (screenshots): what the glass could name right now (key, name, distance). */
+    glassCands: () => glassCandidates().map((c) => ({ key: c.key, name: c.name, d: Math.round(Math.hypot(c.x - sim.x, c.z - sim.z)) })),
     marinas: () => ({ list: TERRAIN_DUNES() ? [] : getMarinas(SEED).map((m) => ({ index: m.index, name: m.name, size: m.size, x: m.x, z: m.z, yaw: m.yaw, cx: m.cx, cz: m.cz, reach: m.reach, uEnd: m.uEnd, harbor: m.harbor, quay: m.quay, walkEnd: m.walkEnd, houses: m.houses.map((h) => { const [x, z] = marinaPoint(m, h.u, h.v); return { model: h.model, u: h.u, v: h.v, side: h.side, length: h.length, x, z, y: heightAt(SEED, x, z) } }), lanterns: m.lanterns, groundY: heightAt(SEED, m.cx, m.cz) })), marks: marinaMarks() }),
     /** The outcrops (rock villages, Q286) of this scene's seed, for the screenshots: centre, size, top height, the foot of the staircase and the spots. */
     outcrops: () => getOutcrops(SEED).map((o) => ({ index: o.index, x: o.x, z: o.z, w: o.w, d: o.d, tiers: o.tiers, baseY: o.baseY, top: outcropGround(o, o.x, o.z), stairs: o.stairs, spots: o.spots })),
@@ -6203,7 +6287,7 @@ function resetEverything(): void {
   const seed = world?.seed
   shelfNow = undefined; closeRetake()
   if (persistent && seed !== undefined) void photoStore.clear(seed) // (Q660 S1c: the world's kept photos go with the rest; async, nothing waits for it)
-  const cleared = !persistent || seed === undefined ? true : [clearProgress(seed), clearFelled(seed), clearLogs(seed), clearRun(seed), clearTraffic(seed), clearRescue(seed), clearTrails(seed), clearAgents(seed), clearWeather(seed), clearTrains(seed), clearWaypoint(seed), clearDockProgress(seed), clearEvents(seed), clearPlayerLogo(seed), clearVessel(seed), clearPirates(seed), clearFight(seed), clearLossPending(seed), clearScatter(seed), clearPurse(seed), clearSkills(seed), clearStorms(seed), clearFinds(seed), clearStory(seed), clearAlmanac(seed), clearCargo(seed), clearCharacters(seed), clearRaces(seed), clearPhotoRequests(seed), clearRepairPile(seed)].every(Boolean) // all thirty run, whatever one returns
+  const cleared = !persistent || seed === undefined ? true : [clearProgress(seed), clearFelled(seed), clearLogs(seed), clearRun(seed), clearTraffic(seed), clearRescue(seed), clearTrails(seed), clearAgents(seed), clearWeather(seed), clearTrains(seed), clearWaypoint(seed), clearDockProgress(seed), clearEvents(seed), clearPlayerLogo(seed), clearVessel(seed), clearPirates(seed), clearFight(seed), clearLossPending(seed), clearScatter(seed), clearPurse(seed), clearSkills(seed), clearStorms(seed), clearFinds(seed), clearStory(seed), clearAlmanac(seed), clearCargo(seed), clearCharacters(seed), clearRaces(seed), clearPhotoRequests(seed), clearTrophies(seed), clearRepairPile(seed)].every(Boolean) // all thirty-one run, whatever one returns
   persistent = false // setVillage's own save of the world being left must not write the old state back
   felledDirty = false
   progressDirty = false

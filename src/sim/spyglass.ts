@@ -74,7 +74,7 @@ export function glassLayout(W: number, H: number, k: number, touch: boolean, saf
 export interface GlassCand { key: string; name: string; x: number; y: number; z: number; r: number; crew?: { pilot: number; fighter: number; engineer: number } }
 /** The picking circle's radius as an angle (rad): the reticle's pixels over half the picture's height, at the field of view `fovDeg`. */
 export const pickCone = (fovDeg: number, reticlePx: number, viewH: number): number => Math.atan(Math.tan(fovDeg * Math.PI / 360) * reticlePx / (viewH / 2))
-/** What is in the middle: the candidates within `range` m (horizontally) whose angle off the axis `dir` (less the angle their size covers) is within `cone`; the nearest the axis first (then the nearer one); the first one `hidden` does not hide (asked only of those in the cone). `dist` = metres from the eye (horizontal). */
+/** What is in the middle: the candidates within `range` m (horizontally) whose angle off the axis `dir` (less the angle their size covers) is within `cone`; the nearest the axis first (then the smaller one, then the nearer one); the first one `hidden` does not hide (asked only of those in the cone). `dist` = metres from the eye (horizontal). */
 export function centredSubject(eye: { x: number; y: number; z: number }, dir: { x: number; y: number; z: number }, cands: readonly GlassCand[], cone: number, range: number, hidden: (c: GlassCand) => boolean): { cand: GlassCand; dist: number } | undefined {
   const hit: { cand: GlassCand; score: number; d: number; flat: number }[] = []
   for (const c of cands) {
@@ -83,7 +83,7 @@ export function centredSubject(eye: { x: number; y: number; z: number }, dir: { 
     const ang = Math.acos(Math.max(-1, Math.min(1, (vx * dir.x + vy * dir.y + vz * dir.z) / d))), score = Math.max(0, ang - Math.atan(c.r / d))
     if (score <= cone) hit.push({ cand: c, score, d, flat })
   }
-  hit.sort((a, b) => a.score - b.score || a.d - b.d)
+  hit.sort((a, b) => a.score - b.score || a.cand.r - b.cand.r || a.d - b.d) // (Q802: the same score, e.g. a trophy on a rock village's terrace aimed at: the smaller thing wins)
   for (const h of hit) if (!hidden(h.cand)) return { cand: h.cand, dist: h.flat }
   return undefined
 }

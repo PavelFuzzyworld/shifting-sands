@@ -19,9 +19,11 @@ function run(s: AnimalSim, ctx: AnimalCtx | (() => AnimalCtx), seconds: number, 
 const fresh = (): AnimalSim => { const s = newAnimals(SEED); s.lastT = T0; s.n = 1; return s } // (n 1: not the never-stepped state, whose first call only sets the clock)
 
 describe('animals: the world\'s groups', () => {
-  it('5 herds (3 cow, 2 deer) and 4 cat groups (2 lion, 2 tiger) on the pastures, the same every time', () => {
+  it('10 herds (3 cow, 2 deer, then Q801: 3 cow and 2 deer more) and 4 cat groups (2 lion, 2 tiger) on the pastures, the same every time', () => {
     const s = newAnimals(SEED), A = TUNING.animals
-    expect(s.herds.map((h) => h.species)).toEqual(['cow', 'cow', 'cow', 'deer', 'deer'])
+    expect(s.herds.map((h) => h.species)).toEqual(['cow', 'cow', 'cow', 'deer', 'deer', 'cow', 'cow', 'cow', 'deer', 'deer'])
+    expect(new Set(s.herds.map((h) => h.pasture)).size).toBe(10) // (every herd on its own pasture)
+    expect(s.herds.map((h) => h.id)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9])
     expect(s.cats.map((c) => c.species)).toEqual(['lion', 'lion', 'tiger', 'tiger'])
     expect(s.grass).toHaveLength(getPastures(SEED).length)
     for (const h of s.herds) { expect(h.count).toBeGreaterThanOrEqual(5); expect(h.count).toBeLessThanOrEqual(A.herdMax) }
@@ -33,7 +35,7 @@ describe('animals: the world\'s groups', () => {
   it('ranges overlap for seeds 1..20 (SOAK; else 1..6): a lion and a tiger range, and each cat range with a herd range (so hunts and fights can happen)', () => {
     for (let seed = 1; seed <= tier(6, 20); seed++) {
       const s = newAnimals(seed), A = TUNING.animals, catR = A.huntRange
-      expect(s.herds.length, `seed ${seed}`).toBe(A.cows + A.deer)
+      expect(s.herds.length, `seed ${seed}`).toBe(A.cows + A.deer + A.moreCows + A.moreDeer)
       const lions = s.cats.filter((c) => c.species === 'lion'), tigers = s.cats.filter((c) => c.species === 'tiger')
       expect(lions.some((l) => tigers.some((t) => Math.hypot(l.hx - t.hx, l.hz - t.hz) < 2 * catR)), `seed ${seed} lion/tiger`).toBe(true)
       for (const c of s.cats) expect(s.herds.some((h) => Math.hypot(h.hx - c.hx, h.hz - c.hz) < catR + A.homeRange), `seed ${seed} cat ${c.id}`).toBe(true)
@@ -208,9 +210,9 @@ describe('animals: poses, marks, stats', () => {
   })
   it('marks and stats count the groups', () => {
     const s = fresh()
-    expect(animalMarks(s)).toHaveLength(9)
+    expect(animalMarks(s)).toHaveLength(14)
     const st = animalStats(s)
-    expect(st.herds).toBe(5); expect(st.cats).toBe(4); expect(st.hunting).toBe(0); expect(st.fighting).toBe(0)
+    expect(st.herds).toBe(10); expect(st.cats).toBe(4); expect(st.hunting).toBe(0); expect(st.fighting).toBe(0)
     expect(st.cows + st.deer).toBe(s.herds.reduce((a, h) => a + h.count, 0))
   })
 })

@@ -18,7 +18,7 @@ const upTo = (giver: string, n: number, state: 'accepted' | 'taken'): PhotoBook 
 describe('the ladder', () => {
   it('is deterministic for a seed and village, differs between villages, and has the tuned number of rungs', () => {
     const a = ladderOf(1, 0, ALL), b = ladderOf(1, 0, ALL)
-    expect(b).toEqual(a); expect(a).toHaveLength(TUNING.photoRequests.rungs)
+    expect(b).toEqual(a); expect(a).toHaveLength(TUNING.photoRequests.rungs + TUNING.photoRequests.newRungs)
     expect([0, 1, 2, 3, 4, 5].map((vi) => ladderOf(1, vi, ALL).map((r) => r.kind).join())).not.toEqual([0, 1, 2, 3, 4, 5].map(() => a.map((r) => r.kind).join()))
   })
   it('only uses the kinds the world has, never repeats a kind, pays cheapest first, at most one night rung and only a night-capable kind', () => {
@@ -38,7 +38,7 @@ describe('the ladder', () => {
       const l = ladderOf(seed, vi, have), n = l.filter((r) => r.night)
       expect(n, `${seed}:${vi}`).toHaveLength(1); expect(NIGHT_OK.has(n[0]!.kind)).toBe(true)
       expect(l.some((r) => r.kind === 'lh' && r.night)).toBe(false) // (Q785: the dark lighthouses are a DAY shot of the fallen one)
-      expect(l).toHaveLength(TUNING.photoRequests.rungs); expect(new Set(l.map((r) => r.kind)).size).toBe(l.length)
+      expect(l).toHaveLength(TUNING.photoRequests.rungs + (have === ALL ? TUNING.photoRequests.newRungs : 0)); expect(new Set(l.map((r) => r.kind)).size).toBe(l.length) // (Q801: the new kinds' rungs come after the four)
     }
     for (let vi = 0; vi < 8; vi++) expect(ladderOf(3, vi, new Set<PhotoKind>(['pet', 'herd', 'bigcat', 'sandfish', 'ghost'])).some((r) => r.night)).toBe(false) // (no night-capable kind: no night rung)
   })

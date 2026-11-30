@@ -27,6 +27,16 @@ photoReq:
   questShow: "Show the photo of {what}"
   questShowNote: "The Mayor of {village} pays when you show it"
   toastTaken: "A photo for the Mayor of {village}"
+# trophy: the trophies (Q802). {n} the trophies found and not shown yet, {pay} the coins for each, {total} the coins for all of them, {found} / {of} the trophies found and all there are.
+#   row / desc / note: the Mayor's row (held), shown while a photographed trophy has not been shown to a Mayor yet.
+#   toastFound: the notice when a photo has a trophy in it for the first time. status: the Photos tab's line.
+trophy:
+  row: "*Show the trophy photos*"
+  desc: "*Show the Mayor your photos of {n} trophies. Every trophy you have photographed pays {pay} {coin}, once.*"
+  descOne: "*Show the Mayor your photo of a trophy. Every trophy you have photographed pays {pay} {coin}, once.*"
+  note: "Pays {total} {coin}"
+  toastFound: "*A trophy! {found} of {of}*"
+  status: "*Trophies: {found} of {of}*"
 what:
   lh: "*the fallen lighthouse*"
   ship: "a trade ship"
@@ -37,6 +47,9 @@ what:
   sandfish: "sand fish"
   pirate: "a pirate ship"
   ghost: "the ghost ship"
+  marina: "*a houseboat village*"
+  rock: "*a rock village*"
+  treehouse: "*a treehouse or lookout in a forest*"
 hint:
   lh: "*one lighthouse has fallen; its lamp room lies at the foot of its rock*"
   ship: "trade ships call at the docks and sail the trade lanes"
@@ -47,3 +60,6 @@ hint:
   sandfish: "sand fish follow a fast ship over the dunes"
   pirate: "pirate ships patrol the trade lanes"
   ghost: "the ghost ship only shows up at night"
+  marina: "*houseboat villages float on the dunes beside the long walkways*"
+  rock: "*rock villages stand on terraced outcrops in the open desert*"
+  treehouse: "*treehouses and lookouts stand at the edge of the forests*"

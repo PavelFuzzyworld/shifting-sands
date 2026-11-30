@@ -490,6 +490,10 @@ export default {
       "subjLions": "lions",
       "subjTigers": "tigers",
       "subjSandfish": "sand fish",
+      "subjRock": "a rock village",
+      "subjTreehouse": "a treehouse",
+      "subjLookout": "a lookout",
+      "subjTrophy": "a trophy",
       "haroldRow": "Harold",
       "haroldRowDesc": "Harold has a favor to ask",
       "haroldShowRow": "Show Harold",
@@ -1701,6 +1705,14 @@ export default {
       "questShowNote": "The Mayor of {village} pays when you show it",
       "toastTaken": "A photo for the Mayor of {village}"
     },
+    "trophy": {
+      "row": "Show the trophy photos",
+      "desc": "Show the Mayor your photos of {n} trophies. Every trophy you have photographed pays {pay} {coin}, once.",
+      "descOne": "Show the Mayor your photo of a trophy. Every trophy you have photographed pays {pay} {coin}, once.",
+      "note": "Pays {total} {coin}",
+      "toastFound": "A trophy! {found} of {of}",
+      "status": "Trophies: {found} of {of}"
+    },
     "what": {
       "lh": "the fallen lighthouse",
       "ship": "a trade ship",
@@ -1710,7 +1722,10 @@ export default {
       "bigcat": "big cats",
       "sandfish": "sand fish",
       "pirate": "a pirate ship",
-      "ghost": "the ghost ship"
+      "ghost": "the ghost ship",
+      "marina": "a houseboat village",
+      "rock": "a rock village",
+      "treehouse": "a treehouse or lookout in a forest"
     },
     "hint": {
       "lh": "one lighthouse has fallen; its lamp room lies at the foot of its rock",
@@ -1721,7 +1736,10 @@ export default {
       "bigcat": "lions and tigers roam the dunes",
       "sandfish": "sand fish follow a fast ship over the dunes",
       "pirate": "pirate ships patrol the trade lanes",
-      "ghost": "the ghost ship only shows up at night"
+      "ghost": "the ghost ship only shows up at night",
+      "marina": "houseboat villages float on the dunes beside the long walkways",
+      "rock": "rock villages stand on terraced outcrops in the open desert",
+      "treehouse": "treehouses and lookouts stand at the edge of the forests"
     }
   },
   "photos": {
@@ -1765,7 +1783,11 @@ export default {
       "edith": "Statue",
       "ghost": "Ghost ship",
       "bigcat": "Big cats",
-      "sandfish": "Sand fish"
+      "sandfish": "Sand fish",
+      "marina": "Houseboats",
+      "rock": "Rock village",
+      "treehouse": "Treehouse",
+      "trophy": "Trophy"
     }
   },
   "quests": {

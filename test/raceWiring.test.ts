@@ -37,7 +37,7 @@ describe('main.ts wiring', () => {
     expect(src).toMatch(/race = undefined; raceWant = undefined; courseWant = undefined; raceQuitT = 0/) // (a load starts with no race, nor a waiting course fly-over)
   })
   it('reset everything (and New game, which calls it) clears the races (and the photo requests, Q342): the 29th key', () => {
-    expect(src).toMatch(/clearCharacters\(seed\), clearRaces\(seed\), clearPhotoRequests\(seed\), clearRepairPile\(seed\)\]\.every\(Boolean\) \/\/ all thirty run/)
+    expect(src).toMatch(/clearCharacters\(seed\), clearRaces\(seed\), clearPhotoRequests\(seed\), clearTrophies\(seed\), clearRepairPile\(seed\)\]\.every\(Boolean\) \/\/ all thirty-one run/)
   })
   it('while a race is running every sailing offer is off (dock, shout, train, wreck, find) and interactNow is forced to quitRace', () => {
     expect(src).toContain('const racingNow = raceOffersOff(race)')

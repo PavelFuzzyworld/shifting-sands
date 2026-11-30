@@ -87,8 +87,8 @@ const WATER_MODELS = ['ship-cargo-a', 'ship-cargo-b', 'boat-tow-a', 'boat-tug-a'
 // Mini Shop kit (Q277): copied as shop/<name>.glb with its OWN shop/Textures/colormap.png. The village stalls' displays and the dockers' hand truck.
 const SHOP_MODELS = ['display-fruit', 'display-bread', 'hand-truck']
 
-// Mini Arena (Q286: the rock villages): copied as arena/<name>.glb with its OWN arena/Textures/colormap.png. Blocks and stairs are the outcrop's terraces; the rest is dressing (trees, columns, walls, banners, a statue).
-const ARENA_MODELS = ['block', 'stairs', 'stairs-corner', 'stairs-corner-inner', 'floor-detail', 'column', 'column-damaged', 'wall', 'wall-corner', 'banner', 'statue', 'tree', 'bricks', 'weapon-rack']
+// Mini Arena (Q286: the rock villages): copied as arena/<name>.glb with its OWN arena/Textures/colormap.png. Blocks and stairs are the outcrop's terraces; the rest is dressing (trees, columns, walls, banners, a statue; Q802: the trophy, found by photographing it).
+const ARENA_MODELS = ['block', 'stairs', 'stairs-corner', 'stairs-corner-inner', 'floor-detail', 'column', 'column-damaged', 'wall', 'wall-corner', 'banner', 'statue', 'tree', 'bricks', 'weapon-rack', 'trophy']
 
 // Mini Forest (Q289: the forest regions, src/sim/forests.ts): copied as forest/<name>.glb with its OWN forest/Textures/colormap.png.
 const FOREST_MODELS = ['tree', 'tree-high', 'rocks-high', 'rocks-low', 'rocks-ramp', 'stones', 'patch-grass', 'plant', 'platform', 'building-platform', 'building-roof', 'ladder', 'bridge', 'flag', 'fence']

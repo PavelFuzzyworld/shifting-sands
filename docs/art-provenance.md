@@ -216,7 +216,7 @@ Source: `kenney_mini-characters/Models/GLB format/`, each copied as `chars/<name
 
 ## Kenney Mini Arena (CC0 1.0)
 Created/distributed by Kenney (www.kenney.nl). License: `public/assets/licenses/kenney-mini-arena.txt`.
-Source: `kenney_mini-arena/Models/GLB format/`, each copied as `arena/<name>.glb` beside its own `arena/Textures/colormap.png`. The rock villages' terraces and dressing (Q286). Files used (14), in `public/assets/models/arena/`:
+Source: `kenney_mini-arena/Models/GLB format/`, each copied as `arena/<name>.glb` beside its own `arena/Textures/colormap.png`. The rock villages' terraces and dressing (Q286), and the trophy (Q802: the gold cup the world's ten trophies are drawn with, src/render/trophies.ts). Files used (15), in `public/assets/models/arena/`:
 
 - arena/block.glb
 - arena/stairs.glb
@@ -232,6 +232,7 @@ Source: `kenney_mini-arena/Models/GLB format/`, each copied as `arena/<name>.glb
 - arena/tree.glb
 - arena/bricks.glb
 - arena/weapon-rack.glb
+- arena/trophy.glb
 
 ## Kenney Mini Forest 1.0 (CC0 1.0)
 Created/distributed by Kenney (www.kenney.nl). License: `public/assets/licenses/kenney-mini-forest.txt`.

@@ -10,8 +10,8 @@ describe('main.ts wiring (Q342)', () => {
     expect(src).toMatch(/photoBook = persistent && world && !UTOPIA \? loadPhotoRequests\(world\.seed\) : emptyPhotoBook\(\)/)
     expect(src).toMatch(/const savePhotoReqNow = \(\): void => \{ if \(persistent && world && !UTOPIA && !SCENE\) savePhotoRequests\(world\.seed, photoBook\) \}/)
   })
-  it('reset everything clears them (the lighthouse lumber pile after them, Q769: the 30th key)', () => {
-    expect(src).toMatch(/clearRaces\(seed\), clearPhotoRequests\(seed\), clearRepairPile\(seed\)\]\.every\(Boolean\) \/\/ all thirty run/)
+  it('reset everything clears them (the trophies, Q802, and the lighthouse lumber pile after them, Q769: the 31st key)', () => {
+    expect(src).toMatch(/clearRaces\(seed\), clearPhotoRequests\(seed\), clearTrophies\(seed\), clearRepairPile\(seed\)\]\.every\(Boolean\) \/\/ all thirty-one run/)
   })
   it('a shot is credited at the shutter by its kind; a night request needs the night factor of the day clock at the tuned minimum', () => {
     expect(src).toMatch(/const kind = kindOfSubject\(key\)/)
@@ -31,7 +31,7 @@ describe('main.ts wiring (Q342)', () => {
     expect(src).toMatch(/raceBook\.requests\.length \|\| photoBook\.requests\.length \? \{ extra: \[\.\.\.photoRows0, \.\.\.raceQuestRowsNow\(\), \.\.\.photoQuestRowsNow\(\)\] \}/)
   })
   it('villageInfoNow merges the photo info even without a race (dropping it fails here)', () => {
-    expect(src).toMatch(/return i && \(r \|\| p\) \? \{ \.\.\.i, \.\.\.\(r \? \{ race: r \} : \{\}\), \.\.\.\(p \? \{ photo: p \} : \{\}\) \} : i/)
+    expect(src).toMatch(/return i && \(r \|\| p \|\| t\) \? \{ \.\.\.i, \.\.\.\(r \? \{ race: r \} : \{\}\), \.\.\.\(p \? \{ photo: p \} : \{\}\), \.\.\.\(t \? \{ trophy: t \} : \{\}\) \} : i/)
   })
   it('accepting activates a quest waypoint only for a HOMED kind (a roaming subject has no place to go to); the credit passes each giver\'s ladder; the ghost is a subject above TUNING.ghost.photoAlpha at Ghost.y + 3', () => {
     expect(src).toMatch(/if \(kind && HOMED\.has\(kind\)\) activateQuest\(`pq:take:\$\{g\}:`, '', true\)/)
@@ -68,12 +68,12 @@ describe('main.ts wiring (Q342)', () => {
     expect(src).toContain("characterText(isFallen(l) ? 'subjLighthouseFallen' : 'subjLighthouse')")
   })
   it('the photo-request scenes: docked Mayor screens (mayor, show) and the fallen lighthouse at noon; scenePhotoSetup gives Harold\'s camera in memory only', () => {
-    const sc = SCENES.filter((x) => x.photoReq)
+    const sc = SCENES.filter((x) => x.photoReq && !x.photoReq.kind && x.photoReq.at !== 'camera') // (the Q801 / Q802 scenes, with a kind or the camera alone, are in test/photoKinds.test.ts)
     expect(sc.map((x) => `${x.name}:${x.photoReq!.at}`)).toEqual(['photo-mayor:mayor', 'photo-show:show', 'photo-ruins:ruins'])
     expect(sc[2]!.start).toBe('lighthouse'); expect(sc[2]!.time).toEqual({ at: 'noon', plus: 0 })
     expect(src).toMatch(/if \(sc\?\.photoReq && world\) scenePhotoSetup\(sc\)/)
     expect(src).toMatch(/function scenePhotoSetup[^]*?charStates = withHaroldStage\(charStates, 3\)/)
-    expect(src).toMatch(/SCENE\?\.photoReq\?\.at === 'mayor' \|\| SCENE\?\.photoReq\?\.at === 'show'( \|\| SCENE\?\.builder\?\.at === 'mayor')?( \|\| SCENE\?\.operator\?\.at === 'mayor')? \? 'mayor' : 'top'/)
+    expect(src).toMatch(/SCENE\?\.photoReq\?\.at === 'mayor' \|\| SCENE\?\.photoReq\?\.at === 'show'( \|\| SCENE\?\.trophy\?\.at === 'mayor')?( \|\| SCENE\?\.builder\?\.at === 'mayor')?( \|\| SCENE\?\.operator\?\.at === 'mayor')? \? 'mayor' : 'top'/)
     expect(src).toContain('photoRequests: () =>')
   })
   it('Q342 (Pavel 2026-11-27): a pirate is photographed by its SIZE: one generic entry each for small, medium and large', () => {

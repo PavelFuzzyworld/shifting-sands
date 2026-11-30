@@ -397,7 +397,7 @@ function mesasOf(seed: number): Island[] {
 }
 
 /** Does a collider of the hash stand between the camera and the lamp: the line (sampled every 16 m, the hash asked spatially near each sample) passes through a circle of radius >= 1.5 m (or flagged `occludes`) BELOW its top (`top`, or the height of its kind over the ground), outside `OWN_RADIUS` of the lamp. Palms, ships, rifts never count. */
-function colliderBlocks(seed: number, hash: ColliderHash, cx: number, cy: number, cz: number, lamp: { x: number; y: number; z: number }): boolean {
+function colliderBlocks(seed: number, hash: ColliderHash, cx: number, cy: number, cz: number, lamp: { x: number; y: number; z: number }, own = OWN_RADIUS): boolean {
   const dx = lamp.x - cx, dz = lamp.z - cz, dy = lamp.y - cy, a = dx * dx + dz * dz
   if (a < 1e-9) return false
   const STEP = 16, n = Math.max(1, Math.ceil(Math.sqrt(a) / STEP))
@@ -405,7 +405,7 @@ function colliderBlocks(seed: number, hash: ColliderHash, cx: number, cy: number
     const t = i / n
     for (const o of nearby(hash, cx + dx * t, cz + dz * t, STEP / 2 + 1)) {
       if ((o.r < 1.5 && !o.occludes) || (o.kind === 'palm' && !o.occludes) || o.kind === 'ship' || o.kind === 'rift') continue // (Q473: a forest's edge trees are 'palm' colliders flagged `occludes`, like collision.ts freeFraction)
-      if (Math.hypot(o.x - lamp.x, o.z - lamp.z) < OWN_RADIUS) continue
+      if (Math.hypot(o.x - lamp.x, o.z - lamp.z) < own) continue
       if (rayHitsBelow(seed, o, cx, cy, cz, dx, dy, dz, a)) return true
     }
   }
@@ -432,16 +432,16 @@ export function lampHidden(seed: number, cx: number, cy: number, cz: number, l: 
 }
 /**
  * Is the point `to` hidden from (cx, cy, cz)? The line of sight `lampHidden` uses for every subject (Q660: the photo panel asks it for villages, trains, ships and herds too): marched every `losStep` m against the ground, against every mesa's body
- * (except the island `ownMesa`, which `to` stands on), against every lighthouse tower whose lamp is not within 15 m of `to` (unless the eye stands inside it) and, with a `hash`, against the colliders (`colliderBlocks`); nothing within 15 m of `to` counts. Pure.
+ * (except the island `ownMesa`, which `to` stands on), against every lighthouse tower whose lamp is not within `own` (15 m) of `to` (unless the eye stands inside it) and, with a `hash`, against the colliders (`colliderBlocks`); nothing within 15 m of `to` counts. Pure.
  */
-export function sightHidden(seed: number, cx: number, cy: number, cz: number, to: { x: number; y: number; z: number }, hash?: ColliderHash, ownMesa = -1): boolean {
+export function sightHidden(seed: number, cx: number, cy: number, cz: number, to: { x: number; y: number; z: number }, hash?: ColliderHash, ownMesa = -1, own = OWN_RADIUS): boolean {
   const K = TUNING.lighthouses, dx = to.x - cx, dy = to.y - cy, dz = to.z - cz, len = Math.hypot(dx, dy, dz)
   if (len < 1) return false
   const n = Math.max(1, Math.ceil(len / K.losStep))
   const mesas = mesasOf(seed)
   for (let i = 1; i < n; i++) { // (the last step is the target itself)
     const t = i / n, x = cx + dx * t, z = cz + dz * t, y = cy + dy * t
-    if (len - len * t < 15) break // the target's own tower and rim: never what hides it
+    if (len - len * t < own) break // the target's own tower and rim: never what hides it (`own` 15 m for a lamp; Q802: a trophy is small, its own radius ~1.5 m: a wall or a tree beside it hides it)
     let top = heightAt(seed, x, z) + 0.5
     for (const m of mesas) if (ownMesa !== m.index && Math.hypot(x - m.x, z - m.z) < m.radius * 0.5) top = Math.max(top, m.height + K.mesaBulk)
     if (y < top) return true
@@ -451,10 +451,10 @@ export function sightHidden(seed: number, cx: number, cy: number, cz: number, to
   const R = towerHalf() * Math.SQRT2, a = dx * dx + dz * dz
   if (a > 1e-9) for (const l of getLighthouses(seed)) {
     const p = lampPos(l)
-    if (Math.hypot(p.x - to.x, p.z - to.z) < OWN_RADIUS || (cx - p.x) ** 2 + (cz - p.z) ** 2 < R * R) continue
+    if (Math.hypot(p.x - to.x, p.z - to.z) < own || (cx - p.x) ** 2 + (cz - p.z) ** 2 < R * R) continue
     if (rayHitsBelow(seed, { x: p.x, z: p.z, r: R, kind: 'tower', top: l.baseY + (isFallen(l) ? standingHeight() : towerHeight()) }, cx, cy, cz, dx, dy, dz, a)) return true // (Q785: a broken tower is its stump)
   }
-  return !!hash && colliderBlocks(seed, hash, cx, cy, cz, to)
+  return !!hash && colliderBlocks(seed, hash, cx, cy, cz, to, own)
 }
 
 // ---- Where the beam stops (Q763) ----

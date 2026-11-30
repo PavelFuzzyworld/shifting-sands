@@ -8,7 +8,7 @@ import EN from './text/en.gen.ts'
 export const CHARACTER_WORDS: Partial<Record<CharacterId, { name: string; title: string; /** Gives jobs (the Inn says so). */ jobs?: boolean }>> = EN.characters.characterWords
 
 export type CharacterTextId = 'hireLabel' | 'crewNote' | 'crewNoteMax' | 'crewNoteTouch' | 'crewNoteMaxTouch' | 'perkSkill' | 'perkJobs' | 'perkNew' | 'descPerk'
-  | 'subjHouseCat' | 'subjChubs' | 'subjLighthouse' | 'subjLighthouseFallen' | 'subjTrain' | 'subjShip' | 'subjHerd' | 'subjGhost' | 'subjLions' | 'subjTigers' | 'subjSandfish'
+  | 'subjHouseCat' | 'subjChubs' | 'subjLighthouse' | 'subjLighthouseFallen' | 'subjTrain' | 'subjShip' | 'subjHerd' | 'subjGhost' | 'subjLions' | 'subjTigers' | 'subjSandfish' | 'subjRock' | 'subjTreehouse' | 'subjLookout' | 'subjTrophy'
   | 'haroldRow' | 'haroldRowDesc' | 'haroldShowRow' | 'haroldShowDesc'
   | 'haroldAsk1' | 'haroldAsk2' | 'haroldAsk3' | 'haroldAskReply' | 'haroldThanks1' | 'haroldThanks2' | 'haroldThanksReply'
   | 'questChubs' | 'questChubsNote' | 'questShow' | 'questShowNote' | 'toastChubs' | 'toastSet'

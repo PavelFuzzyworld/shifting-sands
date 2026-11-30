@@ -211,7 +211,7 @@ describe('main.ts wiring (Q769 slice 3)', () => {
     expect(src).toMatch(/if \(actDone && interactNow\?\.kind === 'repair' && repairOfferNow && !pause\.paused\) \{ if \(repairOfferNow\.state === 'unload'\) unloadLumber\(\); else if \(repairOfferNow\.state === 'rebuild'\) startRepair\(\); else if \(repairOfferNow\.state === 'light'\) startLamp\(\) \}/)
     expect(src).toContain('const saveRepairPileNow = (): void => { if (persistent && world && !UTOPIA) saveRepairPile(world.seed, repairPile) }')
     expect(src).toMatch(/repairPile = persistent && world \? loadRepairPile\(world\.seed\) : sc\?\.builder\?\.pile \?\? 0/)
-    expect(src).toMatch(/clearPhotoRequests\(seed\), clearRepairPile\(seed\)/)
+    expect(src).toMatch(/clearPhotoRequests\(seed\), clearTrophies\(seed\), clearRepairPile\(seed\)/)
     expect(src).toMatch(/repairOfferNow \? \{ state: repairOfferNow\.state \} : undefined\)/)
   })
   it('the perfect world and Utopia show the tower whole; a scene shows its own state', () => {
