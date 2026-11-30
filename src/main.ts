@@ -36,7 +36,7 @@ import { focusRow, listIndex, menuView, newMenu as newMenuList, openMenu, reveal
 import { newPointer, pointerStep, type PointerState } from './sim/menuPointer.ts'
 import { armTimberReward, categoryEmpty, newTimberReward, parentScreen, screenChoices, SCREEN_ROLE, VISIT_CHOOSE, visitSpec, takeTimberReward, type Screen, type TimberReward } from './sim/visit.ts'
 import { raceCourseOfRow, racesRows, BOOK_GOODS_ROW, BOOK_LETGO_ROW, villageOfRow, isBookHoldRow, BOOK_RESPEC_ROW, BOOK_SKILL_ROW, BOOK_SKILL_ADD_ROW, skillPageLines, canAddPoint, bookTabs, type BookTab, BOOK_TRAVEL_ROW, villagesRows, mateSpots, pruneMates, setMate, bookInfoRows, bookInfoStatus, bookTabAt, bookTabName, firstRowOf, stepBookTab, type BookInfo } from './sim/book.ts'
-import { lampCaptionStage, lampLength, lampOffer, newLampScene, nightWatchSpot, stepLampScene, type LampScene, fallenCentre, newRepairScene, repairCaptionStage, repairJobOpen, repairLength, repairOffer, repairPiecePose, repairSpot, stepRepairScene, unloadCount, type RepairOffer, type RepairScene } from './sim/lighthouseRepair.ts'
+import { allLitBySavedStages, lampCaptionStage, lampLength, lampOffer, newLampScene, nightWatchSpot, stepLampScene, type LampScene, fallenCentre, newRepairScene, repairCaptionStage, repairJobOpen, repairLength, repairOffer, repairPiecePose, repairSpot, stepRepairScene, unloadCount, type RepairOffer, type RepairScene } from './sim/lighthouseRepair.ts'
 import { allQuests, builderRows, operatorRows, haroldRows, questCap, questKey, questNextStep, questRows, questStatus, questStepOpen, removedQuestKey, type QuestRow, type QuestWorld } from './sim/quests.ts'
 import { questText } from './content/quests.ts'
 import { eventLine, eventRows, eventStatus, logEvent, openAfterAdd, OUTCOME_IDS, type LogEvent } from './sim/eventLog.ts'
@@ -201,7 +201,7 @@ import type { SizeClass } from './sim/villageSpec.ts'
 import { defenceOf, guardFlame, guardsOf } from './sim/villageDefence.ts'
 import { SPEAR_MODEL } from './sim/villageSpots.ts'
 import { DRESSING_MODELS } from './sim/villageDressing.ts'
-import { fillSkiffs, moorAtMarina, newSkiffs, skiffColliders, skiffPlacements, stepSkiffs, type BigShip, type SkiffCtx, type Skiffs } from './sim/skiffs.ts'
+import { fillSkiffs, moorAtKeeper, moorAtMarina, newSkiffs, skiffColliders, skiffPlacements, stepSkiffs, type BigShip, type SkiffCtx, type Skiffs } from './sim/skiffs.ts'
 import type { Vessel } from './sim/vesselLights.ts'
 import { makeShipFx, type ShipFx, type ShipFxState } from './render/shipFx.ts'
 import { makeSandTrailsView, type SandTrailsView } from './render/sandTrails.ts'
@@ -370,7 +370,18 @@ let agentPeople: Villager[][] = []
 /** Q657 S3: every village's FULL roster (hired people included: the speakers and the agents' save key come from all of it); `agentPeople` is the same without the people who are hired (they are aboard), so the agents step and draw only whom the village still has. Keys stay the same; the agents' list is spliced, never re-numbered. */
 let rosterPeople: Villager[][] = []
 /** Rebuilds `agentPeople` from the roster less the hired hands (after a hire, a let-go, a load). */
-function refreshAgentPeople(): void { const gone = new Set(purse.hires.map(hireKey)); agentPeople = gone.size ? rosterPeople.map((l) => l.filter((p) => !gone.has(p.key))) : rosterPeople }
+function refreshAgentPeople(): void { const gone = new Set([...purse.hires.map(hireKey), ...keeperKeys()]); agentPeople = gone.size ? rosterPeople.map((l) => l.filter((p) => !gone.has(p.key))) : rosterPeople }
+/** Q800 (Pavel 2026-11-29: "let's make otto also stay in the rebuilt lighthouse"): the keys of the people who live at their lighthouse now, Otto once he has rebuilt his (the builder's stage 3), Walter once he has lit the Night Watch (the operator's stage 3): they are no longer villagers of their villages (not drawn walking about them, not counted; `keepersNow` draws them at the tower). Keys only: this runs while the world is set up. */
+function keeperKeys(): string[] {
+  const b = world && builderStage(charStates) === 3 ? builderOf(world) : undefined, o = world && operatorStage(charStates) === 3 ? operatorOf(world) : undefined
+  return [...(b ? [b.key] : []), ...(o ? [o.key] : [])]
+}
+/** Q800: a keeper's village has lost (or got back) a villager: its agents settle afresh on the new roster (the garden kept) and the agents are saved. */
+function keepersChanged(vis: number[]): void {
+  refreshAgentPeople()
+  for (const vi of new Set(vis)) { const sv = agents.villages[vi]; if (sv) sv.agents = [] }
+  saveAgentsNow()
+}
 let agentsKey = ''
 /** The people of the rock villages (Q286 slice C, src/sim/inhabitants.ts), one entry per outcrop (empty without props): the roster and the walk graph; their simulation state is `agents.outcrops`. */
 let outcropFolk: InhCtx[] = []
@@ -1042,7 +1053,9 @@ function setVillage(sc: Scene | undefined, buildSets = true): void {
   stormsOn = !!world && TUNING.storms.enabled && (sc ? !!sc.storm : true)
   storms = !world ? newStorms(0) : sc ? newStorms(world.seed) : (persistent ? loadStorms(world.seed) : undefined) ?? newStorms(world.seed) // free sailing carries on from the save; Utopia and scenes start fresh and are never saved
   liftWant = false
-  if (world && stormsOn && !sc && !allLitNow()) withRegion(storms, world.seed) // Q768: not once both lighthouses are lit (the storm has lifted for good). Q518: the perpetual storm over the pirate line's cut-off region (free sailing and Utopia; a scene asks for it with storm.at 'region')
+  const stormLiftedSaved = persistent && !!world && !!loadStory(world.seed)?.stormLifted // (Q768 review: the lift scene has played or been skipped before the reload)
+  if (world && stormsOn && !sc && !(allLitNow() && (stormLiftedSaved || UTOPIA || dockProg.perfect))) withRegion(storms, world.seed) // Q768: not once both lighthouses are lit AND the storm has lifted (a reload between the last lamp and the lift scene keeps the storm, and the scene then plays). Q518: the perpetual storm over the pirate line's cut-off region (free sailing and Utopia; a scene asks for it with storm.at 'region')
+  if (persistent && allLitNow() && !stormLiftedSaved && !dockProg.perfect && storms.region) liftWant = true // (Q768 review: lit but not yet lifted: the scene plays now)
   stormsPending = sc?.storm?.at; stormsPendingTier = sc?.storm?.tier ?? 'dust'; stormHere = 0; stormNear = 0; setStormLight(0); stormWarnT = 0
   lightning = newLightning(); carry = undefined; dropFall(); bolts.length = 0; ringViews.length = 0; flashK = 0 // (Q558 S5)
   findsOn = !!world && TUNING.finds.enabled && (sc ? !!sc.finds : true)
@@ -2616,7 +2629,13 @@ function stepSight_(skip: boolean): void {
   if (!tg && !sc.gone) sc.gone = { x: cam.pivot.x, z: cam.pivot.z } // (gone: the flight back starts from the place it was)
   const at = tg ?? sc.gone!
   if (sc.kind === 'storm') { const ph = introPhase(sc.show), sh = sc.show; storms.regionFade = ph === 'out' ? 0 : 1 - Math.max(0, Math.min(1, (sh.t - sh.hold - sh.fly) / sh.circle)) } // (Q768: the wall thins away while the camera circles; a Skip takes it at once)
-  if (stepShowCam(sc.show, at.x, at.z, skip || (!tg && introPhase(sc.show) !== 'out'))) { sight = undefined; restoreAfterScene(); if (sc.kind === 'storm') liftRegion(storms) }
+  if (stepShowCam(sc.show, at.x, at.z, skip || (!tg && introPhase(sc.show) !== 'out'))) { sight = undefined; restoreAfterScene(); if (sc.kind === 'storm') { liftRegion(storms); markStormLifted() } }
+}
+/** Q768 review: the lift scene is over (played or skipped): the story flag says so, so a reload brings no storm back (only with both keepers done: the dev lights are never saved). */
+function markStormLifted(): void {
+  const lhs = world ? getLighthouses(world.seed) : []
+  if (!persistent || !world || SCENE || UTOPIA || dockProg.perfect || !allLitBySavedStages(lhs.some((l) => l.broken), lhs.some((l) => !l.broken), builderStage(charStates), operatorStage(charStates))) return
+  storyFlags = { ...storyFlags, stormLifted: true }; saveStoryNow()
 }
 /** Each tick: looks for a first sighting (a train in sight: every 15th tick, one at a time) and starts a wanted scene as soon as nothing else is up. */
 function updateSights(): void {
@@ -2743,6 +2762,24 @@ function repairSpotNow(l: Lighthouse): { x: number; z: number } {
   if (!c) { c = repairSpot(world?.seed ?? 0, l); repairSpotCache.set(key, c) }
   return c
 }
+/** Q800 / Q799: the keepers who live at their towers now (Otto at the rebuilt lighthouse, Walter at the Night Watch): the person's key and village, the tower, and the ship's work spot beside it (where the keeper stands, and the supply skiffs lie, see `keeperStand`). */
+function keepersNow(): { key: string; vi: number; l: Lighthouse; spot: { x: number; z: number } }[] {
+  if (!world) return []
+  const out: { key: string; vi: number; l: Lighthouse; spot: { x: number; z: number } }[] = [], b = builderOf(world), o = operatorOf(world)
+  const lb = lighthouseList.find((l) => l.broken), lw = lighthouseList.find((l) => !l.broken)
+  if (b && lb && builderStage(charStates) === 3) out.push({ key: b.key, vi: b.vi, l: lb, spot: repairSpotNow(lb) })
+  if (o && lw && operatorStage(charStates) === 3) out.push({ key: o.key, vi: o.vi, l: lw, spot: nightWatchSpotNow(lw) })
+  return out
+}
+/** Q800: where a keeper stands: 14 m from the work spot toward the tower (at its foot on ground about as high as the spot and outside every static collider, falling back toward the spot in 2 m steps; clear of the ship that parks at the spot and of the supply skiff's mooring (18 m beside it); at least 6 m short of the tower), facing the tower. */
+function keeperStand(k: { l: Lighthouse; spot: { x: number; z: number } }): { x: number; y: number; z: number; face: number } {
+  const dx = k.l.x - k.spot.x, dz = k.l.z - k.spot.z, d = Math.hypot(dx, dz) || 1, gy = heightAt(SEED, k.spot.x, k.spot.z)
+  for (let r = Math.max(0, Math.min(14, d - 6)); r >= 0; r -= 2) { // the first place along the line from 14 m in toward the spot that is on ground about as high as the spot (sand, not the rock's slope) and outside every static collider (a wall, a prop)
+    const x = k.spot.x + dx / d * r, z = k.spot.z + dz / d * r, y = heightAt(SEED, x, z)
+    if (Math.abs(y - gy) <= 1.5 && !(staticColliders ? nearby(staticColliders, x, z, 2) : []).some((c) => c.kind !== 'ship' && Math.hypot(c.x - x, c.z - z) < c.r + 0.6)) return { x, y, z, face: Math.atan2(dx, dz) }
+  }
+  return { x: k.spot.x, y: gy, z: k.spot.z, face: Math.atan2(dx, dz) }
+}
 /** Q770: where the ship works at the Night Watch `l` (src/sim/lighthouseRepair.ts `nightWatchSpot`), worked out once per world. */
 function nightWatchSpotNow(l: Lighthouse): { x: number; z: number } {
   const key = `${world?.seed ?? 0}:${l.id}:nw`
@@ -2799,6 +2836,7 @@ function startRepair(): void {
   const r = builderStep(builderStage(charStates), 'repair')
   if (!r.changed) return
   charStates = withBuilderStage(charStates, r.stage); saveCharsNow()
+  keepersChanged([b.vi]) // (Q800: Otto lives at the lighthouse from now on)
   repairPile = 0; saveRepairPileNow()
   withdrawRuinsPhotos()
   if (waypoint?.quest?.startsWith('builder:')) setWaypointNow(null) // (review: the rebuild may start up to 40 m off, outside the 30 m that clears a waypoint: the job's waypoint goes now, silently, so no toast follows the scene)
@@ -2843,6 +2881,7 @@ function startLamp(): void {
   const r = operatorStep(operatorStage(charStates), 'light')
   if (!r.changed) return
   charStates = withOperatorStage(charStates, r.stage); saveCharsNow()
+  keepersChanged([o.vi]) // (Q800: Walter stays at the Night Watch from now on)
   if (waypoint?.quest?.startsWith('operator:')) setWaypointNow(null) // (the job's waypoint goes now, silently: the spot may be up to 40 m off, outside the 30 m that clears a waypoint)
   addEvent({ kind: 'nwLit', v: o.vi })
   applyRepairNow()
@@ -4659,6 +4698,11 @@ function updateCharacters(_dt: number): void {
       }
     }
   }
+  for (const k of keepersNow()) { // Q800: the keepers stand at the foot of their towers (not in their villages any more: `keeperKeys`)
+    if (Math.hypot(k.spot.x - cam3.x, k.spot.z - cam3.z) > range + 60) continue
+    const person = rosterPeople[k.vi]?.find((q) => q.key === k.key), st = keeperStand(k)
+    if (person) reqs.push({ key: person.key, model: person.model, x: st.x, y: st.y, z: st.z, rotX: 0, rotY: st.face, rotZ: 0, clip: { name: 'idle', loop: true } })
+  }
   outcropFolk.forEach((ctx, oi) => { // the rock villages' people (Q286 slice C): only the outcrops near the camera; the view keeps the nearest 24 of all together
     const sv = agents.outcrops?.[oi]
     if (!sv || Math.hypot(ctx.o.x - cam3.x, ctx.o.z - cam3.z) > range + 60) return
@@ -4844,8 +4888,9 @@ function updateGhost(dt = 1 / 60): void {
 }
 /** What the skiffs need of the world: the villages' piers, the islands, the traders and liners lying at an anchorage or a berth (the ones to tie up beside), the player and the static colliders. */
 function skiffCtx(): SkiffCtx {
+  const keeperList = keepersNow().map((k) => ({ tower: k.l.id, village: k.vi, x: k.spot.x, z: k.spot.z, tx: k.l.x, tz: k.l.z }))
   const bigShips: BigShip[] = traffic.ships.filter((t) => t.behaviour === 'berthed' || Math.hypot(t.x - sim.x, t.z - sim.z) <= TUNING.skiffs.despawn + 50).map((t) => ({ id: t.id, hull: t.hull, x: t.x, z: t.z, heading: t.heading, vx: t.vx, vz: t.vz, moving: t.behaviour !== 'berthed' })) // (Q368: the moving traders too: skiffs steer round them and are pushed out of them, but only the berthed ones are places to tie up; Q443: as far out as a skiff can be, not 300 m)
-  return { seed: SEED, villages: (world?.villages ?? []).map((v) => v.village), islands: world?.islands ?? [], bigShips, player: { x: sim.x, z: sim.z, vx: sim.vx, vz: sim.vz }, hash: staticColliders, tick: traffic.tick, trains: trainDiscsNow, runners: runnersNear, storm: stormView() }
+  return { seed: SEED, villages: (world?.villages ?? []).map((v) => v.village), islands: world?.islands ?? [], bigShips, player: { x: sim.x, z: sim.z, vx: sim.vx, vz: sim.vz }, hash: staticColliders, tick: traffic.tick, trains: trainDiscsNow, runners: runnersNear, storm: stormView(), ...(keeperList.length ? { keepers: keeperList } : {}) } // (Q799: the supply skiffs of the lighthouses whose keeper stays)
 }
 /** The ghost's clock: the day clock; a scene's clock is frozen, so the ghost there runs on the scene's own seconds (the scenes with a ghost start at night). */
 const ghostClock = (): number => dayTime + (SCENE ? simTime : 0)
@@ -5950,6 +5995,9 @@ async function gameInit(): Promise<void> {
     sites: () => world ? world.villages.map((v, vi) => ({ vi, sites: v.village.sites })) : [],
     /** Q238 slice 4, for screenshots and the Almanac picture: empties the skiff bubble and moors one skiff (`hull`, default a sail boat) at the `side` (1 / -1) end of houseboat village `mi`'s quay for a long stay. Returns its place. */
     marinaSkiff: (mi = 0, side: 1 | -1 = 1, hull: 'row' | 'speed' | 'fishing' | 'sail' | 'canoe' = 'sail'): { x: number; z: number; heading: number } | undefined => { skiffs = newSkiffs(); const k = moorAtMarina(skiffs, SEED, mi, side, hull); return k && { x: k.x, z: k.z, heading: k.heading } },
+    /** Q799, for screenshots and tests: a skiff of `hull` lying at the first supply keeper's mooring (the scene's skiffs are cleared); returns its place, or undefined with no keeper. */
+    keeperSkiff: (hull: 'row' | 'speed' | 'fishing' | 'sail' | 'canoe' = 'sail'): { x: number; z: number; heading: number } | undefined => { const c = skiffCtx(), k = c.keepers?.[0]; if (!k) return undefined; skiffs = newSkiffs(); const m = moorAtKeeper(skiffs, c, k, hull); return m ? { x: m.x, z: m.z, heading: m.heading } : undefined },
+    keepers: () => keepersNow().map((k) => ({ key: k.key, vi: k.vi, tower: k.l.id, spot: k.spot, stand: keeperStand(k) })),
     teleport: (x: number, z: number, heading: number, refill = true) => { resetDock(); sim.x = x; sim.z = z; sim.heading = heading; sim.vx = sim.vz = 0; if (skiffsOn && refill) skiffs = fillSkiffs(SEED, skiffCtx()); cam.snap() },
     /** For screenshots: give the ship this speed (m/s) along its heading. */
     setSpeed: (v: number) => { const [fx, fz] = forward(sim.heading); sim.vx = fx * v; sim.vz = fz * v },
@@ -6027,7 +6075,7 @@ async function gameInit(): Promise<void> {
     /** Q769 slice 1: sets the in-memory repaired state of the broken lighthouse(s) (the builder's save is slice 2): the lamp room and roof stand on the tower again (no tilt, no fallen colliders), and the ruins photo requests are withdrawn silently. */
     repair: () => ({ offer: repairOfferNow, interact: interactNow, pile: repairPile, aboard: dockProg.timber, stage: builderStage(charStates), scene: repairScene ? { t: repairScene.t, bars: repairScene.bars, knocked: repairScene.knocked } : undefined, opStage: operatorStage(charStates), lamp: lampScene ? { t: lampScene.t, bars: lampScene.bars, lit: lampScene.lit } : undefined, nwSpot: (() => { const l = nightWatchNow(); return l ? nightWatchSpotNow(l) : undefined })(), spot: (() => { const l = fallenNow(); return l ? repairSpotNow(l) : undefined })(), cam: { yaw: cam.yaw, pitch: cam.pitch, distance: cam.distance } }), // Q769 slice 3: the work spot's offer and the cinematic, for tests and screenshots
     setNightWatchLit: (on: boolean) => { nightWatchLit = on; applyRepairNow(); return { lit: allLitNow(), want: liftWant, region: !!storms.region } }, // (Q768: lights the whole lighthouse in memory; with the other rebuilt, the storm lifts)
-    setLighthouseRepaired: (on: boolean) => { charStates = withBuilderStage(charStates, on ? 3 : 0); applyRepairNow(); if (on) withdrawRuinsPhotos(); return builderStage(charStates) },
+    setLighthouseRepaired: (on: boolean) => { charStates = withBuilderStage(charStates, on ? 3 : 0); if (world) keepersChanged([builderOf(world)?.vi ?? 0]); applyRepairNow(); if (on) withdrawRuinsPhotos(); return builderStage(charStates) },
     lighthouses: () => lighthouseList.map((l) => ({ id: l.id, source: l.source, x: l.x, z: l.z, baseY: l.baseY, lamp: lampPos(l), angle: beamAngle(l, lighthouseSpin()), lit: l.lit, broken: l.broken, repaired: l.repaired })),
     /** Q238: the houseboat villages (marinas) of this scene's seed, for the screenshots and tests: place, size, the walkway's end, the mooring, the houseboats and the marks the maps show now. */
     race: () => ({ phase: race?.phase, vi: race?.vi, next: race?.next, t: race?.t, voided: race?.voided, vessel: race?.vessel, hud: raceHudNow(), quitT: raceQuitT, offer: interactNow?.kind, mark: raceMarkNow(), want: raceWant, book: raceBook, courses: TERRAIN_DUNES() ? [] : getCourses(SEED).map((c) => ({ vi: c.vi, name: c.name, length: Math.round(c.length), marks: c.marks.map((m) => ({ x: Math.round(m.x), z: Math.round(m.z), heading: m.heading, half: m.half, kind: m.kind })) })) }), // Q239: the race state for tests and screenshots

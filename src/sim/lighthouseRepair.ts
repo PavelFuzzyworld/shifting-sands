@@ -25,6 +25,9 @@ export function decodeRepairPile(text: string | null | undefined): number {
   } catch { return 0 }
 }
 
+/** Q768 review: is every lighthouse of the world lit by SAVED stages (the builder's stage 3 for a broken tower, the operator's stage 3 for a whole one; a world without one of them needs only the other; no lighthouse at all: never)? The dev light (`nightWatchLit`) is not a saved stage. */
+export const allLitBySavedStages = (hasBroken: boolean, hasWhole: boolean, builderStage: number, operatorStage: number): boolean => (hasBroken || hasWhole) && (!hasBroken || builderStage === 3) && (!hasWhole || operatorStage === 3)
+
 // ---- the work spot ----
 
 /** The mean of the fallen pieces (where the job is), or the tower's own place when it has none. */

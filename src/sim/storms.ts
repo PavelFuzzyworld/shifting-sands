@@ -53,7 +53,7 @@ export interface Storms {
   region?: Region
   /** Q558 S1: seconds of play time the perpetual storm has been simulated (not saved): its wall rolls with it, never with the clock. */
   regionAge?: number
-  /** Q768: the perpetual storm lifting (both lighthouses lit): 1 = full (absent), down to 0 over the lift scene; `liftRegion` then removes it. Not saved: a lifted world never gets its region back (main.ts skips `withRegion`). */
+  /** Q768: the perpetual storm lifting (both lighthouses lit): 1 = full (absent), down to 0 over the lift scene; `liftRegion` then removes it. Not saved itself: the story flag `stormLifted` (src/sim/story.ts) says the lift has played, and main.ts skips `withRegion` only for a world that is all lit AND lifted. */
   regionFade?: number
   /** Q558 S5: storms born so far, the play-time clock (s) and its value at the last Fury (-1 = none): the Fury spacing rule (src/sim/stormTiers.ts furyAllowed). Saved (v2); absent = 0 / 0 / -1. */
   born?: number

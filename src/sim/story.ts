@@ -1,7 +1,7 @@
 // Q475: the story flag of a world (Pavel, 2026-11-19): what the game has told the player so far. For now only `intro`: the mayor's opening conversation at the home village has been played to its end.
 // Pure: no engine, no DOM. The storage calls are in src/mapStore.ts. A world with a run save but NO story key is an older game: its intro counts as done (main.ts decides that).
 /** Q536 (Pavel, 2026-11-21): the first sightings that got their title scene ("You've just seen a pirate ship", "You've just discovered sand train ..."): `pirate` once for the first pirate ship ever seen, `trains` the ids of the trains already shown (src/sim/sightScene.ts). Absent in older saves (nothing seen yet). */
-export interface StoryFlags { intro: boolean; pirate?: boolean; trains?: number[]; /** Q545: the first-sail tips were shown. */ sailTips?: boolean; /** Q657: the player has been told where the skills are (the first-sail tips' line, or the one toast an older game got). */ skillsTip?: boolean; /** Q662 slice 3: the villages whose 'Trade starts up' message was shown (or that already traded when the build first ran, or the home village). Absent = never checked: the first check seeds it silently. */ trade?: number[]; /** Q239: the villages whose race course has had its fly-over (src/sim/courseTour.ts: the first arming of each course plays it). */ courses?: number[] }
+export interface StoryFlags { intro: boolean; pirate?: boolean; trains?: number[]; /** Q545: the first-sail tips were shown. */ sailTips?: boolean; /** Q657: the player has been told where the skills are (the first-sail tips' line, or the one toast an older game got). */ skillsTip?: boolean; /** Q662 slice 3: the villages whose 'Trade starts up' message was shown (or that already traded when the build first ran, or the home village). Absent = never checked: the first check seeds it silently. */ trade?: number[]; /** Q239: the villages whose race course has had its fly-over (src/sim/courseTour.ts: the first arming of each course plays it). */ courses?: number[]; /** Q768: the storm-lift scene (both lighthouses lit) has played or been skipped: the perpetual storm is gone for good, also after a reload (absent in older saves: the scene plays once if both are lit and the storm is up). */ stormLifted?: boolean }
 /** Q662 slice 3: the one-time 'Trade starts up' check. `trading[vi]` = village vi can trade now (`canTradeAt`). With no record yet, the villages that trade now (and always the home village, 0) are recorded silently; after that, every village that trades and is not recorded is announced once. Pure: the input is not changed. `fresh` = the villages to announce now. */
 export function tradeStarts(f: StoryFlags, trading: readonly boolean[]): { flags: StoryFlags; fresh: number[] } {
   const now = trading.flatMap((t, i) => (t ? [i] : []))
@@ -15,19 +15,19 @@ export function firstSeen(f: StoryFlags, kind: 'pirate' | 'train', id: number): 
   return f.trains?.includes(id) ? undefined : { ...f, trains: [...(f.trains ?? []), id] }
 }
 export const storyKey = (seed: number): string => `shifting-sands:story:v1:seed${seed}`
-export const encodeStory = (s: StoryFlags): string => JSON.stringify({ v: 1, intro: s.intro, ...(s.pirate ? { pirate: true } : {}), ...(s.trains?.length ? { trains: s.trains } : {}), ...(s.sailTips ? { sailTips: true } : {}), ...(s.skillsTip ? { skillsTip: true } : {}), ...(s.trade ? { trade: s.trade } : {}), ...(s.courses?.length ? { courses: s.courses } : {}) })
+export const encodeStory = (s: StoryFlags): string => JSON.stringify({ v: 1, intro: s.intro, ...(s.pirate ? { pirate: true } : {}), ...(s.trains?.length ? { trains: s.trains } : {}), ...(s.sailTips ? { sailTips: true } : {}), ...(s.skillsTip ? { skillsTip: true } : {}), ...(s.trade ? { trade: s.trade } : {}), ...(s.courses?.length ? { courses: s.courses } : {}), ...(s.stormLifted ? { stormLifted: true } : {}) })
 /** The saved flags, or undefined for nothing / unreadable / another version. */
 export function decodeStory(text: string | null | undefined): StoryFlags | undefined {
   if (!text) return undefined
   try {
     const o: unknown = JSON.parse(text)
     if (typeof o !== 'object' || o === null) return undefined
-    const r = o as { v?: unknown; intro?: unknown; pirate?: unknown; trains?: unknown; sailTips?: unknown; skillsTip?: unknown; trade?: unknown; courses?: unknown }
+    const r = o as { v?: unknown; intro?: unknown; pirate?: unknown; trains?: unknown; sailTips?: unknown; skillsTip?: unknown; trade?: unknown; courses?: unknown; stormLifted?: unknown }
     if (r.v !== 1 || typeof r.intro !== 'boolean') return undefined
     const trains = Array.isArray(r.trains) ? r.trains.filter((n): n is number => Number.isInteger(n) && n >= 0) : []
     const courses = Array.isArray(r.courses) ? r.courses.filter((n): n is number => Number.isInteger(n) && n >= 0) : []
     const trade = Array.isArray(r.trade) ? r.trade.filter((n): n is number => Number.isInteger(n) && n >= 0) : undefined
-    return { intro: r.intro, ...(r.pirate === true ? { pirate: true } : {}), ...(trains.length ? { trains } : {}), ...(r.sailTips === true ? { sailTips: true } : {}), ...(r.skillsTip === true ? { skillsTip: true } : {}), ...(trade ? { trade } : {}), ...(courses.length ? { courses } : {}) }
+    return { intro: r.intro, ...(r.pirate === true ? { pirate: true } : {}), ...(trains.length ? { trains } : {}), ...(r.sailTips === true ? { sailTips: true } : {}), ...(r.skillsTip === true ? { skillsTip: true } : {}), ...(trade ? { trade } : {}), ...(courses.length ? { courses } : {}), ...(r.stormLifted === true ? { stormLifted: true } : {}) }
   } catch {
     return undefined
   }

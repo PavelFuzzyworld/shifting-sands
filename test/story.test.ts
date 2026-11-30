@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { newTalk, stepTalk } from '../src/sim/conversation.ts'
 import { introTalk } from '../src/sim/talks.ts'
+import { allLitBySavedStages } from '../src/sim/lighthouseRepair.ts'
 import { decodeStory, encodeStory, firstSeen, introLost, introPendingFor, storyKey, tradeStarts } from '../src/sim/story.ts'
 
 describe('the story flag', () => {
@@ -101,5 +102,32 @@ describe('Trade starts up (Q662 slice 3)', () => {
     expect(back).toEqual(f); expect(tradeStarts(back, [true, false, true]).fresh).toEqual([])
     expect(decodeStory('{"v":1,"intro":true,"trade":[1,-2,"a",3.5,4]}')).toEqual({ intro: true, trade: [1, 4] })
     expect(encodeStory({ intro: true })).toBe('{"v":1,"intro":true}') // (older saves: no record = the first check seeds it)
+  })
+})
+
+describe('the storm lift survives a reload (Q768 review)', () => {
+  it('stormLifted is saved and read back; absent or not true means the scene has not played; older saves still load', () => {
+    const f = { intro: true, stormLifted: true as const }
+    expect(decodeStory(encodeStory(f))).toEqual(f)
+    expect(encodeStory({ intro: true })).toBe('{"v":1,"intro":true}')
+    expect(decodeStory('{"v":1,"intro":true}')!.stormLifted).toBeUndefined()
+    expect(decodeStory('{"v":1,"intro":true,"stormLifted":"yes"}')!.stormLifted).toBeUndefined()
+  })
+  it('main.ts: the region is made unless every tower is lit AND the lift played (or Utopia / the perfect world); a lit, unlifted free-sailing game wants the scene; the scene\'s end (or a skip) saves the flag', () => {
+    const src = readFileSync('src/main.ts', 'utf8')
+    expect(src).toContain('const stormLiftedSaved = ')
+    expect(src).toMatch(/!\(allLitNow\(\) && \(stormLiftedSaved \|\| UTOPIA \|\| dockProg\.perfect\)\)\) withRegion\(storms, world\.seed\)/)
+    expect(src).toMatch(/if \(persistent && allLitNow\(\) && !stormLiftedSaved && !dockProg\.perfect && storms\.region\) liftWant = true/)
+    expect(src).toMatch(/liftRegion\(storms\); markStormLifted\(\) \}/)
+    expect(src).toMatch(/function markStormLifted\(\)[\s\S]{0,500}stormLifted: true/)
+  })
+})
+
+describe('every lighthouse lit by saved stages (Q768 review)', () => {
+  it('needs the builder at 3 for a broken tower and the operator at 3 for a whole one; a world with only one kind needs only that; none: never', () => {
+    expect(allLitBySavedStages(true, true, 3, 3)).toBe(true)
+    expect(allLitBySavedStages(true, true, 3, 2)).toBe(false); expect(allLitBySavedStages(true, true, 2, 3)).toBe(false)
+    expect(allLitBySavedStages(true, false, 3, 0)).toBe(true); expect(allLitBySavedStages(false, true, 0, 3)).toBe(true)
+    expect(allLitBySavedStages(true, false, 0, 3)).toBe(false); expect(allLitBySavedStages(false, false, 3, 3)).toBe(false)
   })
 })

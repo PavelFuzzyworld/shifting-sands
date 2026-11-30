@@ -199,7 +199,7 @@ describe('the seat and the wiring (Q770)', () => {
     expect(src).toContain("addEvent({ kind: 'nwLit', v: o.vi })")
   })
   it('main.ts: stage 3 is saved BEFORE the scene, the Night Watch is lit by the saved stage, the scene counts as a build scene (so the storm-lift waits), the lamp stays dark until it catches', () => {
-    expect(src.indexOf("withOperatorStage(charStates, r.stage); saveCharsNow()\n  if (waypoint?.quest?.startsWith('operator:'))")).toBeGreaterThan(0)
+    expect(src.indexOf("withOperatorStage(charStates, r.stage); saveCharsNow()\n  keepersChanged([o.vi])")).toBeGreaterThan(0)
     expect(src.indexOf('function startLamp')).toBeLessThan(src.indexOf('lampScene = newLampScene()'))
     expect(src).toMatch(/const litLighthouseIds = \(\): number\[\] => \(\(nightWatchLit \|\| operatorStage\(charStates\) === 3 \|\|/)
     expect(src).toContain('const buildScene = (): boolean => !!dockBuild || !!repairScene || !!lampScene')

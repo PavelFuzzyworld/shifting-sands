@@ -22,6 +22,9 @@ import { TUNING } from './tuning.ts'
 import type { Village } from './village.ts'
 
 export type SkiffHull = 'row' | 'speed' | 'fishing' | 'sail' | 'canoe'
+type Pt = { x: number; z: number }
+/** A planned trip: the target, the villages next to its ends, the houseboat village / lighthouse zone it may use (`ma`, `kz`) and, for a lighthouse, the waypoint to sail round the island by. */
+type Trip = { target: SkiffTarget; va: number; vb: number; ma: number; kz?: Pt; via?: Pt[] }
 export type SkiffBehaviour = 'moored' | 'travelling' | 'alongside' | 'recovering'
 /** Where a skiff is moored / going: a spot on a village pier, the side of a big ship, a point off an island shore, or just where it floats ('sea', after a failed trip). */
 export type SkiffTarget =
@@ -30,6 +33,8 @@ export type SkiffTarget =
   | { kind: 'shore'; x: number; z: number; heading: number }
   /** Q238 slice 4: an errand to a houseboat village: the berth at the end of its quay (`spot` 0 / 1 = the -v / +v end, `marinaTip`). */
   | { kind: 'marina'; marina: number; spot: number; x: number; z: number; heading: number }
+  /** Q799: a supply errand to the keeper of a lighthouse (Otto / Walter stay at their towers): the mooring by the tower's work spot (`keeperMoor`); `village` = the keeper's village (the way home). Not saved (skiffs never are). */
+  | { kind: 'keeper'; tower: number; village: number; x: number; z: number; heading: number }
   | { kind: 'sea'; x: number; z: number }
 
 export interface Skiff extends ShipPose, BuriedMemory {
@@ -56,6 +61,10 @@ export interface Skiff extends ShipPose, BuriedMemory {
   quayTries?: number
   /** Q238 slice 4: motoring out to a lane point after giving up at a quay end: on arrival it plans again at once (it never lies on the player's approach lane). */
   quayOut?: boolean
+  /** Q799: the work spot of the lighthouse whose neighbourhood (`TUNING.skiffs.keeperZone`) is open water to this skiff on its present trip (an errand to the keeper, or leaving: the spot lies inside the open-water grid's island circle). Not saved. */
+  kz?: { x: number; z: number }
+  /** Q799: a waypoint to sail round the island by on the way to / from a lighthouse (cleared on reaching it, 12 m). Not saved. */
+  via?: Pt[]
   /** Decisions taken so far (the key of the next decision's random stream). */
   trips: number
   /** Avoidance state: the heading step chosen last time, the heading it chose, the static colliders round it at the last decision. Not saved. */
@@ -91,7 +100,10 @@ export interface SkiffCtx {
   storm?: StormView
   /** Q368: the Ridge Line's runners near the player (trains.ts `runnerPoses`): vessels the skiffs steer round and are pushed out of, like the big ships. Omitted: none. */
   runners?: readonly (ShipPose & { hull: HullKind })[]
+  /** Q799: the lighthouses whose keeper stays at the tower (Otto at the rebuilt one, Walter at the Night Watch): `tower` = the lighthouse id, `village` = the keeper's village (index), (x, z) = the work spot where the player's ship stops, (tx, tz) = the tower. Skiffs bring them supplies: see `TUNING.skiffs.keeperChance`. Omitted: none (every skiff behaves as before). */
+  keepers?: readonly SkiffKeeper[]
 }
+export interface SkiffKeeper { tower: number; village: number; x: number; z: number; tx: number; tz: number }
 
 /** What the renderer takes (structurally the same as render/traffic.ts FleetItem). */
 export interface SkiffItem { id: number; hull: SkiffHull; loaded: false; p: ShipPlacement }
@@ -108,7 +120,8 @@ const LINE_STEP = 8, SLACK = -8, SHORE_OFFSET = 5
 /** The hard limit of the steering: never into the island's own slope (the limit minus 12 m margin), whatever the soft limit says. */
 const HARD_SLACK = -12
 /** What the skiffs steer through: `isOpenBoatSteer`, except that a skiff on an errand to (or away from) houseboat village `ma` may use the quay-side approach, the ground within `zoneMargin` m of the footprint on the quay's side of the walkway (local u <= `zoneU`), where a marina is otherwise solid (the quay's and the houseboats' own circles still hold it off). */
-function isOpen(seed: number, x: number, z: number, a = -1, b = -1, slack = 0, ma = -1): boolean {
+function isOpen(seed: number, x: number, z: number, a = -1, b = -1, slack = 0, ma = -1, kz?: { x: number; z: number }): boolean {
+  if (kz && Math.hypot(x - kz.x, z - kz.z) <= TUNING.skiffs.keeperZone) return isOpenBoatSteer(seed, x, z, a, b, slack - TUNING.skiffs.keeperRelax) // (Q799: the keeper's work spot, inside the island circle)
   return ma >= 0 && inZone(seed, ma, x, z) ? isOpenBoat(seed, x, z, a, b, slack) : isOpenBoatSteer(seed, x, z, a, b, slack)
 }
 const STEP = 16 * Math.PI / 180
@@ -206,11 +219,11 @@ function villageNear(ctx: SkiffCtx, x: number, z: number): number {
 }
 
 /** Is the straight line from (x0, z0) to (x1, z1) open water at every 8 m (villages `a` and `b` own their areas)? */
-export function lineOpen(seed: number, x0: number, z0: number, x1: number, z1: number, a: number, b: number, ma = -1): boolean {
+export function lineOpen(seed: number, x0: number, z0: number, x1: number, z1: number, a: number, b: number, ma = -1, kz?: { x: number; z: number }): boolean {
   const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, z1 - z0) / LINE_STEP))
   for (let i = 1; i <= n; i++) {
     const t = i / n
-    if (!isOpen(seed, x0 + (x1 - x0) * t, z0 + (z1 - z0) * t, a, b, SLACK, ma)) return false
+    if (!isOpen(seed, x0 + (x1 - x0) * t, z0 + (z1 - z0) * t, a, b, SLACK, ma, kz)) return false
   }
   return true
 }
@@ -261,18 +274,19 @@ const tripWeights = (origin: SkiffTarget['kind']): Partial<Record<Kind, number>>
   switch (origin) {
     case 'pier': return { ship: 35, pier: 15, shore: 25 }
     case 'ship': return { pier: 25, shore: 25 }
+    case 'keeper': return { pier: 80, ship: 10, shore: 10 } // (Q799: from a lighthouse a skiff goes home; `keeperHome` tries the keeper's own village first)
     case 'marina': return { pier: 60, ship: 15, shore: 15 } // (Q238 slice 4: from a quay's end a skiff mostly sails home)
     default: return { ship: 35, pier: 25, shore: 10 } // shore and sea
   }
 }
 
 /** Picks the next target for a skiff at (x, z) that is at `origin`: a weighted kind, a candidate, and the straight line must be open; up to 8 tries. */
-function pickTrip(st: Skiffs, ctx: SkiffCtx, self: Skiff, origin: SkiffTarget['kind'], rng: () => number): { target: SkiffTarget; va: number; vb: number; ma: number } | undefined {
+function pickTrip(st: Skiffs, ctx: SkiffCtx, self: Skiff, origin: SkiffTarget['kind'], rng: () => number): Trip | undefined {
   const W = tripWeights(origin)
   const kinds = new Set<Kind>(Object.keys(W) as Kind[])
   const all = candidates(st, ctx, self, self.x, self.z, self.x, self.z, MIN_TRIP, MAX_TRIP, kinds)
   const pool = all.filter((c) => c.kind !== 'pier' || origin !== 'pier' || Math.hypot(c.target.x - self.x, c.target.z - self.z) <= MAX_PIER_TRIP)
-  const va = villageNear(ctx, self.x, self.z), here = (self.marina ?? -1) >= 0 ? self.marina! : -1 // (here: a skiff on an errand or leaving a houseboat village's quay, also when it replans after getting stuck there, may use its approach; any other skiff has marina -1 and steers as it always did)
+  const kz = zoneOf(self), va = villageNear(ctx, self.x, self.z), here = (self.marina ?? -1) >= 0 ? self.marina! : -1 // (here: a skiff on an errand or leaving a houseboat village's quay, also when it replans after getting stuck there, may use its approach; any other skiff has marina -1 and steers as it always did)
   for (let tries = 0; tries < 8 && pool.length; tries++) {
     const present = (['pier', 'ship', 'shore'] as Kind[]).filter((k) => pool.some((c) => c.kind === k) && (W[k] ?? 0) > 0)
     if (!present.length) return undefined
@@ -283,7 +297,7 @@ function pickTrip(st: Skiffs, ctx: SkiffCtx, self: Skiff, origin: SkiffTarget['k
     const ma = here
     if (ma >= 0 && crossesBerth(ctx.seed, ma, self.x, self.z, c.target.x, c.target.z)) continue
     if (ma >= 0 && !lineClearOfSolids(ctx, self, c.target.x, c.target.z)) continue
-    if (lineOpen(ctx.seed, self.x, self.z, c.target.x, c.target.z, va, vb, ma)) return { target: c.target, va, vb, ma }
+    if (lineOpen(ctx.seed, self.x, self.z, c.target.x, c.target.z, va, vb, ma, kz)) return { target: c.target, va, vb, ma, ...(kz ? { kz } : {}) }
   }
   return undefined
 }
@@ -360,6 +374,16 @@ export function moorAtMarina(st: Skiffs, seed: number, mi: number, side: 1 | -1,
   return s
 }
 
+/** Test hook / staging (Q799): a skiff of `hull` already lying at keeper `k`'s mooring for `timer` s (a scene's picture); undefined when no mooring is clear. */
+export function moorAtKeeper(st: Skiffs, ctx: Pick<SkiffCtx, 'seed' | 'hash'>, k: SkiffKeeper, hull: SkiffHull = 'sail', timer = 600): Skiff | undefined {
+  const m = keeperMoor(ctx, k)
+  if (!m) return undefined
+  const s = blank(st.serial++, hull, { kind: 'keeper', tower: k.tower, village: k.village, ...m }, m.x, m.z, m.heading)
+  s.timer = timer; s.kz = { x: k.x, z: k.z }
+  st.skiffs.push(s)
+  return s
+}
+
 /** The first fill at world / scene start: up to TUNING.skiffs.count skiffs 60 m to `bubble` m from the player, some of them mid-trip (deterministic from the seed). */
 export function fillSkiffs(seed: number, ctx: SkiffCtx): Skiffs {
   const st = newSkiffs()
@@ -388,7 +412,7 @@ function decide(s: Skiff, st: Skiffs, ctx: SkiffCtx, desired: number, toTarget: 
     for (const c of hullColliders(o, o.hull)) threats.push({ x: c.x, z: c.z, vx: o.vx, vz: o.vz, r: c.r })
   }
   for (const d of ctx.trains ?? []) if (Math.hypot(d.x - s.x, d.z - s.z) < R + reach + d.r + Math.hypot(d.vx, d.vz) * SAMPLES[SAMPLES.length - 1]!) threats.push({ ...d, r: d.r + TUNING.traffic.trainClearance }) // (Q332: fast, so looked for as far as it goes in the look-ahead, and given room)
-  const ma = s.marina ?? -1, openHere = isOpen(ctx.seed, s.x, s.z, s.va, s.vb, SLACK, ma)
+  const ma = s.marina ?? -1, kz = s.kz, openHere = isOpen(ctx.seed, s.x, s.z, s.va, s.vb, SLACK, ma, kz)
   let best = -Infinity, bestK = 0, bestHit = Infinity
   for (let k = -4; k <= 4; k++) {
     const h = desired + k * STEP, [fx, fz] = forward(h)
@@ -409,7 +433,7 @@ function decide(s: Skiff, st: Skiffs, ctx: SkiffCtx, desired: number, toTarget: 
           for (const c of s.near) { const rr = oc.r + c.r; if ((cx - c.x) ** 2 + (cz - c.z) ** 2 < rr * rr) { blocked = true; break } }
           if (blocked) break
         }
-      if (!blocked && ((openHere && !isOpen(ctx.seed, px, pz, s.va, s.vb, SLACK, ma)) || !isOpen(ctx.seed, px, pz, s.va, s.vb, HARD_SLACK, ma))) blocked = true
+      if (!blocked && ((openHere && !isOpen(ctx.seed, px, pz, s.va, s.vb, SLACK, ma, kz)) || !isOpen(ctx.seed, px, pz, s.va, s.vb, HARD_SLACK, ma, kz))) blocked = true
       if (blocked) { pen += 1.2 - 0.2 * i; hit = Math.min(hit, ts) }
     }
     if (k === 0 && pen === 0) { bestK = 0; bestHit = Infinity; break }
@@ -483,7 +507,7 @@ function separate(skiffs: readonly Skiff[]): void {
 }
 
 /** Q238 slice 4: does this skiff go on an errand to a houseboat village now? A roll of its OWN stream (`skiff-marina:<id>:<n>`, drawn before the old weighted choice, which is then made exactly as it always was when no errand is taken): `TUNING.skiffs.marinaChance`; then up to 4 tries at the villages in range whose line is clear. */
-function pickErrand(st: Skiffs, ctx: SkiffCtx, self: Skiff, n: number): { target: SkiffTarget; va: number; vb: number; ma: number } | undefined {
+function pickErrand(st: Skiffs, ctx: SkiffCtx, self: Skiff, n: number): Trip | undefined {
   if (self.target.kind === 'marina' || TUNING.skiffs.marinaChance <= 0) return undefined
   const rng = stream(ctx.seed, `skiff-marina:${self.id}:${n}`)
   if (rng() >= TUNING.skiffs.marinaChance) return undefined
@@ -497,10 +521,138 @@ function pickErrand(st: Skiffs, ctx: SkiffCtx, self: Skiff, n: number): { target
   return undefined
 }
 
+// ---- Q799: supply skiffs to the lighthouses whose keeper stays (src/sim/lighthouseRepair.ts work spots; main.ts builds `SkiffCtx.keepers`) ----
+
+/** The keeper zone the skiff is still in or near (its trip may start inside it), else none. */
+function zoneOf(s: Pick<Skiff, 'x' | 'z' | 'kz'>): { x: number; z: number } | undefined {
+  return s.kz && Math.hypot(s.x - s.kz.x, s.z - s.kz.z) <= TUNING.skiffs.keeperZone + 30 ? s.kz : undefined
+}
+/** A mooring is never within this many metres of the player (the biggest hull reaches about 12 m from its middle, plus a skiff's own reach). */
+const KEEPER_PLAYER_CLEAR = 16
+/** Where a supply skiff lies at keeper `k`'s tower: `keeperSide` m (then 4 and 8 m further) beside the ship's work spot along the tower's foot (never on the spot: the player's ship parks there), on whichever side is clear of the static solids and open water by the zone's rule; nose toward the tower. Undefined when no such place. */
+export function keeperMoor(ctx: Pick<SkiffCtx, 'seed' | 'hash'> & { player?: SkiffCtx['player'] }, k: SkiffKeeper): { x: number; z: number; heading: number } | undefined {
+  const dx = k.x - k.tx, dz = k.z - k.tz, d = Math.hypot(dx, dz) || 1, tx = -dz / d, tz = dx / d, spot = { x: k.x, z: k.z }
+  for (const off of [0, 4, 8]) for (const sd of [1, -1]) {
+    const x = k.x + tx * (TUNING.skiffs.keeperSide + off) * sd, z = k.z + tz * (TUNING.skiffs.keeperSide + off) * sd
+    if ((ctx.player && Math.hypot(ctx.player.x - x, ctx.player.z - z) < KEEPER_PLAYER_CLEAR) || onSolid(ctx, x, z, MAX_REACH + 0.3) || !isOpen(ctx.seed, x, z, -1, -1, HARD_SLACK, -1, spot)) continue
+    return { x, z, heading: headingOf(k.tx - x, k.tz - z) }
+  }
+  return undefined
+}
+/** Is keeper `k`'s tower free for a supply skiff (none heading there or lying within `keeperClaimRange` m of the mooring)? */
+function keeperFree(st: Skiffs, self: Skiff | undefined, k: SkiffKeeper, m: { x: number; z: number }): boolean {
+  return !st.skiffs.some((o) => o !== self && ((o.target.kind === 'keeper' && o.target.tower === k.tower) || Math.hypot(o.x - m.x, o.z - m.z) < TUNING.skiffs.keeperClaimRange))
+}
+/** Is the leg a -> b fit for a skiff of `hull` bound to / from keeper `k`'s tower (clear of solids at both ends, open water every 8 m by the zone's rule)? */
+function legOk(ctx: SkiffCtx, hull: SkiffHull, k: SkiffKeeper, a: Pt, b: Pt): boolean {
+  return lineClearOfSolids(ctx, { x: a.x, z: a.z, hull }, b.x, b.z) && lineOpen(ctx.seed, a.x, a.z, b.x, b.z, villageNear(ctx, a.x, a.z), villageNear(ctx, b.x, b.z), -1, { x: k.x, z: k.z })
+}
+/** The waypoints on the way from `from` to `to` (one of them the mooring), `[]` = straight, undefined = no fit way. Tried in turn: straight; by the village pier's seaward point (`pier.e`: `keeperExit`, 60 m out along the harbor: a village's own wall lies across the line from a pier to most of the compass); by a waypoint `keeperVia` m from the work spot on the open side (straight out from the tower, then 30, 60 and 90 degrees to either side: round the island); both. No more than `keeperTrip` m in all. */
+function keeperRoute(ctx: SkiffCtx, hull: SkiffHull, k: SkiffKeeper, from: Pt, to: Pt, pier?: { e: Pt; at: 'from' | 'to' }): Pt[] | undefined {
+  const base = Math.atan2(k.z - k.tz, k.x - k.tx), vias: Pt[] = []
+  const tries: Pt[][] = [[]]
+  if (pier) tries.push([pier.e])
+  for (const deg of [0, 30, -30, 60, -60, 90, -90]) {
+    const a = base + deg * Math.PI / 180, via = { x: k.x + Math.cos(a) * TUNING.skiffs.keeperVia, z: k.z + Math.sin(a) * TUNING.skiffs.keeperVia }
+    if (isOpen(ctx.seed, via.x, via.z, -1, -1, SLACK)) vias.push(via)
+  }
+  for (const v of vias) tries.push([v])
+  if (pier) for (const v of vias) tries.push(pier.at === 'from' ? [pier.e, v] : [v, pier.e])
+  for (const mid of tries) {
+    const pts = [from, ...mid, to]
+    let len = 0, ok = true
+    for (let i = 1; i < pts.length && ok; i++) { len += Math.hypot(pts[i]!.x - pts[i - 1]!.x, pts[i]!.z - pts[i - 1]!.z); ok = len <= TUNING.skiffs.keeperTrip && legOk(ctx, hull, k, pts[i - 1]!, pts[i]!) }
+    if (ok) return mid
+  }
+  return undefined
+}
+/** The point `keeperExit` m seaward of village `vi`'s pier spot `spot` (the waypoint a skiff leaves the village by). */
+const keeperExit = (ctx: SkiffCtx, vi: number, spot: Pt): Pt => { const h = ctx.villages[vi]?.harbor ?? [0, 0]; return { x: spot.x + h[0] * 60, z: spot.z + h[1] * 60 } }
+/** The trip of skiff `self` to keeper `k`'s tower, or undefined when the tower is held, no mooring is clear, it is nearer than MIN_TRIP or farther than `keeperTrip`, or there is no fit way (straight or by a waypoint). */
+function keeperTrip(st: Skiffs, ctx: SkiffCtx, self: Skiff, k: SkiffKeeper): Trip | undefined {
+  const m = keeperMoor(ctx, k)
+  if (!m || !keeperFree(st, self, k, m)) return undefined
+  const d = Math.hypot(m.x - self.x, m.z - self.z)
+  if (d < MIN_TRIP || d > TUNING.skiffs.keeperTrip) return undefined
+  const at = self.target.kind === 'pier' ? { e: keeperExit(ctx, k.village, self), at: 'from' as const } : undefined
+  const r = keeperRoute(ctx, self.hull, k, self, m, at)
+  return r ? { target: { kind: 'keeper', tower: k.tower, village: k.village, ...m }, va: villageNear(ctx, self.x, self.z), vb: villageNear(ctx, m.x, m.z), ma: -1, kz: { x: k.x, z: k.z }, ...(r.length ? { via: r } : {}) } : undefined
+}
+/** Does this skiff, moored at a pier of a keeper's village, go to the keeper's tower now? A roll of its OWN stream (`skiff-keeper:<id>:<n>`, drawn before the houseboat roll and the old weighted choice, which follow exactly as they did when no errand is taken): `TUNING.skiffs.keeperChance`. */
+function pickKeeperErrand(st: Skiffs, ctx: SkiffCtx, self: Skiff, n: number): Trip | undefined {
+  const tgt = self.target, ks = ctx.keepers
+  if (!ks?.length || tgt.kind !== 'pier' || TUNING.skiffs.keeperChance <= 0) return undefined
+  const mine = ks.filter((k) => k.village === tgt.village)
+  if (!mine.length) return undefined
+  const rng = stream(ctx.seed, `skiff-keeper:${self.id}:${n}`)
+  if (rng() >= TUNING.skiffs.keeperChance) return undefined
+  return keeperTrip(st, ctx, self, mine[Math.floor(rng() * mine.length)]!)
+}
+/** A skiff lying at a keeper's tower goes home: a pier of the keeper's village first (up to `keeperTrip` m, a free spot, a fit way), else the usual choice (`pickTrip`), else (the caller) out to the open side. */
+function keeperHome(st: Skiffs, ctx: SkiffCtx, self: Skiff, rng: () => number): ReturnType<typeof pickTrip> {
+  const tgt = self.target, k = tgt.kind === 'keeper' ? ctx.keepers?.find((q) => q.tower === tgt.tower) : undefined
+  if (tgt.kind !== 'keeper') return undefined
+  const pool = candidates(st, ctx, self, self.x, self.z, self.x, self.z, MIN_TRIP, TUNING.skiffs.keeperTrip, new Set<Kind>(['pier'])).filter((c) => c.target.kind === 'pier' && c.target.village === tgt.village), va = villageNear(ctx, self.x, self.z)
+  for (let tries = 0; tries < 4 && pool.length && k; tries++) {
+    const c = pool[Math.floor(rng() * pool.length)]!, r = keeperRoute(ctx, self.hull, k, self, c.target, { e: keeperExit(ctx, tgt.village, c.target), at: 'to' })
+    if (r) return { target: c.target, va, vb: villageNear(ctx, c.target.x, c.target.z), ma: -1, kz: { x: k.x, z: k.z }, ...(r.length ? { via: r } : {}) }
+  }
+  return pickTrip(st, ctx, self, 'keeper', rng)
+}
+/** Out to the open side of the island (no home trip fits): a point `keeperVia` m from the work spot where the grid is open water, from which it plans again at once (`quayOut`). */
+function keeperOut(ctx: SkiffCtx, self: Skiff): Pt | undefined {
+  const tgt = self.target, k = tgt.kind === 'keeper' ? ctx.keepers?.find((q) => q.tower === tgt.tower) : undefined
+  if (!k) return undefined
+  const base = Math.atan2(k.z - k.tz, k.x - k.tx)
+  for (const deg of [0, 30, -30, 60, -60, 90, -90]) {
+    const a = base + deg * Math.PI / 180, via = { x: k.x + Math.cos(a) * TUNING.skiffs.keeperVia, z: k.z + Math.sin(a) * TUNING.skiffs.keeperVia }
+    if (isOpen(ctx.seed, via.x, via.z, -1, -1, SLACK) && legOk(ctx, self.hull, k, self, via)) return via
+  }
+  return undefined
+}
+/** Once a second (tick % 60 === 30), for each keeper whose tower is within `bubble` m of the player and free: a roll of its own stream (`skiff-keeper-arrive:<tower>:<s>`) against `keeperArrive`; a skiff then appears under way on the road from a free pier of the keeper's village (200-450 m from the tower, 200+ m from the player: the villages' piers can lie beyond where skiffs live), or, when no fit way leads from the pier, on the open side. */
+function spawnKeeperArrival(st: Skiffs, ctx: SkiffCtx): void {
+  const K = TUNING.skiffs, p = ctx.player
+  for (const k of ctx.keepers ?? []) {
+    if (K.keeperArrive <= 0 || Math.hypot(p.x - k.x, p.z - k.z) > K.bubble) continue
+    const rng = stream(ctx.seed, `skiff-keeper-arrive:${k.tower}:${Math.floor(ctx.tick / 60)}`)
+    if (rng() >= K.keeperArrive) continue
+    const m = keeperMoor(ctx, k), v = ctx.villages[k.village]
+    if (!m || !v || !keeperFree(st, undefined, k, m)) continue
+    const id = st.serial++, hull = pickHull(rng()), kz = { x: k.x, z: k.z }, dd = 200 + 250 * rng()
+    const spots = [0, 1].filter((j) => !st.skiffs.some((o) => o.target.kind === 'pier' && o.target.village === k.village && o.target.spot === j))
+    const pier = spots.length ? pierSpot(v, spots[Math.floor(rng() * spots.length)]!) : undefined, pd = pier ? Math.hypot(pier.x - m.x, pier.z - m.z) : Infinity
+    // the road: [pier, (via,) mooring]; the skiff starts `dd` m (along the road) from the mooring, or at the pier when the road is shorter
+    let road: Pt[] | undefined
+    if (pier && pd <= K.keeperTrip) { const r = keeperRoute(ctx, hull, k, pier, m, { e: keeperExit(ctx, k.village, pier), at: 'from' }); if (r) road = [pier, ...r, m] }
+    if (!road) { // no fit way from the pier: out on the open side, as far as the grid is open
+      const base = Math.atan2(k.z - k.tz, k.x - k.tx)
+      out: for (const r of [dd, 200, 300, 450]) for (const deg of [0, 30, -30, 60, -60, 90, -90, 120, -120, 150, -150, 180]) { const a = base + deg * Math.PI / 180, o = { x: m.x + Math.cos(a) * r, z: m.z + Math.sin(a) * r }; if (isOpen(ctx.seed, o.x, o.z, -1, -1, SLACK) && legOk(ctx, hull, k, o, m)) { road = [o, m]; break out } }
+    }
+    if (!road) continue
+    let left = dd, x = road[0]!.x, z = road[0]!.z, via: Pt[] = road.slice(1, -1)
+    for (let i = road.length - 1; i > 0; i--) { // walks back from the mooring along the road: the skiff starts on the leg road[i - 1] -> road[i] and still has the waypoints road[i..] (not the mooring) ahead
+      const a = road[i]!, b = road[i - 1]!, len = Math.hypot(b.x - a.x, b.z - a.z)
+      if (left <= len) { x = a.x + (b.x - a.x) * (left / len); z = a.z + (b.z - a.z) * (left / len); via = road.slice(i, -1); break }
+      left -= len
+    }
+    const dp = Math.hypot(x - p.x, z - p.z)
+    if (dp < K.spawnMin || dp > K.bubble + 50) continue
+    const aim = via[0] ?? m, s = blank(id, hull, { kind: 'keeper', tower: k.tower, village: k.village, ...m }, x, z, headingOf(aim.x - x, aim.z - z))
+    const mine = hullColliders(s, hull)
+    const clash = (cols: Collider[]): boolean => cols.some((a) => mine.some((q) => Math.hypot(a.x - q.x, a.z - q.z) < a.r + q.r))
+    if (st.skiffs.some((o) => clash(hullColliders(o, o.hull))) || ctx.bigShips.some((o) => clash(hullColliders(o, o.hull))) || onSolid(ctx, x, z, reachOf(hull))) continue
+    s.va = villageNear(ctx, x, z); s.vb = villageNear(ctx, m.x, m.z); s.kz = kz; s.via = via.length ? via : undefined; s.behaviour = 'travelling'; s.speed = cruiseOf(hull); s.chosen = s.heading
+    const [fx, fz] = forward(s.heading)
+    s.vx = fx * s.speed; s.vz = fz * s.speed; s.stuckD = Math.hypot(aim.x - x, aim.z - z); s.trips = 1
+    st.skiffs.push(s)
+  }
+}
+
 /** Gives the skiff its next trip (from what it is at now), or leaves it idle where it floats for a few seconds (at a quay's end it keeps its claim on the village and tries again every 4 s, and after `marinaGiveUp` tries motors out along the lane). */
 function replan(s: Skiff, st: Skiffs, ctx: SkiffCtx): void {
   const n = s.trips, rng = stream(ctx.seed, `skiff:${s.id}:${s.trips++}`)
-  const trip = pickErrand(st, ctx, s, n) ?? pickTrip(st, ctx, s, s.target.kind, rng)
+  const trip = pickKeeperErrand(st, ctx, s, n) ?? pickErrand(st, ctx, s, n) ?? (s.target.kind === 'keeper' ? keeperHome(st, ctx, s, rng) : pickTrip(st, ctx, s, s.target.kind, rng))
   if (!trip) {
     if (s.target.kind === 'marina') {
       s.quayTries = (s.quayTries ?? 0) + 1
@@ -513,15 +665,19 @@ function replan(s: Skiff, st: Skiffs, ctx: SkiffCtx): void {
       s.behaviour = 'moored'; s.timer = 4; s.vx = s.vz = 0; s.speed = 0
       return
     }
-    s.target = { kind: 'sea', x: s.x, z: s.z }; s.marina = -1; s.behaviour = 'moored'; s.timer = 4; s.vx = s.vz = 0; s.speed = 0; return
+    if (s.target.kind === 'keeper') { // Q799: no way home fits from the tower: out to the open side, and plan again from there (it never lies at the tower for good)
+      const out = keeperOut(ctx, s)
+      if (out) { s.target = { kind: 'sea', x: out.x, z: out.z }; s.behaviour = 'travelling'; s.quayOut = true; s.stuckT = 0; s.stuckD = Math.hypot(out.x - s.x, out.z - s.z); return }
+    }
+    s.target = { kind: 'sea', x: s.x, z: s.z }; s.marina = -1; s.kz = undefined; s.via = undefined; s.behaviour = 'moored'; s.timer = 4; s.vx = s.vz = 0; s.speed = 0; return
   }
   s.quayTries = 0
-  s.target = trip.target; s.va = trip.va; s.vb = trip.vb; s.marina = trip.ma
-  s.behaviour = 'travelling'; s.stuckT = 0; s.stuckD = Math.hypot(trip.target.x - s.x, trip.target.z - s.z)
+  s.target = trip.target; s.va = trip.va; s.vb = trip.vb; s.marina = trip.ma; s.kz = trip.kz; s.via = trip.via
+  s.behaviour = 'travelling'; s.stuckT = 0; s.stuckD = Math.hypot((trip.via?.[0] ?? trip.target).x - s.x, (trip.via?.[0] ?? trip.target).z - s.z)
 }
 
 /** Leaves a ship that is gone / a trip that cannot go on: floats for a moment, then plans again. */
-const goSea = (s: Skiff): void => { s.marina = -1; s.target = { kind: 'sea', x: s.x, z: s.z }; s.behaviour = 'moored'; s.timer = 0; s.speed = 0; s.vx = s.vz = 0 }
+const goSea = (s: Skiff): void => { s.marina = -1; s.via = undefined; s.kz = undefined; s.target = { kind: 'sea', x: s.x, z: s.z }; s.behaviour = 'moored'; s.timer = 0; s.speed = 0; s.vx = s.vz = 0 }
 
 function stepOne(s: Skiff, st: Skiffs, ctx: SkiffCtx, dt: number): void {
   const hull = HULLS[s.hull], cruise = cruiseOf(s.hull), tgt = s.target
@@ -534,7 +690,7 @@ function stepOne(s: Skiff, st: Skiffs, ctx: SkiffCtx, dt: number): void {
   if (s.behaviour === 'moored') {
     s.timer -= dt
     s.speed = 0; s.vx = s.vz = 0
-    if (tgt.kind === 'pier' || tgt.kind === 'shore' || tgt.kind === 'marina') { // settles onto the exact spot (it arrives within 2.5 m of it)
+    if (tgt.kind === 'pier' || tgt.kind === 'shore' || tgt.kind === 'marina' || tgt.kind === 'keeper') { // settles onto the exact spot (it arrives within 2.5 m of it)
       const k = Math.min(1, 3 * dt)
       s.x += (tgt.x - s.x) * k; s.z += (tgt.z - s.z) * k
       s.heading = wrapAngle(s.heading + wrapAngle(tgt.heading - s.heading) * k)
@@ -566,11 +722,12 @@ function stepOne(s: Skiff, st: Skiffs, ctx: SkiffCtx, dt: number): void {
     return
   }
   // Travelling: pursuit of the target with avoidance.
-  const dx = tgt.x - s.x, dz = tgt.z - s.z, d = Math.hypot(dx, dz)
-  if (tgt.kind === 'ship' ? d < 3 : d < 2.5) {
+  if (s.via && Math.hypot(s.via[0]!.x - s.x, s.via[0]!.z - s.z) < 12) { s.via = s.via.length > 1 ? s.via.slice(1) : undefined; s.stuckD = Infinity; s.stuckT = 0 } // (Q799: a waypoint on the way to / from a lighthouse is passed)
+  const aim = s.via?.[0] ?? tgt, dx = aim.x - s.x, dz = aim.z - s.z, d = Math.hypot(dx, dz)
+  if (!s.via && (tgt.kind === 'ship' ? d < 3 : d < 2.5)) {
     s.speed = 0; s.vx = s.vz = 0; s.yawRate = 0; s.stuckT = 0; s.recoverTries = 0
     if (tgt.kind === 'ship') { s.behaviour = 'alongside'; s.timer = between(stream(ctx.seed, `skiff:${s.id}:${s.trips++}`), TUNING.skiffs.alongside) }
-    else { s.behaviour = 'moored'; s.timer = between(stream(ctx.seed, `skiff:${s.id}:${s.trips++}`), tgt.kind === 'marina' ? TUNING.skiffs.marinaWait : TUNING.skiffs.pierWait); if (s.quayOut) { s.timer = 0; s.quayOut = false } } // (the give-up's lane point: replan at once, off the player's approach)
+    else { s.behaviour = 'moored'; s.timer = between(stream(ctx.seed, `skiff:${s.id}:${s.trips++}`), tgt.kind === 'marina' ? TUNING.skiffs.marinaWait : tgt.kind === 'keeper' ? TUNING.skiffs.keeperWait : TUNING.skiffs.pierWait); if (s.quayOut) { s.timer = 0; s.quayOut = false } } // (the give-up's lane point: replan at once, off the player's approach)
     return
   }
   const desired = headingOf(dx, dz)
@@ -602,6 +759,7 @@ export function stepSkiffs(st: Skiffs, ctx: SkiffCtx, dt: number): void {
   for (const s of st.skiffs) stepOne(s, st, ctx, dt)
   separate(st.skiffs)
   if (ctx.tick % 60 === 0 && st.skiffs.length < T.count) spawnOne(st, ctx, { lo: T.spawnMin, hi: T.bubble + 50, midTrip: false })
+  if (ctx.keepers?.length && ctx.tick % 60 === 30 && st.skiffs.length < T.count) spawnKeeperArrival(st, ctx) // (Q799)
 }
 
 /** The skiffs' hull circles as colliders for the collision hash (kind 'ship', with their velocity unless `moving` is false: frozen time), only those within TUNING.traffic.collideRange of (px, pz). */

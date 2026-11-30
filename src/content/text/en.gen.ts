@@ -1077,8 +1077,8 @@ export default {
       "ownWayHome": "Made it home on their own: {village} {n}/{of}",
       "passedThrough": "A traveler of {other} came through {village}, still on the way home",
       "timberSold": "Lumber sold at {village}: +{n} {coin}",
-      "lhRebuilt": "Lighthouse rebuilt near {village}",
-      "nwLit": "The Night Watch was lit by a keeper from {village}"
+      "lhRebuilt": "Lighthouse rebuilt near {village}; the builder stays on",
+      "nwLit": "The Night Watch was lit by a keeper from {village}, who stays on"
     },
     "eventPage": {
       "title": "Log",
