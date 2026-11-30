@@ -170,6 +170,7 @@ describe('villages: two anchors', () => {
 
 describe('main.ts wiring (Q818 S1)', () => {
   const main = readFileSync('src/main.ts', 'utf8')
+  const body = (head: string): string => { const i = main.indexOf(head); expect(i, head).toBeGreaterThan(0); return main.slice(i, main.indexOf('\n}\n', i)) }
   it('the three updaters stream round anchorsNow(), the ship\'s place from sim, after updateViewFocus', () => {
     expect(main).toContain('const anchorsNow = () => streamAnchors({ x: sim.x, z: sim.z }, focusState.far)')
     expect(main).toContain('updatePropStreamAt(propStream, anchorsNow(),')
@@ -180,14 +181,21 @@ describe('main.ts wiring (Q818 S1)', () => {
     expect(main).toContain('all || !focusState.far ? Infinity : VF.releaseTiles') // (the release budgets only while a far anchor exists or lingers)
     expect(main).toContain('focusState.far ? plan.drop.slice(0, TUNING.viewFocus.releaseChunks) : plan.drop')
   })
-  it('gameplay stays on the ship: stepAgents, stepTraffic and the skiffs\' context read sim.x / the ship, never the far anchor', () => {
-    const body = (head: string): string => { const i = main.indexOf(head); expect(i, head).toBeGreaterThan(0); return main.slice(i, main.indexOf('\n}\n', i)) }
-    for (const head of ['function stepAgents(now: number): void {', 'function skiffCtx(): SkiffCtx {']) expect(body(head)).not.toMatch(/focusState|anchorsNow|streamFocus/)
-    expect(body('function stepAgents(now: number): void {')).toContain('sim.x')
+  it('gameplay stays on the ship: stepTraffic and the skiffs\' context never read the far anchor; stepAgents reads it only through anchorsNow() / nearAnchor (S4, deliberate)', () => {
+    expect(body('function skiffCtx(): SkiffCtx {')).not.toMatch(/focusState|anchorsNow|streamFocus/)
+    expect(body('function stepAgents(now: number): void {')).not.toMatch(/focusState|streamFocus|anchorsNow/) // (it reads the far anchor only through agentGate())
     for (const l of main.split('\n').filter((q) => /stepTraffic\(|stepSkiffs\(|stepAgents\(/.test(q))) expect(l).not.toMatch(/focusState|anchorsNow|streamFocus/)
   })
+  it('S4: stepAgents gates the four kinds of place through agentGate() (the ship\'s range unbudgeted, the far anchor\'s budgeted), no ship-only range test left', () => {
+    expect(body('function stepAgents(now: number): void {')).toContain('const may = agentGate()')
+    expect(body('function stepAgents(now: number): void {')).toContain("may('v' + vi, v.cx, v.cz, TUNING.agents.simRange)")
+    expect(body('function stepOutcropFolk(')).toContain("may('o' + oi, ctx.o.x, ctx.o.z, TUNING.agents.simRange)")
+    expect(body('function stepMarinaFolk(')).toContain("may('m' + mi, ctx.m.cx, ctx.m.cz, TUNING.agents.simRange + ctx.m.reach)")
+    expect(body('function stepForestFolk(')).toContain("may('f' + fi, ctx.f.x, ctx.f.z, TUNING.agents.simRange + ctx.f.rMax)")
+    for (const head of ['function stepAgents(', 'function stepOutcropFolk(', 'function stepMarinaFolk(', 'function stepForestFolk(']) expect(body(head)).not.toMatch(/Math\.hypot\([^)]*- sim\.x/)
+  })
   it('the far anchor reads the ending\'s stream focus, the sight\'s target (or where it was) and the camera\'s look-at; the world rebuild resets it; the dev switch is DEV only', () => {
-    expect(main).toContain('wantFocus({ stream: streamFocus, sight: sightAt, look }, { x: sim.x, z: sim.z })')
+    expect(main).toContain('wantFocus({ stream: streamFocus, sight: sightAt, glass: glassPoint, look }, { x: sim.x, z: sim.z })')
     expect(main).toContain('sightTarget(sight.kind, sight.id) ?? sight.gone')
     expect(main).toContain('camPoseNow.ax')
     expect(main).toContain('streamFocus = undefined; resetViewFocus()')

@@ -155,7 +155,7 @@ describe('Q674 / Q676: the wiring in main.ts, controls and touch (source pins)',
     expect(src).toMatch(/if \(verdict === 'refuse'\) \{ notify\(photoText\('rollFull'\), 3\); uiPlay\('back'\); return \}/)
     expect(src).toMatch(/const verdict = decideShutter\(shot, shelfCache\(\), shelfKept\(\)\)/)
     expect(src).toMatch(/function resolveRetake\(keepNew: boolean\): void \{[^]*?if \(keepNew && r\.blob\) keepPhoto\(r\.seed, r\.key, r\.name, r\.blob, r\.short\)[^]*?closeRetake\(\)/) // (keep the old one: the new blob is just dropped)
-    expect(src).toMatch(/if \(retake\) \{[^\n]*\n\s*const eye = lookS\.on && lookPose \? lookPose\.eye : glassEyeNow\(\)\n\s*lookPose = \{ eye, at: lookTarget\(eye, glass\.yaw, glass\.pitch\) \}\n\s*stepRetake\(act\); return/) // (no aim, zoom or shutter meanwhile; the view's pose is kept: the look-around block clears lookPose every tick)
+    expect(src).toMatch(/if \(retake\) \{[^\n]*\n\s*const eye = glassViewEye\(\)\n\s*lookPose = \{ eye, at: lookTarget\(eye, glass\.yaw, glass\.pitch\) \}\n\s*stepRetake\(act\); return/) // (no aim, zoom or shutter meanwhile; the view's pose is kept: the look-around block clears lookPose every tick)
     expect(src).toMatch(/if \(glass\.on && retake && act\.glass\.close\) resolveRetake\(false\)/) // (Circle / Esc / Backspace / Y / R3 / touch Back = keep the old one, also before the pictures are ready)
     expect(src).toMatch(/if \(shelfKept\(\) && !shelfKnown\(\)\) \{ refreshShelf\(\); uiPlay\('back'\); return \}/) // (the shelf not read yet: the shutter waits)
     expect(src).toMatch(/touch\.glassChoice = glass\.on && !!retake\?\.ready/)

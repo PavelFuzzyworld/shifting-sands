@@ -96,7 +96,7 @@ import { drawCollisionCircles } from './render/debugCircles.ts'
 import { islandAt } from './sim/islands.ts'
 import { MODEL_FOOTPRINTS } from './sim/modelFootprints.ts'
 import { PACK_PROP_MODELS, PROP_MODELS, dropTiles, newPropStream, solidPart, updatePropStreamAt, type PropPlacement, type PropStream } from './sim/props.ts'
-import { newFocusState, stepFocus, streamAnchors, wantFocus, type FocusState } from './sim/viewFocus.ts'
+import { farWakes, glassFocusPoint, type AgentPlace, newFocusState, stepFocus, streamAnchors, wantFocus, type FocusState } from './sim/viewFocus.ts'
 import { planChunks } from './sim/chunkPlan.ts'
 import { fell, isNightfall, nightfall, regrow, type Felled } from './sim/trees.ts'
 import { explosion, palmDebris, stoneChips } from './render/debris.ts'
@@ -1349,18 +1349,21 @@ function withdrawRuinsPhotos(): void {
 let focusState: FocusState = newFocusState()
 let focusLastMs = 0
 const VIEWFOCUS_OFF = import.meta.env.DEV && PARAMS.get('viewfocus') === 'off'
-const resetViewFocus = (): void => { focusState = newFocusState(); focusLastMs = 0 }
+let glassPoint: { x: number; z: number } | undefined // (S3: where the zoomed spyglass looks on the ground, found once a frame in updateViewFocus)
+const farAwake = new Set<string>() // (S4: the places only the far anchor covers that it has woken and keeps stepping)
+const resetViewFocus = (): void => { focusState = newFocusState(); focusLastMs = 0; glassPoint = undefined; farAwake.clear() }
 /** The stream anchors now: the ship's place (sim, not the smoothed ship object) and the far view anchor, if any. */
 const anchorsNow = () => streamAnchors({ x: sim.x, z: sim.z }, focusState.far)
-/** Q818 S2 (Pavel 2026-11-30: "change it so the rendering isn't tied to the player vessel, but rather to the camera"): the RENDER CENTRE, the point the detail follows (lantern and vessel lights, lighthouse pool, fire glows, traffic and find views, fleet logos, vessel dust, dune remesh order, regrowth, camp fade). The camera's live look-at (the eased pivot in normal play, so nothing changes there); the ship before the first camera placement; and with `?viewfocus=off` (dev only) always the ship, for the A/B shots. Gameplay (stepping, colliders, audio, rumble, the jump watch) stays on `sim`. A later slice's spyglass ground hit goes in here, first. */
-const viewCentre = (): { x: number; z: number } => !VIEWFOCUS_OFF && camPoseNow ? { x: camPoseNow.ax, z: camPoseNow.az } : { x: sim.x, z: sim.z }
-/** Once a frame, BEFORE the chunk, village and prop updaters: where the camera wants the world (priority: the ending's stream focus, the sight's target, the glass's point (a later slice), where the camera looks). */
+/** Q818 S2 (Pavel 2026-11-30: "change it so the rendering isn't tied to the player vessel, but rather to the camera"): the RENDER CENTRE, the point the detail follows (lantern and vessel lights, lighthouse pool, fire glows, traffic and find views, fleet logos, vessel dust, dune remesh order, regrowth, camp fade). The camera's live look-at (the eased pivot in normal play, so nothing changes there); the ship before the first camera placement; and with `?viewfocus=off` (dev only) always the ship, for the A/B shots. Gameplay (stepping, colliders, audio, rumble, the jump watch) stays on `sim`. While the spyglass is zoomed on the ground, its ground point (S3, `glassPoint`) comes first. */
+const viewCentre = (): { x: number; z: number } => VIEWFOCUS_OFF ? { x: sim.x, z: sim.z } : glassPoint ?? (camPoseNow ? { x: camPoseNow.ax, z: camPoseNow.az } : { x: sim.x, z: sim.z }) // (S3: while the glass is zoomed on the ground, the point it looks at comes first)
+/** Once a frame, BEFORE the chunk, village and prop updaters: where the camera wants the world (priority: the ending's stream focus, the sight's target, the glass's ground point at zoom 2 and up, where the camera looks). */
 function updateViewFocus(): void {
   const now = performance.now(), dt = focusLastMs ? Math.min(0.25, (now - focusLastMs) / 1000) : 0 // (real seconds: a sight freezes the world's time)
   focusLastMs = now
   const sightAt = !VIEWFOCUS_OFF && sight ? sightTarget(sight.kind, sight.id) ?? sight.gone : undefined
   const look = !VIEWFOCUS_OFF && camPoseNow ? { x: camPoseNow.ax, z: camPoseNow.az } : undefined
-  focusState = stepFocus(focusState, wantFocus({ stream: streamFocus, sight: sightAt, look }, { x: sim.x, z: sim.z }), { x: sim.x, z: sim.z }, dt)
+  glassPoint = !VIEWFOCUS_OFF && glass.on ? glassFocusPoint(glass, glassViewEye(), (x, z) => heightAt(SEED, x, z)) : undefined
+  focusState = stepFocus(focusState, wantFocus({ stream: streamFocus, sight: sightAt, glass: glassPoint, look }, { x: sim.x, z: sim.z }), { x: sim.x, z: sim.z }, dt)
 }
 /** Streams the props with the stream anchors (the ship, and a far view anchor: Q818): builds the tiles within TUNING.props.loadRange (at most `budget` per call, nearest first) and releases those beyond releaseRange of every anchor. The tiles' colliders come and go in the stream's hash; the instanced sets here. */
 function updatePropSets(budget = TUNING.props.tilesPerFrame): void {
@@ -3664,6 +3667,8 @@ let glassLines: string[] = []
 const glassGate = (): boolean => !UTOPIA && ((photoGate() && !lookS.on) || rideGlassGate())
 /** Q697 (Pavel 2026-11-24: "when attached to the train and viewing from the back of the boat, R3 should pause the world and behave as spyglass normally works. same for view from the front, but not trackview"). */
 const rideGlassGate = (): boolean => !!world && lookS.on && lookS.view !== 'trackside' && trainRiding(trainDock) && !blackout && !outScene && !titleUp && !pause.paused && !pause.map && !questsOpen && !fight && !anyCine()
+/** The eye the open glass looks from: the look-around view's eye while riding (Q697: the boat's deck or the tug), else the masthead. One source for the glass's view and the far anchor's ground point (S3), so they cannot drift apart. */
+const glassViewEye = (): EyePose => (lookS.on && lookPose ? lookPose.eye : glassEyeNow())
 const glassEyeNow = (): EyePose => glassEye({ x: sim.x, y: ship.pos3D.y, z: sim.z, heading: sim.heading }, playerVessel, (x, z) => heightAt(SEED, x, z))
 const glassLayoutNow = (): ReturnType<typeof glassLayout> => glassLayout(mainCanvasSize.x, mainCanvasSize.y, battleScale(), touchWidgets(), touchWidgets() && touchDom ? touchDom.layout().safe : undefined)
 /** The things the glass names: the photo list's subjects (what is known and in sight) and the pirate ships in sight, each with its size by the key's prefix. */
@@ -3748,14 +3753,14 @@ function stepRetake(act: Actions): void {
 /** One tick of the open glass: zoom (D-pad / - = / wheel / pinch), turn (right stick, arrows / W A S D, mouse drag, finger drag: slower the more it magnifies), the eye on the masthead and the field of view; then what is in the middle. */
 function stepGlassView(act: Actions): void {
   if (retake) { // (Q674: the glass stands as it is while the player chooses: no aim, zoom or shutter; the view's pose is put back every tick, as the look-around block above clears it)
-    const eye = lookS.on && lookPose ? lookPose.eye : glassEyeNow()
+    const eye = glassViewEye()
     lookPose = { eye, at: lookTarget(eye, glass.yaw, glass.pitch) }
     stepRetake(act); return
   }
   const K = TUNING.spyglass, dt = 1 / 60
   if (glassFly?.dir === 'in') { // (flying up to the masthead: the view it will open on, no aim, zoom or shutter yet)
     easeFov(glass, dt)
-    const eye = lookS.on && lookPose ? lookPose.eye : glassEyeNow()
+    const eye = glassViewEye()
     lookPose = { eye, at: lookTarget(eye, glass.yaw, glass.pitch) }
     glassPick = undefined; glassLines = []
     return
@@ -3771,7 +3776,7 @@ function stepGlassView(act: Actions): void {
   if (touchOut.lookDx !== 0 || touchOut.lookDy !== 0) { tx -= touchOut.lookDx * TUNING.touch.look / z; ty -= (TUNING.camera.invertY ? 1 : -1) * touchOut.lookDy * TUNING.touch.look / z } // (Q742, Pavel 2026-11-28: a finger dragged right moved the landscape LEFT, "unnatural": now the finger drags the LANDSCAPE both ways, like dragging a picture, whatever the Invert setting (it is for the sticks; turnGlass applies it, so it is undone here))
   if (!touchWidgets() && !mouseSwallow && mouseIsDown(0) && (mouseDeltaScreen.x !== 0 || mouseDeltaScreen.y !== 0)) { const t = mouseLookTurn(mouseDeltaScreen.x, mouseDeltaScreen.y, TUNING.camera.mouseLook, true); tx += t.yaw / z; ty += (TUNING.camera.invertY ? 1 : -1) * t.pitch / z } // (Q742, Pavel 2026-11-28: "please flip this in desktop as well": a mouse drag moves the LANDSCAPE like the touch drag, both ways, whatever Invert)
   if (tx !== 0 || ty !== 0) turnGlass(glass, tx, ty, TUNING.camera.invertY)
-  const fov = easeFov(glass, dt), eye = lookS.on && lookPose ? lookPose.eye : glassEyeNow() // (Q697: riding, the look-around view's eye (the boat's deck or the tug), worked out just before)
+  const fov = easeFov(glass, dt), eye = glassViewEye() // (Q697: riding, the look-around view's eye (the boat's deck or the tug), worked out just before)
   lookPose = { eye, at: lookTarget(eye, glass.yaw, glass.pitch) }
   glassPick = centredSubject(eye, viewDir(eye, glass.yaw, glass.pitch), glassCands, pickCone(fov, glassLayoutNow().reticle, mainCanvasSize.y), K.range, (c) => glassHidden(c, eye))
   glassLines = glassPick ? glassLinesOf(glassPick) : []
@@ -5396,50 +5401,64 @@ function paintAnimals(): boolean {
 const animalDots = (): { kind: 'herd' | 'cat' | 'housecat'; x: number; z: number }[] => [...(animalsOn && agents.animals ? animalMarks(agents.animals).filter((m) => mapEx().bits[cellIndex(explored, m.x, m.z)] === 1) : []), ...(petsOn && agents.pets ? petMarks(agents.pets).filter((m) => mapEx().bits[cellIndex(explored, m.x, m.z)] === 1).map((m) => ({ kind: 'housecat' as const, ...m })) : [])]
 /** The ghost as placed at the last update (the minimap marks it). */
 let ghostNow: Ghost | undefined
-/** Steps the villages near the player to the clock `now` (src/sim/agents.ts: fixed ticks, catch-up after an absence, a village first seen is settled at `now`); the others wait and catch up when the player is back. */
+/** Steps the villages near the ship (and a far view anchor's) to the clock `now` (src/sim/agents.ts: fixed ticks, catch-up after an absence, a village first seen is settled at `now`); the others wait and catch up when the player is back. */
 function stepAgents(now: number): void {
   if (!world) return
+  const may = agentGate() // (Q818 S4: the ship's range as ever, and the places a far view anchor wakes, a few a frame)
   for (let vi = 0; vi < world.villages.length; vi++) {
     const v = world.villages[vi]!.village
-    if (Math.hypot(v.cx - sim.x, v.cz - sim.z) > TUNING.agents.simRange) continue
+    if (!may('v' + vi, v.cx, v.cz, TUNING.agents.simRange)) continue
     const people = agentPeople[vi]!, sv = agents.villages[vi]
     const clock = villageClock(vi), night = villageHere(vi) ? () => nightOf(dayTime) : nightOf // (Q540: the docked village's people live on their own clock, but the night they keep is the frozen sky's)
     if (!sv) agents.villages[vi] = settleVillage(world.seed, vi, v, people, clock, night)
     else stepVillage(sv, { seed: world.seed, v, people, night, alarm: false, berthed: world.routes ? berthedAt(traffic, world.routes, vi) : false, trading: tradesAt(strandedList, world.seed, vi, { home: homeList }), shelter: stormShelterAt(v.cx, v.cz) }, clock)
   }
-  stepOutcropFolk(now)
-  stepForestFolk(now)
-  stepMarinaFolk()
+  stepOutcropFolk(now, may)
+  stepForestFolk(now, may)
+  stepMarinaFolk(may)
 }
-/** Steps the rock villages' people near the player (Q286 slice C: the same fixed ticks and catch-up as the villagers; a rock village first seen settles at `now`). */
-function stepOutcropFolk(now: number): void {
+type AgentGate = (key: string, x: number, z: number, range: number) => boolean
+/** Q818 S4 (Pavel 2026-11-30: a far village a scene or the glass shows wakes up as if the ship had arrived): which places step this frame. Within `range` of the ship: always, unbudgeted (as before; with no far anchor this is the whole test). Only within range of the far view anchor: `farWakes` lets at most TUNING.viewFocus.wakesPerFrame NEW ones wake a frame (nearest the anchor first), so a pan across several villages does not catch them all up in one frame. */
+function agentGate(): AgentGate {
+  const ship = { x: sim.x, z: sim.z }, far = focusState.far
+  if (!far) { farAwake.clear(); return (_k, x, z, range) => Math.hypot(x - ship.x, z - ship.z) <= range }
+  const A = TUNING.agents.simRange, places: AgentPlace[] = []
+  world?.villages.forEach((w, vi) => places.push({ key: 'v' + vi, x: w.village.cx, z: w.village.cz, range: A }))
+  outcropFolk.forEach((c, i) => places.push({ key: 'o' + i, x: c.o.x, z: c.o.z, range: A }))
+  marinaFolk.forEach((c, i) => places.push({ key: 'm' + i, x: c.m.cx, z: c.m.cz, range: A + c.m.reach }))
+  forestFolk.forEach((c, i) => places.push({ key: 'f' + i, x: c.f.x, z: c.f.z, range: A + c.f.rMax }))
+  const wake = farWakes(ship, far, places, farAwake)
+  return (k, x, z, range) => Math.hypot(x - ship.x, z - ship.z) <= range || wake.has(k)
+}
+/** Steps the rock villages' people near the ship (and a far view anchor's: Q818 S4) (Q286 slice C: the same fixed ticks and catch-up as the villagers; a rock village first seen settles at `now`). */
+function stepOutcropFolk(now: number, may: AgentGate): void {
   if (!outcropFolk.length) return
   const list = (agents.outcrops ??= [])
   outcropFolk.forEach((ctx, oi) => {
-    if (Math.hypot(ctx.o.x - sim.x, ctx.o.z - sim.z) > TUNING.agents.simRange) return
+    if (!may('o' + oi, ctx.o.x, ctx.o.z, TUNING.agents.simRange)) return
     const sv = list[oi]
     if (!sv) list[oi] = settleOutcrop(ctx, now)
     else stepOutcrop(sv, ctx, now, stormShelterAt(ctx.o.x, ctx.o.z))
   })
 }
-/** Steps the people of the houseboat villages near the player (Q238 slice 3: the same fixed ticks and catch-up as the villagers, the same darkness rule; a village first seen settles at the clock). */
-function stepMarinaFolk(): void {
+/** Steps the people of the houseboat villages near the ship (and a far view anchor's: Q818 S4) (Q238 slice 3: the same fixed ticks and catch-up as the villagers, the same darkness rule; a village first seen settles at the clock). */
+function stepMarinaFolk(may: AgentGate): void {
   if (!marinaFolk.length) return
   const list = (agents.marinas ??= [])
   marinaFolk.forEach((ctx, mi) => {
-    if (Math.hypot(ctx.m.cx - sim.x, ctx.m.cz - sim.z) > TUNING.agents.simRange + ctx.m.reach) return
+    if (!may('m' + mi, ctx.m.cx, ctx.m.cz, TUNING.agents.simRange + ctx.m.reach)) return
     const vi = marinaVi(ctx.m.index), clock = villageClock(vi), night = villageHere(vi) ? () => nightOf(dayTime) : nightOf // (docked, its people live on their own clock like a village's, Q540)
     const sv = list[mi]
     if (!sv) list[mi] = settleMarina(ctx, clock, night)
     else stepMarina(sv, ctx, clock, night, stormShelterAt(ctx.m.cx, ctx.m.cz))
   })
 }
-/** Steps the people on the forests' posts near the player (Q289 slice C: the same fixed ticks and catch-up as the villagers; a forest first seen settles at `now`). */
-function stepForestFolk(now: number): void {
+/** Steps the people on the forests' posts near the ship (and a far view anchor's: Q818 S4) (Q289 slice C: the same fixed ticks and catch-up as the villagers; a forest first seen settles at `now`). */
+function stepForestFolk(now: number, may: AgentGate): void {
   if (!forestFolk.length) return
   const list = (agents.forests ??= [])
   forestFolk.forEach((ctx, fi) => {
-    if (Math.hypot(ctx.f.x - sim.x, ctx.f.z - sim.z) > TUNING.agents.simRange + ctx.f.rMax) return
+    if (!may('f' + fi, ctx.f.x, ctx.f.z, TUNING.agents.simRange + ctx.f.rMax)) return
     const sv = list[fi]
     if (!sv) list[fi] = settleForest(ctx, now)
     else stepForest(sv, ctx, now)

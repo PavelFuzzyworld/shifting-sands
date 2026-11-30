@@ -38,9 +38,10 @@ describe('regrow: a second "not in view" point', () => {
 })
 
 describe('main.ts wiring: the render centre', () => {
-  it('viewCentre is the camera look-at, the ship when there is none or with ?viewfocus=off', () => {
+  it('viewCentre is the zoomed glass\'s ground point (S3), else the camera look-at, the ship when there is none or with ?viewfocus=off', () => {
     expect(main).toContain('const viewCentre = ')
-    expect(main).toMatch(/viewCentre = \(\)[^\n]*!VIEWFOCUS_OFF && camPoseNow \? \{ x: camPoseNow\.ax, z: camPoseNow\.az \} : \{ x: sim\.x, z: sim\.z \}/)
+    expect(main).toMatch(/viewCentre = \(\)[^\n]*VIEWFOCUS_OFF \? \{ x: sim\.x, z: sim\.z \} : glassPoint \?\? \(camPoseNow \? \{ x: camPoseNow\.ax, z: camPoseNow\.az \} : \{ x: sim\.x, z: sim\.z \}\)/)
+    expect(main).toContain('glassPoint = !VIEWFOCUS_OFF && glass.on ? glassFocusPoint(glass, glassViewEye(),')
   })
   it('the frame loop\'s lights, glows and the lighthouse pool read the render centre', () => {
     const frame = main.slice(main.indexOf('fireGlows.length = 0'))
