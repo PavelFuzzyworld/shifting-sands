@@ -96,6 +96,18 @@ describe('control modes', () => {
     expect(PHYSICAL.held.debug).toEqual({ pad: 'l1', keys: ['Backquote'] })
     expect(decide(frame({ held: ['debug'], pressed: ['attack'], brake: 1 })).brake).toBe(1) // (L2 is also the brake: the press brakes while held, nothing else)
   })
+  it('Q794 debug (L1 / `): R1 / J toggles the pirate base flag (an edge); it does nothing without L1 (R1 still opens the Logbook), on the map, paused or in a fight panel; no other control shares R1 / J', () => {
+    expect(decide(frame({ held: ['debug'], pressed: ['baseDev'] }))).toMatchObject({ mode: 'debug', toggleBase: true, openQuests: false })
+    expect(decide(frame({ held: ['debug'] })).toggleBase).toBe(false)
+    expect(decide(frame({ pressed: ['baseDev'] })).toggleBase).toBe(false)
+    expect(decide(frame({ map: true, held: ['debug'], pressed: ['baseDev'] })).toggleBase).toBe(false)
+    expect(decide(frame({ paused: true, held: ['debug'], pressed: ['baseDev'] })).toggleBase).toBe(false)
+    expect(decide(frame({ battle: 'aim', held: ['debug'], pressed: ['baseDev'] })).toggleBase).toBe(false)
+    expect(PHYSICAL.pressed.baseDev).toEqual({ pad: 'r1', keys: ['KeyJ'] })
+    const all = [...Object.entries(PHYSICAL.held), ...Object.entries(PHYSICAL.pressed)] as [string, { pad?: string; keys: string[] }][]
+    expect(all.filter(([, s]) => s.keys.includes('KeyJ')).map(([n]) => n)).toEqual(['baseDev'])
+    expect(all.filter(([, s]) => s.pad === 'r1').map(([n]) => n).sort()).toEqual(['baseDev', 'quests', 'tabNext']) // quests only in play, tabNext only in menus
+  })
   it('map: Circle / Backspace / M / touchpad close it; play and debug buttons are inert; Options still pauses', () => {
     expect(decide(frame({ map: true, pressed: ['mapClose'] }))).toMatchObject({ mode: 'map', closeMap: true })
     expect(decide(frame({ map: true, pressed: ['map'] })).closeMap).toBe(true)

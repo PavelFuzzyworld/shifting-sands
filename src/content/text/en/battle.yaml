@@ -93,6 +93,7 @@ battle:
   aimHint: "Take action"
   escaped: "You got away"
   lineFires: "A pirate of the line opens fire: sail away!"
+  namedFires: "*{who} opens fire: sail away!*"
   close: "Close"
   chanceNone: "{part} --"
   onFire: "{who}: on fire!"

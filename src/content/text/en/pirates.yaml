@@ -1,0 +1,28 @@
+# The three named pirate ships (Romulus, Little Horn, Ursula): their names (Pavel's own, no asterisks), the Quests row that hunts each, the Mayors' bounty row and the Log lines.
+#
+# names:  the three ships, in order (the first is band 1100, the second 1101, the third 1102). Keep the order: it is the order they are saved in.
+# quest:  the Quests row ("Sink Romulus") and its note; {name} the ship, {village} the village nearest its waters.
+# bounty: the Mayor's row (held), its description and its note; {n} how many ships are owed, {pay} the coins each, {total} all of it, {name} the ship (only when one is owed), {coin} the coin icon.
+# log:    the Log (News tab) lines; {name} the ship, {village} the village nearest.
+#
+# Words between asterisks (*like this*) are Claude's placeholders: remove the asterisks when you rewrite them. The game never shows an asterisk.
+# Keep the quotes around the short lines ("*Villages*" becomes "Villages"): without them some lines break or are cut short (a line starting
+# with *, { or [, a colon followed by a space, a # after a space). The long texts (after >-) never need quotes.
+# A {placeholder} may appear more than once in a line, or not at all; keep its name exactly as it is.
+
+names:
+  - "Romulus"
+  - "Little Horn"
+  - "Ursula"
+quest:
+  sink: "*Sink {name}*"
+  note: "*Its waters lie near {village}*"
+bounty:
+  row: "*Collect the pirate bounty*"
+  desc: "*The Mayors pay {pay} {coin} for every named pirate ship you have sunk and not been paid for yet: {n} of them now.*"
+  descOne: "*The Mayors pay {pay} {coin} for every named pirate ship you have sunk. {name} has not been paid for yet.*"
+  note: "*Pays {total} {coin}*"
+log:
+  seen: "*Seen: {name}, near {village}*"
+  down: "*Sunk: {name}*"
+  allDown: "*All three named pirate ships are sunk*"

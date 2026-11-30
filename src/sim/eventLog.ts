@@ -5,6 +5,7 @@
 // An entry stores village INDICES, never names: the text is made when the log is shown (src/content/events.ts), so a renamed village (Q304) reads right in old saves.
 import { eventPageText, eventText } from '../content/events.ts'
 import { raceText } from '../content/races.ts'
+import { namedName, piratesText } from '../content/pirates.ts'
 import { shotWords, type BattleTextId } from '../content/battle.ts'
 import { OUTCOME_ONGOING, groupItemLine, groupSummaryLines, unpackGroup } from './shotReport.ts'
 
@@ -27,6 +28,9 @@ export type EventKind =
   | 'race' // Q239: a race finished (v = the village whose course; n = the medal, 0..3: raceRule.ts Medal; of = the time in tenths of a second)
   | 'lhRebuilt' // Q769: the fallen lighthouse was rebuilt (v = the builder's village, the nearest). Appended last: KINDS is index-saved
   | 'nwLit' // Q770: the Night Watch (the whole lighthouse) was lit by the retired keeper (v = the keeper's village). Appended last: KINDS is index-saved
+  | 'namedSeen' // Q771: a named pirate ship seen for the first time (v = the village nearest its haunt; n = the ship's k). Appended last: KINDS is index-saved
+  | 'namedDown' // Q771: a named pirate ship sunk (v = the village nearest; n = k)
+  | 'namedAllDown' // Q771: the last named pirate ship sunk (v = the village nearest; n = k)
   | 'fight' // Pavel 2026-11-20: a whole fight with pirates is ONE entry, a battle group (v = the village nearest to it; n = how it ended, an index of OUTCOME_IDS, or OUTCOME_ONGOING; d = the totals and the volleys inside, src/sim/shotReport.ts packGroup)
 
 export interface LogEvent { kind: EventKind; v: number; n?: number; of?: number; to?: number; /** A battle group's numbers (kind 'fight'). */ d?: number[] }
@@ -34,7 +38,7 @@ export interface LogEvent { kind: EventKind; v: number; n?: number; of?: number;
 /** The most entries kept (the oldest are dropped): a save stays small (~20 bytes an entry). */
 export const EVENT_LOG_MAX = 300
 
-const KINDS: readonly EventKind[] = ['found', 'boarded', 'home', 'restored', 'timberTask', 'timberLoaded', 'dockBuilt', 'routeOpen', 'pirateSighted', 'scattered', 'crewBack', 'steppedOff', 'timberSold', 'fight', 'ownWayHome', 'passedThrough', 'race', 'lhRebuilt', 'nwLit']
+const KINDS: readonly EventKind[] = ['found', 'boarded', 'home', 'restored', 'timberTask', 'timberLoaded', 'dockBuilt', 'routeOpen', 'pirateSighted', 'scattered', 'crewBack', 'steppedOff', 'timberSold', 'fight', 'ownWayHome', 'passedThrough', 'race', 'lhRebuilt', 'nwLit', 'namedSeen', 'namedDown', 'namedAllDown']
 
 /** Adds `e` at the end (a new array; the oldest dropped past EVENT_LOG_MAX). */
 export function logEvent(log: readonly LogEvent[], e: LogEvent): LogEvent[] {
@@ -95,6 +99,7 @@ export const OUTCOME_IDS: readonly BattleTextId[] = ['wonSunk', 'wonYielded', 'l
 
 /** One entry's line, with the villages' names (`names[v]`). A battle group's line is the collapsed one ("Fight near X: you won"). */
 export function eventLine(e: LogEvent, names: readonly string[]): string {
+  if (e.kind === 'namedSeen' || e.kind === 'namedDown' || e.kind === 'namedAllDown') return piratesText(e.kind === 'namedSeen' ? 'logSeen' : e.kind === 'namedDown' ? 'logDown' : 'logAllDown', { name: namedName(e.n ?? 0), village: names[e.v] })
   if (e.kind === 'race') return raceText('logLine', { village: names[e.v], medal: e.n, time: e.of !== undefined ? e.of / 10 : undefined })
   if (e.kind === 'fight') return shotWords('fightGroup', { village: names[e.v] ?? 'a village', outcome: e.n === OUTCOME_ONGOING || e.n === undefined ? shotWords('fightOngoing') : shotWords(`out${e.n}` as 'out0') })
   return eventText(e.kind, { village: names[e.v], other: e.to !== undefined ? names[e.to] : undefined, n: e.n, of: e.of })

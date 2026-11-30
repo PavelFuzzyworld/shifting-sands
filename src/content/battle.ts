@@ -15,7 +15,7 @@ export type BattleTextId =
   | 'odds' | 'oddsEasy' | 'oddsGood' | 'oddsEven' | 'oddsHard' | 'oddsDeadly'
   | 'cannons' | 'ammoRound' | 'ammoChain' | 'positionStern' | 'positionBow' | 'positionBeam'
   | 'reasonReloading'  | 'reasonOutOfRange' | 'reasonTooAhead' | 'reasonTooAstern' | 'reasonCooling' | 'reasonNoFight' | 'reasonNotIn'
-  | 'distance' | 'aimHint' | 'escaped' | 'lineFires' | 'close' | 'chanceNone' | 'onFire' | 'fireOut' | 'burnLeft' | 'aimTitle' | 'actingShip' | 'makesHostile' | 'speedDown' | 'sailsTorn' | 'shipSunk' | 'struck'
+  | 'distance' | 'aimHint' | 'escaped' | 'lineFires' | 'namedFires' | 'close' | 'chanceNone' | 'onFire' | 'fireOut' | 'burnLeft' | 'aimTitle' | 'actingShip' | 'makesHostile' | 'speedDown' | 'sailsTorn' | 'shipSunk' | 'struck'
   | 'repairRow' | 'repairNote' | 'repaired' | 'hullWhole' | 'hullNote' | 'cargoTaken' | 'cargoFull' | 'letGoToast' | 'salvageHint' | 'salvaged' | 'salvageMend' | 'wreckEmpty' | 'wakeLost' | 'wakeBare'
 
 export const BATTLE_TEXT: Record<BattleTextId, string> = EN.battle.battle

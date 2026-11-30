@@ -4,6 +4,7 @@
 // is closed `drawFightHud` shows one parchment block: a bar per action (the cannons' reload, Brace, Patch, Hail), the pirate's part health bars and the Aim hint chip. The layout is src/sim/aimLayout.ts and the grid src/sim/aimGrid.ts (pure, tested); the selection src/sim/aimUi.ts.
 import { Color, drawLine, drawPoly, drawRect, vec2 } from 'littlejsengine'
 import { battleText } from '../content/battle.ts'
+import { namedTitleOfShip } from '../content/pirates.ts'
 import { TUNING } from '../sim/tuning.ts'
 import { battleFooter, battleListFooter, FOOTER_WORDS, type PadSlot } from '../input/bindings.ts'
 import type { PadFamily } from '../input/padLayouts.ts'
@@ -61,7 +62,7 @@ function fit(text: string, x: number, y: number, size: number, room: number, col
 function status(r: Rect, ship: FightShip, p: AimDraw): void {
   const L = p.layout, k = L.k, line = L.statLine, s = ship.stats, ts = line * (L.touch ? 0.72 : 0.8), x0 = r.x + 2 * k
   const youTeam = ship.side === 'player'
-  drawUiText(battleText(youTeam ? 'you' : 'them'), x0, r.y + line * 0.5, line * 0.85, youTeam ? GREEN : RED, 'left', 0)
+  drawUiText(youTeam ? battleText('you') : namedTitleOfShip(ship.id) ?? battleText('them'), x0, r.y + line * 0.5, line * 0.85, youTeam ? GREEN : RED, 'left', 0) // (Q771: a named ship's block carries its name)
   if (ship.fire !== undefined && ship.status === 'in') drawUiText(battleText('burnLeft', { n: fightSecs(ship.fire) }), r.x + r.w - 8 * k, r.y + line * 0.5, ts * 0.9, RED, 'right', 0)
   else if (ship.status === 'in' && sailMulOf(ship) < 0.999) drawUiText(battleText('speedDown', { n: Math.round((1 - sailMulOf(ship)) * 100) }), r.x + r.w, r.y + line * 0.5, ts * 0.9, RED, 'right', 0)
   else if (ship.status !== 'in') drawUiText(battleText(ship.status === 'sunk' ? 'shipSunk' : ship.status === 'struck' ? 'struck' : 'escaped', { who: '' }).replace(/^: /, ''), r.x + r.w, r.y + line * 0.5, ts * 0.9, GREY, 'right', 0)
@@ -279,8 +280,8 @@ export function drawFightHud(p: HudDraw): void {
     const nameW = Math.max(...[...HUD_ACTIONS, ...HUD_HEALTH].map((q) => measure(((HUD_ACTIONS as readonly string[]).includes(q) ? battleText(q as EntryId) : q === 'morale' ? battleText('morale') : partName(q as Part)), ts))) + 6 * k
     const x0 = r.x + pad, x1 = r.x + 2 * pad + colW, barH = Math.max(4, rowH * 0.34), wordsW = Math.max(measure('88/88', ts), measure('88.8 s', ts)) + 4 * k // (Q797: a countdown has one decimal now)
     drawUiText(battleText('you'), x0, r.y + pad + rowH * 0.5, ts * 1.1, GREEN, 'left', 0)
-    drawUiText(battleText('them'), x1, r.y + pad + rowH * 0.5, ts * 1.1, RED, 'left', 0)
-    HUD_ACTIONS.forEach((a, i) => {
+    drawUiText(namedTitleOfShip(foe.id) ?? battleText('them'), x1, r.y + pad + rowH * 0.5, ts * 1.1, RED, 'left', 0)
+    HUD_ACTIONS.filter((a) => a !== 'hail' || !namedTitleOfShip(foe.id)).forEach((a, i) => { // (Q771: no Hail bar against a named ship, which never surrenders)
       const cy = r.y + pad + rowH * (i + 1.5), left = a === 'cannons' ? me.reload : me.cool[a], share = a === 'cannons' ? cannonShare(me) : left <= 0 ? 1 : 1 - left / Math.max(0.01, coolOf(me, a)), ready = left <= 0
       barName(a, x0, cy, ts)
       bar(x0 + nameW, cy, colW - nameW, barH, ready ? 1 : share, ready ? GREEN : GOLD, ready ? '' : `${fightSecs(left)} s`, ts, wordsW)

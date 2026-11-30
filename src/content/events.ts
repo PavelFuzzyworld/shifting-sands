@@ -9,7 +9,7 @@ import EN from './text/en.gen.ts'
 export type EventPageTextId = 'title' | 'status' | 'statusEmpty' | 'empty'
 
 /** A fight's entry (one battle group) is worded by src/content/battle.ts (SHOT_TEXT): it has no line here. */
-export type FightEventKind = 'fight' | 'race' // (Q239: a race's entry is worded by src/content/races.ts)
+export type FightEventKind = 'fight' | 'race' | 'namedSeen' | 'namedDown' | 'namedAllDown' // (Q239: a race's entry is worded by src/content/races.ts)
 export const EVENT_TEXT: Record<Exclude<EventKind, FightEventKind>, string> = EN.events.event
 
 export const EVENT_PAGE_TEXT: Record<EventPageTextId, string> = EN.events.eventPage

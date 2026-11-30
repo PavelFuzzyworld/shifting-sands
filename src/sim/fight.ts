@@ -7,6 +7,7 @@ import type { BattleTextId } from '../content/battle.ts'
 import { battleText } from '../content/battle.ts'
 import { speedMul, sailsOfHull, type Part } from './battle.ts'
 import { fighterHailBonus, fighterHitBonus } from './skills.ts'
+import { isNamedShipId } from './namedIds.ts'
 import { geoOf, sideToward, zoneCheck, type Geo, type Pose2 } from './fightGeometry.ts'
 import { applyShot, cloneStats, gunsTotal, partPoints, hailChance, hitChance, shotDust, makeStats, resolveShot, targetsOf, wouldStrike, type Guns, type ShipId, type ShipStats, type Shot } from './fightRules.ts'
 import { HULLS, type HullKind } from './hulls.ts'
@@ -249,7 +250,7 @@ export function act(f: Fight, a: FightAction, poses: Poses, fr: Frame = {}): { o
   } else if (a.kind === 'hail') {
     const target = shipOf(f, a.target)!
     if (setHostile(f, me.id, target.id)) ev.push({ kind: 'hostile', a: me.id, b: target.id })
-    const chance = hailChance(target.stats, target.who !== 'player', fighterHailBonus(me.skills.fighter)), success = roll(f) * 100 < chance
+    const chance = isNamedShipId(target.id) ? 0 : hailChance(target.stats, target.who !== 'player', fighterHailBonus(me.skills.fighter)), success = roll(f) * 100 < chance // (Q771: a named ship never strikes: no chance at all; the roll is still made, so the dice of the rest of the fight do not depend on it)
     me.cool.hail = coolOf(me, 'hail')
     ev.push({ kind: 'hail', by: me.id, target: target.id, chance, success })
     if (success) { leave(f, target, 'struck', ev); endCheck(f, ev) }
@@ -281,7 +282,7 @@ export function sideChoice(f: Fight, id: ShipId, poses: Poses, fr: Frame = {}): 
   const foes = foesOf(f, id)
   if (!foes.length) return undefined
   if (me.fire !== undefined && me.cool.patch <= 0 && me.stats.hull < me.stats.hullMax) return { ship: id, kind: 'patch' }
-  if (wouldStrike(me.stats, me.who !== 'player')) return { ship: id, kind: 'yield' }
+  if (!isNamedShipId(me.id) && wouldStrike(me.stats, me.who !== 'player')) return { ship: id, kind: 'yield' } // (Q771: a named ship fights until it is sunk)
   if (me.stats.hull <= me.stats.hullMax * B().braceHull && me.cool.brace <= 0 && !me.stats.braced) return { ship: id, kind: 'brace' }
   const cycle: Part[] = ['hull', 'crew', 'hull', 'sails', 'gun']
   const near = [...foes].sort((a, b) => (geoBetween(id, a.id, poses, fr)?.dist ?? Infinity) - (geoBetween(id, b.id, poses, fr)?.dist ?? Infinity))
@@ -393,7 +394,7 @@ export function strikeNow(f: Fight): FightEvent[] {
   for (const s of f.ships) {
     if (f.over) break
     if (s.fire !== undefined && s.cool.patch <= 0 && s.stats.hull < s.stats.hullMax) continue // (a burning ship with Patch ready patches first on its next live tick, as sideChoice does)
-    if (s.ai && s.status === 'in' && foesOf(f, s.id).length && wouldStrike(s.stats, s.who !== 'player')) ev.push(...act(f, { ship: s.id, kind: 'yield' }, {}).events)
+    if (s.ai && s.status === 'in' && !isNamedShipId(s.id) && foesOf(f, s.id).length && wouldStrike(s.stats, s.who !== 'player')) ev.push(...act(f, { ship: s.id, kind: 'yield' }, {}).events)
   }
   return ev
 }

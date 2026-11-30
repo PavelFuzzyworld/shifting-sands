@@ -88,7 +88,7 @@ describe('the wiring in main.ts (free sailing only: nothing is saved in Utopia o
     expect(src).toMatch(/saveRun\(world\.seed,[^\n]*playerHull, ride, sandTime\(\)\)/) // (Q597: then the ride; Q681: then the sand time)
   })
   it('Reset everything clears the pirates and the saved fight', () => {
-    expect(src).toMatch(/clearPirates\(seed\), clearFight\(seed\), clearLossPending\(seed\), clearScatter\(seed\), clearPurse\(seed\), clearSkills\(seed\), clearStorms\(seed\), clearFinds\(seed\), clearStory\(seed\), clearAlmanac\(seed\), clearCargo\(seed\), clearCharacters\(seed\), clearRaces\(seed\), clearPhotoRequests\(seed\), clearTrophies\(seed\), clearRepairPile\(seed\)\]\.every\(Boolean\)/) // (Q439 / Q440 storms and finds too)
+    expect(src).toMatch(/clearPirates\(seed\), clearFight\(seed\), clearLossPending\(seed\), clearScatter\(seed\), clearPurse\(seed\), clearSkills\(seed\), clearStorms\(seed\), clearFinds\(seed\), clearStory\(seed\), clearAlmanac\(seed\), clearCargo\(seed\), clearCharacters\(seed\), clearRaces\(seed\), clearPhotoRequests\(seed\), clearTrophies\(seed\), clearRepairPile\(seed\), clearNamed\(seed\)\]\.every\(Boolean\)/) // (Q439 / Q440 storms and finds too)
   })
   it('a scene with a fight of its own keeps the Again screen (the world resolution is for free sailing only)', () => {
     expect(src).toMatch(/if \(SCENE\) \{ loadScene\(SCENE\); return \}/)
@@ -117,7 +117,7 @@ describe('the wiring of the scatter and the scene in main.ts (Q395)', () => {
     expect([...src.matchAll(/\bsaveScatter\(/g)].length).toBe(1)
     expect(src).toMatch(/const saveRescueNow = \(\): void => \{ if \(persistent && world\) \{ saveRescue\([^\n]*saveScatter\(/)
     expect(src).toMatch(/scatter = persistent && world \? loadScatter\(/)
-    expect(src).toMatch(/clearScatter\(seed\), clearPurse\(seed\), clearSkills\(seed\), clearStorms\(seed\), clearFinds\(seed\), clearStory\(seed\), clearAlmanac\(seed\), clearCargo\(seed\), clearCharacters\(seed\), clearRaces\(seed\), clearPhotoRequests\(seed\), clearTrophies\(seed\), clearRepairPile\(seed\)\]\.every\(Boolean\)/) // (Q439 / Q440 storms and finds too)
+    expect(src).toMatch(/clearScatter\(seed\), clearPurse\(seed\), clearSkills\(seed\), clearStorms\(seed\), clearFinds\(seed\), clearStory\(seed\), clearAlmanac\(seed\), clearCargo\(seed\), clearCharacters\(seed\), clearRaces\(seed\), clearPhotoRequests\(seed\), clearTrophies\(seed\), clearRepairPile\(seed\), clearNamed\(seed\)\]\.every\(Boolean\)/) // (Q439 / Q440 storms and finds too)
   })
   it('a loss decides who is scattered when it starts and applies it at the wake (under the black); the Standoff takes the crew aboard', () => {
     const resolve = src.slice(src.indexOf('function startLoss'), src.indexOf('function applyLoss')), wake = src.slice(src.indexOf('function wakeUp'), src.indexOf('function stepOutScene'))
@@ -202,11 +202,11 @@ describe('the Supplies in a loss and a yield (Q662, main.ts wiring)', () => {
 describe('Q750: the line ship fires on the sailboat (main.ts wiring)', () => {
   const src = readFileSync('src/main.ts', 'utf8')
   it('the trigger opens a real fight for a hull with no guns; the line hunts only a vessel with a hull; the unarmed fight ends in the settlement with no panel', () => {
-    expect(src).toMatch(/canMeet\(\) && !canFight\(\) && hasHull\(playerVessel\) && !piratesCalm\(\)\) \{ const t = fightTrigger\(pirates, sim\)\.find\(\(q\) => isLineBand\(q\.id\)\); if \(t\) \{[^\n]*makeFight\(t, battleSeedOf\(SEED, t\)\); beginFight\(\)/)
+    expect(src).toMatch(/canMeet\(\) && !canFight\(\) && hasHull\(playerVessel\) && !piratesCalm\(\)\) \{ const t = fightTrigger\(pirates, sim\)\.find\(\(q\) => isLineBand\(q\.id\) \|\| isNamedBand\(q\.id\)\); if \(t\) \{[^\n]*makeFight\(t, battleSeedOf\(SEED, t\)\); beginFight\(\)/)
     expect(src).toMatch(/huntLine: otherPiratesMayHunt\(canMeet\(\) && hasHull\(playerVessel\)/)
     const over = src.slice(src.indexOf('function fightOver'), src.indexOf('function doAimAction'))
     expect(over).toMatch(/unarmed = !vesselCls\(\)\.guns/); expect(over).toMatch(/o\.how === 'escaped' && \(!SCENE \|\| unarmed\)/); expect(over).toMatch(/if \(unarmed\) \{ if \(shipOf\(F\.f, 'you:0'\)\?\.status === 'sunk' && battleView && !battleView\.sunkDone\('you:0'\)\) return; saveFightNow\(\); resolveBattle\(\); return \}/)
-    expect(src.slice(src.indexOf('function resumeFight'), src.indexOf('function savePiratesNow'))).toMatch(/!hasHull\(playerVessel\)[^\n]*\n[\s\S]*lineFires/)
+    expect(src.slice(src.indexOf('function resumeFight'), src.indexOf('function savePiratesNow'))).toMatch(/!hasHull\(playerVessel\)[^\n]*\n[\s\S]*meetsFireText/)
   })
   it('a loss to a ship of the line takes a full repair price: counted at the sinking, taken at the wake, never more than the purse', () => {
     expect(src).toMatch(/const lineLossCoins = \(\): number => Math\.min\(purse\.coins, fullRepairCost\(0, hullMax\(playerVessel\), repairPointNow\(\)\)\)/)

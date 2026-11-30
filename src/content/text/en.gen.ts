@@ -290,6 +290,7 @@ export default {
       "aimHint": "Take action",
       "escaped": "You got away",
       "lineFires": "A pirate of the line opens fire: sail away!",
+      "namedFires": "{who} opens fire: sail away!",
       "close": "Close",
       "chanceNone": "{part} --",
       "onFire": "{who}: on fire!",
@@ -1508,6 +1509,7 @@ export default {
     "repair": "Hull repairs",
     "goods": "Supplies bought: {village}",
     "ship": "A ship bought: {village}",
+    "wanted": "Bounty on a named pirate ship",
     "trade": "Supplies sold: {village}",
     "ledgerNote": "{kept} {coin}",
     "ledgerShared": "{gross} {coin} (-{cut} for crew)"
@@ -1788,6 +1790,28 @@ export default {
       "rock": "Rock village",
       "treehouse": "Treehouse",
       "trophy": "Trophy"
+    }
+  },
+  "pirates": {
+    "names": [
+      "Romulus",
+      "Little Horn",
+      "Ursula"
+    ],
+    "quest": {
+      "sink": "Sink {name}",
+      "note": "Its waters lie near {village}"
+    },
+    "bounty": {
+      "row": "Collect the pirate bounty",
+      "desc": "The Mayors pay {pay} {coin} for every named pirate ship you have sunk and not been paid for yet: {n} of them now.",
+      "descOne": "The Mayors pay {pay} {coin} for every named pirate ship you have sunk. {name} has not been paid for yet.",
+      "note": "Pays {total} {coin}"
+    },
+    "log": {
+      "seen": "Seen: {name}, near {village}",
+      "down": "Sunk: {name}",
+      "allDown": "All three named pirate ships are sunk"
     }
   },
   "quests": {

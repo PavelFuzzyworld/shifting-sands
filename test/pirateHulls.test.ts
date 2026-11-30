@@ -63,6 +63,6 @@ describe('pirate hulls (Q376)', () => {
   })
   it('the pirate hull kinds appear in no source module outside the hull table, the battle code, the battle scenes and their tests', () => {
     const files = ['src/sim/traffic.ts', 'src/sim/skiffs.ts', 'src/sim/testScenes.ts', 'src/sim/world.ts', 'src/sim/autodock.ts']
-    for (const f of files) expect(readFileSync(f, 'utf8').match(/pirate(Medium|Small|Large)/g)?.length ?? 0, f).toBe(f === 'src/sim/traffic.ts' ? 3 : f === 'src/sim/testScenes.ts' ? 16 : 0) // (traffic.ts: the append-only HULL_KINDS list; testScenes.ts: the seven battle scenes name their pirate (Q497: battle-small and battle-large) and the four sail-* tier scenes their pirate; pirates.ts is the pirates' own module)
+    for (const f of files) expect(readFileSync(f, 'utf8').match(/pirate(Medium|Small|Large)/g)?.length ?? 0, f).toBe(f === 'src/sim/traffic.ts' ? 3 : f === 'src/sim/testScenes.ts' ? 17 : 0) // (traffic.ts: the append-only HULL_KINDS list; testScenes.ts: the eight battle scenes name their pirate (Q497: battle-small and battle-large; Q771: battle-named) and the four sail-* tier scenes their pirate; pirates.ts is the pirates' own module)
   })
 })

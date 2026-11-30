@@ -162,6 +162,7 @@ export const PAD_DEBUG_CONTROLS: readonly PadControl[] = [
   { slot: 'share', label: 'Send a picture to Claude', works: true }, // (Q614: was the debug info text)
   { slot: 'options', label: 'Pirates leave you alone on / off', works: true },
   { slot: 'l2', label: 'Attack mode on / off (press; L2 also brakes)', works: true }, // (Q790, Pavel 2026-11-29: invincible, every shot hits)
+  { slot: 'r1', label: 'Pirate base destroyed on / off (press)', works: true }, // (Q794 groundwork)
 ]
 
 /** The pause menu's footer on the keyboard (a pad shows glyphs instead, src/ui/pauseMenu.ts). */
@@ -227,6 +228,7 @@ export const KEY_DEBUG_CONTROLS: readonly KeyControl[] = [
   { glyphs: [], label: 'I: storm tier for G: Squall / Dust storm / Haboob / Fury (cycles)', works: true }, // (Q558 S5)
   { glyphs: [], label: 'M: maps fully revealed / as discovered (also on the map)', works: true }, // Q565
   { glyphs: [], label: 'K: attack mode on / off (invincible, every shot hits)', works: true }, // Q790
+  { glyphs: [], label: 'J: pirate base destroyed on / off', works: true }, // Q794 groundwork
 ]
 
 /** Where a touch callout points (src/input/touchCallouts.ts places it next to that widget). */
@@ -273,6 +275,7 @@ export const TOUCH_CONTROLS: readonly TouchControl[] = [
   { action: 'debugStorm', gesture: 'debug toggle (planned: stage 3)', label: 'Storm: coming / on top of you (dev)', short: ts('debugStorm'), works: false },
   { action: 'cycleStormTier', gesture: 'debug toggle (planned: stage 3)', label: 'Storm tier for the storm key: Squall / Dust storm / Haboob / Fury (dev)', short: ts('cycleStormTier'), works: false },
   { action: 'togglePirates', gesture: 'debug toggle (planned: stage 3)', label: 'Pirates leave you alone on / off (dev)', short: ts('togglePirates'), works: false },
+  { action: 'toggleBase', gesture: 'debug toggle (planned: stage 3)', label: 'Pirate base destroyed on / off (dev)', short: ts('toggleBase'), works: false },
   { action: 'toggleAttack', gesture: 'debug toggle (planned: stage 3)', label: 'Attack mode on / off: your ship cannot be hurt, every shot hits (dev)', short: ts('toggleAttack'), works: false },
   { action: 'menu', gesture: 'tap', label: 'Pause menu: tap a tab = open it; tap a row = select + activate', short: ts('menu'), works: true },
   { action: 'tilt', gesture: 'pause menu row Tilt steering (off by default)', label: 'Steer by tilting the phone like a wheel; the neutral pose is where you hold it when you switch it on and each time you resume', short: ts('tilt'), works: true },

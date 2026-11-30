@@ -5,6 +5,6 @@ import EN from './text/en.gen.ts'
 export type SightTextId = 'villageHead' | 'pirateHead' | 'pirateName' | 'trainHead' | 'courseHead' | 'stormHead' | 'stormName'
 export const SIGHT_TEXT: Record<SightTextId, string> = EN.sighting
 export interface SightTitle { head: string; name: string }
-/** The two lines of a first sighting's title. `name` = the village's or the train's name (a pirate ship has none). */
-export const sightTitle = (kind: 'village' | 'pirate' | 'train' | 'course' | 'storm', name = ''): SightTitle =>
-  kind === 'storm' ? { head: SIGHT_TEXT.stormHead, name: SIGHT_TEXT.stormName } : kind === 'pirate' ? { head: SIGHT_TEXT.pirateHead, name: SIGHT_TEXT.pirateName } : { head: SIGHT_TEXT[kind === 'train' ? 'trainHead' : kind === 'course' ? 'courseHead' : 'villageHead'], name }
+/** The two lines of a first sighting's title. `name` = the village's or the train's name, or a named pirate ship's (an ordinary pirate ship has none). */
+export const sightTitle = (kind: 'village' | 'pirate' | 'train' | 'course' | 'storm' | 'named', name = ''): SightTitle =>
+  kind === 'named' ? { head: SIGHT_TEXT.pirateHead, name } : kind === 'storm' ? { head: SIGHT_TEXT.stormHead, name: SIGHT_TEXT.stormName } : kind === 'pirate' ? { head: SIGHT_TEXT.pirateHead, name: SIGHT_TEXT.pirateName } : { head: SIGHT_TEXT[kind === 'train' ? 'trainHead' : kind === 'course' ? 'courseHead' : 'villageHead'], name }

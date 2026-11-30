@@ -13,9 +13,13 @@ describe('Q791: the dev modes label', () => {
     expect(activeDevModes({ utopia: true, frozen: true, mapReveal: true, attack: true, piratePeace: true })).toEqual(['pirates ignore you', 'attack (invincible, every shot hits)', 'maps revealed', 'time frozen', 'utopia'])
     expect(devModesLabel({ attack: true, mapReveal: true })).toBe('DEV: attack (invincible, every shot hits) · maps revealed')
   })
+  it('Q794: the pirate base flag shows, between time frozen and utopia', () => {
+    expect(devModesLabel({ baseDestroyed: true })).toBe('DEV: pirate base destroyed')
+    expect(activeDevModes({ utopia: true, baseDestroyed: true, frozen: true })).toEqual(['time frozen', 'pirate base destroyed', 'utopia'])
+  })
   it('main.ts draws it only in a local run, from the real toggles', () => {
     const src = readFileSync('src/main.ts', 'utf8')
-    expect(src).toMatch(/devModesLabel\(\{ piratePeace, attack: debugAttack, mapReveal, frozen: freeze\.frozen, utopia: UTOPIA \}\)/)
+    expect(src).toMatch(/devModesLabel\(\{ piratePeace, attack: debugAttack, mapReveal, frozen: freeze\.frozen, baseDestroyed: baseDown\(storyFlags\), utopia: UTOPIA \}\)/)
     expect(src).toMatch(/if \(DEBUG_OK && !claudeShotWanted\(\)\) drawDevModes\(\)/)
   })
 })

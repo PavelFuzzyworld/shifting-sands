@@ -38,7 +38,7 @@ export interface QuestWorld {
   waypoint: Waypoint | null
 }
 
-export type QuestKind = 'timberBring' | 'timberCut' | 'rescueBring' | 'rescueFind' | 'crewPick' | 'harold' | 'race' | 'photoReq' | 'builder' | 'operator'
+export type QuestKind = 'timberBring' | 'timberCut' | 'rescueBring' | 'rescueFind' | 'crewPick' | 'harold' | 'race' | 'photoReq' | 'builder' | 'operator' | 'wanted'
 export interface QuestRow extends MenuRow {
   /** Where choosing the row puts the waypoint (undefined: disabled). */
   target?: Waypoint
@@ -132,7 +132,7 @@ export function questRows(q: QuestWorld, max = QUEST_ROWS_MAX): { rows: QuestRow
   const timber = all.filter((r) => r.kind === 'timberBring' || r.kind === 'timberCut')
   const rescue = all.filter((r) => r.kind === 'rescueBring' || r.kind === 'rescueFind')
     .sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'rescueBring' ? -1 : 1) || (a.target ? 0 : 1) - (b.target ? 0 : 1) || (a.target && b.target ? dist(a.target, q.ship) - dist(b.target, q.ship) : 0))
-  const crew = all.filter((r) => r.kind === 'crewPick'), harold = all.filter((r) => r.kind === 'harold' || r.kind === 'race' || r.kind === 'photoReq' || r.kind === 'builder' || r.kind === 'operator') // (Q239: a Mayor's race request is a character-style job too: after the crew pick-ups; Q342: so is a Mayor's photo request)
+  const crew = all.filter((r) => r.kind === 'crewPick'), harold = all.filter((r) => r.kind === 'harold' || r.kind === 'race' || r.kind === 'photoReq' || r.kind === 'builder' || r.kind === 'operator' || r.kind === 'wanted') // (Q239: a Mayor's race request is a character-style job too: after the crew pick-ups; Q342: so is a Mayor's photo request)
   const listed = [...timber, ...crew, ...harold, ...rescue].slice(0, Math.max(1, max))
   for (const r of listed) if (r.target && q.waypoint && (q.waypoint.quest ? q.waypoint.quest === questKey(r) : dist(r.target, q.waypoint) <= WAYPOINT_REMOVE_R)) r.note = r.note ? `${r.note}, ${questText('waypointOn')}` : questText('waypointOn')
   const rows: QuestRow[] = listed.length ? [...listed] : [{ id: 'none', kind: 'none', label: questText('none'), note: questText('noneNote'), enabled: false }]

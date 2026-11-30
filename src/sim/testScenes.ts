@@ -21,7 +21,9 @@ import { ghostPlan } from './ghost.ts'
 import type { HullKind } from './hulls.ts'
 import type { Vessel } from './vessel.ts'
 import { spawnAt, type SpawnSpec, type Traffic } from './traffic.ts'
-import { canSee, lineOfSight, pirateAt, sightRange, withLine, type PirateHull, type PirateState, type Pirates } from './pirates.ts'
+import { canSee, lineOfSight, namedShip, pirateAt, sightRange, withLine, type PirateHull, type PirateState, type Pirates } from './pirates.ts'
+import { crewOfBand, namedHaunts } from './namedPirates.ts'
+import { isOpenSteer } from './openSteer.ts'
 import { cutOffRegion, inRegion, lineShips } from './pirateLine.ts'
 import { heightAt } from './terrain.ts'
 import { lostOf, strandedSites, type RescueState } from './stranded.ts'
@@ -42,7 +44,7 @@ import type { PhotoKind } from './photoRequests.ts'
 import { marinaNear } from './marinas.ts'
 
 /** `home-dock`: at the home village's dock (on the lane beside the quay), facing along the wall. `biome`: inside the scene's `biome`, facing the world centre. `rim`: near the edge, heading at it. `lane`: parked on a trade route's leg (the scene's `traffic.player`), facing along it. `ghost`: the scene's `ghost.ahead` m ahead of the ghost along its drift, facing it. `stranded`: 35 m from the world's first stranded camp, facing it (Q274 slice 3). `outcrop`: 55 m off the first rock village (Q286), at the foot of its staircase, facing it. `homecoming`: 20 m off village 1's dock, facing it, stopped (Q280). `island`: 70 m off the first island of the scene's `island` kind, facing it (a rock island: through the middle of its first gap). `dock` (Q302): the scene's `dock` village and slot: 'approach' = `DOCK_APPROACH` m out along the dock's lane facing it, stopped; 'docked' = on the moor pose with the village menu up. */
-export type SceneStart = 'origin' | 'uphill' | 'home-dock' | 'biome' | 'rim' | 'island' | 'lane' | 'ghost' | 'stranded' | 'rift' | 'outcrop' | 'marina' | 'forest' | 'forest-near' | 'lighthouse' | 'lighthouse-far' | 'repair' | 'nightwatch' | 'homecoming' | 'animals' | 'trains' | 'dock' | 'pirates' | 'line' | 'race' | 'trophy'
+export type SceneStart = 'origin' | 'uphill' | 'home-dock' | 'biome' | 'rim' | 'island' | 'lane' | 'ghost' | 'stranded' | 'rift' | 'outcrop' | 'marina' | 'forest' | 'forest-near' | 'lighthouse' | 'lighthouse-far' | 'repair' | 'nightwatch' | 'homecoming' | 'animals' | 'trains' | 'dock' | 'pirates' | 'line' | 'named' | 'race' | 'trophy'
 
 export interface Scene {
   name: string
@@ -122,6 +124,8 @@ export interface Scene {
   storm?: { at: 'coming' | 'inside' | 'region' | 'wall'; tier?: StormTier }
   /** Q518: the pirate LINE's ships (src/sim/pirateLine.ts) patrol in this scene (a `line` start: `ahead` m from the middle of ship `ship`'s beat on the outside of the line, facing it). Needs `world` (the seed's world). */
   line?: { ship: number; ahead: number }
+  /** Q771: named pirate ship `k` (src/sim/namedPirates.ts: Romulus, Little Horn, Ursula; seed 1 only) is in this scene on its haunt inside the south-west region, in `state` (default patrol); the player (a `named` start) stands `ahead` m from it along its beat, facing it, in sight. Needs `world`. */
+  named?: { k: number; ahead: number; state?: PirateState }
   /** Q440: the finds this scene shows (the builders are in src/sim/finds.ts): 'after' = three uncovered ahead (chest ~40 m, crate ~70 m, wreck ~110 m), 'chest' / 'wreck' = the ship is stopped near one half-buried find. */
   finds?: 'after' | 'chest' | 'wreck'
   /** For `island` starts: which kind of island. */
@@ -441,6 +445,10 @@ export const SCENES: readonly Scene[] = [
     seed: 1, world: true, props: true, noTraffic: true, wind: BEAM, start: 'pirates', gear: 0, speed: 0, time: { at: 'noon' }, vessel: 'shipLarge', pirates: { route: 0, ahead: 50, hull: 'pirateLarge', state: 'stalk', sight: 'clear' }, battle: { kind: 'pirateLarge', seed: 11, start: 'sail-down' }, script: () => none, seconds: 20 },
   { name: 'pirate-line', description: 'Q518, the pirate line: the sailboat (no guns) 160 m from a large pirate ship of the line that shuts the south-west; a perpetual dust storm lies behind it. Sail toward it and it opens fire (a few hits sink the sailboat); turn back and you out-sail it (15 against 11 m/s).',
     seed: 1, world: true, props: true, noTraffic: true, wind: BEAM, start: 'line', gear: 0, speed: 0, time: { at: 'noon' }, vessel: 'sailboat', line: { ship: 3, ahead: 160 }, storm: { at: 'region' }, script: () => none, seconds: 60 },
+  { name: 'named-pirate', description: "Q771: Romulus, a named pirate ship, patrols its haunt inside the south-west region (the storm has lifted: none here). Noon, your large ship 150 m from it along its beat, facing it, in clear sight. The first sight of it: the title 'You've just seen / Romulus', a Log line and a Quests row 'Sink Romulus' (the scene's Log and Quests are held in memory; `__spike.sightNamed(0)` replays the title). Open the spyglass: its name and the crew's tilt (a gunner: Fighter 5).",
+    seed: 1, world: true, props: true, noTraffic: true, wind: BEAM, start: 'named', gear: 0, speed: 0, time: { at: 'noon' }, vessel: 'shipLarge', named: { k: 0, ahead: 150, state: 'patrol' }, script: () => none, seconds: 60 },
+  { name: 'battle-named', description: "Q771: the real-time fight against a NAMED pirate ship (Ursula, the repair crew: Engineer 5), a large pirate ship stalking your large ship 30 m to starboard. The panel's enemy block is headed with her name; Hail says she will not give up (a named ship never surrenders: no Take their cargo, no Let them go); the fight ends only when one of you is sunk or you sail away.",
+    seed: 1, world: true, props: true, noTraffic: true, wind: BEAM, start: 'named', gear: 0, speed: 0, time: { at: 'noon' }, vessel: 'shipLarge', named: { k: 2, ahead: 50, state: 'stalk' }, battle: { kind: 'pirateLarge', seed: 11 }, script: () => none, seconds: 20 },
   { name: 'sail-sailboat', description: 'Q497, tier 1: free sailing in the real world (villages, props, traffic) on the SAILBOAT (15 m/s, no guns). A pirate ship 220 m ahead on the trade lane patrols past: pirates never hunt an unarmed boat. Nothing is saved.',
     seed: 1, world: true, props: true, wind: BEAM, start: 'pirates', gear: 0, speed: 0, time: { at: 'noon' }, vessel: 'sailboat', pirates: { route: 0, ahead: 220, hull: 'pirateSmall', state: 'patrol', sight: 'clear' }, script: () => none, seconds: 60 },
   { name: 'sail-small', description: 'Q497, tier 2: free sailing in the real world (villages, props, traffic) on the SMALL ship (17 m/s). A pirate ship 220 m ahead on the trade lane is already stalking you: turn and run to feel that you out-sail it, or let it close and the fight starts. Nothing is saved.',
@@ -476,7 +484,7 @@ export const SCENES: readonly Scene[] = [
 export function sceneFight(scene: Scene, vessel: Vessel | undefined = scene.vessel, band = 0): Fight | undefined {
   const b = scene.battle
   if (!b || (vessel !== undefined && vessel !== 'shipSmall' && vessel !== 'ship' && vessel !== 'shipLarge')) return undefined
-  const f = newDuel(b.seed, b.kind, vessel ?? 'ship', undefined, 1, band, undefined, pirateSkills(b.seed, band, b.kind as PirateKind)), me = f.ships[0]!.stats, en = f.ships[1]!.stats // (Q608: the player's fight crew is the captain alone, as in play: the other working spots are unassigned)
+  const f = newDuel(b.seed, b.kind, vessel ?? 'ship', undefined, 1, band, undefined, crewOfBand(band, () => pirateSkills(b.seed, band, b.kind as PirateKind))), me = f.ships[0]!.stats, en = f.ships[1]!.stats // (Q608: the player's fight crew is the captain alone, as in play: the other working spots are unassigned)
   if (b.start === 'near-win') en.hull = 3
   else if (b.start === 'sail-down') en.sailHp[0] = 0
   else if (b.start === 'near-loss') me.hull = 3
@@ -520,9 +528,21 @@ export function lineSpot(scene: Scene): { x: number; z: number; heading: number 
   }
   return { x: 0, z: 0, heading: 0 }
 }
+/** Q771: where a `named` scene puts the player: `ahead` m (then 80 %, 60 %, 45 % and 30 % of it) from the haunt's centre, first along the beat's own line (either side), then at every 22.5 degrees round it, the first spot that is open water in clear sight of the ship's centre; facing it. Seed 1 and its haunt k only (else the origin). The haunts lie in narrow channels of rock: the first tries are usually walls. */
+export function namedSpot(scene: Scene): { x: number; z: number; heading: number } {
+  const N = scene.named!, h = namedHaunts(scene.seed).find((x) => x.k === N.k)
+  if (!h) return { x: 0, z: 0, heading: 0 }
+  const [dx, dz] = directionAt(h.leg, h.leg.length / 2), ground = (x: number, z: number): number => heightAt(scene.seed, x, z), a0 = Math.atan2(dz, dx)
+  for (const f of [1, 0.8, 0.6, 0.45, 0.3]) for (const turn of [0, Math.PI, ...Array.from({ length: 15 }, (_, i) => (i + 1) * Math.PI / 8)]) {
+    const a = a0 + turn, x = h.x + Math.cos(a) * N.ahead * f, z = h.z + Math.sin(a) * N.ahead * f
+    if (isOpenSteer(scene.seed, x, z, -1, -1, 0) && canSee(ground, { x, z }, h, 0)) return { x, z, heading: Math.atan2(x - h.x, z - h.z) }
+  }
+  return { x: h.x + dx * N.ahead, z: h.z + dz * N.ahead, heading: Math.atan2(dx, dz) }
+}
 /** The pirates of a `line` scene: the line's ships and nothing else; of a `pirates` scene: the one pirate, ahead of the player on the leg, facing the player. */
 export function scenePirates(scene: Scene, routes: readonly Route[]): Pirates {
   if (scene.line) return withLine({ ships: [], warned: [], tick: 0 }, scene.seed)
+  if (scene.named) { const h = namedHaunts(scene.seed).find((x) => x.k === scene.named!.k); if (!h) return { ships: [], warned: [], tick: 0 }; const p = namedShip(h.k, h.leg); p.state = scene.named.state ?? 'patrol'; if (p.state === 'stalk') p.timer = TUNING.pirates.stalkMax; return { ships: [p], warned: [], tick: 0 } }
   const p = scene.pirates!, s = pirateSpot(scene)
   return { ships: [pirateAt(0, routes, s.route, s.along + s.ahead, p.hull, p.state, -1)], warned: [], tick: 0 }
 }
@@ -758,6 +778,7 @@ export function sceneStart(scene: Scene): ShipState {
     : scene.start === 'dock' ? (() => { const p = dockSpot(scene); return newShip(p.x, p.z, p.heading) })()
     : scene.start === 'pirates' ? (() => { const p = pirateSpot(scene); return newShip(p.x, p.z, p.heading) })()
     : scene.start === 'line' ? (() => { const p = lineSpot(scene); return newShip(p.x, p.z, p.heading) })()
+    : scene.start === 'named' ? (() => { const p = namedSpot(scene); return newShip(p.x, p.z, p.heading) })()
     : scene.start === 'animals' ? (() => { const p = animalsSpot(scene); return newShip(p.x, p.z, p.heading) })()
     : scene.start === 'trains' ? (() => { const p = trainsSpot(scene); return newShip(p.x, p.z, p.heading) })()
     : scene.start === 'rift' ? (() => { const p = riftSpot(getWorld(scene.seed)); return newShip(p.x, p.z, p.heading) })()

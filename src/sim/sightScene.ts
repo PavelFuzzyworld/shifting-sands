@@ -6,11 +6,11 @@ import { newShowOff, type OrbitSpec, type ShowOff, type ShowPose } from './arriv
 import { TUNING } from './tuning.ts'
 
 /** Q768: 'storm' = the perpetual south-west storm lifting once both lighthouses are lit (its place is a point on the pirate line; `id` unused). */
-export type SightKind = 'pirate' | 'train' | 'storm'
+export type SightKind = 'pirate' | 'train' | 'storm' | 'named'
 
 export interface SightScene {
   kind: SightKind
-  /** The pirate's id or the train's index: what the scene follows (main.ts looks its position up each frame). */
+  /** The pirate's id (a named ship's band id too, Q771: the title is its name) or the train's index: what the scene follows (main.ts looks its position up each frame). */
   id: number
   show: ShowOff
 }

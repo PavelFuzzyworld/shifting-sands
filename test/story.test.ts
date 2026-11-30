@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { newTalk, stepTalk } from '../src/sim/conversation.ts'
 import { introTalk } from '../src/sim/talks.ts'
 import { allLitBySavedStages } from '../src/sim/lighthouseRepair.ts'
-import { decodeStory, encodeStory, firstSeen, introLost, introPendingFor, storyKey, tradeStarts } from '../src/sim/story.ts'
+import { baseDown, decodeStory, encodeStory, firstSeen, introLost, introPendingFor, storyKey, tradeStarts } from '../src/sim/story.ts'
 
 describe('the story flag', () => {
   it('has a versioned key per seed', () => { expect(storyKey(7)).toBe('shifting-sands:story:v1:seed7') })
@@ -102,6 +102,26 @@ describe('Trade starts up (Q662 slice 3)', () => {
     expect(back).toEqual(f); expect(tradeStarts(back, [true, false, true]).fresh).toEqual([])
     expect(decodeStory('{"v":1,"intro":true,"trade":[1,-2,"a",3.5,4]}')).toEqual({ intro: true, trade: [1, 4] })
     expect(encodeStory({ intro: true })).toBe('{"v":1,"intro":true}') // (older saves: no record = the first check seeds it)
+  })
+})
+
+describe('baseDestroyed (Q794 groundwork)', () => {
+  it('is saved only when true and read back; an older save, or a value that is not true, decodes false', () => {
+    const f = { intro: true, stormLifted: true as const, baseDestroyed: true as const }
+    expect(decodeStory(encodeStory(f))).toEqual(f)
+    expect(encodeStory({ intro: true, baseDestroyed: false })).toBe('{"v":1,"intro":true}')
+    expect(decodeStory('{"v":1,"intro":true}')!.baseDestroyed).toBeUndefined()
+    expect(decodeStory('{"v":1,"intro":true,"baseDestroyed":"yes"}')!.baseDestroyed).toBeUndefined()
+    expect(baseDown(decodeStory('{"v":1,"intro":true,"stormLifted":true}')!)).toBe(false)
+    expect(baseDown(decodeStory(encodeStory(f))!)).toBe(true)
+    expect(baseDown({ intro: true, baseDestroyed: false })).toBe(false)
+  })
+  it('main.ts: the toggle is dev-only, free sailing only, saves the story and calls applyStoryStage; __spike has both hooks', () => {
+    const src = readFileSync('src/main.ts', 'utf8')
+    expect(src).toMatch(/if \(act\.toggleBase\) devToggleBase\(\)/)
+    expect(src).toMatch(/function setBaseDestroyed\(on: boolean\): void \{\n  if \(!DEBUG_OK\) return\n  if \(SCENE \|\| UTOPIA \|\| !world\)[\s\S]{0,400}saveStoryNow\(\)[\s\S]{0,200}applyStoryStage\(\)/)
+    expect(src).toContain('setBaseDestroyed: (on: boolean) => setBaseDestroyed(on)')
+    expect(src).toContain('story: () => ({ ...storyFlags, want: sightWant })') // (existing hook: shows baseDestroyed too)
   })
 })
 

@@ -8,6 +8,8 @@ export interface DevModes {
   mapReveal?: boolean
   /** L1 + Cross / B: time frozen. */
   frozen?: boolean
+  /** L1 + R1 / J: the story flag `baseDestroyed` (Q794 groundwork). */
+  baseDestroyed?: boolean
   /** ?utopia: the perfect world. */
   utopia?: boolean
 }
@@ -18,6 +20,7 @@ export function activeDevModes(m: DevModes): string[] {
   if (m.attack) out.push('attack (invincible, every shot hits)')
   if (m.mapReveal) out.push('maps revealed')
   if (m.frozen) out.push('time frozen')
+  if (m.baseDestroyed) out.push('pirate base destroyed')
   if (m.utopia) out.push('utopia')
   return out
 }

@@ -11,7 +11,7 @@ describe('main.ts wiring (Q342)', () => {
     expect(src).toMatch(/const savePhotoReqNow = \(\): void => \{ if \(persistent && world && !UTOPIA && !SCENE\) savePhotoRequests\(world\.seed, photoBook\) \}/)
   })
   it('reset everything clears them (the trophies, Q802, and the lighthouse lumber pile after them, Q769: the 31st key)', () => {
-    expect(src).toMatch(/clearRaces\(seed\), clearPhotoRequests\(seed\), clearTrophies\(seed\), clearRepairPile\(seed\)\]\.every\(Boolean\) \/\/ all thirty-one run/)
+    expect(src).toMatch(/clearRaces\(seed\), clearPhotoRequests\(seed\), clearTrophies\(seed\), clearRepairPile\(seed\), clearNamed\(seed\)\]\.every\(Boolean\) \/\/ all thirty-two run/)
   })
   it('a shot is credited at the shutter by its kind; a night request needs the night factor of the day clock at the tuned minimum', () => {
     expect(src).toMatch(/const kind = kindOfSubject\(key\)/)
@@ -28,10 +28,10 @@ describe('main.ts wiring (Q342)', () => {
     expect(src).toContain("else if (e.row === 'photoAsk') photoAskRow()"); expect(src).toContain("else if (e.row === 'photoShow') photoShowRow()")
     expect(src).toContain('activateQuest(`pq:take:${g}:`')
     expect(src).toContain("earnCoins('photo', r.pay, dock.vi)")
-    expect(src).toMatch(/raceBook\.requests\.length \|\| photoBook\.requests\.length \? \{ extra: \[\.\.\.photoRows0, \.\.\.raceQuestRowsNow\(\), \.\.\.photoQuestRowsNow\(\)\] \}/)
+    expect(src).toMatch(/raceBook\.requests\.length \|\| photoBook\.requests\.length \|\| namedBook\.seen\.length \? \{ extra: \[\.\.\.photoRows0, \.\.\.raceQuestRowsNow\(\), \.\.\.photoQuestRowsNow\(\), \.\.\.namedQuestRows\(/)
   })
   it('villageInfoNow merges the photo info even without a race (dropping it fails here)', () => {
-    expect(src).toMatch(/return i && \(r \|\| p \|\| t\) \? \{ \.\.\.i, \.\.\.\(r \? \{ race: r \} : \{\}\), \.\.\.\(p \? \{ photo: p \} : \{\}\), \.\.\.\(t \? \{ trophy: t \} : \{\}\) \} : i/)
+    expect(src).toMatch(/return i && \(r \|\| p \|\| t \|\| b\) \? \{ \.\.\.i, \.\.\.\(r \? \{ race: r \} : \{\}\), \.\.\.\(p \? \{ photo: p \} : \{\}\), \.\.\.\(t \? \{ trophy: t \} : \{\}\), \.\.\.\(b \? \{ bounty: b \} : \{\}\) \} : i/)
   })
   it('accepting activates a quest waypoint only for a HOMED kind (a roaming subject has no place to go to); the credit passes each giver\'s ladder; the ghost is a subject above TUNING.ghost.photoAlpha at Ghost.y + 3', () => {
     expect(src).toMatch(/if \(kind && HOMED\.has\(kind\)\) activateQuest\(`pq:take:\$\{g\}:`, '', true\)/)

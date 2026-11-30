@@ -4,7 +4,7 @@ import EN from './text/en.gen.ts'
 
 export type MoneyTextId =
   | 'coins' | 'earned' | 'earnedShared' | 'purseStatus' | 'purseEmpty' | 'coinsNote'
-  | 'bounty' | 'timber' | 'loot' | 'salvage' | 'find' | 'photo' | 'harold' | 'race' | 'robbed' | 'repair' | 'goods' | 'ship' | 'trade'
+  | 'bounty' | 'timber' | 'loot' | 'salvage' | 'find' | 'photo' | 'harold' | 'race' | 'robbed' | 'repair' | 'goods' | 'ship' | 'trade' | 'wanted'
   | 'ledgerNote' | 'ledgerShared'
 
 export const MONEY_TEXT: Record<MoneyTextId, string> = EN.money

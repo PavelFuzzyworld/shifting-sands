@@ -23,7 +23,8 @@ import { decodePlayerLogo, encodePlayerLogo, playerLogoKey, type Logo } from './
 import { decodeStory, encodeStory, storyKey, type StoryFlags } from './sim/story.ts'
 import { almanacKey, decodeAlmanac, encodeAlmanac, type AlmanacState } from './sim/almanac.ts'
 import { decodeVessel, encodeVessel, vesselKey, type SavedVessel, type Vessel } from './sim/vessel.ts'
-import { decodePirates, encodePirates, piratesKey, type Pirates } from './sim/pirates.ts'
+import { decodePirates, encodePirates, piratesKey, type Pirate, type Pirates } from './sim/pirates.ts'
+import { decodeNamed, encodeNamed, namedKey, type NamedBook } from './sim/namedPirates.ts'
 import { decodeStorms, encodeStorms, stormsKey, type Storms } from './sim/storms.ts'
 import { decodeFinds, emptyFinds, encodeFinds, findsKey, type FindsState } from './sim/finds.ts'
 import { decodeSaved, encodeSaved, fightKey, LOSS_PENDING, lossKey, lossPendingOf, type SavedFight } from './sim/fightSave.ts'
@@ -519,14 +520,24 @@ export function clearVessel(seed: number): boolean {
 }
 
 /** Q376 slice 2: the pirates of a world (src/sim/pirates.ts), the fight in progress (src/sim/fightSave.ts, key battle:v2): one key each per seed. */
-export function loadPirates(seed: number, routes: readonly Route[], limit: number, lineSeed?: number): Pirates | undefined {
-  try { return decodePirates(localStorage.getItem(piratesKey(seed)), routes, limit, lineSeed) } catch { return undefined }
+export function loadPirates(seed: number, routes: readonly Route[], limit: number, lineSeed?: number, withLines = true): Pirates | undefined {
+  try { return decodePirates(localStorage.getItem(piratesKey(seed)), routes, limit, lineSeed, withLines) } catch { return undefined }
 }
 export function savePirates(seed: number, st: Pirates): boolean {
   try { localStorage.setItem(piratesKey(seed), encodePirates(st)); return true } catch { return false }
 }
 export function clearPirates(seed: number): boolean {
   try { localStorage.removeItem(piratesKey(seed)); return true } catch { return false }
+}
+/** Q771: the named pirate ships (src/sim/namedPirates.ts: Romulus, Little Horn, Ursula) of a world seed: what the player has seen / sunk / been paid for, and the ships themselves; their own key (older builds never read it, `encodePirates` leaves them out). Empty when nothing is saved or storage is unavailable. */
+export function loadNamed(seed: number, limit: number): { book: NamedBook; ships: Pirate[] } {
+  try { return decodeNamed(localStorage.getItem(namedKey(seed)), seed, limit) } catch { return decodeNamed(undefined, seed, limit) }
+}
+export function saveNamed(seed: number, book: NamedBook, st: Pirates): boolean {
+  try { localStorage.setItem(namedKey(seed), encodeNamed(book, st)); return true } catch { return false }
+}
+export function clearNamed(seed: number): boolean {
+  try { localStorage.removeItem(namedKey(seed)); return true } catch { return false }
 }
 /** Q439: the dust storms of a world seed (src/sim/storms.ts). Undefined when nothing (or junk) is saved. */
 export function loadStorms(seed: number): Storms | undefined {

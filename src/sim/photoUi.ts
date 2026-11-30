@@ -29,7 +29,7 @@ export function decideShutter(shot: PhotoShot, have: readonly { key: string }[],
 }
 const capFirst = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1)
 /** Is the subject called by its own name (no 'near <village>')? A village or a houseboat village, Chubs, and Edith once Harold has named her (before that she is 'a statue': Q715). */
-export const ownNamed = (c: { key: string; name: string }): boolean => c.key.startsWith('v:') || c.key.startsWith('marina:') || c.key === 'chubs' || (c.key === 'edith' && c.name === characterText('subjEdith'))
+export const ownNamed = (c: { key: string; name: string }): boolean => c.key.startsWith('v:') || c.key.startsWith('marina:') || c.key.startsWith('named:') || c.key === 'chubs' || (c.key === 'edith' && c.name === characterText('subjEdith'))
 /** The stored name of a photo and its short form (a half-width row on a phone): of the centred thing `c` (its key and mid-sentence name) with `village` = the village nearest IT ('' for none), or, with nothing centred (`c` undefined), 'A view near <village>' with `village` = the village nearest where the crosshair meets the ground. A village is named by itself, and so are Chubs and Edith (`ownNamed`). */
 export function photoNames(c: { key: string; name: string } | undefined, village: string): { name: string; short?: string } {
   if (!c) return village ? { name: photoText('view', { village }), short: photoText('shortView', { village }) } : { name: photoText('viewNone') }
