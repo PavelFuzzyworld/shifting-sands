@@ -115,7 +115,7 @@ export function stepRepairScene(s: RepairScene, dt: number, skip: boolean): { kn
   while (s.knocked < 2 && liftEnd(s.knocked) <= s.t) { s.knocked++; knocks++ }
   return { knocks: skip ? 0 : knocks, done: s.t >= repairLength() }
 }
-/** What the caption says: the builder's work while the pieces go up, then that the tower stands (its lamp stays dark). */
+/** What the caption says: the builder's work while the pieces go up, then that the tower stands and its lamp is lit (Pavel 2026-11-29). */
 export const repairCaptionStage = (s: RepairScene): 'work' | 'done' => (s.t >= liftEnd(1) ? 'done' : 'work')
 
 /** Where piece `k` is drawn at scene time `t` (the fallen and the standing poses from src/sim/lighthouses.ts), or undefined when `l` has no such piece. */

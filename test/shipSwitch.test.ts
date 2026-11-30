@@ -1,5 +1,7 @@
 // Q505: every tier at every dock (Q783: bought, then owned); a ship too small is greyed with the reason; the large pirate band follows a T4.
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
+import { moneyText } from '../src/content/money.ts'
 import { villageText } from '../src/content/village.ts'
 import { TIER_NAMES, vesselText } from '../src/content/vessel.ts'
 import { dockTiers, fleetAfterLoss, fleetStart, fleetSwitch, owns, shipOffers, shipPrice, switchBlock, TIER_ORDER, wantsLargeBand } from '../src/sim/shipSwitch.ts'
@@ -53,6 +55,9 @@ describe('Q505 ship switching', () => {
   it('the village screen shows the deal on the status block while the Ships screen is open; no press-to-choose rows (Q584)', () => {
     const base: VillageInfo = { name: 'X', slot: 0, slots: 3, people: 10, lost: 0, home: 0, trading: true, aboardHere: 0, ships: { current: 'ship', offers: shipOffers('ship', empty), travellers: 0, used: 0, cap: 12, editing: true } }
     expect(statusLines(base)[1]).toBe(vesselText('shipsYours', { name: TIER_NAMES.ship }))
+    const withCoins: VillageInfo = { ...base, ships: { ...base.ships!, coins: 230 } } // (Q795, Pavel 2026-11-29: the coins are shown next to the prices)
+    expect(statusLines(withCoins)[0]).toBe(moneyText('purseStatus', { n: 230 })); expect(statusLines(withCoins)[2]).toBe(vesselText('shipsYours', { name: TIER_NAMES.ship }))
+    expect(readFileSync('src/main.ts', 'utf8')).toMatch(/goHome: gone\.map\(hireNameOf\) \} : o \}\), coins: purse\.coins,/)
   })
 })
 

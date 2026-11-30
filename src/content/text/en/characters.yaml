@@ -116,4 +116,4 @@ character:
   repairNeed: "*{name} needs {n} lumber ({done} there)*" # {n} = the loads the job needs in all, {done} = the loads piled at the site
   repairNoBuilder: "*Bring {name} to rebuild it*"
   captionWork: "*{name} goes ashore with the lumber*" # the cinematic's first line
-  captionDone: "*The lighthouse stands again. Its lamp stays dark for now.*" # and its last
+  captionDone: "*The lighthouse stands again, and its lamp is lit.*" # and its last

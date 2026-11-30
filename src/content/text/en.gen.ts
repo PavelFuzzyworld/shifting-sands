@@ -546,7 +546,7 @@ export default {
       "repairNeed": "{name} needs {n} lumber ({done} there)",
       "repairNoBuilder": "Bring {name} to rebuild it",
       "captionWork": "{name} goes ashore with the lumber",
-      "captionDone": "The lighthouse stands again. Its lamp stays dark for now."
+      "captionDone": "The lighthouse stands again, and its lamp is lit."
     }
   },
   "clock": {

@@ -146,7 +146,7 @@ function snapIsCurrent(a: Snap): boolean {
 }
 /** Q769: the repaired lighthouses (ids) of one seed, applied to the cached list and to every rebuild of it. */
 let repairReg: { seed: number; ids: ReadonlySet<number> } | undefined
-const applyRepairs = (seed: number, list: Lighthouse[]): void => { for (const l of list) l.repaired = l.broken && repairReg?.seed === seed && repairReg.ids.has(l.id) }
+const applyRepairs = (seed: number, list: Lighthouse[]): void => { for (const l of list) { l.repaired = l.broken && repairReg?.seed === seed && repairReg.ids.has(l.id); l.lit = l.repaired } } // (Pavel 2026-11-29: "let's just turn it on for now, there's no reason to not": a rebuilt tower is LIT (beam, fire, light pool); the other stays dark until Q768/Q770)
 let tileCache: { list: Lighthouse[]; tiles: Map<string, IslandProp[]>; tile: number } | undefined
 /** The seed's lighthouses (built once; rebuilt when the islands, the outcrops or the tuning change). */
 export function getLighthouses(seed: number): readonly Lighthouse[] {

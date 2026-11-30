@@ -349,13 +349,14 @@ describe('Q769: the repaired state of the broken lighthouse', () => {
     setLighthouseRepairs(1, [0]); expect(getLighthouses(2)[0]!.repaired).toBe(false)
     setLighthouseRepairs(2, []); expect(getLighthouses(1)[0]!.repaired).toBe(false)
   })
-  it('a repaired tower is four standing pieces: no tilt, one stack, no fallen colliders; the tile of a fallen spot is empty of lighthouse pieces', () => {
+  it('a repaired tower is four standing pieces and LIT (its fire): no tilt, one stack, no fallen colliders; the tile of a fallen spot is empty of lighthouse pieces', () => {
     for (const s of SEEDS) {
       const l = getLighthouses(s)[0]!, fallen = lighthouseProps(l)
       expect(fallen.filter((p) => p.tilt).length).toBe(2)
       setLighthouseRepairs(s, [0])
       const ps = lighthouseProps(l)
-      expect(ps.map((p) => p.model)).toEqual([...LIGHTHOUSE_PIECES]); expect(ps.every((p) => !p.tilt && p.x === l.x && p.z === l.z)).toBe(true)
+      expect(ps.map((p) => p.model)).toEqual([...LIGHTHOUSE_PIECES, LIGHTHOUSE_FIRE]); expect(ps.every((p) => !p.tilt && p.x === l.x && p.z === l.z)).toBe(true) // (Pavel 2026-11-29: the rebuilt tower is lit: its fire on top)
+      expect(l.lit).toBe(true); expect(getLighthouses(s).filter((o) => o !== l).every((o) => !o.lit)).toBe(true) // (the other stays dark)
       for (const p of ps.slice(2)) expect(p.circles).toBeUndefined()
       for (const at of l.fallen!) {
         const t = layoutTile(s, Math.floor(at.x / T()), Math.floor(at.z / T()), placeVillages(s))

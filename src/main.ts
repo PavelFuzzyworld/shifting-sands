@@ -83,7 +83,7 @@ import { buildHighlights, type Highlight } from './sim/highlights.ts'
 import { WAYPOINT_REMOVE_R, setWaypoint, waypointHint, waypointReached, type Waypoint } from './sim/waypoint.ts'
 import { CURSOR_TAP_R, clampCursor, cursorAt, cursorOnShip, followCursor, moveCursor, onCursor, type MapCursor } from './sim/mapCursor.ts'
 import { drawLighthouses, lighthouseBeams, lighthouseLightOn, lighthouseSpin, spinLighthouses, updateLighthouses } from './render/lighthouses.ts'
-import { beamAngle, exploredLighthouses, getLighthouses, isFallen, lampPos, lighthouseTileKeys, setLighthouseRepairs, sightHidden, towerHeight, LIGHTHOUSE_PIECES, type Lighthouse } from './sim/lighthouses.ts'
+import { LIGHTHOUSE_FIRE, beamAngle, exploredLighthouses, getLighthouses, isFallen, lampPos, lighthouseTileKeys, setLighthouseRepairs, sightHidden, towerHeight, LIGHTHOUSE_PIECES, type Lighthouse } from './sim/lighthouses.ts'
 import { drawShipLanterns, resetShipLanterns, setShipFlamesOut, setShipLanternsHidden, shipLightsOn, updateShipLanterns } from './render/shipLanterns.ts'
 import { nextLanternMode } from './sim/shipLanterns.ts'
 import { LIGHT_SLOTS_LIGHTHOUSE, LIGHT_SLOTS_SHIP, LIGHT_SLOTS_VILLAGE, type LampVillage } from './sim/lanternLights.ts'
@@ -1107,7 +1107,7 @@ function setVillage(sc: Scene | undefined, buildSets = true): void {
   if (buildSets) { updateVillageSets(); updatePropSets(Infinity); refreshLogView() }
 }
 /** Q769: which lighthouses are repaired: the broken one(s) once the builder is at stage 3 (src/sim/characters.ts BuilderStage, in the characters save), or in the perfect world. `__spike.setLighthouseRepaired` sets the stage in memory (never saved by itself). */
-const repairedLighthouseIds = (): number[] => ((builderStage(charStates) === 3 || (!SCENE && (UTOPIA || dockProg.perfect))) && world ? getLighthouses(world.seed).filter((l) => l.broken).map((l) => l.id) : []) // (item 6: the perfect world, Utopia and the debug view, shows the tower whole and dark; a scene shows its own state)
+const repairedLighthouseIds = (): number[] => ((builderStage(charStates) === 3 || (!SCENE && (UTOPIA || dockProg.perfect))) && world ? getLighthouses(world.seed).filter((l) => l.broken).map((l) => l.id) : []) // (item 6: the perfect world, Utopia and the debug view, shows the tower whole and lit; a scene shows its own state)
 /** Q769: applies the repair state NOW: the registry, then the prop tiles holding the towers' pieces (dropped with their render sets, their colliders gone) are laid out again at once with the new state. */
 function applyRepairNow(): void {
   if (!world) return
@@ -1678,7 +1678,7 @@ function villageInfoBase(): VillageInfo | undefined {
   const w = world?.villages[dock.vi]
   if (!world || !w) return undefined
   const p = villageProgress(world.seed, dock.vi, { home: homeList })
-  return { sleep: dock.slot >= 0 ? { ok: canSleep(dayTime) } : undefined, hull: hasHull(playerVessel) ? { now: playerHull, max: hullMax(playerVessel), coins: purse.coins, per: repairPointNow(), say: saysOf('engineer'), ...(dock.vi === 0 ? { free: true } : {}) } : undefined, name: w.name, slot: dock.slot, slots: w.village.docks.length, people: agentPeople[dock.vi]?.length ?? 0, lost: p.lost, home: p.home, trading: tradesAt(strandedList.length ? strandedList : [], world.seed, dock.vi, { home: homeList }), aboardHere: aboardFor(strandedList, rescued, dock.vi).length, pickUp: dock.slot >= 0 ? { n: waitingAt(scatter, dock.vi).travellers.length, room: roomFor('traveller', holdNow(), playerVessel, cargoExtra()) } : undefined, timber: { aboard: dockProg.timber, asked: dockProg.tasks.includes(dock.vi) }, ...(sim.dinghy ? { dinghy: true as const } : {}), ...(dock.slot < 0 ? { shout: true } : { moreDocks: !dockProg.perfect && w.village.docks.length < w.village.dockMax, logo: { icon: LOGO_ICONS[playerLogo.icon]!.id, colour: LOGO_COLOURS[playerLogo.colour]!.id, editing: visitScreen === 'logo' }, ships: { current: playerVessel, offers: shipOffers(playerVessel, holdNow(), undefined, cargoExtraOn, { fleet: playerFleet, coins: purse.coins }).map((o) => { const gone = hiresAfterSwitch(purse.hires, mateSpots(o.id)).letGo; return gone.length ? { ...o, goHome: gone.map(hireNameOf) } : o }), travellers: holdNow().travellers, used: holdUsed(holdNow(), playerVessel), cap: holdCap(playerVessel, cargoExtra()), editing: visitScreen === 'ships' }, ...(sim.dinghy ? {} : { ...(world && haroldOf(world)?.vi === dock.vi ? { harold: { stage: haroldStoreStage() } } : {}), ...(builderOfferNow() ? { builder: builderOfferNow()! } : {}), trade: tradeInfoNow(w, p, tradesAt(strandedList.length ? strandedList : [], world.seed, dock.vi, { home: homeList })), hire: { offers: hireOffersNow().map((c) => ({ name: c.name, ...(c.title !== undefined ? { title: c.title, perk: hirePerkLine(c.key) } : {}), traits: c.traits.map((t) => TRAIT_NAMES[t.id]), skills: c.skills, cut: hireCut(c.skills, crewNow().trader), raw: cutOf(c.skills), raise: crewDelta(crewMemoNow().people, crewMemoNow().sources, c.skills) })), free: freeSpots(mateSpots(playerVessel), mates, purse.hires), missing: strandedList.length ? Math.max(0, p.lost - p.home) : 0, editing: visitScreen === 'hire' } }) }) }
+  return { sleep: dock.slot >= 0 ? { ok: canSleep(dayTime) } : undefined, hull: hasHull(playerVessel) ? { now: playerHull, max: hullMax(playerVessel), coins: purse.coins, per: repairPointNow(), say: saysOf('engineer'), ...(dock.vi === 0 ? { free: true } : {}) } : undefined, name: w.name, slot: dock.slot, slots: w.village.docks.length, people: agentPeople[dock.vi]?.length ?? 0, lost: p.lost, home: p.home, trading: tradesAt(strandedList.length ? strandedList : [], world.seed, dock.vi, { home: homeList }), aboardHere: aboardFor(strandedList, rescued, dock.vi).length, pickUp: dock.slot >= 0 ? { n: waitingAt(scatter, dock.vi).travellers.length, room: roomFor('traveller', holdNow(), playerVessel, cargoExtra()) } : undefined, timber: { aboard: dockProg.timber, asked: dockProg.tasks.includes(dock.vi) }, ...(sim.dinghy ? { dinghy: true as const } : {}), ...(dock.slot < 0 ? { shout: true } : { moreDocks: !dockProg.perfect && w.village.docks.length < w.village.dockMax, logo: { icon: LOGO_ICONS[playerLogo.icon]!.id, colour: LOGO_COLOURS[playerLogo.colour]!.id, editing: visitScreen === 'logo' }, ships: { current: playerVessel, offers: shipOffers(playerVessel, holdNow(), undefined, cargoExtraOn, { fleet: playerFleet, coins: purse.coins }).map((o) => { const gone = hiresAfterSwitch(purse.hires, mateSpots(o.id)).letGo; return gone.length ? { ...o, goHome: gone.map(hireNameOf) } : o }), coins: purse.coins, travellers: holdNow().travellers, used: holdUsed(holdNow(), playerVessel), cap: holdCap(playerVessel, cargoExtra()), editing: visitScreen === 'ships' }, ...(sim.dinghy ? {} : { ...(world && haroldOf(world)?.vi === dock.vi ? { harold: { stage: haroldStoreStage() } } : {}), ...(builderOfferNow() ? { builder: builderOfferNow()! } : {}), trade: tradeInfoNow(w, p, tradesAt(strandedList.length ? strandedList : [], world.seed, dock.vi, { home: homeList })), hire: { offers: hireOffersNow().map((c) => ({ name: c.name, ...(c.title !== undefined ? { title: c.title, perk: hirePerkLine(c.key) } : {}), traits: c.traits.map((t) => TRAIT_NAMES[t.id]), skills: c.skills, cut: hireCut(c.skills, crewNow().trader), raw: cutOf(c.skills), raise: crewDelta(crewMemoNow().people, crewMemoNow().sources, c.skills) })), free: freeSpots(mateSpots(playerVessel), mates, purse.hires), missing: strandedList.length ? Math.max(0, p.lost - p.home) : 0, editing: visitScreen === 'hire' } }) }) }
 }
 /** Q505: takes ship `to` at this dock. Q783 (Pavel 2026-11-29: "ships cost money"): one not owned yet is BOUGHT (TUNING.money.shipPrice, a "A ship bought" ledger line) and stays the player's; one owned is free and comes back with the hull it was parked with (a new one is whole); the ship left behind is parked with its hull. It carries the sail logo; hired hands without a working spot on it are let go and head home. Refused (nothing happens) when it is the one sailed, what is aboard does not fit, or the purse cannot pay (the row is greyed then). */
 function switchShip(to: TierVessel): void {
@@ -2713,6 +2713,11 @@ function towerPieceOf(l: Lighthouse, k: number): { p: Placed; ps: PropSets } | u
   const p = propStream?.tiles.get(key)?.props.find((q) => q.model === model && q.x === l.x && q.z === l.z), ps = propSets.get(key)
   return p && ps ? { p, ps } : undefined
 }
+/** The lamp room's fire of the rebuilt tower `l` (lit, Pavel 2026-11-29), as the tile has it: hidden while the cinematic runs. */
+function towerFireOf(l: Lighthouse): { p: Placed; ps: PropSets } | undefined {
+  const key = lighthouseTileKeys(l)[0]!, p = propStream?.tiles.get(key)?.props.find((q) => q.model === LIGHTHOUSE_FIRE && q.x === l.x && q.z === l.z), ps = propSets.get(key)
+  return p && ps ? { p, ps } : undefined
+}
 /** Draws the lamp room and the roof of `l` where the cinematic has them at scene time `t`. */
 function poseRepairPieces(l: Lighthouse, t: number): void {
   for (let k = 0; k < 2; k++) {
@@ -2720,7 +2725,7 @@ function poseRepairPieces(l: Lighthouse, t: number): void {
     if (q && pose) q.ps.place(q.p, pose.x, pose.y, pose.z, pose.yaw, 1, pose.tilt)
   }
 }
-/** Hold, 'Rebuild the lighthouse': the builder goes to stage 3 and is SAVED first (a reload mid-scene finds the tower whole), the lumber is used up, the photo job is withdrawn, the world is laid out with the tower whole and both pieces are drawn lying on the sand AT ONCE (no frame with the whole tower), then the cinematic runs. The lamp stays dark. */
+/** Hold, 'Rebuild the lighthouse': the builder goes to stage 3 and is SAVED first (a reload mid-scene finds the tower whole), the lumber is used up, the photo job is withdrawn, the world is laid out with the tower whole and both pieces are drawn lying on the sand AT ONCE (no frame with the whole tower), then the cinematic runs. The lamp lights when it ends (Pavel 2026-11-29). */
 function startRepair(): void {
   const l = fallenNow(), b = world ? builderOf(world) : undefined
   if (!l || !b || !world || buildScene()) return
@@ -2733,12 +2738,14 @@ function startRepair(): void {
   applyRepairNow()
   repairLh = l
   poseRepairPieces(l, 0)
+  const fire = towerFireOf(l); if (fire) fire.ps.hide(fire.p) // (the lamp is lit once the scene ends: no fire floating above the stump, and no beam: updateLighthouses gets it unlit while the scene runs)
   repairScene = newRepairScene()
   sceneShotNow = 0
   buildFocus = { x: sim.x, z: sim.z }
   repairCam = { yaw: cam.yaw, pitch: cam.pitch, distance: cam.distance }
   sim.vx = sim.vz = 0
   releaseAll(touch)
+  updateLighthouses(lighthouseList.map((o) => (o === l ? { ...o, lit: false } : o)), sim.x, sim.z, daylight.night, 0, SEED, colliders) // (review 2026-11-29: this frame's lighthouse list was handed over before the repair lit the tower: no beam flash above the stump)
 }
 /** One tick of the rebuild cinematic: the letterbox, the knocks as the pieces land, the pieces' flight, the camera on the middle of the tower (the pivot lifted toward mid-tower so the top stays in frame); Circle skips. At its end the ship is where it was, the camera goes back to the player's distance and pitch, and the letterbox slides out. */
 function stepRepair(skip: boolean): void {
@@ -2752,6 +2759,7 @@ function stepRepair(skip: boolean): void {
   frameShot(skip ? sceneShotNow : sceneShot(s.t, len), { x: (l.x + c.x) / 2, z: (l.z + c.z) / 2 }, undefined, 52, 0.3, s.t > len - 0.8, 0.6, l.baseY + towerHeight() * 0.45)
   if (!r.done) return
   for (let k = 0; k < 2; k++) { const q = towerPieceOf(l, k); if (q) q.ps.show(q.p) } // (back to the tile's own placement: the whole tower)
+  const fire = towerFireOf(l); if (fire) fire.ps.show(fire.p) // (and the lamp lights)
   repairScene = undefined; repairLh = undefined
   dock.bars = Math.max(dock.bars, s.bars) // (the letterbox slides out by the dock's own step)
   cam.target = ship
@@ -6361,7 +6369,7 @@ function gameUpdateBody(): void {
   setNightLevel(lanternLevel(lampNight)) // the fleet's lit windows
   vesselLights?.update(lightVessels(), sim.x, sim.z, lampNight)
   updateHighlights(highlightList, (x, z) => heightAt(SEED, x, z), 1 / 60, SEED, colliders) // the waypoint's light column (its far beacon hides behind the ground, walls and rocks: a line of sight on the colliders, as the lighthouses do) (constant glow; its shimmer runs on its own timer)
-  updateLighthouses(lighthouseList, sim.x, sim.z, daylight.night, worldShown ? worldDt(freeze, 1 / 60) : 0, SEED, colliders) // the beam turns on its own spin timer (world seconds: stops while frozen; not the day clock)
+  updateLighthouses(repairScene && repairLh ? lighthouseList.map((l) => (l === repairLh ? { ...l, lit: false } : l)) : lighthouseList, sim.x, sim.z, daylight.night, worldShown ? worldDt(freeze, 1 / 60) : 0, SEED, colliders) // the beam turns on its own spin timer (world seconds: stops while frozen; not the day clock)
   lap('lights')
   if ((toastInBand() || talkUp() || kinematic(dock) || dock.phase === 'waiting') && msgs.list.some((m) => m.tag === 'arrived')) msgs = { ...msgs, list: msgs.list.filter((m) => m.tag !== 'arrived') } // (Q331: the arrival toast is dropped under a touch menu: the menu's title already names the village; Q470: and under the welcome, which names it too)
   msgs = trimMessages(stepMessages(msgs, 1 / 60))

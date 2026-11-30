@@ -82,7 +82,7 @@ if (groups.includes('repair')) {
     await ctx.close()
   }
   // the rebuilt tower
-  for (const [scene, name] of [['lighthouse-rebuilt', 'rebuilt-noon'], ['lighthouse-rebuilt-dark', 'rebuilt-midnight']]) {
+  for (const [scene, name] of [['lighthouse-rebuilt', 'rebuilt-noon'], ['lighthouse-rebuilt-lit', 'rebuilt-midnight']]) {
     const { ctx, page } = await open(scene, { width: 1280, height: 720 }, false)
     await shotOf(page)(name)
     await ctx.close()

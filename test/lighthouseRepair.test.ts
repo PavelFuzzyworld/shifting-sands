@@ -168,10 +168,10 @@ describe('the event and the scenes (Q769)', () => {
     expect(by('lighthouse-repair')).toMatchObject({ seed: 1, start: 'repair', builder: { at: 'site', stage: 2, pile: N }, time: { at: 'noon' } })
     expect(by('lighthouse-unload')).toMatchObject({ seed: 1, start: 'repair', builder: { stage: 2, pile: 2 }, timber: 3 })
     expect(by('lighthouse-rebuilt')).toMatchObject({ seed: 1, start: 'lighthouse', builder: { at: 'rebuilt', stage: 3 }, time: { at: 'noon' } })
-    expect(by('lighthouse-rebuilt-dark')).toMatchObject({ builder: { stage: 3 }, time: { at: 'midnight' } })
-    for (const n of ['lighthouse-repair', 'lighthouse-unload', 'lighthouse-rebuilt', 'lighthouse-rebuilt-dark']) expect(by(n).description.length, n).toBeGreaterThan(40)
+    expect(by('lighthouse-rebuilt-lit')).toMatchObject({ builder: { stage: 3 }, time: { at: 'midnight' } })
+    for (const n of ['lighthouse-repair', 'lighthouse-unload', 'lighthouse-rebuilt', 'lighthouse-rebuilt-lit']) expect(by(n).description.length, n).toBeGreaterThan(40)
   })
-  it('the tower of a repaired lighthouse is whole and stays dark', () => {
+  it('a lighthouse that is not repaired stays dark (the rebuilt one is lit: test/lighthouses.test.ts)', () => {
     const l = getLighthouses(1).find((q) => q.broken)!
     expect(l.lit).toBe(false); expect(LIGHTHOUSE_PIECES.length - 2).toBe(2)
   })
@@ -200,7 +200,9 @@ describe('main.ts wiring (Q769 slice 3)', () => {
     expect(f).not.toContain('notify(')
     const g = src.slice(src.indexOf('function stepRepair'), src.indexOf('/** The autopilot\'s pose'))
     expect(g).not.toContain('notify('); expect(g).toContain('rumblePulse'); expect(g).toContain('cam.target = ship')
-    expect(src).toMatch(/lit/) // (nothing here lights the lamp: the tower stays dark)
+    expect(src).toMatch(/const fire = towerFireOf\(l\); if \(fire\) fire\.ps\.hide\(fire\.p\)[^]*?repairScene = newRepairScene\(\)/) // (Pavel 2026-11-29: lit, but only once the scene ends: the fire hidden first...)
+    expect(src).toMatch(/const fire = towerFireOf\(l\); if \(fire\) fire\.ps\.show\(fire\.p\)/) // (...and shown at the end)
+    expect(src).toContain('updateLighthouses(repairScene && repairLh ? lighthouseList.map((l) => (l === repairLh ? { ...l, lit: false } : l)) : lighthouseList') // (no beam while the pieces fly)
     expect(f).not.toMatch(/\.lit\b/)
   })
   it('the offer: the shout\'s gates, scenes too; the hold is the action hold; the pile is saved in free sailing only', () => {
