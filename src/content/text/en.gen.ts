@@ -2427,14 +2427,13 @@ export default {
     "names": [
       "Ted's Folly",
       "Indy Dunes",
-      "Yakima",
       "Tempest",
       "Third York",
       "Dry Gullet",
-      "Goldbar",
+      "Golden Dunes",
       "Beecher's Hope",
       "Cascadia Landing",
-      "The Docks",
+      "Northwest Passage",
       "Gant"
     ]
   }
