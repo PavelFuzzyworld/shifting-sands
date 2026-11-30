@@ -37,7 +37,7 @@ if (!process.env.ONLY || process.env.ONLY === 'storm') {
         // inside the line: the point along the ship's own way (either sign of the heading) where the storm first reads about the light level, then 40 m on (the start is outside, facing the line)
         const to = await page.evaluate(() => {
           const sim = window.__spike.sim(), st = window.__spike.storms()
-          for (const dir of [1, -1]) for (let d = 100; d < 600; d += 10) { const x = sim.x + dir * Math.sin(sim.heading) * d, z = sim.z + dir * Math.cos(sim.heading) * d; if (st.strengthAt(x, z) > 0.3) return { x: sim.x + dir * Math.sin(sim.heading) * (d + 40), z: sim.z + dir * Math.cos(sim.heading) * (d + 40), h: sim.heading + (dir < 0 ? Math.PI : 0) } }
+          for (const dir of [1, -1]) for (let d = 100; d < 600; d += 10) { const x = sim.x + dir * Math.sin(sim.heading) * d, z = sim.z + dir * Math.cos(sim.heading) * d; if (st.strengthAt(x, z) > 0.1) return { x: sim.x + dir * Math.sin(sim.heading) * (d + 40), z: sim.z + dir * Math.cos(sim.heading) * (d + 40), h: sim.heading + (dir < 0 ? Math.PI : 0) } }
           return { x: sim.x, z: sim.z, h: sim.heading }
         })
         await page.evaluate((t) => window.__spike.teleport(t.x, t.z, t.h, false), to)

@@ -96,10 +96,10 @@ describe('the base ship', () => {
 
 describe('the odds against the base (frozen at a broadside, 20 seeds x 30 runs per tier)', () => {
   const win = (v: Vessel): number => { let sum = 0; for (let seed = 1; seed <= 20; seed++) sum += fightOdds(duel(v, seed), at(60), 'player', 30).win; return sum / 20 }
-  // Measured with hull 24, 2 guns a side, reload 11: T2 about 0 %, T3 about 3 %, T4 about 58 % (the plan hoped T3 30-60 %: not met, reported to Pavel; the tuning is his to move).
-  it('only the large ship (T4) beats the base about as often as it loses; the smaller ones almost never do', () => {
+  // Measured with hull 24, 2 guns a side, reload 16 (Pavel 2026-11-30): T2 about 3 %, T3 about 17 %, T4 about 78 % (reload 11 gave 0 / 3 / 58 %).
+  it('the large ship (T4) beats the base most of the time, the medium one (T3) now and then, the small one (T2) hardly ever', () => {
     const t2 = win('shipSmall'), t3 = win('ship'), t4 = win('shipLarge')
-    expect(t4).toBeGreaterThan(0.5); expect(t4).toBeLessThan(0.85)
+    expect(t4).toBeGreaterThan(0.65); expect(t4).toBeLessThan(0.9); expect(t3).toBeGreaterThan(0.08); expect(t3).toBeLessThan(0.3)
     expect(t3).toBeLessThan(t4); expect(t2).toBeLessThanOrEqual(t3)
   })
 })
