@@ -188,7 +188,7 @@ describe('Q772 S1: the scenes', () => {
       expect((f[0]! * (sp.x - p.x) + f[1]! * (sp.z - p.z)) / d).toBeGreaterThan(0.99)
     }
     expect(SCENES.find((s) => s.name === 'base-night')!.time).toEqual({ at: 'midnight' })
-    expect(SCENES.filter((s) => s.base).map((s) => s.name)).toEqual(['base', 'base-night', 'base-fight', 'base-unbreakable', 'base-sailboat']) // (the three fight scenes are Q772 S3b's)
+    expect(SCENES.filter((s) => s.base).map((s) => s.name)).toEqual(['base', 'base-night', 'base-fight', 'base-crumbled', 'base-unbreakable', 'base-sailboat']) // (the three fight scenes are Q772 S3b's, base-crumbled Q772 S4's)
   })
   it('the view is built once at load, joins the storm mask and is part of the ships\' colliders', () => {
     const main = src('src/main.ts')

@@ -622,3 +622,25 @@ describe('Q790: the debug attack toggle (DevOverrides.attack)', () => {
     expect(pc).toBeUndefined() // (0 % is not an aim label)
   })
 })
+
+describe('Pavel 2026-11-30: the odds count the debug attack mode', () => {
+  it('with attack on the player wins (nearly) every played-out fight; off it is lower', async () => {
+    const { fightOdds } = await import('../src/sim/fightOdds.ts')
+    const f = duel(3); shipOf(f, 'you:0')!.stats.hull = 1 // (a fight the player normally loses)
+    const on = fightOdds(f, side(), 'player', 16, { ...NO_DEV, attack: true }).win, off = fightOdds(f, side(), 'player', 16).win
+    expect(on).toBeGreaterThanOrEqual(0.95); expect(on).toBeGreaterThan(off)
+  })
+})
+
+describe('Q772 S4: a silenced gun tower fires no more (baseRig)', () => {
+  it('the muzzles skip silenced towers, and use all of them again once every one is silenced', async () => {
+    const { baseRig } = await import('../src/sim/baseFight.ts')
+    const { gunTowers } = await import('../src/sim/baseCrumble.ts')
+    const seed = 1, towers = gunTowers(seed), from = { x: towers[0]!.x * 3 - towers[1]!.x * 2, z: towers[0]!.z * 3 - towers[1]!.z * 2 }
+    const near = (rig: ReturnType<typeof baseRig>) => [0, 1].map((g) => rig!.muzzle('port', g, from)).map((m) => towers.reduce((b, t) => (Math.hypot(t.x - m.x, t.z - m.z) < Math.hypot(b.x - m.x, b.z - m.z) ? t : b)).gun)
+    const open = near(baseRig(seed, () => new Set()))
+    const shut = near(baseRig(seed, () => new Set([open[0]!])))
+    expect(shut).not.toContain(open[0])
+    expect(near(baseRig(seed, () => new Set(towers.map((t) => t.gun))))).toEqual(open)
+  })
+})

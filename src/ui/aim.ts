@@ -192,7 +192,7 @@ export function drawAim(p: AimDraw): void {
 function oddsLine(p: AimDraw): void {
   const { f, ctx, layout: L } = p, k = L.k, me = shipOf(f, p.ui.actor)
   if (!me || f.over || f.ships.some((x) => x.immune && x.status === 'in')) return // (Q772 S3b: nothing to win while the walls cannot be broken)
-  const o = oddsNow(f, ctx.poses, me.side), c = ODDS_COLOR[o.rating]
+  const o = oddsNow(f, ctx.poses, me.side, ctx.dev), c = ODDS_COLOR[o.rating]
   fit(battleText('odds', { rating: battleText(ODDS_ID[o.rating]), pct: Math.round(o.win * 100) }), L.odds.x, L.odds.y + L.odds.h / 2, (L.touch ? 15 : 20) * k, L.odds.w, c)
 }
 

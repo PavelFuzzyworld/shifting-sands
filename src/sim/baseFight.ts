@@ -43,8 +43,8 @@ export interface BaseRig {
   ends(from: { x: number; z: number }): [Vec3, Vec3, Vec3]
 }
 
-/** The rig of a seed's base (undefined for a seed with none). */
-export function baseRig(seed: number): BaseRig | undefined {
+/** The rig of a seed's base (undefined for a seed with none). `silenced` = the gun towers (`BasePiece.gun`) that no longer fire, read afresh each time. */
+export function baseRig(seed: number, silenced: () => ReadonlySet<number> = () => new Set()): BaseRig | undefined {
   const sp = baseSpot(seed), pose = baseFoePose(seed)
   if (!sp || !pose) return undefined
   const B = TUNING.base, rc = B.apothem / Math.cos(Math.PI / 8)
@@ -52,7 +52,8 @@ export function baseRig(seed: number): BaseRig | undefined {
   // the four gun towers' cannon tops (the first cannon of each tower), nearest-first from a point
   const towers = new Map<number, Vec3>()
   for (const c of cannons) if (!towers.has(c.gun)) towers.set(c.gun, { x: c.x, y: c.y + 0.5, z: c.z })
-  const nearest = (from: { x: number; z: number }): Vec3[] => [...towers.values()].sort((a, b) => Math.hypot(a.x - from.x, a.z - from.z) - Math.hypot(b.x - from.x, b.z - from.z)).slice(0, 2)
+  // (Q772 S4: a silenced tower (its cannons have fallen: src/sim/baseCrumble.ts) fires no more, unless every one is silenced)
+  const nearest = (from: { x: number; z: number }): Vec3[] => { const s = silenced(), all = [...towers.keys()].every((k) => s.has(k)); return [...towers].filter(([g]) => all || !s.has(g)).map(([, v]) => v).sort((a, b) => Math.hypot(a.x - from.x, a.z - from.z) - Math.hypot(b.x - from.x, b.z - from.z)).slice(0, 2) }
   const keepTop = pieces.reduce((m, p) => Math.max(m, p.y + (MODEL_FOOTPRINTS[p.model]?.size[1] ?? 0) * p.scale), sp.y + 10)
   const wallY = sp.y + 3.5
   const unit = (from: { x: number; z: number }): { ux: number; uz: number } => { const dx = from.x - sp.x, dz = from.z - sp.z, d = Math.hypot(dx, dz) || 1; return { ux: dx / d, uz: dz / d } }

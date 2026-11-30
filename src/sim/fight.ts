@@ -379,7 +379,7 @@ export function stepFight(f: Fight, dt: number, poses: Poses, o: Frame & { dust?
     if (!a) continue
     const r = act(f, a, poses, o)
     ev.push(...r.events)
-    if (o.playerAtOnce && r.ok && s.who === 'player' && a.kind === 'fire') ev.push(...landNow(f, s.id), ...strikeNow(f))
+    if (o.playerAtOnce && r.ok && s.who === 'player' && a.kind === 'fire') ev.push(...landNow(f, s.id, o), ...strikeNow(f))
   }
   return ev
 }

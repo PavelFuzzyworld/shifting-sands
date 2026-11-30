@@ -2545,3 +2545,11 @@ Plan: ~/.claude/handoffs/shift/2026-11-30-q772-base-plan.md ("Pavel's answers" o
 - The reason *Its walls hold while its ships sail* is shown on the Cannons row itself, the row's arrows dropped for it (desktop and touch); a text rewrite should keep it short.
 - Not saved: the base's 60 s hold and the dinghy's 2.5 s delay (a reload inside the hold lets it fire again at once, like the pirates' holds). A reload during the dinghy's loss scene escapes the loss (the dinghy is a test vessel only; not worth a save).
 - Both sunk in the same step (rare: both landings in one step) = a draw: the player loses the ship and wakes, and since the walls are saved at 0 the base still falls (the load check finishes it) and the ending plays after the wake. Undesigned; for Pavel to decide if it ever matters.
+
+## The pirate base crumbles when hit (Q772 S4, Pavel 2026-11-30)
+- Pavel: "it should crumble when hit" (and damage stays, never repairs). The fallen list is DERIVED from the damage (`src/sim/baseCrumble.ts` `crumble`), not stored as events: deterministic, an old save loads, a reload or a resumed fight reconciles it, and the ruins are the same rubble (`fallenPose`).
+- A silenced gun topples that tower's cannons and pennant (the nearest working tower to the shooter). Claude's call: the tower's own stone is ONE model (`tower-complete-small`), so its top does not separate; it stays solid and in place (colliders unchanged), the cannons and pennant are what visibly go. Walls: 16 of the 19 wall-side pieces at 0 hull, never ones that would leave others floating (no gate, no corner towers, the keep top only after its pennant).
+- Pieces fall in ~1.1 s (6 at once, the rest wait), with dust, chips, a knock and a rumble (the rumble setting applies); in a show they fall on the cues of our balls. `dropBasePieces` takes a stagger so S5's full collapse reuses it.
+
+
+- (Q772 S4 review, 2026-11-30) A silenced gun silences the working gun tower NEAREST the shooter, whatever side of the base the fight says the gun was on (the plan said "on that side"): what the player sees is the tower facing them going quiet. `BasePiece.side` is unused for this.

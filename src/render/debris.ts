@@ -15,3 +15,9 @@ export function palmDebris(x: number, y: number, z: number, warm = false, height
   new ParticleEmitter3D(vec3(x, y + crown, z), 1.6 * size, 0.1, 260, Math.PI, undefined, leaf, leafB, leafEnd, leafEnd, 1.4, 0.45 * k, 0.25 * k, 0.12, 0.96, -0.006, 0.4, 0.4)
   new ParticleEmitter3D(vec3(x, y + trunk, z), 0.8 * size, 0.1, 160, Math.PI, undefined, wood, woodB, woodEnd, woodEnd, 1.1, 0.25 * k, 0.12 * k, 0.14, 0.96, -0.009, 0.3, 0.4)
 }
+
+/** Q772 S4: the chips of stone a piece of the pirate base throws up as it lands (`size` ~ the piece's bulk, 0.5..2): grey and tan specks, quick and low. */
+export function stoneChips(x: number, y: number, z: number, size = 1): void {
+  const a = hsl(0.1, 0.12, 0.5), b = hsl(0.09, 0.2, 0.36), end = hsl(0.09, 0.15, 0.4, 0)
+  new ParticleEmitter3D(vec3(x, y + 0.4, z), 0.9 * size, 0.08, Math.round(120 * size), Math.PI, undefined, a, b, end, end, 1.0, 0.22, 0.1, 0.1, 0.95, -0.008, 0.4, 0.4)
+}

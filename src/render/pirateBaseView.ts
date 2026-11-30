@@ -14,6 +14,9 @@ export interface PirateBaseView {
   readonly draws: number
   /** Stands every piece on its place except those in `fallen` (or all of them with 'all'), which lie where they fell. */
   setFallen(fallen: readonly number[] | 'all'): void
+  /** Q772 S4: draws piece `i` at a pose of its own (in the air, falling: src/sim/pieceFall.ts); `restPiece` lays it where it fell for good. */
+  placePiece(i: number, pose: { x: number; y: number; z: number; yaw: number; tilt: number }): void
+  restPiece(i: number): void
   destroy(): void
 }
 
@@ -31,6 +34,8 @@ export function buildPirateBaseView(catalog: Catalog, seed: number, fallen: read
         else ps.place(placed[i]!, p.x, p.y, p.z, p.yaw, 1, 0)
       })
     },
+    placePiece(i, q) { const p = placed[i]; if (p) ps.place(p, q.x, q.y, q.z, q.yaw, 1, q.tilt) },
+    restPiece(i) { const p = placed[i], rest = fallenPose(seed, i); if (p && rest) ps.place(p, rest.x, rest.y, rest.z, rest.yaw, 1, rest.tilt) },
     destroy() { ps.destroy() },
   }
 }

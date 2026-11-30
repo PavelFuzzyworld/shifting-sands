@@ -74,7 +74,7 @@ describe('islands: placement', () => {
     const pts = placeVillages(1).map((p) => [Math.round(p.cx), Math.round(p.cz)])
     expect(pts).toEqual([[0, 300], [-40, -192], [-526, -189], [480, 346], [533, -101]])
     const names = getWorld(1).villages.map((v) => v.name)
-    expect(names).toEqual([1, 6, 8, 2, 7].map((i) => VILLAGE_NAMES[i])) // (places in the list; they moved when Pavel shortened the list to 11 names, 2026-11-29: the shuffle depends on its length. The names themselves are Pavel's, in villageNames.yaml)
+    expect(names).toEqual([5, 7, 1, 6, 2].map((i) => VILLAGE_NAMES[i])) // (places in the list; they moved when Pavel shortened the list to 11 names, 2026-11-29, and again to 10 names, 2026-11-30: the shuffle depends on its length. The names themselves are Pavel's, in villageNames.yaml)
     expect(VILLAGE_NAMES.length).toBeGreaterThanOrEqual(TUNING.world.villageCountMax) // (a world never makes more villages than there are names)
     expect(getWorld(1).islands).toBe(getIslands(1))
   })

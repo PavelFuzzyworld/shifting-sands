@@ -152,6 +152,35 @@ if (!process.env.ONLY || process.env.ONLY === 'fight') { // Q772 S3b: the fight 
     await page.context().close()
   }
 }
+if (!process.env.ONLY || process.env.ONLY === 'crumble') { // Q772 S4: a damaged base at rest (hull 10 of 24, one gun a side: two towers silenced), a piece mid-fall as more damage lands, a silenced tower up close
+  for (const [label, vp, touch] of SIZES) {
+    const page = await open(`?scene=base-crumbled&notitle&nointro${touch ? '&touch' : ''}`, vp, touch)
+    await page.waitForTimeout(6000)
+    out[`${label}:crumbled:state`] = await page.evaluate(() => window.__spike.baseFalls())
+    await page.evaluate(() => window.__spike.view(0, 0.2, 32))
+    await page.waitForTimeout(1500)
+    await shot(page, `${label}-base-crumbled-far`)
+    const standNear = (gun) => page.evaluate((gun) => { // 34 m out from the middle (or from tower `gun`) along the line from the middle through it: the way the 'close' look shot stands at the gate (the ship faces it, the camera 34 m behind and up)
+      const s = window.__spike.baseFalls(), b = window.__spike.base().spot, t = gun === null ? { x: b.x + Math.cos(b.face) * 14, z: b.z + Math.sin(b.face) * 14 } : s.towers.find((q) => q.gun === gun)
+      const a = Math.atan2(t.z - b.z, t.x - b.x)
+      window.__spike.teleport(t.x + Math.cos(a) * 34, t.z + Math.sin(a) * 34, Math.atan2(Math.cos(a), Math.sin(a)), false); window.__spike.view(0, 0.55, 34) // (the scene's heading convention: this turn faces the base)
+    }, gun)
+    await standNear(null); await page.waitForTimeout(3500)
+    await shot(page, `${label}-base-crumbled-near`)
+    const silenced = await page.evaluate(() => window.__spike.baseFalls().silenced)
+    if (silenced.length) { await standNear(silenced[0]); await page.waitForTimeout(3500); await shot(page, `${label}-base-crumbled-silenced-tower`) }
+    const working = await page.evaluate(() => window.__spike.baseFalls().towers.map((t) => t.gun).filter((g) => !window.__spike.baseFalls().silenced.includes(g)))
+    if (working.length) { await standNear(working[0]); await page.waitForTimeout(3500); await shot(page, `${label}-base-crumbled-working-tower`) }
+    // more damage: pieces FALL; frames across the second
+    await standNear(null); await page.waitForTimeout(3000)
+    out[`${label}:crumbled:hit`] = await page.evaluate(() => window.__spike.setBaseDamage(4, 0, 0))
+    for (const k of [1, 2, 3, 4]) { await page.waitForTimeout(250); out[`${label}:fall${k}`] = await page.evaluate(() => { const s = window.__spike.baseFalls(); return { active: s.active, queue: s.queue } }); await shot(page, `${label}-base-crumbled-fall${k}`) }
+    await page.waitForTimeout(3500)
+    out[`${label}:crumbled:after`] = await page.evaluate(() => { const s = window.__spike.baseFalls(); return { active: s.active, queue: s.queue, fallen: s.fallen.length } })
+    await shot(page, `${label}-base-crumbled-after`)
+    await page.context().close()
+  }
+}
 if (process.env.ONLY === 'balls') { // Q772 S3b: the base's balls leave its gun towers: the sailboat (it faces the base) takes the first volley, frames taken as fast as the page allows
   for (const [label, vp, touch] of SIZES) {
     const ctx = await browser.newContext({ viewport: vp })

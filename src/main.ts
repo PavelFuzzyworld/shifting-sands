@@ -96,7 +96,7 @@ import { islandAt } from './sim/islands.ts'
 import { MODEL_FOOTPRINTS } from './sim/modelFootprints.ts'
 import { PACK_PROP_MODELS, PROP_MODELS, dropTiles, newPropStream, solidPart, updatePropStream, type PropPlacement, type PropStream } from './sim/props.ts'
 import { fell, isNightfall, nightfall, regrow, type Felled } from './sim/trees.ts'
-import { palmDebris } from './render/debris.ts'
+import { palmDebris, stoneChips } from './render/debris.ts'
 import { biomeWeightsAt, dominantBiome } from './sim/biomes.ts'
 import { rimRise } from './sim/rim.ts'
 import { getRifts, riftNear, riftTint } from './sim/rifts.ts'
@@ -177,7 +177,9 @@ import { LOGO_COLOURS, LOGO_ICONS, cycleLogo, defaultPlayerLogo, fixPlayerLogo, 
 import { loadCatalog, loadShipModel, type Catalog } from './render/modelCatalog.ts'
 import { buildPropSets, type PropSets } from './render/propSets.ts'
 import { buildPirateBaseView, type PirateBaseView } from './render/pirateBaseView.ts'
-import { BASE_MODELS, baseColliders, basePieces } from './sim/baseLayout.ts'
+import { BASE_MODELS, baseColliders, basePieces, fallenPose } from './sim/baseLayout.ts'
+import { crumble, gunTowers, silencedGuns } from './sim/baseCrumble.ts'
+import { newFalls, startFall as startPieceFall, stepFalls, type Falls } from './sim/pieceFall.ts'
 import { baseSpot } from './sim/baseSpot.ts'
 import { baseFightsVessel, baseFoePose, baseRig, baseShouldFire, baseUnbreakable, baseVolleyHitsDinghy } from './sim/baseFight.ts'
 import { hashString } from './sim/rng.ts'
@@ -488,6 +490,9 @@ let baseHash: ColliderHash | undefined
 let baseSolid = false
 let baseCircles: Collider[] = []
 let baseState: BaseState = newBaseState()
+/** Q772 S4: the base's pieces in the air (falling, src/sim/pieceFall.ts) and the damage the PICTURE has shown so far (hull points left, working guns): a volley is final in the rules at once, its landings come on the show's clock. */
+let baseFalls: Falls = newFalls()
+let baseSeen: { hull: number; guns: number } | undefined
 let logsSand = 0, logsDrift = false
 let felledClockT = 0
 let discovery: Discovery = newDiscovery()
@@ -1221,6 +1226,10 @@ function buildBaseNow(): void {
   baseView?.destroy(); baseView = undefined
   if (!world || !baseHash || !catalog) return
   baseState = persistent && !SCENE ? loadBase(world.seed, basePieces(world.seed).length) ?? newBaseState() : newBaseState()
+  const dmg = SCENE?.base?.damage
+  if (dmg) baseState = { ...baseState, hull: dmg.hull, guns: [dmg.guns[0], dmg.guns[1]] }
+  baseFalls = newFalls(); baseSeen = undefined
+  syncBaseCrumble(baseState.hull, baseState.guns[0] + baseState.guns[1], undefined, false) // (the pieces lying are the damage's: an old save, a scene's damage, a volley a reload cut short)
   baseView = buildPirateBaseView(catalog, world.seed, baseDown(storyFlags) && !SCENE ? 'all' : baseState.fallen)
   stormMask(baseView?.ps)
   applyBase()
@@ -1231,7 +1240,61 @@ function applyBase(): void {
   const down = baseDown(storyFlags) && !SCENE
   if (down && baseSolid) { removeColliders(baseHash, baseCircles); baseSolid = false }
   else if (!down && !baseSolid) { addColliders(baseHash, baseCircles); baseSolid = true }
+  if (down) baseFalls = newFalls() // (the ruins: every piece lies; S5 animates the full collapse with `dropBasePieces`)
   baseView?.setFallen(down ? 'all' : baseState.fallen)
+}
+/**
+ * Q772 S4: brings the base's fallen pieces in line with its damage (`hull` points of walls left, `guns` guns working; src/sim/baseCrumble.ts `crumble`): the new ones are added to the base's save (damage stays, never repairs) and FALL (`dropBasePieces`), or lie at once
+ * with `instant` (a load, a resumed fight, a scene's damage). `shooter` = where the ball came from. Nothing in the ruins' time (the base down), a scene or without a view.
+ */
+function syncBaseCrumble(hull: number, guns: number, shooter: { x: number; z: number } | undefined, animate: boolean): void {
+  if (!world || !baseSpot(world.seed) || (baseDown(storyFlags) && !SCENE)) return
+  const ids = crumble(world.seed, baseState.fallen, { hull, guns }, shooter)
+  if (!ids.length) return
+  baseState = { ...baseState, fallen: [...baseState.fallen, ...ids] }
+  if (persistent && !SCENE && baseView) saveBase(world.seed, baseState)
+  if (baseView) dropBasePieces(ids, 0, !animate)
+}
+/**
+ * Q772 S4 (also what S5's collapse calls: every piece, `stagger` s apart): the pieces `ids` fall from where they stand to where they lie (`fallenPose`), at most `FALL.max` in the air at once (the rest wait), with dust, stone chips, a knock and a rumble as each lands;
+ * `instant` lays them down at once. The pieces' ids are the base's `basePieces` ids; the save is the caller's.
+ */
+function dropBasePieces(ids: readonly number[], stagger = 0, instant = false): void {
+  if (!world || !baseView) return
+  const pieces = basePieces(world.seed)
+  ids.forEach((id, k) => {
+    const p = pieces[id], rest = fallenPose(world!.seed, id)
+    if (!p || !rest) return
+    if (instant) baseView!.restPiece(id)
+    else startPieceFall(baseFalls, id, { x: p.x, y: p.y, z: p.z, yaw: p.yaw, tilt: 0 }, rest, k * stagger)
+  })
+}
+/** Q772 S4: one tick of the pieces in the air (every frame, even while a fight's panel or show holds the world): posed in the view, and each landing throws dust and stone chips, knocks and (near enough) rumbles the pad (`rumblePulse` honors the rumble setting). */
+function stepBaseFalls(): void {
+  if (!baseView || (!baseFalls.active.length && !baseFalls.queue.length)) return
+  const r = stepFalls(baseFalls, 1 / 60), pieces = world ? basePieces(world.seed) : []
+  for (const q of r.poses) baseView.placePiece(q.id, q.pose)
+  for (const l of r.landed) {
+    baseView.restPiece(l.id)
+    const p = pieces[l.id], big = p && (p.kind === 'wall' || p.kind === 'window' || p.kind === 'keep' || p.kind === 'barracks'), near = Math.hypot(l.pose.x - sim.x, l.pose.z - sim.z)
+    shipFx?.puff(l.pose.x, l.pose.y + 0.3, l.pose.z, big ? 10 : 5)
+    stoneChips(l.pose.x, l.pose.y, l.pose.z, big ? 1.4 : 0.7)
+    if (near < 220) audio.thump({ gain: TUNING.audio.thump * (big ? 0.7 : 0.4) * Math.max(0.15, 1 - near / 220), f0: big ? 85 : 130, f1: 40, ms: big ? 320 : 200 })
+    if (near < 160) rumblePulse(big ? 0.35 : 0.2, big ? 0.45 : 0.3, big ? 160 : 90)
+  }
+}
+/** Q772 S4: a ball of OUR volley landed on the base (a cue on the show's clock, or a live event): the walls or a gun were hit, so the PICTURE's damage steps (`baseSeen`) and the pieces that follow from it fall. The shooter is the player's ship. */
+function baseLanded(events: readonly FightEvent[]): void {
+  if (!world || fight?.foe.kind !== 'base') return
+  for (const e of events) {
+    if (e.kind !== 'landed' || !isBaseShipId(e.shot.to) || !e.shot.hit) continue
+    const b = shipOf(fight.f, BASE_SHIP_ID), seen = baseSeen ??= { hull: baseState.hull, guns: baseState.guns[0] + baseState.guns[1] }
+    if (e.shot.part === 'hull') seen.hull = Math.min(seen.hull, e.after)
+    else if (e.shot.part === 'gun') seen.guns = Math.min(seen.guns, e.after) // (the guns still working after this ball, both sides: a debug wipe-out silences several at once)
+    else continue
+    if (seen.hull <= 0 || b?.status === 'sunk') continue // (the walls are down: the ruins are the fall's, `baseFell`)
+    syncBaseCrumble(seen.hull, seen.guns, { x: sim.x, z: sim.z }, true)
+  }
 }
 /** Q769: which lighthouses are repaired: the broken one(s) once the builder is at stage 3 (src/sim/characters.ts BuilderStage, in the characters save), or in the perfect world. `__spike.setLighthouseRepaired` sets the stage in memory (never saved by itself). */
 const repairedLighthouseIds = (): number[] => ((builderStage(charStates) === 3 || (!SCENE && (UTOPIA || dockProg.perfect))) && world ? getLighthouses(world.seed).filter((l) => l.broken).map((l) => l.id) : []) // (item 6: the perfect world, Utopia and the debug view, shows the tower whole and lit; a scene shows its own state)
@@ -3700,13 +3763,14 @@ function makeFight(p: Pirate, seed: number, f?: Fight): void {
  */
 function makeBaseFight(saved?: Fight): void {
   if (!battleView || !world || !baseView || !hasHull(playerVessel) || !baseFightsVessel(playerVessel)) return
-  const rig = baseRig(world.seed)
+  const rig = baseRig(world.seed, () => silencedGuns(world!.seed, baseState.fallen))
   if (!rig) return
   if (!saved) { baseState = { ...baseState, fights: (baseState.fights ?? 0) + 1 }; if (persistent && !SCENE) saveBase(world.seed, baseState) }
   const fi = saved ?? newFight(hashString(`base:${world.seed}:${baseState.fights ?? 0}`), [playerShip(playerVessel, { hull: playerHull, crew: aboardCrew().length, skills: fightSkills() }), baseShip({ hull: baseState.hull, guns: { port: baseState.guns[0], starboard: baseState.guns[1] } })])
   fi.dust = localDust()
   fight = { f: fi, foe: { kind: 'base' }, on: false, resolving: false }
   syncBaseFight(fight)
+  { const b = shipOf(fi, BASE_SHIP_ID); if (b) { baseSeen = { hull: b.stats.hull, guns: b.stats.guns.port + b.stats.guns.starboard }; if (saved) syncBaseCrumble(baseSeen.hull, baseSeen.guns, undefined, false) } } // (a fight resumed from a save: its damage may be ahead of the base's pieces)
   battleView.begin('base', ship, shipPoseNow(), foeShipPose(fight.foe), fi.seed, { vessel: playerVessel, enemyId: BASE_SHIP_ID, fixed: rig })
 }
 /** Q772 S3b: is the pirate base unbreakable now (a named ship still sails)? Kept on the fight's base ship every tick, so the last named ship's fall frees the walls mid-fight; not saved. */
@@ -3967,6 +4031,7 @@ function stepFightShow(act: Actions): void {
   const r = stepShow(s, 1 / 60, act.battle.select || act.battle.skip || click || (touch && !!touchOut.menuTap))
   battleView.setPoses(shipPoseNow(), foeShipPose(F.foe))
   battleView.update(F.f, (1 / 60) * viewRate(s), [...pendingEvents, ...r.cues], undefined, { balls: { shots: s.shots, vt: s.t0 + s.vt }, looks: shownLooks(s) })
+  baseLanded([...pendingEvents, ...r.cues]) // (Q772 S4: the pieces fall as our balls land on the show's clock)
   pendingEvents = []
   if (r.fx && s.kind !== 'cannons') battleView.actFx(s.kind)
   const poses = fightPoses(F), c = showPose(s, poses['you:0']!, poses[foeId(F.foe)]!, mainCanvasSize.x / Math.max(1, mainCanvasSize.y))
@@ -3979,7 +4044,7 @@ function stepFightShow(act: Actions): void {
 function endShow(F: NonNullable<typeof fight>, S: NonNullable<NonNullable<typeof fight>['show']>): void {
   const rest = S.s.cues.slice(S.s.cued).map((c) => c.e)
   S.s.cued = S.s.cues.length
-  if (rest.length || pendingEvents.length) { battleView?.update(F.f, 0, [...pendingEvents, ...rest], undefined); pendingEvents = [] }
+  if (rest.length || pendingEvents.length) { battleView?.update(F.f, 0, [...pendingEvents, ...rest], undefined); baseLanded([...pendingEvents, ...rest]); pendingEvents = [] }
   sayVolleys(F.f, true, true)
   F.show = undefined
   if (F.f.over) fightOver(S); else openAim(foePirate(F.foe), S)
@@ -4254,6 +4319,7 @@ function stepFightLive(wdt: number): void {
   if (F.on && wdt > 0 && !F.resolving) { const made = stepFight(f, wdt, poses, { dust: localDust(), dev: devNow() }); reportFightEvents(f, made); ev = [...ev, ...made] }
   battleView!.setPoses(shipPoseNow(), foeShipPose(F.foe))
   battleView!.update(f, 1 / 60, ev, undefined)
+  baseLanded(ev)
   let save = F.on && saveDue(f)
   for (const e of ev) {
     if (e.kind === 'landed' && e.shot.to === 'you:0' && e.shot.hit) rumblePulse(e.shot.part === 'hull' ? 0.9 : 0.5, 0.6, 220)
@@ -6145,6 +6211,8 @@ async function gameInit(): Promise<void> {
     sightNamed: (k: number) => startSight('named', NAMED_BASE + k, false),
     sightBase: () => startSight('base', 0, false), // (Q772 S1: replays the first-sight title of the pirate base)
     base: () => { const sp = world ? baseSpot(world.seed) : undefined; return { spot: sp ? { x: Math.round(sp.x), z: Math.round(sp.z), y: +sp.y.toFixed(1), face: +sp.face.toFixed(2), spread: +sp.spread.toFixed(1), stand: sp.stand.map((p) => [Math.round(p.x), Math.round(p.z)]) } : undefined, pieces: baseView?.pieces ?? 0, draws: baseView?.draws ?? 0, masked: baseView?.ps.maskedCount() ?? 0, circles: baseCircles.length, solid: baseSolid, seen: !!storyFlags.baseSeen, down: baseDown(storyFlags), fallen: baseState.fallen.length } }, // (Q772 S1)
+    setBaseDamage: (hull: number, p: number, s: number) => { baseSeen = { hull, guns: p + s }; baseState = { ...baseState, hull, guns: [p, s] }; syncBaseCrumble(hull, p + s, { x: sim.x, z: sim.z }, true); return { fallen: baseState.fallen.length, falling: baseFalls.active.length + baseFalls.queue.length } }, // (Q772 S4, dev: damages the base and the new pieces FALL; in a real game this IS written to the base save, like a hit)
+    baseFalls: () => ({ active: baseFalls.active.length, queue: baseFalls.queue.length, fallen: [...baseState.fallen], silenced: [...silencedGuns(world?.seed ?? 0, baseState.fallen)], towers: world ? gunTowers(world.seed).map((t) => ({ gun: t.gun, x: Math.round(t.x), z: Math.round(t.z) })) : [] }),
     setBaseFallen: (f: number[] | 'all') => baseView?.setFallen(f), // (Q772 S1: shows the pieces lying (rubble), in memory only)
     /** Q771 (local runs only): sets the story flag `stormLifted` (the named ships appear on their haunts once it is set, out of view). */
     setStormLifted: (on: boolean) => { if (!DEBUG_OK || SCENE || UTOPIA) return false; storyFlags = { ...storyFlags, stormLifted: on || undefined }; saveStoryNow(); return true },
@@ -7241,6 +7309,7 @@ function gameUpdateBody(): void {
   lap('chars')
   const fv = fxVessels()
   shipFx?.update(fv, 1 / 60, windNow())
+  stepBaseFalls() // (Q772 S4)
   lap('fx')
   erodeTrails(trails, wdt, trailWear) // Q438: dust and storms fill the furrows in faster
   if (!carry && !fall && paintTrails(trails, fv, wdt)) trailsDirty = true // (Q558 S5: no furrow under a ship in the air)
