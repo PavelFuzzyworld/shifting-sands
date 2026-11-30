@@ -202,7 +202,7 @@ describe('the Supplies in a loss and a yield (Q662, main.ts wiring)', () => {
 describe('Q750: the line ship fires on the sailboat (main.ts wiring)', () => {
   const src = readFileSync('src/main.ts', 'utf8')
   it('the trigger opens a real fight for a hull with no guns; the line hunts only a vessel with a hull; the unarmed fight ends in the settlement with no panel', () => {
-    expect(src).toMatch(/canMeet\(\) && !canFight\(\) && hasHull\(playerVessel\) && !piratesCalm\(\)\) \{ const t = fightTrigger\(pirates, sim\)\.find\(\(q\) => isLineBand\(q\.id\) \|\| isNamedBand\(q\.id\)\); if \(t\) \{[^\n]*makeFight\(t, battleSeedOf\(SEED, t\)\); beginFight\(\)/)
+    expect(src).toMatch(/canMeet\(\) && !canFight\(\) && hasHull\(playerVessel\) && !piratesCalm\(\)\) \{ const t = fightTrigger\(pirates, sim\)\.find\(\(q\) => isLineBand\(q\.id\) \|\| isNamedBand\(q\.id\) \|\| isAfterBand\(q\.id\)\); if \(t\) \{[^\n]*makeFight\(t, battleSeedOf\(SEED, t\)\); beginFight\(\)/)
     expect(src).toMatch(/huntLine: otherPiratesMayHunt\(canMeet\(\) && hasHull\(playerVessel\)/)
     const over = src.slice(src.indexOf('function fightOver'), src.indexOf('function doAimAction'))
     expect(over).toMatch(/unarmed = !vesselCls\(\)\.guns/); expect(over).toMatch(/o\.how === 'escaped' && \(!SCENE \|\| unarmed\)/); expect(over).toMatch(/if \(unarmed\) \{ if \(shipOf\(F\.f, 'you:0'\)\?\.status === 'sunk' && battleView && !battleView\.sunkDone\('you:0'\)\) return; saveFightNow\(\); resolveBattle\(\); return \}/)

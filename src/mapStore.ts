@@ -520,8 +520,8 @@ export function clearVessel(seed: number): boolean {
 }
 
 /** Q376 slice 2: the pirates of a world (src/sim/pirates.ts), the fight in progress (src/sim/fightSave.ts, key battle:v2): one key each per seed. */
-export function loadPirates(seed: number, routes: readonly Route[], limit: number, lineSeed?: number, withLines = true): Pirates | undefined {
-  try { return decodePirates(localStorage.getItem(piratesKey(seed)), routes, limit, lineSeed, withLines) } catch { return undefined }
+export function loadPirates(seed: number, routes: readonly Route[], limit: number, lineSeed?: number, withLines = true, withBands = true): Pirates | undefined {
+  try { return decodePirates(localStorage.getItem(piratesKey(seed)), routes, limit, lineSeed, withLines, withBands) } catch { return undefined }
 }
 export function savePirates(seed: number, st: Pirates): boolean {
   try { localStorage.setItem(piratesKey(seed), encodePirates(st)); return true } catch { return false }
@@ -530,8 +530,8 @@ export function clearPirates(seed: number): boolean {
   try { localStorage.removeItem(piratesKey(seed)); return true } catch { return false }
 }
 /** Q771: the named pirate ships (src/sim/namedPirates.ts: Romulus, Little Horn, Ursula) of a world seed: what the player has seen / sunk / been paid for, and the ships themselves; their own key (older builds never read it, `encodePirates` leaves them out). Empty when nothing is saved or storage is unavailable. */
-export function loadNamed(seed: number, limit: number): { book: NamedBook; ships: Pirate[] } {
-  try { return decodeNamed(localStorage.getItem(namedKey(seed)), seed, limit) } catch { return decodeNamed(undefined, seed, limit) }
+export function loadNamed(seed: number, limit: number, baseDestroyed = false): { book: NamedBook; ships: Pirate[] } {
+  try { return decodeNamed(localStorage.getItem(namedKey(seed)), seed, limit, baseDestroyed) } catch { return decodeNamed(undefined, seed, limit, baseDestroyed) }
 }
 export function saveNamed(seed: number, book: NamedBook, st: Pirates): boolean {
   try { localStorage.setItem(namedKey(seed), encodeNamed(book, st)); return true } catch { return false }

@@ -28,7 +28,7 @@ describe('main.ts wiring (Q342)', () => {
     expect(src).toContain("else if (e.row === 'photoAsk') photoAskRow()"); expect(src).toContain("else if (e.row === 'photoShow') photoShowRow()")
     expect(src).toContain('activateQuest(`pq:take:${g}:`')
     expect(src).toContain("earnCoins('photo', r.pay, dock.vi)")
-    expect(src).toMatch(/raceBook\.requests\.length \|\| photoBook\.requests\.length \|\| namedBook\.seen\.length \? \{ extra: \[\.\.\.photoRows0, \.\.\.raceQuestRowsNow\(\), \.\.\.photoQuestRowsNow\(\), \.\.\.namedQuestRows\(/)
+    expect(src).toMatch(/raceBook\.requests\.length \|\| photoBook\.requests\.length \|\| namedBook\.seen\.length \? \{ extra: \[\.\.\.photoRows0, \.\.\.raceQuestRowsNow\(\), \.\.\.photoQuestRowsNow\(\), \.\.\.\(baseDown\(storyFlags\) \? \[\] : namedQuestRows\(/)
   })
   it('villageInfoNow merges the photo info even without a race (dropping it fails here)', () => {
     expect(src).toMatch(/return i && \(r \|\| p \|\| t \|\| b\) \? \{ \.\.\.i, \.\.\.\(r \? \{ race: r \} : \{\}\), \.\.\.\(p \? \{ photo: p \} : \{\}\), \.\.\.\(t \? \{ trophy: t \} : \{\}\), \.\.\.\(b \? \{ bounty: b \} : \{\}\) \} : i/)

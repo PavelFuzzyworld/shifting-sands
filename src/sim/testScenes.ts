@@ -22,7 +22,7 @@ import type { HullKind } from './hulls.ts'
 import type { Vessel } from './vessel.ts'
 import { spawnAt, type SpawnSpec, type Traffic } from './traffic.ts'
 import { canSee, lineOfSight, namedShip, pirateAt, sightRange, withLine, type PirateHull, type PirateState, type Pirates } from './pirates.ts'
-import { crewOfBand, namedHaunts } from './namedPirates.ts'
+import { crewOfBand, namedHaunts, syncAfter } from './namedPirates.ts'
 import { isOpenSteer } from './openSteer.ts'
 import { cutOffRegion, inRegion, lineShips } from './pirateLine.ts'
 import { heightAt } from './terrain.ts'
@@ -126,6 +126,8 @@ export interface Scene {
   line?: { ship: number; ahead: number }
   /** Q771: named pirate ship `k` (src/sim/namedPirates.ts: Romulus, Little Horn, Ursula; seed 1 only) is in this scene on its haunt inside the south-west region, in `state` (default patrol); the player (a `named` start) stands `ahead` m from it along its beat, facing it, in sight. Needs `world`. */
   named?: { k: number; ahead: number; state?: PirateState }
+  /** Q794: with `named`, the scene shows the AFTER-THE-BASE pair instead of the named ship (src/sim/namedPirates.ts `afterHaunt`: the small ship on the haunt of k = 1, the large on k = 0; the player is placed by `named` as usual). The pirate base is destroyed: no named ship, no line, no bands. */
+  after?: boolean
   /** Q440: the finds this scene shows (the builders are in src/sim/finds.ts): 'after' = three uncovered ahead (chest ~40 m, crate ~70 m, wreck ~110 m), 'chest' / 'wreck' = the ship is stopped near one half-buried find. */
   finds?: 'after' | 'chest' | 'wreck'
   /** For `island` starts: which kind of island. */
@@ -447,6 +449,10 @@ export const SCENES: readonly Scene[] = [
     seed: 1, world: true, props: true, noTraffic: true, wind: BEAM, start: 'line', gear: 0, speed: 0, time: { at: 'noon' }, vessel: 'sailboat', line: { ship: 3, ahead: 160 }, storm: { at: 'region' }, script: () => none, seconds: 60 },
   { name: 'named-pirate', description: "Q771: Romulus, a named pirate ship, patrols its haunt inside the south-west region (the storm has lifted: none here). Noon, your large ship 150 m from it along its beat, facing it, in clear sight. The first sight of it: the title 'You've just seen / Romulus', a Log line and a Quests row 'Sink Romulus' (the scene's Log and Quests are held in memory; `__spike.sightNamed(0)` replays the title). Open the spyglass: its name and the crew's tilt (a gunner: Fighter 5).",
     seed: 1, world: true, props: true, noTraffic: true, wind: BEAM, start: 'named', gear: 0, speed: 0, time: { at: 'noon' }, vessel: 'shipLarge', named: { k: 0, ahead: 150, state: 'patrol' }, script: () => none, seconds: 60 },
+  { name: 'after-base', description: "Q794: the world after the pirate base is destroyed: one SMALL pirate ship patrols its beat inside the south-west region (the other, a LARGE one, patrols farther along the channel: scene 'after-base-large'); every other pirate has left. Noon, your large ship 150 m from the small one along its beat, facing it, in clear sight.",
+    seed: 1, world: true, props: true, noTraffic: true, wind: BEAM, start: 'named', gear: 0, speed: 0, time: { at: 'noon' }, vessel: 'shipLarge', named: { k: 1, ahead: 150, state: 'patrol' }, after: true, script: () => none, seconds: 60 },
+  { name: 'after-base-large', description: "Q794: the same world after the pirate base is destroyed, at the beat of the LARGE pirate ship (the south-west region's other pirate). Noon, your large ship 150 m from it along its beat, facing it, in clear sight.",
+    seed: 1, world: true, props: true, noTraffic: true, wind: BEAM, start: 'named', gear: 0, speed: 0, time: { at: 'noon' }, vessel: 'shipLarge', named: { k: 0, ahead: 150, state: 'patrol' }, after: true, script: () => none, seconds: 60 },
   { name: 'battle-named', description: "Q771: the real-time fight against a NAMED pirate ship (Ursula, the repair crew: Engineer 5), a large pirate ship stalking your large ship 30 m to starboard. The panel's enemy block is headed with her name; Hail says she will not give up (a named ship never surrenders: no Take their cargo, no Let them go); the fight ends only when one of you is sunk or you sail away.",
     seed: 1, world: true, props: true, noTraffic: true, wind: BEAM, start: 'named', gear: 0, speed: 0, time: { at: 'noon' }, vessel: 'shipLarge', named: { k: 2, ahead: 50, state: 'stalk' }, battle: { kind: 'pirateLarge', seed: 11 }, script: () => none, seconds: 20 },
   { name: 'sail-sailboat', description: 'Q497, tier 1: free sailing in the real world (villages, props, traffic) on the SAILBOAT (15 m/s, no guns). A pirate ship 220 m ahead on the trade lane patrols past: pirates never hunt an unarmed boat. Nothing is saved.',
@@ -539,9 +545,16 @@ export function namedSpot(scene: Scene): { x: number; z: number; heading: number
   }
   return { x: h.x + dx * N.ahead, z: h.z + dz * N.ahead, heading: Math.atan2(dx, dz) }
 }
+/** Q794: the pirates of an `after` scene: the pair, each on its haunt's beat (slot 0 small, slot 1 large). */
+function syncAfterScene(scene: Scene): Pirates {
+  const st: Pirates = { ships: [], warned: [], tick: 0 }
+  syncAfter(st, scene.seed, true, undefined)
+  return st
+}
 /** The pirates of a `line` scene: the line's ships and nothing else; of a `pirates` scene: the one pirate, ahead of the player on the leg, facing the player. */
 export function scenePirates(scene: Scene, routes: readonly Route[]): Pirates {
   if (scene.line) return withLine({ ships: [], warned: [], tick: 0 }, scene.seed)
+  if (scene.after) return syncAfterScene(scene)
   if (scene.named) { const h = namedHaunts(scene.seed).find((x) => x.k === scene.named!.k); if (!h) return { ships: [], warned: [], tick: 0 }; const p = namedShip(h.k, h.leg); p.state = scene.named.state ?? 'patrol'; if (p.state === 'stalk') p.timer = TUNING.pirates.stalkMax; return { ships: [p], warned: [], tick: 0 } }
   const p = scene.pirates!, s = pirateSpot(scene)
   return { ships: [pirateAt(0, routes, s.route, s.along + s.ahead, p.hull, p.state, -1)], warned: [], tick: 0 }
