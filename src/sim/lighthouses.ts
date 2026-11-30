@@ -187,7 +187,7 @@ const STANDING = 2
 const standingHeight = (): number => LIGHTHOUSE_PIECES.slice(0, STANDING).reduce((a, m) => a + pieceHeight(m), 0)
 /** Q785: where the fallen pieces of a tower standing at `c` lie: on the sand just past the rock's foot, out from the rock's middle through the tower (the side it fell to), the two a few metres apart along the foot (fixed by the seed's geometry, no draw).
  *  The rock's reach that way is measured from its own blocks (a mesa's cliff cubes, an outcrop's cells; a spire's island radius), so the pieces never lie on the rock. */
-function fallenSpots(seed: number, c: { x: number; z: number; source: Lighthouse['source']; ref: number }): { x: number; z: number; y: number; yaw: number }[] {
+export function fallenSpots(seed: number, c: { x: number; z: number; source: Lighthouse['source']; ref: number }): { x: number; z: number; y: number; yaw: number }[] {
   let cx = c.x, cz = c.z, pts: { x: number; z: number; r: number }[] = []
   if (c.source === 'outcrop') {
     const o = getOutcrops(seed)[c.ref]!, ci = Math.cos(o.yaw), si = Math.sin(o.yaw)

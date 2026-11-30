@@ -260,7 +260,7 @@ export function speedWindow(o: InteractOffer, trainSpeed = TUNING.trains.cruise)
     case 'board': case 'land': return o.state === 'ok' || o.state === 'tooFast' ? { lo: 0, hi: TUNING.stranded.pickupSpeed } : undefined
     case 'dock': return o.state === 'ok' || o.state === 'tooFast' || o.state === 'taken' ? { lo: 0, hi: TUNING.dock.offerSpeed } : undefined
     case 'shout': return { lo: 0, hi: TUNING.dock.offerSpeed }
-    case 'repair': return o.state === 'unload' || o.state === 'rebuild' || o.state === 'tooFast' ? { lo: 0, hi: TUNING.dock.offerSpeed } : undefined // (no band while lumber or the builder is missing: no speed would do)
+    case 'repair': return o.state === 'unload' || o.state === 'rebuild' || o.state === 'light' || o.state === 'tooFast' ? { lo: 0, hi: TUNING.dock.offerSpeed } : undefined // (no band while lumber or the builder is missing, nor while the keeper must wait for night: no speed would do)
     case 'dig': case 'search': return { lo: 0, hi: TUNING.finds.offerSpeed }
     case 'train': return o.state === 'busy' ? undefined : { lo: Math.max(0, trainSpeed - TUNING.trainDock.matchSpeed), hi: trainSpeed + TUNING.trainDock.matchSpeed } // (Q650: `trainSpeed` = the train's speed now: one that slowed for a T4 is matched at its slower speed)
     default: return undefined

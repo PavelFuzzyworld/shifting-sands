@@ -105,7 +105,7 @@ describe('the wiring in main.ts (source pins)', () => {
     expect(src).toMatch(/if \(photoFlash >= 0 && !pause\.paused && !pause\.map\) drawFlash/); expect(src).toMatch(/listsOff\(\); photoFlash = -1;/)
   })
   it('choosing the quest of Harold in the Logbook has its own toast; the quest rows are built once; the subjects are seen through the shared line of sight', () => {
-    expect(src).toMatch(/r\.kind === 'harold' \|\| r\.kind === 'builder' \? capFirst\(characterText\('toastSet', \{ what: r\.what \?\? '' \}\)\)/) // (capitalized: 'the fallen lighthouse' starts the toast)
+    expect(src).toMatch(/r\.kind === 'harold' \|\| r\.kind === 'builder' \|\| r\.kind === 'operator' \? capFirst\(characterText\('toastSet', \{ what: r\.what \?\? '' \}\)\)/) // (capitalized: 'the fallen lighthouse' starts the toast)
     expect((src.match(/characterQuestRows\(\)/g) ?? []).length).toBe(2)
     expect(src).toMatch(/sightHidden\(SEED, eye\.x, eye\.y, eye\.z, c, colliders/)
     expect(src).toMatch(/glassButtonName\(\), edithNow\(\)\) : \[\]/); expect(readFileSync('src/sim/quests.ts', 'utf8')).toMatch(/characterText\('questChubsNote', \{ button \}\)/) // (the quest's note points at the spyglass)

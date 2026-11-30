@@ -13,7 +13,7 @@ import { villagersOf } from './villagers.ts'
 import type { Hire } from './purse.ts'
 
 /** The characters (append-only: a save holds them by id). */
-export const CHARACTER_IDS = ['photographer', 'harold', 'photoNut', 'speedEngineer', 'builder'] as const
+export const CHARACTER_IDS = ['photographer', 'harold', 'photoNut', 'speedEngineer', 'builder', 'operator'] as const
 export type CharacterId = (typeof CHARACTER_IDS)[number]
 /** What a character gives while at work. */
 export type Perk = { kind: 'skill'; skill: SkillId; delta: number } | { kind: 'speed'; mul: number }
@@ -31,6 +31,7 @@ export interface CharacterDef {
 
 export const CHARACTERS: Readonly<Partial<Record<CharacterId, CharacterDef>>> = {
   builder: { id: 'builder', kind: 'local', perks: [[]], upgradeAt: [] }, // (Q769: Otto, the village builder who rebuilds the fallen lighthouse; his stage is kept in the saved `done`, like Harold's)
+  operator: { id: 'operator', kind: 'local', perks: [[]], upgradeAt: [] }, // (Q770: Walter, the retired lighthouse keeper who lights the second lighthouse, the Night Watch; his stage is kept in the saved `done`, like Otto's)
   harold: { id: 'harold', kind: 'local', perks: [[]], upgradeAt: [] }, // (no crew character exists today: the Photographer was removed, Q660 S2)
 }
 
@@ -92,6 +93,31 @@ export function builderOf(world: CastWorld): BuilderPlace | undefined {
   let c = builderMemo.get(world.villages)
   if (!c) { c = { b: buildBuilder(world) }; builderMemo.set(world.villages, c) }
   return c.b
+}
+/** Q770 (Pavel 2026-11-29: "the other lighthouse will be evil, and will attack at night ... if we don't get to that task, the lighthouse just needs a character brought to it at night"): the lighthouse OPERATOR's place: a retired keeper, a brand-new villager of the village nearest the WHOLE (non-broken) lighthouse, the Night Watch;
+ *  never home (village 0), never Harold's and never the builder's village (when no other village will do, those are allowed in that order: only home is never used), and never the builder himself; none in a world with no whole lighthouse or one village. Same mechanism as `buildBuilder`: the person is the last of the village's `hireOrder` (not a speaker; preferring one who is not in the cast), the Inn never offers him. */
+export interface OperatorPlace { vi: number; key: string }
+export function buildOperator(world: CastWorld): OperatorPlace | undefined {
+  const lh = getLighthouses(world.seed).find((l) => !l.broken)
+  if (!lh || world.villages.length < 2) return undefined
+  const hv = haroldVillageIndex(world.villages), bv = builderOf(world), d = (i: number): number => Math.hypot(world.villages[i]!.village.cx - lh.x, world.villages[i]!.village.cz - lh.z)
+  const all = world.villages.map((_, i) => i).filter((i) => i > 0).sort((a, b) => d(a) - d(b) || a - b)
+  const cast = castOf(world)
+  for (const pool of [all.filter((i) => i !== hv && i !== bv?.vi), all.filter((i) => i !== bv?.vi), all]) {
+    for (const vi of pool) {
+      const people = hireOrder(world.seed, vi, villagersOf(world.seed, vi, world.villages[vi]!.village), []).reverse().filter((q) => q.key !== bv?.key)
+      const p = people.find((q) => !cast.has(q.key)) ?? people[0]
+      if (p) return { vi, key: p.key }
+    }
+  }
+  return undefined
+}
+const operatorMemo = new WeakMap<object, { o: OperatorPlace | undefined }>()
+/** The operator's village and key, built once per world. */
+export function operatorOf(world: CastWorld): OperatorPlace | undefined {
+  let c = operatorMemo.get(world.villages)
+  if (!c) { c = { o: buildOperator(world) }; operatorMemo.set(world.villages, c) }
+  return c.o
 }
 const memo = new WeakMap<object, ReadonlyMap<string, CharacterId>>(), castMemo = new WeakMap<object, Cast>()
 /** The world's characters, built once per world (a world's `villages` list). */
@@ -212,5 +238,20 @@ const BUILDER_STEPS: Record<BuilderEvent, { from: BuilderStage; to: BuilderStage
 /** The one step function of the builder: an event moves the stage on ONLY from the stage it belongs to; any other event changes nothing. */
 export function builderStep(stage: BuilderStage, event: BuilderEvent): { stage: BuilderStage; changed: boolean } {
   const s = BUILDER_STEPS[event]
+  return s.from === stage ? { stage: s.to, changed: true } : { stage, changed: false }
+}
+
+/** Q770: the operator's stage (kept in his saved `done`): 0 not asked, 1 the job is taken and Walter is at home (after a lost fight), 2 aboard, 3 the Night Watch is lit. Old saves have no row: stage 0. */
+export type OperatorStage = 0 | 1 | 2 | 3
+export const OPERATOR_LAST: OperatorStage = 3
+export const operatorStage = (states: CharStates): OperatorStage => Math.max(0, Math.min(OPERATOR_LAST, Math.floor(states.get('operator')?.done ?? 0))) as OperatorStage
+/** The states with the operator at `stage`. */
+export const withOperatorStage = (states: CharStates, stage: OperatorStage): Map<CharacterId, CharState> => new Map(states).set('operator', stateOf(CHARACTERS.operator!, stage))
+/** What can happen to the operator: the player asks him at the Mayor's ('ask'), takes him aboard again after a lost fight ('board'), a lost fight sends him home ('home'), he lights the lamp ('light'). */
+export type OperatorEvent = 'ask' | 'board' | 'home' | 'light'
+const OPERATOR_STEPS: Record<OperatorEvent, { from: OperatorStage; to: OperatorStage }> = { ask: { from: 0, to: 2 }, board: { from: 1, to: 2 }, home: { from: 2, to: 1 }, light: { from: 2, to: 3 } }
+/** The one step function of the operator: an event moves the stage on ONLY from the stage it belongs to; any other event changes nothing. */
+export function operatorStep(stage: OperatorStage, event: OperatorEvent): { stage: OperatorStage; changed: boolean } {
+  const s = OPERATOR_STEPS[event]
   return s.from === stage ? { stage: s.to, changed: true } : { stage, changed: false }
 }

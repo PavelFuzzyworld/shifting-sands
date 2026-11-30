@@ -2,7 +2,7 @@
 // Slice 3 (this file): the lumber pile and its save, the work spot beside the fallen pieces, what the one Interact button means there (`repairOffer`), and the rebuild cinematic (the lamp room and the roof lifted from the sand back onto the tower; like src/sim/dockBuild.ts).
 // Pure: no engine, no DOM; src/main.ts runs it and poses the pieces (src/render/propSets.ts `place`).
 import { getIslands, islandKeepOut } from './islands.ts'
-import { fallenCircles, fallenPiecePose, nearTower, towerPiecePose, type Lighthouse, type PiecePose } from './lighthouses.ts'
+import { fallenCircles, fallenPiecePose, fallenSpots, nearTower, towerPiecePose, type Lighthouse, type PiecePose } from './lighthouses.ts'
 import { forestNear } from './forests.ts'
 import { riftNear } from './rifts.ts'
 import { heightAtRest } from './terrain.ts'
@@ -58,8 +58,8 @@ export function repairSpot(seed: number, l: Lighthouse, clear: (x: number, z: nu
 
 // ---- what the one Interact button means at the spot ----
 
-/** 'unload' = hold to put the lumber aboard onto the pile; 'rebuild' = hold to start the rebuild; the rest say why nothing can be done yet. */
-export type RepairState = 'unload' | 'rebuild' | 'needLumber' | 'needBuilder' | 'tooFast'
+/** 'unload' = hold to put the lumber aboard onto the pile; 'rebuild' = hold to start the rebuild; the rest say why nothing can be done yet. Q770: 'light' = hold to light the Night Watch's lamp (the keeper aboard, at night), 'daytime' = the keeper is aboard but it is day: "Come back at night" (not holdable). */
+export type RepairState = 'unload' | 'rebuild' | 'needLumber' | 'needBuilder' | 'tooFast' | 'light' | 'daytime'
 export interface RepairOffer { state: RepairState; /** Loads still needed (need - pile). */ need: number; pile: number; aboard: number }
 
 /** The offer at the spot, or undefined (the job is closed or not taken, rebuilt already, or the ship is farther than `TUNING.lighthouses.repairRange` from `spot`). `stage` = the builder's stage (0 not asked, 1 at home, 2 aboard, 3 rebuilt),
@@ -123,3 +123,36 @@ export function repairPiecePose(l: Lighthouse, k: number, t: number): PiecePose 
   const from = fallenPiecePose(l, k), to = towerPiecePose(l, k)
   return from && to ? liftPose(repairU(t, k), from, to) : undefined
 }
+
+// ---- Q770: the Night Watch's lamp (the retired keeper, src/sim/characters.ts `operatorOf`, lights it at night) ----
+
+/** Where the ship stops to bring the keeper to the Night Watch (a WHOLE tower): the same sand-beside-the-pieces rule as `repairSpot`, run for the spot where the tower's pieces WOULD lie (`fallenSpots`: just past the rock's foot, on the side away from the rock), so it is reachable by ship like the builder's site. */
+export const nightWatchSpot = (seed: number, l: Lighthouse, clear?: (x: number, z: number) => boolean): { x: number; z: number } => repairSpot(seed, { ...l, fallen: fallenSpots(seed, l) }, clear)
+/** The middle of the foot spots (where the camera looks along, and what the work spot is measured from). */
+export const nightWatchFoot = (seed: number, l: Lighthouse): { x: number; z: number } => fallenCentre({ ...l, fallen: fallenSpots(seed, l) })
+
+/** The offer at the Night Watch, or undefined (the keeper is not aboard (stage 2), or the ship is farther than `TUNING.lighthouses.repairRange` from `spot`). By DAY it says to come back at night (not holdable, whatever the speed); at night: 'light' (hold) or 'tooFast' (slow down first).
+ *  `stage` = the operator's stage, `night` = the lamp's own notion of night (`beamOn(daylight.night)`), `dist` the ship's distance from the spot. */
+export function lampOffer(i: { stage: number; night: boolean; dist: number; speed: number }): RepairOffer | undefined {
+  if (i.stage !== 2 || i.dist > TUNING.lighthouses.repairRange) return undefined
+  const state: RepairState = !i.night ? 'daytime' : i.speed > TUNING.dock.offerSpeed ? 'tooFast' : 'light'
+  return { state, need: 0, pile: 0, aboard: 0 }
+}
+
+/** Seconds of the lighting scene: the camera's turn to the tower, the keeper's climb (the lamp is still dark), when the lamp catches, and the look at the lit tower. Total <= TUNING.cine.max. */
+export const LAMP = { lead: 1.2, climb: 1.8, hold: 2.0 } as const
+export interface LampScene { t: number; /** The letterbox, 0..1. */ bars: number; /** The lamp has caught (the fire and the beam are on). */ lit: boolean }
+export const newLampScene = (): LampScene => ({ t: 0, bars: 0, lit: false })
+/** How long the scene runs (s). */
+export const lampLength = (): number => LAMP.lead + LAMP.climb + LAMP.hold
+/** When the lamp catches (scene seconds). */
+export const lampLitAt = (): number => LAMP.lead + LAMP.climb
+/** Advances the scene by `dt`: whether the lamp caught THIS tick (`caught`: a sound), and whether it ended (`skip` ends it at once; the lamp is lit then without a catch). */
+export function stepLampScene(s: LampScene, dt: number, skip: boolean): { caught: boolean; done: boolean } {
+  s.t = skip ? lampLength() : s.t + dt
+  const caught = !s.lit && s.t >= lampLitAt()
+  if (caught) s.lit = true
+  return { caught: caught && !skip, done: s.t >= lampLength() }
+}
+/** What the caption says: the keeper's climb, then that the Night Watch shines. */
+export const lampCaptionStage = (s: LampScene): 'climb' | 'lit' => (s.lit ? 'lit' : 'climb')

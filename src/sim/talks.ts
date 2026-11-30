@@ -92,6 +92,11 @@ export function haroldThanksTalk(vi: number, coins: number): Talk {
   const lines = [characterText('haroldThanks1'), characterText('haroldThanks2', { n: coins })]
   return { start: 'haroldThanks', nodes: { haroldThanks: { id: 'haroldThanks', speaker: { role: 'shopkeeper', vi }, lines, choices: [{ id: 'ok', label: characterText('haroldThanksReply') }] } } }
 }
+/** Q770: the retired lighthouse keeper (src/sim/characters.ts, `name` = Walter) hears about the Night Watch and climbs aboard (a MESSAGE, like the builder's: no portrait of his own). */
+export function operatorAskTalk(vi: number, name: string): Talk {
+  const lines = [characterText('operatorAsk1', { name }), characterText('operatorAsk2', { name }), characterText('operatorAsk3', { name })]
+  return { start: 'operatorAsk', nodes: { operatorAsk: { id: 'operatorAsk', speaker: { role: 'mayor', vi }, lines, choices: [{ id: 'ok', label: characterText('operatorAskReply') }], message: true } } }
+}
 /** Q769: the builder (src/sim/characters.ts, `name` = Otto) hears about the fallen lighthouse and climbs aboard; `n` = the loads of lumber he needs at the site. A MESSAGE (he has no portrait of his own yet: the lines name him). */
 export function builderAskTalk(vi: number, name: string, n: number): Talk {
   const lines = [characterText('builderAsk1', { name }), characterText('builderAsk2', { name, n }), characterText('builderAsk3', { name })]

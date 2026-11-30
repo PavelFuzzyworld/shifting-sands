@@ -44,7 +44,7 @@ describe('the builder is placed (Q769)', () => {
     expect(builderOf({ seed: 1, villages: [w.villages[0]!] } as typeof w)).toBeUndefined()
   })
   it('the id is appended, the definition and words exist, the job needs 6 loads of lumber and is open (the Q768 hook)', () => {
-    expect(CHARACTER_IDS[CHARACTER_IDS.length - 1]).toBe('builder'); expect(CHARACTER_IDS.slice(0, 4)).toEqual(['photographer', 'harold', 'photoNut', 'speedEngineer'])
+    expect(CHARACTER_IDS[4]).toBe('builder'); expect(CHARACTER_IDS.slice(0, 4)).toEqual(['photographer', 'harold', 'photoNut', 'speedEngineer'])
     expect(CHARACTERS.builder).toMatchObject({ id: 'builder', kind: 'local' }); expect(CHARACTER_WORDS.builder!.name).toContain('Otto')
     expect(TUNING.lighthouses.repairLumber).toBe(6); expect(repairJobOpen()).toBe(true)
   })
@@ -135,7 +135,7 @@ describe('the seat and the wiring (Q769)', () => {
   it('main.ts: holdNow adds him at stage 2, a lost fight sends him home next to the hires, the load reads the stage before the props and withdraws the ruins photos at stage 3', () => {
     expect(src).toContain("travellers: rescued.length + (builderStage(charStates) === 2 ? 1 : 0)")
     expect(src).toMatch(/sendHiresHome\(purse\.hires\) \/\/ \(no permadeath: the hired hands go home\)\n  builderHome\(\)/)
-    expect(src).toMatch(/charStates = persistent && world \? loadCharacters\(world\.seed\) : new Map\(\)[^\n]*\n[^\n]*\n[^\n]*\n  if \(world\) setLighthouseRepairs\(world\.seed, repairedLighthouseIds\(\), litLighthouseIds\(\)\)/) // (a scene's stage and pile are set between them, slice 3)
+    expect(src).toMatch(/charStates = persistent && world \? loadCharacters\(world\.seed\) : new Map\(\)[^\n]*\n[^\n]*\n[^\n]*\n[^\n]*\n  if \(world\) setLighthouseRepairs\(world\.seed, repairedLighthouseIds\(\), litLighthouseIds\(\)\)/) // (a scene's stage and pile are set between them, slice 3)
     expect(src.indexOf('setLighthouseRepairs(world.seed, repairedLighthouseIds(), litLighthouseIds())')).toBeLessThan(src.indexOf('lighthouseList = world && propStream'))
     expect(src).toMatch(/if \(persistent && builderStage\(charStates\) === 3\) withdrawRuinsPhotos\(\)/)
     expect(src).toMatch(/const repairedLighthouseIds = \(\): number\[\] => \(\(builderStage\(charStates\) === 3 \|\| \(!SCENE && \(UTOPIA \|\| dockProg\.perfect\)\)\) && world/)
@@ -146,12 +146,12 @@ describe('the seat and the wiring (Q769)', () => {
     expect(src).toMatch(/!repairJobOpen\(\) \|\| !fallenNow\(\) \|\| st > 1\) return undefined/)
     expect(src).toMatch(/dock\.slot < 0 \|\| sim\.dinghy \|\| marinaOfVi\(dock\.vi\) !== undefined/)
     expect(src).toContain('const saveCharsNow = (): void => { if (persistent && world && !UTOPIA) saveCharacters(world.seed, charStates) }')
-    expect(src).toContain('const travellers = [...travellers0, ...builder]'); expect(src).toContain('holdNow().travellers > vesselCls().seats ? vesselText(\'rescuedHold\')')
+    expect(src).toContain('const travellers = [...travellers0, ...builder, ...keeper]'); expect(src).toContain('holdNow().travellers > vesselCls().seats ? vesselText(\'rescuedHold\')')
   })
   it('the scene: builder-mayor, seed 1, docked at the builder\'s village with the Mayor screen up', () => {
     const s = SCENES.find((x) => x.name === 'builder-mayor')!
     expect(s).toBeDefined(); expect(s.seed).toBe(1); expect(s.dock?.village).toBe(builderOf(getWorld(1))!.vi); expect(s.builder?.at).toBe('mayor')
-    expect(src).toMatch(/SCENE\?\.builder\?\.at === 'mayor' \? 'mayor' : 'top'/)
+    expect(src).toMatch(/SCENE\?\.builder\?\.at === 'mayor' \|\| SCENE\?\.operator\?\.at === 'mayor' \? 'mayor' : 'top'/)
   })
 })
 

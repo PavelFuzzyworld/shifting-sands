@@ -15,6 +15,8 @@ export type CharacterTextId = 'hireLabel' | 'crewNote' | 'crewNoteMax' | 'crewNo
   | 'subjEdith' | 'subjStatue' | 'haroldEdithRow' | 'haroldEdithRowDesc' | 'haroldShowEdithRow' | 'haroldShowEdithDesc'
   | 'haroldEdith1' | 'haroldEdith2' | 'haroldEdith3' | 'haroldEdithReply' | 'haroldEdithThanks1' | 'haroldEdithThanks2' | 'haroldEdithThanksReply'
   | 'builderRow' | 'builderRowDesc' | 'builderBoardRow' | 'builderBoardDesc' | 'builderNoSeat' | 'builderAsk1' | 'builderAsk2' | 'builderAsk3' | 'builderAskReply' | 'questBuilderFind' | 'questBuilderFindNote' | 'questBuilderFetch' | 'questBuilderFetchNote' | 'questBuilderTake' | 'questBuilderTakeNote' | 'questBuilderTakeNote2' | 'questBuilderLumber' | 'questBuilderLumberNote'
+  | 'operatorRow' | 'operatorRowDesc' | 'operatorBoardRow' | 'operatorBoardDesc' | 'operatorNoSeat' | 'operatorAsk1' | 'operatorAsk2' | 'operatorAsk3' | 'operatorAskReply' | 'questOperatorFind' | 'questOperatorFindNote' | 'questOperatorFetch' | 'questOperatorFetchNote' | 'questOperatorTake' | 'questOperatorTakeNote'
+  | 'lampHint' | 'lampDay' | 'captionClimb' | 'captionLit'
   | 'repairHint' | 'unloadHint' | 'repairTooFast' | 'repairNeed' | 'repairNoBuilder' | 'captionWork' | 'captionDone'
   | 'questEdith' | 'questEdithNote' | 'questEdithNote2' | 'questShowEdith' | 'toastEdithPeek' | 'toastEdith'
 const CHARACTER_TEXT: Record<CharacterTextId, string> = EN.characters.character

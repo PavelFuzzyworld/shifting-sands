@@ -107,14 +107,14 @@ export function swallowBeats(village: string | undefined, hurt: boolean): OutBea
 }
 
 /** What the loss's summary line says: `at` = the names of the villages people wait at (the first two are named), `pickedUp` / `lost` as in scatter.ts. */
-export interface LossInfo { /** Q769: the builder was aboard and goes home (his name and village): a last beat says so (it replaces "You were alone aboard", which he would make untrue). */ builder?: { name: string; village: string }; /** Q750: coins a ship of the pirate line took (the price of a full repair of the sunk hull; 0 or none = nothing). */ coins?: number; hadTimber: boolean; /** Q662 slice 3: supplies were aboard. */ hadGoods?: boolean; village: string; pickedUp: number; lost: number; at: readonly string[] }
+export interface LossInfo { /** Q769 / Q770: the characters who were aboard (the lighthouse builder, the retired keeper) and go home (name and village each): one last beat each says so (the first replaces "You were alone aboard", which they would make untrue). */ home?: { name: string; village: string }[]; /** Q750: coins a ship of the pirate line took (the price of a full repair of the sunk hull; 0 or none = nothing). */ coins?: number; hadTimber: boolean; /** Q662 slice 3: supplies were aboard. */ hadGoods?: boolean; village: string; pickedUp: number; lost: number; at: readonly string[] }
 
 /** The beats of a loss: over the black the sinking, the cargo (only with cargo or a fine) and (Q608: only with travellers aboard) the scattering, then at the village (the wake, where everyone is). The beats over the black are `dark` (`lossDarkBeats`). */
 export function lossBeats(i: LossInfo): OutBeat[] {
   const villages = joinVillages(i.at)
-  const home: OutBeat | undefined = i.builder ? { text: outcomeText('builderHome', i.builder) } : undefined
+  const home: OutBeat[] = (i.home ?? []).map((h) => ({ text: outcomeText('goneHome', h) }))
   const summary: OutBeat | undefined = alone(i)
-    ? home ? undefined : { text: outcomeText('nobodyAboard') }
+    ? home.length ? undefined : { text: outcomeText('nobodyAboard') }
     : { text: i.pickedUp ? outcomeText('foundSome', { n: i.pickedUp, villages }) : outcomeText('foundNone'), sub: i.lost ? outcomeText('lostSome', { m: i.lost }) : outcomeText('lostNone') }
   return [
     { text: outcomeText('lostOverrun') },
@@ -122,7 +122,7 @@ export function lossBeats(i: LossInfo): OutBeat[] {
     ...(alone(i) ? [] : [{ text: outcomeText('lostScattered') }]),
     { text: outcomeText('wake', { village: i.village }), sub: outcomeText('wakeSub') },
     ...(summary ? [summary] : []),
-    ...(home ? [home] : []),
+    ...home,
   ]
 }
 /** The most dark beats a loss has (the sinking, the cargo, the scattering). */

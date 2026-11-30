@@ -21,7 +21,7 @@ import type { RaceInfo } from './raceRequests.ts'
 import type { PhotoReqInfo } from './photoRequests.ts'
 
 /** What a village list row does (the game's `onDockEvent` 'row' event carries it). */
-export type VillageRowId = 'mayor' | 'harbour' | 'inn' | 'back' | 'undock' | 'task' | 'handOver' | 'news' | 'logo' | 'logoIcon' | 'logoColour' | 'pickUp' | 'repair' | 'sleep' | 'ships' | 'hireCrew' | 'store' | 'buyGoods' | 'sellGoods' | 'sellBack' | 'haroldAsk' | 'haroldShow' | 'haroldEdith' | 'haroldShowEdith' | 'race' | 'raceAsk' | 'raceReport' | 'photoAsk' | 'photoShow' | 'builderAsk' | 'builderBoard' | HireRowId | ShipRowId
+export type VillageRowId = 'mayor' | 'harbour' | 'inn' | 'back' | 'undock' | 'task' | 'handOver' | 'news' | 'logo' | 'logoIcon' | 'logoColour' | 'pickUp' | 'repair' | 'sleep' | 'ships' | 'hireCrew' | 'store' | 'buyGoods' | 'sellGoods' | 'sellBack' | 'haroldAsk' | 'haroldShow' | 'haroldEdith' | 'haroldShowEdith' | 'race' | 'raceAsk' | 'raceReport' | 'photoAsk' | 'photoShow' | 'builderAsk' | 'operatorAsk' | 'operatorBoard' | 'builderBoard' | HireRowId | ShipRowId
 /** Q657 S3: the Inn's hire screen's candidate rows (`hire:0` .. in the order shown). */
 export type HireRowId = `hire:${number}`
 export const hireRowIndex = (id: string): number => { const m = /^hire:(\d+)$/.exec(id); return m ? Number(m[1]) : -1 }
@@ -38,6 +38,8 @@ export interface VillageInfo {
   photo?: PhotoReqInfo
   /** Q769: the BUILDER's offer on the Mayor's screen of his village (a real dock only; src/sim/lighthouseRepair.ts `repairJobOpen`, a fallen lighthouse exists): his `name`, his `stage` (0 not asked: 'Ask <name> about the lighthouse'; 1 at home again after a lost fight: 'Take <name> aboard'; he is not offered aboard or after the repair) and whether a seat is free (`seat`: false greys the row with 'No free seat'). Absent: no offer here. */
   builder?: { name: string; stage: 0 | 1; seat: boolean }
+  /** Q770: the retired lighthouse KEEPER's offer on the Mayor's screen of his village (same gates as `builder`; the Night Watch, the whole lighthouse, is still dark): his `name`, `stage` (0 not asked: 'Ask <name> about the Night Watch'; 1 at home again after a lost fight: 'Take <name> aboard') and whether a `seat` is free. Held rows. */
+  operator?: { name: string; stage: 0 | 1; seat: boolean }
   /** Q238 slice 2: this is a HOUSEBOAT VILLAGE's menu (src/sim/marinaVisit.ts): its one flat screen and status lines; `supplies` = the units aboard. The village fields are unused then. */
   marina?: MarinaInfo & { supplies: number }
   /** The dock (0-based) and how many docks the village has built. */

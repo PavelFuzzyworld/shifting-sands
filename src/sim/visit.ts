@@ -53,7 +53,7 @@ export const screenChoices = (screen: Screen, i: VillageInfo): VisitRow[] => (sc
 export const VISIT_CHOOSE = { choose: 'press', circle: 'none' } as const satisfies Pick<MenuSpec, 'choose' | 'circle'>
 /** Q679: the village rows that COMMIT to something (accept a quest, give something away, take people on, spend or earn coins, change the ship or the crew): chosen by HOLDING Cross. Everything else
  *  (going to a screen, Back, Set sail, the news, showing Harold the photo) is a single press; the sail logo's value rows were always instant. */
-export const VISIT_HOLD: ReadonlySet<string> = new Set(['race', 'raceAsk', 'raceReport', 'photoAsk', 'photoShow', 'builderAsk', 'builderBoard', 'task', 'handOver', 'haroldAsk', 'haroldEdith', 'pickUp', 'repair', 'buyGoods', 'sellGoods', 'sellBack', 'sleep']) // (Q695, Pavel 2026-11-24: Sleep until morning is held too)
+export const VISIT_HOLD: ReadonlySet<string> = new Set(['race', 'raceAsk', 'raceReport', 'photoAsk', 'photoShow', 'builderAsk', 'builderBoard', 'operatorAsk', 'operatorBoard', 'task', 'handOver', 'haroldAsk', 'haroldEdith', 'pickUp', 'repair', 'buyGoods', 'sellGoods', 'sellBack', 'sleep']) // (Q695, Pavel 2026-11-24: Sleep until morning is held too)
 /** Q679: whether a village row is held (VISIT_HOLD, a ship tier, a person to hire). */
 export const visitHeld = (id: string): boolean => VISIT_HOLD.has(id) || /^shipT\d$/.test(id) || /^hire:\d+$/.test(id)
 /** Q591: one screen of the village list as a menu (src/sim/menuList.ts): its rows, the Back row marked. `limit` = the rows on screen at once (default MENU_ROWS_MAX = 6, Pavel's answer 1; more scroll; no screen has more yet). */
@@ -111,6 +111,13 @@ export function builderChoices(b: VillageInfo['builder']): VisitRow[] {
   const label = characterText(ask ? 'builderRow' : 'builderBoardRow', { name: b.name }), desc = characterText(ask ? 'builderRowDesc' : 'builderBoardDesc', { name: b.name })
   return b.seat ? [choice(id, label, desc)] : [choice(id, label, desc, false, characterText('builderNoSeat'))]
 }
+/** Q770: the retired keeper's row on the Mayor's screen of his village: 'Ask <name> about the Night Watch' (stage 0) or 'Take <name> aboard' (stage 1), HELD like the builder's; greyed with 'No free seat' when no seat is free. */
+export function operatorChoices(o: VillageInfo['operator']): VisitRow[] {
+  if (!o) return []
+  const ask = o.stage === 0, id = ask ? 'operatorAsk' : 'operatorBoard'
+  const label = characterText(ask ? 'operatorRow' : 'operatorBoardRow', { name: o.name }), desc = characterText(ask ? 'operatorRowDesc' : 'operatorBoardDesc', { name: o.name })
+  return o.seat ? [choice(id, label, desc)] : [choice(id, label, desc, false, characterText('operatorNoSeat'))]
+}
 /** What a screen offers: the top's categories, or a category's own choices (without Back). A category with none is empty. */
 export function categoryChoices(screen: Screen, i: VillageInfo): VisitRow[] {
   if (i.marina) return screen === 'top' ? marinaChoices(i.marina) : [] // (Q238 slice 2: a houseboat village has ONE flat screen: Sleep, Sell supplies, News, then Set sail)
@@ -129,7 +136,7 @@ export function categoryChoices(screen: Screen, i: VillageInfo): VisitRow[] {
     const canBuild = !!i.shout || !!i.moreDocks, lumber = (i.timber?.aboard ?? 0) > 0
     const ask = asked && canBuild && lumber ? choice('handOver', villageText('handOver'), villageText('descHandOver')) // (Q546: the player hands the lumber over; nothing completes by itself)
       : i.shout ? (asked ? choice('task', shoutText('ask'), villageText('descShoutAsk'), false, villageText('waiting')) : choice('task', shoutText('ask'), villageText('descShoutAsk'))) : !i.moreDocks ? undefined : asked ? choice('task', villageText('askWaiting'), villageText('descAskWaiting'), false, villageText('waiting')) : choice('task', villageText('ask'), villageText('descAsk'))
-    return [...(ask ? [ask] : []), ...(!i.shout ? [...raceChoices(i.race), ...photoChoices(i.photo)].map((r) => choice(r.id, r.label, r.desc, r.enabled, r.note)) : []), ...(!i.shout ? builderChoices(i.builder) : []), choice('news', villageText('news', { village: i.name }), villageText('descNews', { village: i.name }))]
+    return [...(ask ? [ask] : []), ...(!i.shout ? [...raceChoices(i.race), ...photoChoices(i.photo)].map((r) => choice(r.id, r.label, r.desc, r.enabled, r.note)) : []), ...(!i.shout ? [...builderChoices(i.builder), ...operatorChoices(i.operator)] : []), choice('news', villageText('news', { village: i.name }), villageText('descNews', { village: i.name }))]
   }
   if (i.shout) return [] // (no dock: only the Mayor and Sail on)
   if (screen === 'ships') return i.ships ? shipChoices(i.ships) : []

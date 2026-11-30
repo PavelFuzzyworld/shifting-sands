@@ -38,7 +38,7 @@ export interface QuestWorld {
   waypoint: Waypoint | null
 }
 
-export type QuestKind = 'timberBring' | 'timberCut' | 'rescueBring' | 'rescueFind' | 'crewPick' | 'harold' | 'race' | 'photoReq' | 'builder'
+export type QuestKind = 'timberBring' | 'timberCut' | 'rescueBring' | 'rescueFind' | 'crewPick' | 'harold' | 'race' | 'photoReq' | 'builder' | 'operator'
 export interface QuestRow extends MenuRow {
   /** Where choosing the row puts the waypoint (undefined: disabled). */
   target?: Waypoint
@@ -75,6 +75,16 @@ export function builderRows(stage: number, explored: boolean, village: { name: s
   if (stage === 1) out.push({ id: 'builder:fetch', kind: 'builder', label: characterText('questBuilderFetch', { name, what: village.name }), note: characterText('questBuilderFetchNote'), enabled: true, target: { x: village.x, z: village.z }, village: village.name, what: village.name })
   if (stage === 2 && site && (!pile || pile.pile >= lumber)) out.push({ id: 'builder:take', kind: 'builder', label: characterText('questBuilderTake', { name }), note: characterText(pile ? 'questBuilderTakeNote2' : 'questBuilderTakeNote', { n: lumber }), enabled: true, target: { x: site.x, z: site.z }, village: pile ? what : undefined, what })
   return out
+}
+
+/** Q770: the retired keeper's quest rows by his stage (src/sim/characters.ts OperatorStage). 0 (only once the Night Watch's map cell is explored, `explored`): 'Find the old lighthouse keeper' (waypoint: his village); 1 (home again after a lost fight): 'Pick up <name> in <village>' (his village);
+ *  2 (aboard): 'Take <name> to the Night Watch' (waypoint: `site`, the work spot at the foot of the tower). None at 3 (lit). Like `builderRows`. */
+export function operatorRows(stage: number, explored: boolean, village: { name: string; x: number; z: number }, name: string, site: { x: number; z: number } | undefined): QuestRow[] {
+  const what = characterText('subjLighthouse')
+  if (stage === 0 && explored) return [{ id: 'operator:find', kind: 'operator', label: characterText('questOperatorFind'), note: characterText('questOperatorFindNote'), enabled: true, target: { x: village.x, z: village.z }, village: village.name, what: village.name }]
+  if (stage === 1) return [{ id: 'operator:fetch', kind: 'operator', label: characterText('questOperatorFetch', { name, what: village.name }), note: characterText('questOperatorFetchNote'), enabled: true, target: { x: village.x, z: village.z }, village: village.name, what: village.name }]
+  if (stage === 2 && site) return [{ id: 'operator:take', kind: 'operator', label: characterText('questOperatorTake', { name }), note: characterText('questOperatorTakeNote'), enabled: true, target: { x: site.x, z: site.z }, what }]
+  return []
 }
 
 /** The most quest rows the menu lists (desktop: 7 rows of 48 px fit a 720 px screen; touch makes two columns). */
@@ -122,7 +132,7 @@ export function questRows(q: QuestWorld, max = QUEST_ROWS_MAX): { rows: QuestRow
   const timber = all.filter((r) => r.kind === 'timberBring' || r.kind === 'timberCut')
   const rescue = all.filter((r) => r.kind === 'rescueBring' || r.kind === 'rescueFind')
     .sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'rescueBring' ? -1 : 1) || (a.target ? 0 : 1) - (b.target ? 0 : 1) || (a.target && b.target ? dist(a.target, q.ship) - dist(b.target, q.ship) : 0))
-  const crew = all.filter((r) => r.kind === 'crewPick'), harold = all.filter((r) => r.kind === 'harold' || r.kind === 'race' || r.kind === 'photoReq' || r.kind === 'builder') // (Q239: a Mayor's race request is a character-style job too: after the crew pick-ups; Q342: so is a Mayor's photo request)
+  const crew = all.filter((r) => r.kind === 'crewPick'), harold = all.filter((r) => r.kind === 'harold' || r.kind === 'race' || r.kind === 'photoReq' || r.kind === 'builder' || r.kind === 'operator') // (Q239: a Mayor's race request is a character-style job too: after the crew pick-ups; Q342: so is a Mayor's photo request)
   const listed = [...timber, ...crew, ...harold, ...rescue].slice(0, Math.max(1, max))
   for (const r of listed) if (r.target && q.waypoint && (q.waypoint.quest ? q.waypoint.quest === questKey(r) : dist(r.target, q.waypoint) <= WAYPOINT_REMOVE_R)) r.note = r.note ? `${r.note}, ${questText('waypointOn')}` : questText('waypointOn')
   const rows: QuestRow[] = listed.length ? [...listed] : [{ id: 'none', kind: 'none', label: questText('none'), note: questText('noneNote'), enabled: false }]
@@ -152,6 +162,7 @@ export function questNextStep(q: QuestWorld, key: string): QuestRow | undefined 
   if (id === 'harold:chubs' && kind === 'harold') return allQuests(q).find((r) => r.id === 'harold:show' && r.target) // (Q660 S2: the photo is taken: on to his village)
   if (id === 'harold:edith' && kind === 'harold') return allQuests(q).find((r) => r.id === 'harold:showEdith' && r.target) // (Q715: Edith is photographed: on to his village)
   if (id.startsWith('builder:') && kind === 'builder' && id !== 'builder:take') return allQuests(q).find((r) => r.id !== id && (r.id === 'builder:lumber' || r.id === 'builder:take' || r.id === 'builder:fetch') && r.target) // (Q769: the builder is asked or picked up: on to the lumber, or the fallen lighthouse; the pile is full: on to taking him there)
+  if (id.startsWith('operator:') && kind === 'operator' && id !== 'operator:take') return allQuests(q).find((r) => r.id !== id && (r.id === 'operator:take' || r.id === 'operator:fetch') && r.target) // (Q770: the keeper is asked or picked up: on to taking him to the Night Watch)
   if (kind !== 'timberCut') return undefined
   return allQuests(q).find((r) => r.id === id && r.kind === 'timberBring' && r.target)
 }

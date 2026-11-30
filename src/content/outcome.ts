@@ -5,7 +5,7 @@ import EN from './text/en.gen.ts'
 export type OutcomeTextId =
   | 'sunk' | 'sunkSub' | 'surrender' | 'robbedSub' | 'robbedMendSub' | 'fullSub' | 'fullMendSub' | 'sparedSub' | 'noCargoSub' | 'drawn' | 'drawnSub' | 'yielded' | 'yieldedSub' | 'yieldedNone'
   | 'lostOverrun' | 'lostTimber' | 'lostGoods' | 'lostBoth' | 'lostCoins' | 'lostNoTimber' | 'lostScattered' | 'wake' | 'wakeSub'
-  | 'foundSome' | 'foundNone' | 'lostSome' | 'lostNone' | 'nobodyAboard' | 'builderHome'
+  | 'foundSome' | 'foundNone' | 'lostSome' | 'lostNone' | 'nobodyAboard' | 'goneHome'
   | 'swallowed' | 'swallowedSub' | 'swallowWake' | 'swallowWakeRift' | 'swallowHurt'
   | 'villagesTwo' | 'villagesMany'
   | 'hintNext' | 'hintSkip' | 'hintKeys' | 'skip' | 'tapNext'

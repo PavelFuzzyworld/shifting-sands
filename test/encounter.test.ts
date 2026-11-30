@@ -180,7 +180,7 @@ describe('the Supplies in a loss and a yield (Q662, main.ts wiring)', () => {
     expect(yielded).toMatch(/dockProg\.timber = timberAfterLoss\(\); saveDockProgressNow\(\)\n\s*cargo = emptyCargo\(\); saveCargoNow\(\)/)
   })
   it('every hold count includes the goods: the one holdNow builder carries them, no other builds a HoldContents', () => {
-    expect(src).toMatch(/const holdNow = \(\): HoldContents => \(\{ travellers: rescued\.length \+ \(builderStage\(charStates\) === 2 \? 1 : 0\), timber: dockProg\.timber, goods: goodsCount\(cargo\) \}\)/)
+    expect(src).toMatch(/const holdNow = \(\): HoldContents => \(\{ travellers: rescued\.length \+ \(builderStage\(charStates\) === 2 \? 1 : 0\) \+ \(operatorStage\(charStates\) === 2 \? 1 : 0\), timber: dockProg\.timber, goods: goodsCount\(cargo\) \}\)/)
     expect([...src.matchAll(/travellers: rescued\.length[^,]*, timber:/g)].length).toBe(1)
   })
   it('the cargo is loaded per seed (not in Utopia), saved behind persistent, and the Store rows exist only at a real dock', () => {

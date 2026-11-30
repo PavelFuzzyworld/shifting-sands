@@ -21,6 +21,9 @@ characterWords:
   builder:
     name: "*Otto*"
     title: "*Builder*"
+  operator:
+    name: "*Walter*"
+    title: "*Lighthouse keeper*"
 character:
   hireLabel: "{name} · {title}"
   crewNote: "{name} · {title} · Lv {lv} · {done}/{next} jobs · {cut} %"
@@ -117,3 +120,25 @@ character:
   repairNoBuilder: "*Bring {name} to rebuild it*"
   captionWork: "*{name} goes ashore with the lumber*" # the cinematic's first line
   captionDone: "*The lighthouse stands again, and its lamp is lit.*" # and its last
+  operatorRow: "*Ask {name} about the Night Watch*"
+  operatorRowDesc: "*{name} kept lighthouses once, and may know why the Night Watch stays dark*"
+  operatorBoardRow: "*Take {name} aboard*"
+  operatorBoardDesc: "*{name} is ready to sail to the Night Watch with you*"
+  operatorNoSeat: "*No free seat*"
+  operatorAsk1: >-
+    *{name}: The Night Watch? I kept that lamp for forty years. It has not burned since the storms began, and it will not light for just anyone.*
+  operatorAsk2: >-
+    *{name}: It wants a keeper at the lamp room, and it wants the dark. Take me there once night has fallen, and I will light it.*
+  operatorAsk3: >-
+    *{name}: Take me to the foot of the tower. I know the stairs.*
+  operatorAskReply: "*Climb aboard*"
+  questOperatorFind: "*Find the old lighthouse keeper*"
+  questOperatorFindNote: "*someone in a village near the Night Watch*"
+  questOperatorFetch: "*Pick up {name} in {what}*"
+  questOperatorFetchNote: "*the keeper is waiting at the dock*"
+  questOperatorTake: "*Take {name} to the Night Watch*"
+  questOperatorTakeNote: "*by night, to light its lamp*"
+  lampHint: "*Light the lamp*" # shown after "Hold to" with the first letter made small
+  lampDay: "*Come back at night*"
+  captionClimb: "*{name} climbs up to the lamp room*" # the lighting scene's first line
+  captionLit: "*The Night Watch shines again.*" # and its last

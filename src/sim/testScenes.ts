@@ -35,11 +35,11 @@ import { marinaSourceAt, marinaSpot } from './marinas.ts'
 import { TUNING } from './tuning.ts'
 import { newDuel, type Fight } from './fight.ts'
 import { courseOf, markDir, markPerp } from './raceCourses.ts'
-import { fallenCentre, repairSpot } from './lighthouseRepair.ts'
+import { fallenCentre, nightWatchSpot, repairSpot } from './lighthouseRepair.ts'
 import { getLighthouses } from './lighthouses.ts'
 
 /** `home-dock`: at the home village's dock (on the lane beside the quay), facing along the wall. `biome`: inside the scene's `biome`, facing the world centre. `rim`: near the edge, heading at it. `lane`: parked on a trade route's leg (the scene's `traffic.player`), facing along it. `ghost`: the scene's `ghost.ahead` m ahead of the ghost along its drift, facing it. `stranded`: 35 m from the world's first stranded camp, facing it (Q274 slice 3). `outcrop`: 55 m off the first rock village (Q286), at the foot of its staircase, facing it. `homecoming`: 20 m off village 1's dock, facing it, stopped (Q280). `island`: 70 m off the first island of the scene's `island` kind, facing it (a rock island: through the middle of its first gap). `dock` (Q302): the scene's `dock` village and slot: 'approach' = `DOCK_APPROACH` m out along the dock's lane facing it, stopped; 'docked' = on the moor pose with the village menu up. */
-export type SceneStart = 'origin' | 'uphill' | 'home-dock' | 'biome' | 'rim' | 'island' | 'lane' | 'ghost' | 'stranded' | 'rift' | 'outcrop' | 'marina' | 'forest' | 'forest-near' | 'lighthouse' | 'lighthouse-far' | 'repair' | 'homecoming' | 'animals' | 'trains' | 'dock' | 'pirates' | 'line' | 'race'
+export type SceneStart = 'origin' | 'uphill' | 'home-dock' | 'biome' | 'rim' | 'island' | 'lane' | 'ghost' | 'stranded' | 'rift' | 'outcrop' | 'marina' | 'forest' | 'forest-near' | 'lighthouse' | 'lighthouse-far' | 'repair' | 'nightwatch' | 'homecoming' | 'animals' | 'trains' | 'dock' | 'pirates' | 'line' | 'race'
 
 export interface Scene {
   name: string
@@ -82,6 +82,8 @@ export interface Scene {
   photoReq?: { at: 'mayor' | 'show' | 'ruins'; village: number }
   /** Q769: the builder scenes (in memory only): 'mayor' = docked at the builder's village (stage 0), the Mayor screen up with 'Ask <builder> about the lighthouse' and the fallen lighthouse's map cell explored (the Quests tab shows 'Find a builder for the lighthouse'); 'site' = a `repair` start at the work spot beside the fallen pieces; 'rebuilt' = a `lighthouse` start (stage 3: the tower stands, dark). `stage`, `pile` and the scene's `timber` (loads aboard) are the job's state. */
   builder?: { at: 'mayor' | 'site' | 'rebuilt'; /** The builder's stage the scene starts at (in memory; default 0). */ stage?: 0 | 1 | 2 | 3; /** Slice 3: the loads of lumber piled at the fallen lighthouse (in memory). */ pile?: number }
+  /** Q770: the retired keeper's scenes (in memory only): 'mayor' = docked at his village (stage 0), the Mayor screen up with 'Ask <keeper> about the Night Watch' and the Night Watch's map cell explored; 'site' = a `nightwatch` start at the work spot at the foot of the tower. `stage` = the keeper's stage the scene starts at (default 0). */
+  operator?: { at: 'mayor' | 'site'; stage?: 0 | 1 | 2 | 3 }
   /** Q544 / Q547: an Almanac scene: 'all' = every entry found (storms and big cats still new) with the Logbook open on the Almanac; 'notice' = sailing, the big cats' entry just found and its notice up. */
   almanac?: 'all' | 'notice'
   /** Q472: a `dock` scene that starts docked runs the one-off events after the welcome (travellers aboard are brought home, then the mayor's reward conversation). */
@@ -132,6 +134,13 @@ export interface Scene {
   seconds: number
 }
 
+/** Q770: the `nightwatch` start: at the work spot at the foot of the Night Watch (the whole lighthouse; src/sim/lighthouseRepair.ts `nightWatchSpot`), facing the tower. */
+function nightWatchStart(seed: number): { x: number; z: number; heading: number } {
+  const l = getLighthouses(seed).find((q) => !q.broken)
+  if (!l) throw new Error('no whole lighthouse')
+  const p = nightWatchSpot(seed, l)
+  return { x: p.x, z: p.z, heading: Math.atan2(p.x - l.x, p.z - l.z) }
+}
 /** Q769 slice 3: the `repair` start: at the fallen lighthouse's work spot (src/sim/lighthouseRepair.ts `repairSpot`), facing the fallen pieces. */
 function repairStart(seed: number): { x: number; z: number; heading: number } {
   const l = getLighthouses(seed).find((q) => q.broken)
@@ -262,6 +271,14 @@ export const SCENES: readonly Scene[] = [
     seed: 1, world: true, props: true, wind: BEAM, start: 'repair', builder: { at: 'site', stage: 2, pile: 6 }, gear: 0, speed: 0, time: { at: 'noon', plus: 0 }, script: () => none, seconds: 30 },
   { name: 'lighthouse-unload', description: "Noon, parked at the work spot beside the fallen lighthouse (Q769, seed 1), the builder aboard (stage 2), 2 loads of lumber piled and 3 aboard: the prompt reads 'Hold to unload lumber'; holding Interact moves the 3 loads onto the pile (5 of 6; the prompt then says the builder needs 6 lumber, 5 there).",
     seed: 1, world: true, props: true, wind: BEAM, start: 'repair', builder: { at: 'site', stage: 2, pile: 2 }, timber: 3, gear: 0, speed: 0, time: { at: 'noon', plus: 0 }, script: () => none, seconds: 30 },
+  { name: 'operator-mayor', description: "Noon, docked at the retired keeper's village in world 1 (Q770): the Mayor screen shows 'Ask Walter about the Night Watch' (held: his short talk, he comes aboard, the Quests tab then shows 'Take Walter to the Night Watch'); the Night Watch's map cell is explored, so the Quests tab shows 'Find the old lighthouse keeper'.",
+    seed: 1, world: true, props: true, wind: BEAM, start: 'dock', dock: { village: 4, slot: 0, at: 'docked' }, operator: { at: 'mayor' }, gear: 0, speed: 0, script: () => none, seconds: 20 },
+  { name: 'nightwatch-light', description: "Midnight, parked at the work spot at the foot of the Night Watch (Q770, seed 1), the retired keeper aboard (stage 2): the prompt reads 'Hold to light the lamp' (touch: LIGHT). Hold Interact: a short letterboxed scene (Circle / Backspace skips), the keeper climbs to the lamp room, the lamp catches and the tower shines.",
+    seed: 1, world: true, props: true, wind: BEAM, start: 'nightwatch', operator: { at: 'site', stage: 2 }, gear: 0, speed: 0, time: { at: 'midnight', plus: 0 }, script: () => none, seconds: 30 },
+  { name: 'nightwatch-day', description: "Noon, the same spot (Q770): the keeper is aboard but it is day, so the prompt reads 'Come back at night' and nothing can be held.",
+    seed: 1, world: true, props: true, wind: BEAM, start: 'nightwatch', operator: { at: 'site', stage: 2 }, gear: 0, speed: 0, time: { at: 'noon', plus: 0 }, script: () => none, seconds: 30 },
+  { name: 'nightwatch-lit', description: "Midnight, at the work spot at the foot of the Night Watch (Q770, seed 1), facing it: the keeper has lit it (stage 3): fire in the lamp room and the beam turning; no prompt.",
+    seed: 1, world: true, props: true, wind: BEAM, start: 'nightwatch', operator: { at: 'site', stage: 3 }, gear: 0, speed: 0, time: { at: 'midnight', plus: 0 }, script: () => none, seconds: 30 },
   { name: 'lighthouse-rebuilt', description: 'Noon, 140 m from the lighthouse that was fallen (Q769, seed 1), facing it: the builder has raised it again (stage 3), a whole tower of four pieces with its fire lit (Pavel 2026-11-29), nothing lying at its foot.',
     seed: 1, world: true, props: true, wind: BEAM, start: 'lighthouse', builder: { at: 'rebuilt', stage: 3 }, gear: 0, speed: 0, time: { at: 'noon', plus: 0 }, script: () => none, seconds: 30 },
   { name: 'lighthouse-rebuilt-lit', description: 'Midnight, 140 m from the rebuilt lighthouse (Q769; Pavel 2026-11-29: lit): the tower stands whole and its beam turns, with the pool of light at its foot; the other tower stays dark.',
@@ -706,6 +723,7 @@ export function sceneStart(scene: Scene): ShipState {
     : scene.start === 'marina' ? (() => { const p = marinaSpot(getWorld(scene.seed)); return newShip(p.x, p.z, p.heading) })()
     : scene.start === 'race' ? (() => { const p = raceSpot(scene); return newShip(p.x, p.z, p.heading) })()
     : scene.start === 'lighthouse' || scene.start === 'lighthouse-far' ? (() => { const p = lighthouseSpot(getWorld(scene.seed), scene.start === 'lighthouse' ? 140 : 900); return newShip(p.x, p.z, p.heading) })()
+    : scene.start === 'nightwatch' ? (() => { const p = nightWatchStart(scene.seed); return newShip(p.x, p.z, p.heading) })()
     : scene.start === 'repair' ? (() => { const p = repairStart(scene.seed); return newShip(p.x, p.z, p.heading) })()
     : scene.start === 'forest' || scene.start === 'forest-near' ? (() => { const p = forestSpot(getWorld(scene.seed), scene.start === 'forest' ? 55 : 32); return newShip(p.x, p.z, p.heading) })()
     : newShip(0, 0, scene.heading ?? 0)

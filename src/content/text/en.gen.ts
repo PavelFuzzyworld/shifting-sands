@@ -463,6 +463,10 @@ export default {
       "builder": {
         "name": "Otto",
         "title": "Builder"
+      },
+      "operator": {
+        "name": "Walter",
+        "title": "Lighthouse keeper"
       }
     },
     "character": {
@@ -546,7 +550,26 @@ export default {
       "repairNeed": "{name} needs {n} lumber ({done} there)",
       "repairNoBuilder": "Bring {name} to rebuild it",
       "captionWork": "{name} goes ashore with the lumber",
-      "captionDone": "The lighthouse stands again, and its lamp is lit."
+      "captionDone": "The lighthouse stands again, and its lamp is lit.",
+      "operatorRow": "Ask {name} about the Night Watch",
+      "operatorRowDesc": "{name} kept lighthouses once, and may know why the Night Watch stays dark",
+      "operatorBoardRow": "Take {name} aboard",
+      "operatorBoardDesc": "{name} is ready to sail to the Night Watch with you",
+      "operatorNoSeat": "No free seat",
+      "operatorAsk1": "{name}: The Night Watch? I kept that lamp for forty years. It has not burned since the storms began, and it will not light for just anyone.",
+      "operatorAsk2": "{name}: It wants a keeper at the lamp room, and it wants the dark. Take me there once night has fallen, and I will light it.",
+      "operatorAsk3": "{name}: Take me to the foot of the tower. I know the stairs.",
+      "operatorAskReply": "Climb aboard",
+      "questOperatorFind": "Find the old lighthouse keeper",
+      "questOperatorFindNote": "someone in a village near the Night Watch",
+      "questOperatorFetch": "Pick up {name} in {what}",
+      "questOperatorFetchNote": "the keeper is waiting at the dock",
+      "questOperatorTake": "Take {name} to the Night Watch",
+      "questOperatorTakeNote": "by night, to light its lamp",
+      "lampHint": "Light the lamp",
+      "lampDay": "Come back at night",
+      "captionClimb": "{name} climbs up to the lamp room",
+      "captionLit": "The Night Watch shines again."
     }
   },
   "clock": {
@@ -1033,7 +1056,8 @@ export default {
       "lookBack": "Back",
       "catch": "Catch",
       "quitRace": "Quit",
-      "repair": "Build"
+      "repair": "Build",
+      "light": "Light"
     }
   },
   "events": {
@@ -1053,7 +1077,8 @@ export default {
       "ownWayHome": "Made it home on their own: {village} {n}/{of}",
       "passedThrough": "A traveler of {other} came through {village}, still on the way home",
       "timberSold": "Lumber sold at {village}: +{n} {coin}",
-      "lhRebuilt": "Lighthouse rebuilt near {village}"
+      "lhRebuilt": "Lighthouse rebuilt near {village}",
+      "nwLit": "The Night Watch was lit by a keeper from {village}"
     },
     "eventPage": {
       "title": "Log",
@@ -1512,7 +1537,7 @@ export default {
     "lostSome": "{m} are lost in the desert",
     "lostNone": "Nobody is lost in the desert",
     "nobodyAboard": "You were alone aboard",
-    "builderHome": "{name} has gone home to {village}",
+    "goneHome": "{name} has gone home to {village}",
     "swallowed": "The abyss swallowed you",
     "swallowedSub": "and spat you back",
     "swallowWake": "You wake in {village}",
