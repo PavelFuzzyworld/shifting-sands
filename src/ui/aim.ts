@@ -5,6 +5,7 @@
 import { Color, drawLine, drawPoly, drawRect, vec2 } from 'littlejsengine'
 import { battleText } from '../content/battle.ts'
 import { namedTitleOfShip } from '../content/pirates.ts'
+import { isBaseShipId } from '../sim/namedIds.ts'
 import { TUNING } from '../sim/tuning.ts'
 import { battleFooter, battleListFooter, FOOTER_WORDS, type PadSlot } from '../input/bindings.ts'
 import type { PadFamily } from '../input/padLayouts.ts'
@@ -31,7 +32,10 @@ import { PARCH_INK, THEMES, drawBar, drawInset, drawParchment, drawTextLines, dr
 const GOLD = new Color(0.78, 0.5, 0.05, 1), GOLD_BRIGHT = new Color(1, 0.8, 0.3, 1), RED = new Color(0.7, 0.18, 0.12, 1), GREEN = new Color(0.22, 0.5, 0.16, 1), GREY = new Color(0.45, 0.4, 0.34, 1), TRACK = new Color(0.3, 0.18, 0.08, 0.3)
 const T = THEMES.rpg
 const STAT_ICON: Record<Part | 'morale', IconId> = { morale: 'award', hull: 'shield', sails: 'flag', gun: 'blast', crew: 'crew' }
-const partName = (p: Part): string => battleText(p === 'hull' ? 'partHull' : p === 'sails' ? 'partSails' : p === 'gun' ? 'partGun' : 'partCrew')
+/** A part's label word; the pirate base's hull is its Walls (Q772 S3b). */
+const partName = (p: Part, base = false): string => battleText(p === 'hull' ? (base ? 'partWalls' : 'partHull') : p === 'sails' ? 'partSails' : p === 'gun' ? 'partGun' : 'partCrew')
+/** The title of the enemy's block: a named ship's name, the pirate base's, else 'Pirates'. */
+const foeTitle = (id: string): string => namedTitleOfShip(id) ?? battleText(isBaseShipId(id) ? 'baseTitle' : 'them')
 export const rect = (r: Rect, c: Color): void => drawRect(vec2(r.x + r.w / 2, r.y + r.h / 2), vec2(r.w, r.h), c, 0, false, true)
 const hover = (r: Rect, m: { x: number; y: number } | null): boolean => !!m && m.x >= r.x && m.x < r.x + r.w && m.y >= r.y && m.y < r.y + r.h
 const ink = (c: Color, a: number): Color => new Color(c.r, c.g, c.b, a)
@@ -62,11 +66,13 @@ function fit(text: string, x: number, y: number, size: number, room: number, col
 function status(r: Rect, ship: FightShip, p: AimDraw): void {
   const L = p.layout, k = L.k, line = L.statLine, s = ship.stats, ts = line * (L.touch ? 0.72 : 0.8), x0 = r.x + 2 * k
   const youTeam = ship.side === 'player'
-  drawUiText(youTeam ? battleText('you') : namedTitleOfShip(ship.id) ?? battleText('them'), x0, r.y + line * 0.5, line * 0.85, youTeam ? GREEN : RED, 'left', 0) // (Q771: a named ship's block carries its name)
+  drawUiText(youTeam ? battleText('you') : foeTitle(ship.id), x0, r.y + line * 0.5, line * 0.85, youTeam ? GREEN : RED, 'left', 0) // (Q771: a named ship's block carries its name)
   if (ship.fire !== undefined && ship.status === 'in') drawUiText(battleText('burnLeft', { n: fightSecs(ship.fire) }), r.x + r.w - 8 * k, r.y + line * 0.5, ts * 0.9, RED, 'right', 0)
   else if (ship.status === 'in' && sailMulOf(ship) < 0.999) drawUiText(battleText('speedDown', { n: Math.round((1 - sailMulOf(ship)) * 100) }), r.x + r.w, r.y + line * 0.5, ts * 0.9, RED, 'right', 0)
   else if (ship.status !== 'in') drawUiText(battleText(ship.status === 'sunk' ? 'shipSunk' : ship.status === 'struck' ? 'struck' : 'escaped', { who: '' }).replace(/^: /, ''), r.x + r.w, r.y + line * 0.5, ts * 0.9, GREY, 'right', 0)
-  const rows: [Part | 'morale', string, number, number][] = [['hull', partName('hull'), s.hull, s.hullMax], ['sails', partName('sails'), s.sailHp.filter((h) => h > 0).length, s.sailHp.length], ['gun', partName('gun'), s.guns.port + s.guns.starboard, s.gunsMax.port + s.gunsMax.starboard], ['crew', partName('crew'), s.crew, s.crewMax], ['morale', battleText('morale'), s.morale, s.moraleMax]]
+  const base = isBaseShipId(ship.id) // (Q772 S3b: the base has Walls and Guns only: no Sails, Crew or morale rows)
+  const all: [Part | 'morale', string, number, number][] = [['hull', partName('hull', base), s.hull, s.hullMax], ['sails', partName('sails'), s.sailHp.filter((h) => h > 0).length, s.sailHp.length], ['gun', partName('gun'), s.guns.port + s.guns.starboard, s.gunsMax.port + s.gunsMax.starboard], ['crew', partName('crew'), s.crew, s.crewMax], ['morale', battleText('morale'), s.morale, s.moraleMax]]
+  const rows = base ? all.filter(([kind]) => kind === 'hull' || kind === 'gun') : all
   const numW = measure('88/88', ts), nameW = Math.max(...rows.map((q) => measure(q[1], ts)))
   rows.forEach(([kind, name, v, max], i) => {
     const cy = r.y + line * (i + 1.5), f = max > 0 ? v / max : 0, col = f > 0.5 ? GREEN : f > 0.25 ? GOLD : RED
@@ -77,6 +83,7 @@ function status(r: Rect, ship: FightShip, p: AimDraw): void {
     drawUiText(`${v}/${max}`, r.x + r.w, cy, ts, f <= 0 ? GREY : PARCH_INK, 'right', 0)
   })
   // Q657 S4 (Pavel, Q497 answers): the crew's skills, and the pirates' traits (good / bad), under the bars
+  if (base) return
   const ts7 = youTeam ? [] : pirateTraits(ship.skills), shown = [ts7.find((t) => t.good), ts7.find((t) => !t.good)].filter((t) => !!t).map((t) => t!.id) // (at most ONE good trait and the bad one: the line must fit a phone's half block)
   let crew = fightCrewLine(ship.skills, shown)
   if (shown.length > 1 && measure(crew, ts) > r.w - 4 * k) crew = fightCrewLine(ship.skills, [ts7[0]!.id]) // (still too long: the first trait only)
@@ -114,7 +121,8 @@ function entry(r: Rect, e: StripId, p: AimDraw): void {
   const name = holdLabel(entryName(e), L.touch, live), noteSize = size * 0.7, left = r.x + pad // (Q680: every strip row is held: "(hold)" on touch)
   const w = waiting(f, ui, e, ctx)
   const A = L.values.find((v) => v.id === e)
-  if (A && isValueRow(e)) { // a value row (Cannons, Defence, Interact; Q637): name, then [left arrow] the choice (or the reason while it cannot be done) [right arrow]; both arrows always work (they wrap)
+  const unbreakable = !ok && 'reason' in st && st.reason === 'unbreakable' // (Q772 S3b: the long reason has the row to itself: no ammunition arrows)
+  if (A && isValueRow(e) && !unbreakable) { // a value row (Cannons, Defence, Interact; Q637): name, then [left arrow] the choice (or the reason while it cannot be done) [right arrow]; both arrows always work (they wrap)
     const note = !ok && 'reason' in st ? reasonText(st.reason, st.left) : valueText(ui, e), ac = ok ? colour : T.inkOff, as = Math.min(r.h * 0.3, 14 * k)
     const nameRoom = A.left.x + A.left.w * 0.5 - left, z = Math.min(1, nameRoom / Math.max(1, measure(name, size)))
     drawUiText(name, left, cy, size * z, colour, 'left', ol, T.outline)
@@ -158,6 +166,7 @@ export function drawAim(p: AimDraw): void {
   if (!L.touch) { rule((L.status[0]?.y ?? 0) - 3 * k); rule(L.stripY - 6 * k); rule(L.odds.y - 2 * k) }
   // the title: where the shooter lies from the target (the named position) and the distance (after the fight: how it ended)
   const geo = me && tgt && ctx.poses[me.id] && ctx.poses[tgt.id] ? geoOf(ctx.poses[me.id]!, ctx.poses[tgt.id]!) : undefined
+  if (geo && tgt && isBaseShipId(tgt.id)) geo.aspect = 'beam' // (Q772 S3b: a wall has no bow or stern: the title says Broadside)
   if (p.mode === 'outcome' && f.over) fit(outcomeText(f.over), L.title.x, L.title.y + L.title.h / 2, (L.touch ? 20 : 28) * k, L.title.w, PARCH_INK)
   else if (geo) fit(`${battleText(positionId({ aspect: geo.aspect }))} - ${battleText('distance', { n: Math.round(geo.dist) })}`, L.title.x, L.title.y + L.title.h / 2, (L.touch ? 20 : 28) * k, L.title.w, PARCH_INK)
   // the ships' status: the player's team first, then the others
@@ -172,17 +181,17 @@ export function drawAim(p: AimDraw): void {
     return
   }
   for (const s of L.strip) entry(s.rect, s.id, p)
-  text(p, describeEntry(p.ctx, p.ui, partName), L.desc)
+  text(p, describeEntry(p.ctx, p.ui, (pt) => partName(pt, !!tgt && isBaseShipId(tgt.id))), L.desc)
   oddsLine(p)
   footer(p)
-  if (L.minimap && me && tgt && ctx.poses[me.id] && ctx.poses[tgt.id]) drawZoneMap(L.minimap, k, ctx.poses[me.id]!, ctx.poses[tgt.id]!)
+  if (L.minimap && me && tgt && ctx.poses[me.id] && ctx.poses[tgt.id]) drawZoneMap(L.minimap, k, ctx.poses[me.id]!, ctx.poses[tgt.id]!, isBaseShipId(tgt.id))
   labels(p)
 }
 
 /** The odds line (touch: right of the title). */
 function oddsLine(p: AimDraw): void {
   const { f, ctx, layout: L } = p, k = L.k, me = shipOf(f, p.ui.actor)
-  if (!me || f.over) return
+  if (!me || f.over || f.ships.some((x) => x.immune && x.status === 'in')) return // (Q772 S3b: nothing to win while the walls cannot be broken)
   const o = oddsNow(f, ctx.poses, me.side), c = ODDS_COLOR[o.rating]
   fit(battleText('odds', { rating: battleText(ODDS_ID[o.rating]), pct: Math.round(o.win * 100) }), L.odds.x, L.odds.y + L.odds.h / 2, (L.touch ? 15 : 20) * k, L.odds.w, c)
 }
@@ -219,7 +228,7 @@ function labels(p: AimDraw): void {
     else if (hot) rect({ x: c.x - 2 * k, y: c.y - 2 * k, w: c.w + 4 * k, h: c.h + 4 * k }, ink(GOLD, 0.8))
     drawInset(c, T, 0.3 * k)
     const ch = gone ? undefined : aimChance(f, ui.actor, s.ship, s.part, ui.ammo, ctx.poses, { dev: ctx.dev })
-    const text = s.gone || (sh.status === 'in' && partCondition(sh.stats, s.part) <= 0 && s.part !== 'hull') ? battleText('partGone', { part: partName(s.part) }) : ch !== undefined ? battleText('chance', { part: partName(s.part), pct: ch }) : battleText('chanceNone', { part: partName(s.part) })
+    const text = s.gone || (sh.status === 'in' && partCondition(sh.stats, s.part) <= 0 && s.part !== 'hull') ? battleText('partGone', { part: partName(s.part, isBaseShipId(s.ship)) }) : ch !== undefined ? battleText('chance', { part: partName(s.part, isBaseShipId(s.ship)), pct: ch }) : battleText('chanceNone', { part: partName(s.part, isBaseShipId(s.ship)) })
     fit(text, cx, cy - 2 * k, Math.min(c.h * 0.5, 15 * k), c.w - 8 * k, dim || ch === undefined ? GREY : focus ? GOLD : PARCH_INK, 'center')
     if (!gone) { const cond = partCondition(sh.stats, s.part), bw = c.w - 14 * k, bx = c.x + 7 * k, by = c.y + c.h - 6 * k; rect({ x: bx, y: by, w: bw, h: 2.5 * k }, TRACK); rect({ x: bx, y: by, w: bw * cond, h: 2.5 * k }, cond > 0.5 ? GREEN : cond > 0.25 ? GOLD : RED) }
   }
@@ -248,8 +257,8 @@ const HUD_HEALTH = ['hull', 'sails', 'gun', 'crew', 'morale'] as const
 /**
  * A bar's NAME. One place on purpose: icons for the player's actions and a silhouette for the enemy (Pavel 2026-11-20: later) replace what this draws, nothing else changes.
  */
-function barName(kind: (typeof HUD_ACTIONS)[number] | (typeof HUD_HEALTH)[number], x: number, y: number, size: number): void {
-  const text = (HUD_ACTIONS as readonly string[]).includes(kind) ? battleText(kind as EntryId) : kind === 'morale' ? battleText('morale') : partName(kind as Part)
+function barName(kind: (typeof HUD_ACTIONS)[number] | (typeof HUD_HEALTH)[number], x: number, y: number, size: number, base = false): void {
+  const text = (HUD_ACTIONS as readonly string[]).includes(kind) ? battleText(kind as EntryId) : kind === 'morale' ? battleText('morale') : partName(kind as Part, base)
   drawUiText(text, x, y, size, PARCH_INK, 'left', 0)
 }
 
@@ -280,16 +289,17 @@ export function drawFightHud(p: HudDraw): void {
     const nameW = Math.max(...[...HUD_ACTIONS, ...HUD_HEALTH].map((q) => measure(((HUD_ACTIONS as readonly string[]).includes(q) ? battleText(q as EntryId) : q === 'morale' ? battleText('morale') : partName(q as Part)), ts))) + 6 * k
     const x0 = r.x + pad, x1 = r.x + 2 * pad + colW, barH = Math.max(4, rowH * 0.34), wordsW = Math.max(measure('88/88', ts), measure('88.8 s', ts)) + 4 * k // (Q797: a countdown has one decimal now)
     drawUiText(battleText('you'), x0, r.y + pad + rowH * 0.5, ts * 1.1, GREEN, 'left', 0)
-    drawUiText(namedTitleOfShip(foe.id) ?? battleText('them'), x1, r.y + pad + rowH * 0.5, ts * 1.1, RED, 'left', 0)
-    HUD_ACTIONS.filter((a) => a !== 'hail' || !namedTitleOfShip(foe.id)).forEach((a, i) => { // (Q771: no Hail bar against a named ship, which never surrenders)
+    const base = isBaseShipId(foe.id) // (Q772 S3b: the pirate base: Walls and Guns only, no Hail bar)
+    drawUiText(foeTitle(foe.id), x1, r.y + pad + rowH * 0.5, ts * 1.1, RED, 'left', 0)
+    HUD_ACTIONS.filter((a) => a !== 'hail' || (!namedTitleOfShip(foe.id) && !base)).forEach((a, i) => { // (Q771: no Hail bar against a named ship, which never surrenders)
       const cy = r.y + pad + rowH * (i + 1.5), left = a === 'cannons' ? me.reload : me.cool[a], share = a === 'cannons' ? cannonShare(me) : left <= 0 ? 1 : 1 - left / Math.max(0.01, coolOf(me, a)), ready = left <= 0
       barName(a, x0, cy, ts)
       bar(x0 + nameW, cy, colW - nameW, barH, ready ? 1 : share, ready ? GREEN : GOLD, ready ? '' : `${fightSecs(left)} s`, ts, wordsW)
     })
-    HUD_HEALTH.forEach((q, i) => {
+    HUD_HEALTH.filter((q) => !base || q === 'hull' || q === 'gun').forEach((q, i) => {
       const cy = r.y + pad + rowH * (i + 1.5), s = foe.stats, v = q === 'hull' ? [s.hull, s.hullMax] : q === 'sails' ? [s.sailHp.filter((h) => h > 0).length, s.sailHp.length] : q === 'gun' ? [s.guns.port + s.guns.starboard, s.gunsMax.port + s.gunsMax.starboard] : q === 'crew' ? [s.crew, s.crewMax] : [s.morale, s.moraleMax]
       const share = v[1]! > 0 ? v[0]! / v[1]! : 0
-      barName(q, x1, cy, ts)
+      barName(q, x1, cy, ts, base)
       bar(x1 + nameW, cy, colW - nameW, barH, share, share > 0.5 ? GREEN : share > 0.25 ? GOLD : RED, `${v[0]}/${v[1]}`, ts, wordsW)
     })
     top = r.y

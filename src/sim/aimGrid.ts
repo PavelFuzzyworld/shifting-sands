@@ -51,9 +51,9 @@ export interface GridShip {
   ship: string
   box: Rect
   /** The screen point of each part (where its leader line ends). */
-  anchors: Record<Part, Pt>
-  /** Parts that are gone: they keep their slot (dimmed) but are skipped by the pad. */
-  gone: Record<Part, boolean>
+  anchors: Partial<Record<Part, Pt>>
+  /** Parts that are gone: they keep their slot (dimmed) but are skipped by the pad. A part with no anchor has no label at all (the pirate base: Walls and Guns only, Q772 S3b). */
+  gone: Partial<Record<Part, boolean>>
 }
 export interface GridSlot { ship: string; part: Part; id: SlotId; rect: Rect; /** The area a tap counts in (padded to the minimum touch target). */ hit: Rect; anchor: Pt; gone: boolean }
 
@@ -78,7 +78,7 @@ export function buildGrid(ships: readonly GridShip[], stage: Rect, chip: { w: nu
       const id = slot[part]
       if (!id) continue
       const rect = freeSpot(clampInto(rects.find((r) => r.id === id)!.rect, stage), out.map((o) => o.rect), stage, gap), cx = rect.x + rect.w / 2, cy = rect.y + rect.h / 2, hw = Math.max(rect.w, minTarget), hh = Math.max(rect.h, minTarget)
-      out.push({ ship: s.ship, part, id, rect, hit: { x: cx - hw / 2, y: cy - hh / 2, w: hw, h: hh }, anchor: s.anchors[part], gone: s.gone[part] })
+      out.push({ ship: s.ship, part, id, rect, hit: { x: cx - hw / 2, y: cy - hh / 2, w: hw, h: hh }, anchor: s.anchors[part]!, gone: !!s.gone[part] })
     }
   }
   return out

@@ -137,9 +137,9 @@ describe('an unarmed vessel has no cannon zone, no Aim hint and no Square (Q497,
   it('every way into the fight screens is gated by vesselCls().guns in main.ts: the aim target (canFight), the sand zones, both HUD draws, a new fight', () => {
     expect(src.slice(src.indexOf('function canFight'), src.indexOf('function canFight') + 200)).toMatch(/vesselCls\(\)\.guns/)
     expect(src.slice(src.indexOf('function drawCannonZonesNow'), src.indexOf('function drawCannonZonesNow') + 500)).toMatch(/!vesselCls\(\)\.guns/)
-    expect(src).toMatch(/fightHudUp = .*fight\.on && !!vesselCls\(\)\.guns && !questsOpen/); expect(src).toMatch(/else if \(fightHudUp\) drawFightHud/); expect(src).toMatch(/aimNow && vesselCls\(\)\.guns && !touchWidgets\(\)/)
+    expect(src).toMatch(/fightHudUp = .*fight\.on && !!vesselCls\(\)\.guns && !questsOpen/); expect(src).toMatch(/else if \(fightHudUp\) drawFightHud/); expect(src).toMatch(/\(aimNow \|\| aimBase\) && vesselCls\(\)\.guns && !touchWidgets\(\)/)
     expect(src.slice(src.indexOf('function makeFight'), src.indexOf('function makeFight') + 200)).toMatch(/!hasHull\(playerVessel\)/); expect(src.slice(src.indexOf('function openAim'), src.indexOf('function openAim') + 300)).toMatch(/if \(!vesselCls\(\)\.guns\) return/) // (Q750: the sailboat fights without a panel)
-    expect(src).toMatch(/touch\.aimOn = !!aimNow && !glass\.on/) // (aimNow is only set while canFight(): no AIM button for a pirate either; Q678: photos are taken in the spyglass, the AIM button is only the pirate aim)
+    expect(src).toMatch(/touch\.aimOn = \(!!aimNow \|\| aimBase\) && !glass\.on/) // (aimNow is only set while canFight(): no AIM button for a pirate either; Q678: photos are taken in the spyglass, the AIM button is only the pirate aim)
   })
 })
 

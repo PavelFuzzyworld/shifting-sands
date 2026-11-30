@@ -130,7 +130,7 @@ export interface Scene {
   /** Q794: with `named`, the scene shows the AFTER-THE-BASE pair instead of the named ship (src/sim/namedPirates.ts `afterHaunt`: the small ship on the haunt of k = 1, the large on k = 0; the player is placed by `named` as usual). The pirate base is destroyed: no named ship, no line, no bands. */
   after?: boolean
   /** Q772 S1: the pirate base (src/sim/baseLayout.ts; seed 1 only) stands in this scene; a `base` start puts the ship `ahead` m from its middle, facing it, on open water (the gate side first). Needs `world`; the base is NOT in the other scenes. */
-  base?: { ahead: number }
+  base?: { ahead: number; /** Q772 S3b: 'down' = the three named ships are sunk (the base's walls can be broken); else one still sails (unbreakable). */ named?: 'down'; /** Q772 S3b: the ship lies broadside to the base (it on the starboard side) instead of heading at it: the guns can fire. */ side?: boolean }
   /** Q440: the finds this scene shows (the builders are in src/sim/finds.ts): 'after' = three uncovered ahead (chest ~40 m, crate ~70 m, wreck ~110 m), 'chest' / 'wreck' = the ship is stopped near one half-buried find. */
   finds?: 'after' | 'chest' | 'wreck'
   /** For `island` starts: which kind of island. */
@@ -458,6 +458,12 @@ export const SCENES: readonly Scene[] = [
     seed: 1, world: true, props: true, noTraffic: true, wind: BEAM, start: 'base', gear: 0, speed: 0, time: { at: 'noon' }, vessel: 'shipLarge', base: { ahead: 130 }, script: () => none, seconds: 60 },
   { name: 'base-night', description: "Q772 S1: the pirate base at night (scene 'base' at midnight): the dark walls and the keep against the stars, the ship's own lanterns the only light. The base has no lamps of its own yet.",
     seed: 1, world: true, props: true, noTraffic: true, wind: BEAM, start: 'base', gear: 0, speed: 0, time: { at: 'midnight' }, vessel: 'shipLarge', base: { ahead: 130 }, script: () => none, seconds: 60 },
+  { name: 'base-fight', description: "Q772 S3b (Pavel 2026-11-30): the fight with the pirate base, its walls BREAKABLE (the three named ships are sunk). Noon, your large ship 85 m off its gate, facing it: it opens fire at once (all round, from its four gun towers) and holds no fire until you sail > 160 m away (then it rests 60 s). Square (F) opens the targeting panel: Walls and Guns to aim at, no Give up row, no Hail. Break the walls (hull 24 points) and it falls (a test scene only ends the fight: Again starts over). `__spike.aimBase()` opens the panel.",
+    seed: 1, world: true, props: true, noTraffic: true, wind: BEAM, start: 'base', gear: 0, speed: 0, time: { at: 'noon' }, vessel: 'shipLarge', base: { ahead: 85, named: 'down', side: true }, script: () => none, seconds: 60 },
+  { name: 'base-unbreakable', description: "Q772 S3b: the same fight while a named pirate ship still sails: the base fires on you but its walls cannot be broken ('Its walls hold while its ships sail' on the Cannons row, no hit chance on the labels, no odds line). The only way out is to sail away.",
+    seed: 1, world: true, props: true, noTraffic: true, wind: BEAM, start: 'base', gear: 0, speed: 0, time: { at: 'noon' }, vessel: 'shipLarge', base: { ahead: 85, side: true }, script: () => none, seconds: 60 },
+  { name: 'base-sailboat', description: "Q772 S3b: the sailboat (no guns) 85 m from the pirate base: the toast \"The base's guns open fire: sail away!\" and its balls come in; a few hits sink the sailboat (the usual loss). Sail away (> 160 m) and it rests 60 s.",
+    seed: 1, world: true, props: true, noTraffic: true, wind: BEAM, start: 'base', gear: 0, speed: 0, time: { at: 'noon' }, vessel: 'sailboat', base: { ahead: 85 }, script: () => none, seconds: 60 },
   { name: 'after-base', description: "Q794: the world after the pirate base is destroyed: one SMALL pirate ship patrols its beat inside the south-west region (the other, a LARGE one, patrols farther along the channel: scene 'after-base-large'); every other pirate has left. Noon, your large ship 150 m from the small one along its beat, facing it, in clear sight.",
     seed: 1, world: true, props: true, noTraffic: true, wind: BEAM, start: 'named', gear: 0, speed: 0, time: { at: 'noon' }, vessel: 'shipLarge', named: { k: 1, ahead: 150, state: 'patrol' }, after: true, script: () => none, seconds: 60 },
   { name: 'after-base-large', description: "Q794: the same world after the pirate base is destroyed, at the beat of the LARGE pirate ship (the south-west region's other pirate). Noon, your large ship 150 m from it along its beat, facing it, in clear sight.",
@@ -560,10 +566,10 @@ export function baseStartSpot(scene: Scene): { x: number; z: number; heading: nu
   if (!sp) return { x: 0, z: 0, heading: 0 }
   for (const f of [1, 0.85, 0.7, 0.55]) for (const turn of [0, 0.25, -0.25, 0.5, -0.5, 0.8, -0.8, 1.2, -1.2, Math.PI / 2, -Math.PI / 2, Math.PI]) {
     const a = sp.face + turn, x = sp.x + Math.cos(a) * B.ahead * f, z = sp.z + Math.sin(a) * B.ahead * f
-    if (isOpenSteer(scene.seed, x, z, -1, -1, 0)) return { x, z, heading: Math.atan2(x - sp.x, z - sp.z) } // (forward is (-sin h, -cos h): the heading toward the base is atan2(ship - base))
+    if (isOpenSteer(scene.seed, x, z, -1, -1, 0)) return { x, z, heading: Math.atan2(x - sp.x, z - sp.z) + (B.side ? Math.PI / 2 : 0) } // (forward is (-sin h, -cos h): the heading toward the base is atan2(ship - base))
   }
   const p = sp.stand[0]!
-  return { x: p.x, z: p.z, heading: Math.atan2(p.x - sp.x, p.z - sp.z) }
+  return { x: p.x, z: p.z, heading: Math.atan2(p.x - sp.x, p.z - sp.z) + (B.side ? Math.PI / 2 : 0) }
 }
 /** Q794: the pirates of an `after` scene: the pair, each on its haunt's beat (slot 0 small, slot 1 large). */
 function syncAfterScene(scene: Scene): Pirates {

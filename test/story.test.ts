@@ -122,7 +122,8 @@ describe('baseDestroyed (Q794 groundwork)', () => {
   it('main.ts: the toggle is dev-only, free sailing only, saves the story and calls applyStoryStage; __spike has both hooks', () => {
     const src = readFileSync('src/main.ts', 'utf8')
     expect(src).toMatch(/if \(act\.toggleBase\) devToggleBase\(\)/)
-    expect(src).toMatch(/function setBaseDestroyed\(on: boolean\): void \{\n  if \(!DEBUG_OK\) return\n  if \(SCENE \|\| UTOPIA \|\| !world\)[\s\S]{0,400}saveStoryNow\(\)[\s\S]{0,200}applyStoryStage\(\)/)
+    expect(src).toMatch(/function setBaseDestroyed\(on: boolean\): void \{\n  if \(!DEBUG_OK\) return\n  if \(SCENE \|\| UTOPIA \|\| !world\)[\s\S]{0,400}setBaseFlag\(on\)/)
+    expect(src).toMatch(/function setBaseFlag\(on: boolean\): void \{[\s\S]{0,200}saveStoryNow\(\)[\s\S]{0,200}applyStoryStage\(\)/) // (Q772 S3b: the real fall goes through the same flag setter)
     expect(src).toContain('setBaseDestroyed: (on: boolean) => setBaseDestroyed(on)')
     expect(src).toContain('story: () => ({ ...storyFlags, want: sightWant })') // (existing hook: shows baseDestroyed too)
   })

@@ -17,11 +17,12 @@ export interface ZoneData {
   /** Triangles over the points, three per triangle, counter clockwise seen from above (every one faces up); the fill's first, the outline's after. */
   indices: number[]
 }
-export interface ZonePose { x: number; z: number; heading: number }
+/** `allRound` (Q772 S3b, the pirate base): the zone is the whole disc round the pose (no bow or stern wedge, no limit lines). */
+export interface ZonePose { x: number; z: number; heading: number; allRound?: boolean }
 
 /** Builds the zone of a ship at `pose`; `base` = the fill's strongest alpha (the player's brighter than a pirate's); `ground(x, z)` = the ground height in the world. */
 export function buildZone(pose: ZonePose, base: number, ground: (x: number, z: number) => number): ZoneData {
-  const Z = cannonZone(), W = TUNING.battle.cannon, lo = Z.minOffBow, hi = Math.PI - Z.minOffStern, nA = Math.max(2, Math.ceil((hi - lo) / STEP)), nR = Math.max(2, Math.ceil(Z.range / RING))
+  const Z = cannonZone(), W = TUNING.battle.cannon, lo = pose.allRound ? 0 : Z.minOffBow, hi = pose.allRound ? Math.PI : Math.PI - Z.minOffStern, nA = Math.max(2, Math.ceil((hi - lo) / STEP)), nR = Math.max(2, Math.ceil(Z.range / RING))
   const fx = -Math.sin(pose.heading), fz = -Math.cos(pose.heading), rx = Math.cos(pose.heading), rz = -Math.sin(pose.heading)
   const points: number[] = [], alpha: number[] = [], indices: number[] = []
   /** One triangle, wound counter clockwise seen from above (the engine lights the side it calls the front: wound the other way the zone would be lit from below, dark). */
@@ -39,7 +40,7 @@ export function buildZone(pose: ZonePose, base: number, ground: (x: number, z: n
     const at = (i: number, j: number): number => i * (nA + 1) + j, first = alpha.length
     for (let i = 0; i <= nR; i++) {
       const r = INNER + (Z.range - INNER) * i / nR
-      for (let j = 0; j <= nA; j++) { const th = side * (lo + (hi - lo) * j / nA); vertex(th, r, LIFT, base * (0.2 + 0.8 * broadside(th)) * (0.3 + 0.7 * rangeFactor(r, W))) }
+      for (let j = 0; j <= nA; j++) { const th = side * (lo + (hi - lo) * j / nA); vertex(th, r, LIFT, base * (pose.allRound ? 0.75 : 0.2 + 0.8 * broadside(th)) * (0.3 + 0.7 * rangeFactor(r, W))) }
     }
     for (let i = 0; i < nR; i++) for (let j = 0; j < nA; j++) {
       const a = first + at(i, j), b = first + at(i + 1, j), c = first + at(i + 1, j + 1), d = first + at(i, j + 1)
@@ -48,7 +49,7 @@ export function buildZone(pose: ZonePose, base: number, ground: (x: number, z: n
   }
   const quad = (a: number, b: number, c: number, d: number): void => { tri(a, b, c); tri(a, c, d) }
   for (const side of [1, -1]) {
-    for (const th of [side * lo, side * hi]) { // the two straight limit lines, as thin ground-following quads
+    if (!pose.allRound) for (const th of [side * lo, side * hi]) { // the two straight limit lines, as thin ground-following quads
       const s = Math.sin(th), c = Math.cos(th), nx = c * EDGE, nz = s * EDGE // (the line's sideways step, in the ship's frame)
       const p = (r: number, k: number): number => {
         const lx = s * r + nx * k, lz = -c * r + nz * k, x = pose.x + rx * lx - fx * lz, z = pose.z + rz * lx - fz * lz
@@ -70,4 +71,4 @@ export function buildZone(pose: ZonePose, base: number, ground: (x: number, z: n
 }
 
 /** Has the ship moved or turned enough since the zone was built that its ground heights are out of date? (The mesh itself follows the ship's pose every frame.) */
-export const zoneStale = (built: ZonePose, now: ZonePose): boolean => Math.hypot(now.x - built.x, now.z - built.z) > MOVE_STEP || Math.abs(wrapAngle(now.heading - built.heading)) > TURN_STEP
+export const zoneStale = (built: ZonePose, now: ZonePose): boolean => !!built.allRound !== !!now.allRound || Math.hypot(now.x - built.x, now.z - built.z) > MOVE_STEP || Math.abs(wrapAngle(now.heading - built.heading)) > TURN_STEP

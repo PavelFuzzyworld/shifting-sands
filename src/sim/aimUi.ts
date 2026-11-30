@@ -13,7 +13,7 @@ import { TUNING } from './tuning.ts'
 import { yieldShareOf } from './purse.ts'
 import type { MenuRow } from './menuList.ts'
 import type { SkillSay } from '../content/skills.ts'
-import { neverStrikes } from './namedIds.ts'
+import { isBaseShipId, neverStrikes } from './namedIds.ts'
 import { AMMOS, DEFENCES, INTERACTS, weaponsOf, type Ammo, type DefenceId, type EntryId, type InteractId } from './weapons.ts'
 
 export interface AimUi {
@@ -53,10 +53,10 @@ export type UiResult = { kind: 'none' } | { kind: 'do'; action: FightAction } | 
 const NONE: UiResult = { kind: 'none' }
 const wrap = (i: number, n: number): number => ((i % n) + n) % n
 
-/** The strip's rows for `actor`: Cannons (when it carries them), Defence, Interact, then Back to the helm (Q585: always last). */
+/** The strip's rows for `actor`: Cannons (when it carries them), Defence, Interact, then Back to the helm (Q585: always last). Q772 S3b (Pavel 2026-11-30: "the only way to give up is to run away"): against the pirate base there is NO Interact row at all (no Give up, no Hail). */
 export function stripOf(f: Fight, actor: ShipId): StripId[] {
-  const me = shipOf(f, actor)
-  return [...(me !== undefined && weaponsOf(me.who, me.vessel).includes('cannons') ? ['cannons' as const] : []), 'defence', 'interact', 'leave']
+  const me = shipOf(f, actor), base = f.ships.some((s) => isBaseShipId(s.id) && s.id !== actor)
+  return [...(me !== undefined && weaponsOf(me.who, me.vessel).includes('cannons') ? ['cannons' as const] : []), 'defence', ...(base ? [] : ['interact' as const]), 'leave']
 }
 /** The action ONE choice of a row does (Brace, Patch, Hail, Yield; the cannons' fire). */
 function optionAction(ui: AimUi, o: EntryId): FightAction {
@@ -116,7 +116,7 @@ export function newAimUi(ctx: AimCtx, actor: ShipId = 'you:0', ammo: Ammo = 'rou
   ui.interact = INTERACTS.find((o) => optionState(ctx, ui, o).ok) ?? INTERACTS[0]!
   if (neverStrikes(ship)) ui.interact = 'yield'
   const strip = stripOf(ctx.f, actor)
-  ui.entry = strip.find((e) => e !== 'interact' && e !== 'leave' && rowEnabled(ctx, ui, e)) ?? (rowEnabled(ctx, ui, 'interact') ? 'interact' : 'leave') // (the start stays off Interact: its Yield must not be the first thing a held Cross lands on; only when nothing else can be used)
+  ui.entry = strip.find((e) => e !== 'interact' && e !== 'leave' && rowEnabled(ctx, ui, e)) ?? (strip.includes('interact') && rowEnabled(ctx, ui, 'interact') ? 'interact' : 'leave') // (the start stays off Interact: its Yield must not be the first thing a held Cross lands on; only when nothing else can be used)
   return ui
 }
 /** The panel comes back after an action's show (Q585): the same choice, KEPT even though that entry is greyed now (it says "Reloading n s"), the hold dropped and latched (the Cross that did the action may still be down). */

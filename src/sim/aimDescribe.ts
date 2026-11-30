@@ -1,6 +1,6 @@
 // Q497 (Pavel 2026-11-20): the targeting panel's DESCRIPTION of the chosen action: what will happen, with the numbers of the moment ("Mends 2 hull (9 to 11)", "For 6 s every shot at you has 15 points less chance to hit").
 // PURE (no engine, no DOM): src/ui/aim.ts draws the text under the strip (desktop) or at the top of the view (touch). The words are in src/content/battle.ts DESCRIBE_TEXT.
-import { describeText } from '../content/battle.ts'
+import { battleText, describeText } from '../content/battle.ts'
 import type { Part } from './battle.ts'
 import { aimChance, coolOf, fightSecs, foesOf, reloadOf, shipOf, skillMuls } from './fight.ts'
 import { gunsTotal, hailChance } from './fightRules.ts'
@@ -11,6 +11,7 @@ import { yieldCoins, yieldShareOf } from './purse.ts'
 import { fighterHailBonus, fighterHitBonus } from './skills.ts'
 import { mentionText } from '../content/skills.ts'
 import type { FightShip } from './fight.ts'
+import { isBaseShipId } from './namedIds.ts'
 
 const B = () => TUNING.battle
 /** Seconds as the panel shows them (whole, or one decimal under 10). */
@@ -34,11 +35,12 @@ export function describeEntry(ctx: AimCtx, ui: AimUi, partName: (p: Part) => str
   switch (ui.entry === 'defence' ? ui.defence : ui.entry === 'interact' ? ui.interact : ui.entry) { // (Q637: a Defence / Interact row describes its chosen choice)
     case 'cannons': {
       const t = shipOf(f, ui.target.ship), part = ui.target.part, A = ammoDef(ui.ammo)
+      if (t?.immune) return battleText('reasonUnbreakable') // (Q772 S3b: the pirate base's walls cannot be broken yet: the reason, in full, instead of the shot's numbers)
       const pct = aimChance(f, me.id, ui.target.ship, part, ui.ammo, ctx.poses, { dev: ctx.dev })
       const lines = [pct !== undefined ? describeText('shotChance', { pct, part: partName(part).toLowerCase() }) : describeText('shotNoChance', { part: partName(part).toLowerCase() })]
       if (t) {
         const s = t.stats
-        if (part === 'hull') lines.push(describeText(A.crits ? 'shotHullCrit' : 'shotHull', { d: A.hullDamage, c: K.critDamage, from: s.hull, to: Math.max(0, s.hull - A.hullDamage) }))
+        if (part === 'hull') lines.push(describeText(isBaseShipId(t.id) ? (A.crits ? 'shotWallsCrit' : 'shotWalls') : A.crits ? 'shotHullCrit' : 'shotHull', { d: A.hullDamage, c: K.critDamage, from: s.hull, to: Math.max(0, s.hull - A.hullDamage) }))
         else if (part === 'sails') lines.push(describeText('shotSails', { d: A.sailDamage, hp: K.sailHp }))
         else if (part === 'gun') { const g = gunsTotal(s); lines.push(describeText('shotGun', { from: g, to: Math.max(0, g - 1) })) }
         else lines.push(describeText('shotCrew', { from: s.crew, to: Math.max(0, s.crew - 1), m: K.crewLostMorale }))

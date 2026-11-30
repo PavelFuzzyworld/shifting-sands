@@ -93,6 +93,78 @@ if (!process.env.ONLY || process.env.ONLY === 'sight') { // Q772 S1: the first-s
     await page.context().close()
   }
 }
+if (!process.env.ONLY || process.env.ONLY === 'fight') { // Q772 S3b: the fight with the pirate base: the targeting panel against the breakable walls, the unbreakable reason, a volley in flight, the sailboat's toast
+  const openFight = async (query, vp, touch) => { // (no 'pirates leave you alone' here: the base must fire)
+    const ctx = await browser.newContext({ viewport: vp, ...(touch ? { hasTouch: true, isMobile: true } : {}) })
+    await ctx.addInitScript(() => { navigator.getGamepads = () => []; try { localStorage.clear() } catch {} })
+    const page = await ctx.newPage()
+    page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`))
+    page.on('console', (m) => { if (m.type() === 'error') errors.push(`console: ${m.text()}`) })
+    await page.goto(`${base}${query}`)
+    await page.waitForFunction(() => window.__spike, null, { timeout: 120000 })
+    return page
+  }
+  const info = (page) => page.evaluate(() => window.__spike.baseFight())
+  for (const [label, vp, touch] of SIZES) {
+    const q = (scene) => `?scene=${scene}&notitle&nointro${touch ? '&touch' : ''}`
+    // 1. breakable walls: the panel, then a volley from our guns
+    let page = await openFight(q('base-fight'), vp, touch)
+    await page.waitForFunction(() => window.__spike.baseFight().on, null, { timeout: 60000 })
+    out[`${label}:fight:started`] = await info(page)
+    await page.waitForTimeout(2500); await shot(page, `${label}-base-fight-live`)
+    await page.evaluate(() => window.__spike.aimBase()); await page.waitForFunction(() => window.__spike.fight()?.aim, null, { timeout: 30000 }); await page.waitForTimeout(1200)
+    out[`${label}:fight:panel`] = await info(page)
+    await shot(page, `${label}-base-fight-panel`)
+    if (!touch) {
+      await page.keyboard.down('Enter')
+      await page.waitForFunction(() => !!window.__spike.fight()?.show, null, { timeout: 60000, polling: 50 }); await page.keyboard.up('Enter')
+      for (const k of [1, 2, 3, 4, 5, 6]) { await page.waitForTimeout(150); await shot(page, `${label}-base-fight-volley${k}`) } // (our Fire at the walls: the balls leave our cannons on the show's clock)
+      await page.waitForFunction(() => !!window.__spike.fight()?.aim, null, { timeout: 120000 }); await page.waitForTimeout(800)
+      out[`${label}:fight:after-volley`] = await info(page)
+      await shot(page, `${label}-base-fight-after`)
+    }
+    await page.context().close()
+    // 1b. the base's own volley: the balls leave its gun towers (no panel: the fight runs live)
+    page = await openFight(q('base-fight'), vp, touch)
+    await page.waitForFunction(() => (window.__spike.fight()?.flying ?? 0) > 0, null, { timeout: 120000, polling: 30 })
+    for (const k of [1, 2, 3, 4]) { await shot(page, `${label}-base-volley-theirs${k}`); await page.waitForTimeout(100) }
+    out[`${label}:theirs`] = await page.evaluate(() => window.__spike.fight()?.flying)
+    await page.context().close()
+    // 2. unbreakable: the reason on the Cannons row, no hit chances
+    page = await openFight(q('base-unbreakable'), vp, touch)
+    await page.waitForFunction(() => window.__spike.baseFight().on, null, { timeout: 60000 })
+    await page.evaluate(() => window.__spike.aimBase()); await page.waitForFunction(() => window.__spike.fight()?.aim, null, { timeout: 30000 }); await page.waitForTimeout(1200)
+    out[`${label}:unbreakable`] = await info(page)
+    await shot(page, `${label}-base-unbreakable-panel`)
+    await page.context().close()
+    // 3. the sailboat: the toast and the base's balls
+    page = await openFight(q('base-sailboat'), vp, touch)
+    await page.waitForFunction(() => window.__spike.baseFight().on, null, { timeout: 60000 })
+    await page.waitForTimeout(1500); await shot(page, `${label}-base-sailboat-toast`)
+    await page.waitForTimeout(4000); await shot(page, `${label}-base-sailboat-balls`)
+    out[`${label}:sailboat`] = await info(page)
+    await page.context().close()
+    // 4. the dinghy: the toast, then ONE volley a moment later (a hit is the usual loss)
+    page = await openFight(q('base-sailboat') + '&vessel=dinghy', vp, touch)
+    await page.waitForTimeout(1200); await shot(page, `${label}-base-dinghy-toast`)
+    await page.waitForTimeout(6000); await shot(page, `${label}-base-dinghy-after`)
+    out[`${label}:dinghy`] = await page.evaluate(() => ({ ...window.__spike.baseFight(), vessel: window.__spike.vessel().vessel }))
+    await page.context().close()
+  }
+}
+if (process.env.ONLY === 'balls') { // Q772 S3b: the base's balls leave its gun towers: the sailboat (it faces the base) takes the first volley, frames taken as fast as the page allows
+  for (const [label, vp, touch] of SIZES) {
+    const ctx = await browser.newContext({ viewport: vp })
+    await ctx.addInitScript(() => { navigator.getGamepads = () => []; try { localStorage.clear() } catch {} })
+    const page = await ctx.newPage()
+    page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`))
+    await page.goto(`${base}?scene=base-sailboat&notitle&nointro`)
+    await page.waitForFunction(() => window.__spike, null, { timeout: 120000 })
+    await page.waitForFunction(() => (window.__spike.fight()?.flying ?? 0) > 0, null, { timeout: 120000, polling: 20 })
+    for (const k of [1, 2, 3, 4, 5]) { await shot(page, `${label}-base-balls-theirs${k}`) }
+    await ctx.close()
+  }
+}
 console.log(JSON.stringify(out, null, 1))
 console.log(errors.length ? errors.join('\n') : 'no errors')
 await browser.close(); await server.close()

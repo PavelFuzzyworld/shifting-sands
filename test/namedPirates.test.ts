@@ -419,6 +419,6 @@ describe('the named ships: the review follow-ups', () => {
     expect(main).toContain('noLine: !SCENE && (!!storyFlags.stormLifted || after || (allLitNow() && (UTOPIA || dockProg.perfect)))')
     expect(main).toContain('(allLitNow() && (UTOPIA || dockProg.perfect))) //')
     const aim = readFileSync(new URL('../src/ui/aim.ts', import.meta.url), 'utf8')
-    expect(aim).toContain("HUD_ACTIONS.filter((a) => a !== 'hail' || !namedTitleOfShip(foe.id))")
+    expect(aim).toContain("HUD_ACTIONS.filter((a) => a !== 'hail' || (!namedTitleOfShip(foe.id) && !base))")
   })
 })

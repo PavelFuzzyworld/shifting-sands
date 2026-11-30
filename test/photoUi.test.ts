@@ -89,7 +89,7 @@ describe('the wiring in main.ts (source pins)', () => {
   const src = readFileSync('src/main.ts', 'utf8')
   it('the photo panel is gone: no openPhoto, no drawPhoto, no Photo hint, Square in the wild is only the pirate aim', () => {
     for (const w of ['function openPhoto(', 'function stepPhoto(', 'function closePhoto(', 'drawPhoto({', 'photoReadyNow', 'hintPhoto', 'photoAvailable']) expect(src, w).not.toContain(w)
-    expect(src).toMatch(/if \(act\.openAim && !glass\.on && !fight\?\.aim && !fight\?\.show\) \{ if \(aimNow\) openAim\(aimNow\); else uiPlay\('back'\) \}/)
+    expect(src).toMatch(/if \(act\.openAim && !glass\.on && !fight\?\.aim && !fight\?\.show\) \{ if \(aimNow\) openAim\(aimNow\); else if \(aimBase\) openAim\('base'\); else uiPlay\('back'\) \}/)
   })
   it('the shutter needs the camera Harold gave, decides subject or free from the centred thing within TUNING.photo.range, and a subject photo of Chubs moves his quest on through takePhoto', () => {
     expect(src).toMatch(/function takeGlassPhoto\(\): void \{[^]*?shutterReady\(cameraNow\(\), glass\.on/)

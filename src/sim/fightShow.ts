@@ -10,6 +10,7 @@
 import { shotText, actText, mergeReports, reportOfShot, type ShotReport } from './shotReport.ts'
 import type { Fight, FightEvent, ShipId, Shot } from './fight.ts'
 import { shipOf } from './fight.ts'
+import { isBaseShipId } from './namedIds.ts'
 import type { ShipLook } from './damageLook.ts'
 import type { Pose2 } from './fightGeometry.ts'
 import { TUNING } from './tuning.ts'
@@ -77,7 +78,7 @@ export function newShow(kind: ShowKind, events: readonly FightEvent[], f: Fight,
   const t0 = shots.length ? Math.min(...shots.map((x) => x.firedAt)) : f.t, flight = shots.length ? Math.max(...shots.map((x) => x.landsAt)) - t0 : 0
   const cues = cueEvents(events, actor).map((c) => ({ at: c.at - t0, e: c.e })).sort((a, b) => a.at - b.at)
   let report: ShotReport | undefined
-  for (const e of events) if (e.kind === 'landed' && e.shot.from === actor) { const r = reportOfShot(e.shot, 'you', e.before, e.after, e.moraleLost); report = report ? mergeReports(report, r) : r }
+  for (const e of events) if (e.kind === 'landed' && e.shot.from === actor) { const r = reportOfShot(e.shot, 'you', e.before, e.after, e.moraleLost, isBaseShipId(e.shot.to)); report = report ? mergeReports(report, r) : r }
   const hull = shipOf(f, actor)?.stats.hull ?? 0
   const patch = events.find((e) => e.kind === 'patch'), hail = events.find((e) => e.kind === 'hail')
   let text = ''

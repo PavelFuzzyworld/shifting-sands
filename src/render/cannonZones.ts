@@ -5,7 +5,7 @@ import { Color, Mesh, buildMatrix, render3D, vec3 } from 'littlejsengine'
 import { buildZone, zoneStale, type ZonePose } from '../sim/zoneMesh.ts'
 import { heightAt } from '../sim/terrain.ts'
 
-export interface ZoneShip { /** The ship's id: one mesh each. */ id: string; x: number; z: number; heading: number; /** 'player' gold, else dim red. */ side: 'player' | 'foe' }
+export interface ZoneShip { /** The ship's id: one mesh each. */ id: string; x: number; z: number; heading: number; /** 'player' gold, else dim red. */ side: 'player' | 'foe'; /** Q772 S3b: the pirate base fires all round: the whole disc. */ allRound?: boolean }
 const GOLD = [1, 0.78, 0.2], RED = [0.85, 0.2, 0.15], UP = vec3(0, 1, 0)
 interface Built { seed: number; side: ZoneShip['side']; at: ZonePose; mesh: Mesh }
 const cache = new Map<string, Built>()
@@ -15,7 +15,7 @@ function bake(seed: number, s: ZoneShip): Built {
   for (let i = 0; i < z.alpha.length; i++) { points.push(vec3(z.points[3 * i]!, z.points[3 * i + 1]!, z.points[3 * i + 2]!)); colors.push(new Color(rgb[0]!, rgb[1]!, rgb[2]!, z.alpha[i]!)) }
   const mesh = new Mesh().addTriangles(points, z.indices, UP, undefined, colors)
   mesh.doubleSided = true // (the outline is one open quad that shows from any side)
-  return { seed, side: s.side, at: { x: s.x, z: s.z, heading: s.heading }, mesh }
+  return { seed, side: s.side, at: { x: s.x, z: s.z, heading: s.heading, allRound: s.allRound }, mesh }
 }
 
 /**

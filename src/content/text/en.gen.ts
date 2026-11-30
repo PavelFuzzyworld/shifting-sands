@@ -220,6 +220,7 @@ export default {
   "battle": {
     "battle": {
       "partHull": "HULL",
+      "partWalls": "WALLS",
       "partSails": "SAILS",
       "partGun": "GUNS",
       "partCrew": "CREW",
@@ -292,6 +293,8 @@ export default {
       "escaped": "You got away",
       "lineFires": "A pirate of the line opens fire: sail away!",
       "namedFires": "{who} opens fire: sail away!",
+      "baseFires": "The base's guns open fire: sail away!",
+      "baseTitle": "Pirate base",
       "close": "Close",
       "chanceNone": "{part} --",
       "onFire": "{who}: on fire!",
@@ -332,6 +335,8 @@ export default {
       "shotNoChance": "Aim at their {part}.",
       "shotHull": "A hit takes {d} hull ({from} to {to}).",
       "shotHullCrit": "A hit takes {d} hull ({from} to {to}), or {c} on a lucky hit. At 0 they catch fire.",
+      "shotWalls": "A hit takes {d} off the walls ({from} to {to}). At 0 the base falls.",
+      "shotWallsCrit": "A hit takes {d} off the walls ({from} to {to}), or {c} on a lucky hit. At 0 the base falls.",
       "shotSails": "A hit takes {d} of a sail's {hp} points. A lost sail slows them and makes the rest easier to hit.",
       "shotGun": "A hit silences one of their guns ({from} to {to}). With none left they cannot fire.",
       "shotCrew": "A hit throws one of their crew overboard ({from} to {to}) and costs {m} morale. Fewer crew reload slower.",
@@ -387,6 +392,8 @@ export default {
       "out5": "you escaped",
       "groupBalls": "You hit {yh} of {yn}, they hit {th} of {tn}",
       "groupHulls": "Their hull {ta} → {tb}, yours {ya} → {yb}",
+      "groupWalls": "Their walls {ta} → {tb}, your hull {ya} → {yb}",
+      "partWalls": "walls",
       "partHull": "hull",
       "partSails": "sails",
       "partGun": "guns",
@@ -1085,7 +1092,8 @@ export default {
       "timberSold": "Lumber sold at {village}: +{n} {coin}",
       "lhRebuilt": "Lighthouse rebuilt near {village}; the builder stays on",
       "nwLit": "The Night Watch was lit by a keeper from {village}, who stays on",
-      "baseSeen": "Found: the pirate base, near {village}"
+      "baseSeen": "Found: the pirate base, near {village}",
+      "baseDown": "The pirate base fell, near {village}"
     },
     "eventPage": {
       "title": "Log",

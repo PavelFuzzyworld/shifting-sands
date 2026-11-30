@@ -175,7 +175,7 @@ describe('Q772 S1: the first sight, the Log, the Quests row, the map', () => {
 })
 
 describe('Q772 S1: the scenes', () => {
-  it('base and base-night start on open water facing the base, 130 m out or nearer, and no other scene has a base', () => {
+  it('base and base-night start on open water facing the base, 130 m out or nearer, and only the fight scenes have a base besides', () => {
     const sp = baseSpot(SEED)!
     for (const name of ['base', 'base-night']) {
       const sc = SCENES.find((s) => s.name === name)!
@@ -188,7 +188,7 @@ describe('Q772 S1: the scenes', () => {
       expect((f[0]! * (sp.x - p.x) + f[1]! * (sp.z - p.z)) / d).toBeGreaterThan(0.99)
     }
     expect(SCENES.find((s) => s.name === 'base-night')!.time).toEqual({ at: 'midnight' })
-    expect(SCENES.filter((s) => s.base).map((s) => s.name)).toEqual(['base', 'base-night'])
+    expect(SCENES.filter((s) => s.base).map((s) => s.name)).toEqual(['base', 'base-night', 'base-fight', 'base-unbreakable', 'base-sailboat']) // (the three fight scenes are Q772 S3b's)
   })
   it('the view is built once at load, joins the storm mask and is part of the ships\' colliders', () => {
     const main = src('src/main.ts')

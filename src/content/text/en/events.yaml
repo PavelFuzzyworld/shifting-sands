@@ -32,6 +32,7 @@ event:
   lhRebuilt: "*Lighthouse rebuilt near {village}; the builder stays on*"
   nwLit: "*The Night Watch was lit by a keeper from {village}, who stays on*"
   baseSeen: "*Found: the pirate base, near {village}*"
+  baseDown: "*The pirate base fell, near {village}*"
 eventPage:
   title: "Log"
   status: "Newest first"

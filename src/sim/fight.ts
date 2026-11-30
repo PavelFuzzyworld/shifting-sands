@@ -239,7 +239,7 @@ function attackChance(shooter: FightShip, target: FightShip, chance: number, fr:
 /** The hit chance (whole %) a shot of `ammo` from `shooter` at `part` of `target` would have now, or undefined when it cannot be aimed (no gun, outside the cannons' zone): the labels show it. A reloading battery still has a chance. */
 export function aimChance(f: Fight, shooter: ShipId, target: ShipId, part: Part, ammo: Ammo, poses: Poses, fr: Frame = {}): number | undefined {
   const me = shipOf(f, shooter), t = shipOf(f, target)
-  if (!me || !t || t.status !== 'in' || !targetsOf(t.stats).includes(part)) return undefined
+  if (!me || !t || t.status !== 'in' || !targetsOf(t.stats).includes(part) || t.immune) return undefined // (Q772 S3b: no hit chance is shown against walls that cannot be broken)
   const w = weaponDef('cannons'), geo = geoBetween(shooter, target, poses, fr)
   if (!geo || gunsTotal(me.stats) <= 0 || (!fr.frozen && !zoneCheck(geo.dist, geo.bearing, me.who === 'base').ok)) return undefined
   const c = attackChance(me, t, hitChance(t.stats, part, geo, w, ammo, shotDust(f.dust, me.who !== 'player'), fighterHitBonus(me.skills.fighter)), fr)

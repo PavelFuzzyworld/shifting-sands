@@ -4,7 +4,7 @@ import { withCoin } from './money.ts'
 import EN from './text/en.gen.ts'
 export type BattleTextId =
  
-  | 'partHull' | 'partSails' | 'partGun' | 'partCrew'
+  | 'partHull' | 'partWalls' | 'baseFires' | 'baseTitle' | 'partSails' | 'partGun' | 'partCrew'
   | 'fire' | 'defence' | 'interact' | 'brace' | 'patch' | 'hail' | 'yield' | 'confirmYield' | 'confirmYes' | 'confirmNo'
   | 'chance' | 'again' | 'partGone' | 'you' | 'them' | 'morale'
   | 'reasonUnbreakable' | 'reasonNoGun' | 'reasonNoTarget' | 'reasonFull' | 'reasonOver'
@@ -30,14 +30,14 @@ export const battleText = (id: BattleTextId, v: { n?: number | string; max?: num
 
 /** Q497 (Pavel 2026-11-20): what the chosen action will do, at the top of the view (touch) or under the strip (desktop); there is no DO button (the focused row has its own ring), with the numbers of the moment (src/sim/aimDescribe.ts picks the ids and fills them).
  * `{name}` is filled wherever it appears (every `{key}` given), so a line may use a value twice. */
-export type DescribeTextId = 'shotChance' | 'shotNoChance' | 'shotHull' | 'shotHullCrit' | 'shotSails' | 'shotGun' | 'shotCrew' | 'shotReload' | 'brace' | 'braceNow' | 'patch' | 'patchFull' | 'hail' | 'yield' | 'leave' | 'leaveBefore' | 'fightOn' | 'takeCargo' | 'letGo' | 'continue' | 'again'
+export type DescribeTextId = 'shotChance' | 'shotNoChance' | 'shotHull' | 'shotHullCrit' | 'shotWalls' | 'shotWallsCrit' | 'shotSails' | 'shotGun' | 'shotCrew' | 'shotReload' | 'brace' | 'braceNow' | 'patch' | 'patchFull' | 'hail' | 'yield' | 'leave' | 'leaveBefore' | 'fightOn' | 'takeCargo' | 'letGo' | 'continue' | 'again'
 export const DESCRIBE_TEXT: Record<DescribeTextId, string> = EN.battle.describe
 export const describeText = (id: DescribeTextId, v: Record<string, string | number> = {}): string =>
   Object.entries(v).reduce((t, [k, x]) => t.split(`{${k}}`).join(String(x)), DESCRIBE_TEXT[id] as string)
 
 /** Pavel 2026-11-20: what a shot did, told when it lands (src/sim/shotReport.ts; a volley that lands together is one line). The words: shot in battle.yaml. `{lead}` the opening ("Hit", "Heavy hit"), `{part}` the part, `{d}` the points lost, `{a}` before, `{b}` after, `{h}` balls that hit, `{n}` balls fired, `{m}` morale lost.
  * `you*`: the player fired; `them*`: a pirate did. Parts are lower case. Keep a line under about 40 characters: the touch toast at 800x330 wraps (and shrinks) beyond that. */
-export type ShotTextId = 'youMiss' | 'youMissMany' | 'themMiss' | 'themMissMany' | 'youHit' | 'youHitMany' | 'themHit' | 'themHitMany' | 'youNoEffect' | 'themNoEffect' | 'themCaptain' | 'leadYou' | 'leadYouCrit' | 'leadThem' | 'leadThemCrit' | 'hardTail' | 'sailGone' | 'moraleLost' | 'fire' | 'youPatch' | 'youStrip' | 'themPatch' | 'youBrace' | 'themBrace' | 'hailRefused' | 'hailWon' | 'fightGroup' | 'fightOngoing' | 'out0' | 'out1' | 'out2' | 'out3' | 'out4' | 'out5' | 'groupBalls' | 'groupHulls' | 'partHull' | 'partSails' | 'partGun' | 'partCrew'
+export type ShotTextId = 'groupWalls' | 'partWalls' | 'youMiss' | 'youMissMany' | 'themMiss' | 'themMissMany' | 'youHit' | 'youHitMany' | 'themHit' | 'themHitMany' | 'youNoEffect' | 'themNoEffect' | 'themCaptain' | 'leadYou' | 'leadYouCrit' | 'leadThem' | 'leadThemCrit' | 'hardTail' | 'sailGone' | 'moraleLost' | 'fire' | 'youPatch' | 'youStrip' | 'themPatch' | 'youBrace' | 'themBrace' | 'hailRefused' | 'hailWon' | 'fightGroup' | 'fightOngoing' | 'out0' | 'out1' | 'out2' | 'out3' | 'out4' | 'out5' | 'groupBalls' | 'groupHulls' | 'partHull' | 'partSails' | 'partGun' | 'partCrew'
 export const SHOT_TEXT: Record<ShotTextId, string> = EN.battle.shot
 export const shotWords = (id: ShotTextId, v: Record<string, string | number | undefined> = {}): string =>
   Object.entries(v).reduce((s, [k, x]) => s.replaceAll(`{${k}}`, String(x ?? '')), SHOT_TEXT[id] as string)
