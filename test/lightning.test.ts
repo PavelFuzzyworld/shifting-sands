@@ -83,7 +83,7 @@ describe('Q558 S5: a strike\'s hit', () => {
     expect(src).toMatch(/stepLightning\(lightning, storms, dt, live && furyOk\(\) \? sim : undefined\)/)
     expect(src).toMatch(/if \(ev\.hit\) \{ if \(hasHull\(playerVessel\) && !devNow\(\)\.attack\) playerHull = stormHull\(playerHull, TUNING\.fury\.strikeHit\)/)
     const ok = /const furyOk = \(\): boolean => ([^\n]+\n[^\n]+)/.exec(src)![1]!
-    for (const need of ['stormsOn', 'blackout', 'shipKin()', 'vig', 'dockBuild', 'anyCine()', 'anyMenu()', '!fight', '!race', 'freeze.frozen', "trainDock.phase === 'idle'", "dock.phase === 'idle'"]) expect(ok, need).toContain(need.replace(/^!/, ''))
+    for (const need of ['stormsOn', 'blackout', 'shipKin()', 'vig', 'buildScene()', 'anyCine()', 'anyMenu()', '!fight', '!race', 'freeze.frozen', "trainDock.phase === 'idle'", "dock.phase === 'idle'"]) expect(ok, need).toContain(need.replace(/^!/, ''))
     const tr = readFileSync('src/render/traffic.ts', 'utf8')
     expect(tr).toMatch(/ownBoat = it\.id === 'player'/); expect(tr).toMatch(/if \(toss && !ownBoat\)/) // (the player's own dinghy / sailboat is never tossed)
     expect(src).toMatch(/setStormToss\(furyShaking \? furyShakeAt : undefined, simTime\)/) // (one closure, none per frame)

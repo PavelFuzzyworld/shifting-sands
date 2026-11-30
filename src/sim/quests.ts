@@ -59,13 +59,22 @@ export function haroldRows(stage: number, village: { name: string; x: number; z:
   return []
 }
 
-/** Q769: the builder's quest rows by his stage (src/sim/characters.ts BuilderStage). 0 (only once the fallen lighthouse's map cell is explored, `explored`): 'Find a builder for the lighthouse' (waypoint: his village); 1 (home again after a lost fight): 'Pick up <name> in <village>' (his village);
- *  2 (aboard): 'Take <name> to the fallen lighthouse' (waypoint: where its pieces lie, `site`; slice 3 adds the lumber rows), the note says the lumber to bring. None at 3 (rebuilt). The caller passes nothing when the job is closed (`repairJobOpen`) or no fallen lighthouse exists. */
-export function builderRows(stage: number, explored: boolean, village: { name: string; x: number; z: number }, name: string, site: { x: number; z: number } | undefined, lumber: number): QuestRow[] {
+/** Q769: the builder's quest rows by his stage (src/sim/characters.ts BuilderStage). 0 (only once the fallen lighthouse's map cell is explored, `explored`): 'Find a builder for the lighthouse' (waypoint: his village);
+ *  1 (home again after a lost fight): 'Pick up <name> in <village>' (his village); 2 (aboard): 'Take <name> to the fallen lighthouse' (waypoint: where its pieces lie, `site`). None at 3 (rebuilt). The caller passes nothing when the job is closed (`repairJobOpen`) or no fallen lighthouse exists.
+ *  Slice 3 (`lumber`: the loads needed; `pile`: the loads at the site now, the loads `aboard`, and the nearest `forest` / lumber spot known, if any): while the pile is short a row 'Bring lumber to the fallen lighthouse' ('n of 6 there, m aboard'; the waypoint is the site when lumber is aboard, else the forest if one is known, else the site)
+ *  stands at stages 1 and 2; at stage 2 'Take <name> to the fallen lighthouse' comes only once the pile is full (stage 1 keeps 'Pick up <name>'). Without `pile` the rows are the slice 2 ones. */
+export function builderRows(stage: number, explored: boolean, village: { name: string; x: number; z: number }, name: string, site: { x: number; z: number } | undefined, lumber: number, pile?: { pile: number; aboard: number; forest?: { x: number; z: number } }): QuestRow[] {
+  const what = characterText('subjLighthouseFallen')
   if (stage === 0 && explored) return [{ id: 'builder:find', kind: 'builder', label: characterText('questBuilderFind'), note: characterText('questBuilderFindNote'), enabled: true, target: { x: village.x, z: village.z }, village: village.name, what: village.name }]
-  if (stage === 1) return [{ id: 'builder:fetch', kind: 'builder', label: characterText('questBuilderFetch', { name, what: village.name }), note: characterText('questBuilderFetchNote'), enabled: true, target: { x: village.x, z: village.z }, village: village.name, what: village.name }]
-  if (stage === 2 && site) return [{ id: 'builder:take', kind: 'builder', label: characterText('questBuilderTake', { name }), note: characterText('questBuilderTakeNote', { n: lumber }), enabled: true, target: { x: site.x, z: site.z }, what: characterText('subjLighthouseFallen') }]
-  return []
+  const out: QuestRow[] = []
+  if (pile && site && (stage === 1 || stage === 2) && pile.pile < lumber) {
+    const to = pile.aboard > 0 ? site : pile.forest ?? site
+    out.push({ id: to === site ? 'builder:lumber' : 'builder:cut', kind: 'builder', // (review 2026-11-29: two ids, so the waypoint moves on from the forest to the site once lumber is aboard: a row whose target moved under the same key would leave the marker at the forest)
+      label: characterText('questBuilderLumber'), note: characterText('questBuilderLumberNote', { done: pile.pile, n: lumber, next: pile.aboard }), enabled: true, target: { x: to.x, z: to.z }, village: what, what })
+  }
+  if (stage === 1) out.push({ id: 'builder:fetch', kind: 'builder', label: characterText('questBuilderFetch', { name, what: village.name }), note: characterText('questBuilderFetchNote'), enabled: true, target: { x: village.x, z: village.z }, village: village.name, what: village.name })
+  if (stage === 2 && site && (!pile || pile.pile >= lumber)) out.push({ id: 'builder:take', kind: 'builder', label: characterText('questBuilderTake', { name }), note: characterText(pile ? 'questBuilderTakeNote2' : 'questBuilderTakeNote', { n: lumber }), enabled: true, target: { x: site.x, z: site.z }, village: pile ? what : undefined, what })
+  return out
 }
 
 /** The most quest rows the menu lists (desktop: 7 rows of 48 px fit a 720 px screen; touch makes two columns). */
@@ -142,7 +151,7 @@ export function questNextStep(q: QuestWorld, key: string): QuestRow | undefined 
   if (id.startsWith('pq:take:') && kind === 'photoReq') return allQuests(q).find((r) => r.id === `pq:show:${id.slice(8)}` && r.target) // (Q342: the photo is taken: on to the village that pays)
   if (id === 'harold:chubs' && kind === 'harold') return allQuests(q).find((r) => r.id === 'harold:show' && r.target) // (Q660 S2: the photo is taken: on to his village)
   if (id === 'harold:edith' && kind === 'harold') return allQuests(q).find((r) => r.id === 'harold:showEdith' && r.target) // (Q715: Edith is photographed: on to his village)
-  if (id.startsWith('builder:') && kind === 'builder' && id !== 'builder:take') return allQuests(q).find((r) => r.id === 'builder:take' && r.target) // (Q769: the builder is asked or picked up: on to the fallen lighthouse)
+  if (id.startsWith('builder:') && kind === 'builder' && id !== 'builder:take') return allQuests(q).find((r) => r.id !== id && (r.id === 'builder:lumber' || r.id === 'builder:take' || r.id === 'builder:fetch') && r.target) // (Q769: the builder is asked or picked up: on to the lumber, or the fallen lighthouse; the pile is full: on to taking him there)
   if (kind !== 'timberCut') return undefined
   return allQuests(q).find((r) => r.id === id && r.kind === 'timberBring' && r.target)
 }

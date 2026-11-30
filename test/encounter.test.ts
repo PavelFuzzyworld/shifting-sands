@@ -88,7 +88,7 @@ describe('the wiring in main.ts (free sailing only: nothing is saved in Utopia o
     expect(src).toMatch(/saveRun\(world\.seed,[^\n]*playerHull, ride, sandTime\(\)\)/) // (Q597: then the ride; Q681: then the sand time)
   })
   it('Reset everything clears the pirates and the saved fight', () => {
-    expect(src).toMatch(/clearPirates\(seed\), clearFight\(seed\), clearLossPending\(seed\), clearScatter\(seed\), clearPurse\(seed\), clearSkills\(seed\), clearStorms\(seed\), clearFinds\(seed\), clearStory\(seed\), clearAlmanac\(seed\), clearCargo\(seed\), clearCharacters\(seed\), clearRaces\(seed\), clearPhotoRequests\(seed\)\]\.every\(Boolean\)/) // (Q439 / Q440 storms and finds too)
+    expect(src).toMatch(/clearPirates\(seed\), clearFight\(seed\), clearLossPending\(seed\), clearScatter\(seed\), clearPurse\(seed\), clearSkills\(seed\), clearStorms\(seed\), clearFinds\(seed\), clearStory\(seed\), clearAlmanac\(seed\), clearCargo\(seed\), clearCharacters\(seed\), clearRaces\(seed\), clearPhotoRequests\(seed\), clearRepairPile\(seed\)\]\.every\(Boolean\)/) // (Q439 / Q440 storms and finds too)
   })
   it('a scene with a fight of its own keeps the Again screen (the world resolution is for free sailing only)', () => {
     expect(src).toMatch(/if \(SCENE\) \{ loadScene\(SCENE\); return \}/)
@@ -117,7 +117,7 @@ describe('the wiring of the scatter and the scene in main.ts (Q395)', () => {
     expect([...src.matchAll(/\bsaveScatter\(/g)].length).toBe(1)
     expect(src).toMatch(/const saveRescueNow = \(\): void => \{ if \(persistent && world\) \{ saveRescue\([^\n]*saveScatter\(/)
     expect(src).toMatch(/scatter = persistent && world \? loadScatter\(/)
-    expect(src).toMatch(/clearScatter\(seed\), clearPurse\(seed\), clearSkills\(seed\), clearStorms\(seed\), clearFinds\(seed\), clearStory\(seed\), clearAlmanac\(seed\), clearCargo\(seed\), clearCharacters\(seed\), clearRaces\(seed\), clearPhotoRequests\(seed\)\]\.every\(Boolean\)/) // (Q439 / Q440 storms and finds too)
+    expect(src).toMatch(/clearScatter\(seed\), clearPurse\(seed\), clearSkills\(seed\), clearStorms\(seed\), clearFinds\(seed\), clearStory\(seed\), clearAlmanac\(seed\), clearCargo\(seed\), clearCharacters\(seed\), clearRaces\(seed\), clearPhotoRequests\(seed\), clearRepairPile\(seed\)\]\.every\(Boolean\)/) // (Q439 / Q440 storms and finds too)
   })
   it('a loss decides who is scattered when it starts and applies it at the wake (under the black); the Standoff takes the crew aboard', () => {
     const resolve = src.slice(src.indexOf('function startLoss'), src.indexOf('function applyLoss')), wake = src.slice(src.indexOf('function wakeUp'), src.indexOf('function stepOutScene'))

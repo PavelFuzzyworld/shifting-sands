@@ -536,7 +536,17 @@ export default {
       "questBuilderFetch": "Pick up {name} in {what}",
       "questBuilderFetchNote": "the builder is waiting at the dock",
       "questBuilderTake": "Take {name} to the fallen lighthouse",
-      "questBuilderTakeNote": "and bring {n} loads of lumber"
+      "questBuilderTakeNote": "and bring {n} loads of lumber",
+      "questBuilderTakeNote2": "the lumber is piled there",
+      "questBuilderLumber": "Bring lumber to the fallen lighthouse",
+      "questBuilderLumberNote": "{done} of {n} there, {next} aboard",
+      "repairHint": "Rebuild the lighthouse",
+      "unloadHint": "Unload lumber",
+      "repairTooFast": "Slow down",
+      "repairNeed": "{name} needs {n} lumber ({done} there)",
+      "repairNoBuilder": "Bring {name} to rebuild it",
+      "captionWork": "{name} goes ashore with the lumber",
+      "captionDone": "The lighthouse stands again. Its lamp stays dark for now."
     }
   },
   "clock": {
@@ -1022,7 +1032,8 @@ export default {
       "view": "View",
       "lookBack": "Back",
       "catch": "Catch",
-      "quitRace": "Quit"
+      "quitRace": "Quit",
+      "repair": "Build"
     }
   },
   "events": {
@@ -1041,7 +1052,8 @@ export default {
       "steppedOff": "Stepped off at {village}: {n}",
       "ownWayHome": "Made it home on their own: {village} {n}/{of}",
       "passedThrough": "A traveler of {other} came through {village}, still on the way home",
-      "timberSold": "Lumber sold at {village}: +{n} {coin}"
+      "timberSold": "Lumber sold at {village}: +{n} {coin}",
+      "lhRebuilt": "Lighthouse rebuilt near {village}"
     },
     "eventPage": {
       "title": "Log",

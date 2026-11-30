@@ -191,7 +191,7 @@ describe('the wiring in main.ts', () => {
   })
   it('the Almanac is saved only in free sailing, cleared by Reset everything, and a notice opens its entry from openQuests', () => {
     expect(src).toMatch(/const saveAlmanacNow = \(\): void => \{ if \(!persistent \|\| !world \|\| SCENE \|\| UTOPIA\) return; if \(!titleReady \|\| titleUp\) \{ almanacDirty = true; return \}/) // (Q544 review: nothing written while the main menu is up)
-    expect(src).toMatch(/clearAlmanac\(seed\), clearCargo\(seed\), clearCharacters\(seed\), clearRaces\(seed\), clearPhotoRequests\(seed\)\]\.every\(Boolean\)/)
+    expect(src).toMatch(/clearAlmanac\(seed\), clearCargo\(seed\), clearCharacters\(seed\), clearRaces\(seed\), clearPhotoRequests\(seed\), clearRepairPile\(seed\)\]\.every\(Boolean\)/)
     const open = src.slice(src.indexOf('function openQuests'), src.indexOf('const closeQuests'))
     expect(open).toMatch(/noticeShowing\(msgs, almanacNotice\.msg\)/)
     expect(open).toMatch(/openAlmanacEntry\(n\.id\)/)

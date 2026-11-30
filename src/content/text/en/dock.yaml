@@ -45,3 +45,4 @@ touchLabel:
   lookBack: "Back"
   catch: "Catch"
   quitRace: "Quit"
+  repair: "*Build*" # unload lumber at the fallen lighthouse, or rebuild it

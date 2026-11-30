@@ -137,7 +137,7 @@ describe('Q558 S5: hull, cargo and the rest (main.ts)', () => {
   it('only furyOk() ships are lifted, once per Fury, never while already carried', () => {
     expect(main).toMatch(/if \(!carry && wdt > 0 && furyOk\(\)\) \{ const f = furyCoreAt\(storms, sim\.x, sim\.z\); if \(f && !f\.carried && lightningRand\(lightning\) < pickChance\(wdt\)\) beginCarry\(f\) \}/)
     const ok = /const furyOk = \(\): boolean => ([^\n]+\n[^\n]+)/.exec(main)![1]!
-    for (const need of ['blackout', 'shipKin()', 'vig', 'dockBuild', 'anyCine()', 'anyMenu()', 'fight', 'race', 'freeze.frozen', "trainDock.phase === 'idle'", "dock.phase === 'idle'", 'pause.paused', 'tour']) expect(ok, need).toContain(need)
+    for (const need of ['blackout', 'shipKin()', 'vig', 'buildScene()', 'anyCine()', 'anyMenu()', 'fight', 'race', 'freeze.frozen', "trainDock.phase === 'idle'", "dock.phase === 'idle'", 'pause.paused', 'tour']) expect(ok, need).toContain(need)
   })
   it('input is locked while carried (the ship is kinematic, stepShip is skipped) and the camera follows the ship', () => {
     expect(main).toMatch(/const shipKin = \(\): boolean => [^\n]*\|\| !!carry/)

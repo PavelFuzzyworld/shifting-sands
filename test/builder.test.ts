@@ -135,10 +135,10 @@ describe('the seat and the wiring (Q769)', () => {
   it('main.ts: holdNow adds him at stage 2, a lost fight sends him home next to the hires, the load reads the stage before the props and withdraws the ruins photos at stage 3', () => {
     expect(src).toContain("travellers: rescued.length + (builderStage(charStates) === 2 ? 1 : 0)")
     expect(src).toMatch(/sendHiresHome\(purse\.hires\) \/\/ \(no permadeath: the hired hands go home\)\n  builderHome\(\)/)
-    expect(src).toMatch(/charStates = persistent && world \? loadCharacters\(world\.seed\) : new Map\(\)[^\n]*\n  if \(world\) setLighthouseRepairs\(world\.seed, repairedLighthouseIds\(\)\)/)
+    expect(src).toMatch(/charStates = persistent && world \? loadCharacters\(world\.seed\) : new Map\(\)[^\n]*\n[^\n]*\n[^\n]*\n  if \(world\) setLighthouseRepairs\(world\.seed, repairedLighthouseIds\(\)\)/) // (a scene's stage and pile are set between them, slice 3)
     expect(src.indexOf('setLighthouseRepairs(world.seed, repairedLighthouseIds())')).toBeLessThan(src.indexOf('lighthouseList = world && propStream'))
     expect(src).toMatch(/if \(persistent && builderStage\(charStates\) === 3\) withdrawRuinsPhotos\(\)/)
-    expect(src).toMatch(/const repairedLighthouseIds = \(\): number\[\] => \(builderStage\(charStates\) === 3 && world/)
+    expect(src).toMatch(/const repairedLighthouseIds = \(\): number\[\] => \(\(builderStage\(charStates\) === 3 \|\| \(!SCENE && \(UTOPIA \|\| dockProg\.perfect\)\)\) && world/)
     expect(src).not.toContain('lighthouseRepairedOn')
   })
   it('main.ts: the row saves the stage only through the character save (never in a scene), the offer is a real dock only, the book lists him, boarding messages count him', () => {

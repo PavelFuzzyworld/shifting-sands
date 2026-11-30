@@ -10,8 +10,8 @@ describe('main.ts wiring (Q342)', () => {
     expect(src).toMatch(/photoBook = persistent && world && !UTOPIA \? loadPhotoRequests\(world\.seed\) : emptyPhotoBook\(\)/)
     expect(src).toMatch(/const savePhotoReqNow = \(\): void => \{ if \(persistent && world && !UTOPIA && !SCENE\) savePhotoRequests\(world\.seed, photoBook\) \}/)
   })
-  it('reset everything clears them: the 29th key', () => {
-    expect(src).toMatch(/clearRaces\(seed\), clearPhotoRequests\(seed\)\]\.every\(Boolean\) \/\/ all twenty-nine run/)
+  it('reset everything clears them (the lighthouse lumber pile after them, Q769: the 30th key)', () => {
+    expect(src).toMatch(/clearRaces\(seed\), clearPhotoRequests\(seed\), clearRepairPile\(seed\)\]\.every\(Boolean\) \/\/ all thirty run/)
   })
   it('a shot is credited at the shutter by its kind; a night request needs the night factor of the day clock at the tuned minimum', () => {
     expect(src).toMatch(/const kind = kindOfSubject\(key\)/)

@@ -35,9 +35,11 @@ import { marinaSourceAt, marinaSpot } from './marinas.ts'
 import { TUNING } from './tuning.ts'
 import { newDuel, type Fight } from './fight.ts'
 import { courseOf, markDir, markPerp } from './raceCourses.ts'
+import { fallenCentre, repairSpot } from './lighthouseRepair.ts'
+import { getLighthouses } from './lighthouses.ts'
 
 /** `home-dock`: at the home village's dock (on the lane beside the quay), facing along the wall. `biome`: inside the scene's `biome`, facing the world centre. `rim`: near the edge, heading at it. `lane`: parked on a trade route's leg (the scene's `traffic.player`), facing along it. `ghost`: the scene's `ghost.ahead` m ahead of the ghost along its drift, facing it. `stranded`: 35 m from the world's first stranded camp, facing it (Q274 slice 3). `outcrop`: 55 m off the first rock village (Q286), at the foot of its staircase, facing it. `homecoming`: 20 m off village 1's dock, facing it, stopped (Q280). `island`: 70 m off the first island of the scene's `island` kind, facing it (a rock island: through the middle of its first gap). `dock` (Q302): the scene's `dock` village and slot: 'approach' = `DOCK_APPROACH` m out along the dock's lane facing it, stopped; 'docked' = on the moor pose with the village menu up. */
-export type SceneStart = 'origin' | 'uphill' | 'home-dock' | 'biome' | 'rim' | 'island' | 'lane' | 'ghost' | 'stranded' | 'rift' | 'outcrop' | 'marina' | 'forest' | 'forest-near' | 'lighthouse' | 'lighthouse-far' | 'homecoming' | 'animals' | 'trains' | 'dock' | 'pirates' | 'line' | 'race'
+export type SceneStart = 'origin' | 'uphill' | 'home-dock' | 'biome' | 'rim' | 'island' | 'lane' | 'ghost' | 'stranded' | 'rift' | 'outcrop' | 'marina' | 'forest' | 'forest-near' | 'lighthouse' | 'lighthouse-far' | 'repair' | 'homecoming' | 'animals' | 'trains' | 'dock' | 'pirates' | 'line' | 'race'
 
 export interface Scene {
   name: string
@@ -78,8 +80,8 @@ export interface Scene {
   race?: { at: 'mayor' | 'start' | 'run' | 'missed' | 'finish' | 'report'; village: number }
   /** Q342: a photo-request scene (Harold's camera is the player's, the ladder of `village`'s Mayor is in the stated state; src/main.ts scenePhotoSetup): 'mayor' = docked, the Mayor screen up with rung 0 open; 'show' = docked, rung 0 taken ('Show the photo of ...'); 'ruins' = `lighthouse` start at noon, the fallen-lighthouse request accepted (Q785; the first village whose ladder has one: `village` is only the first guess). */
   photoReq?: { at: 'mayor' | 'show' | 'ruins'; village: number }
-  /** Q769: the builder scene: docked at the builder's village (stage 0, in memory only), the Mayor screen up with 'Ask <builder> about the lighthouse' and the fallen lighthouse's map cell explored (the Quests tab shows 'Find a builder for the lighthouse'). */
-  builder?: { at: 'mayor' }
+  /** Q769: the builder scenes (in memory only): 'mayor' = docked at the builder's village (stage 0), the Mayor screen up with 'Ask <builder> about the lighthouse' and the fallen lighthouse's map cell explored (the Quests tab shows 'Find a builder for the lighthouse'); 'site' = a `repair` start at the work spot beside the fallen pieces; 'rebuilt' = a `lighthouse` start (stage 3: the tower stands, dark). `stage`, `pile` and the scene's `timber` (loads aboard) are the job's state. */
+  builder?: { at: 'mayor' | 'site' | 'rebuilt'; /** The builder's stage the scene starts at (in memory; default 0). */ stage?: 0 | 1 | 2 | 3; /** Slice 3: the loads of lumber piled at the fallen lighthouse (in memory). */ pile?: number }
   /** Q544 / Q547: an Almanac scene: 'all' = every entry found (storms and big cats still new) with the Logbook open on the Almanac; 'notice' = sailing, the big cats' entry just found and its notice up. */
   almanac?: 'all' | 'notice'
   /** Q472: a `dock` scene that starts docked runs the one-off events after the welcome (travellers aboard are brought home, then the mayor's reward conversation). */
@@ -130,6 +132,13 @@ export interface Scene {
   seconds: number
 }
 
+/** Q769 slice 3: the `repair` start: at the fallen lighthouse's work spot (src/sim/lighthouseRepair.ts `repairSpot`), facing the fallen pieces. */
+function repairStart(seed: number): { x: number; z: number; heading: number } {
+  const l = getLighthouses(seed).find((q) => q.broken)
+  if (!l) throw new Error('no fallen lighthouse')
+  const p = repairSpot(seed, l), m = fallenCentre(l)
+  return { x: p.x, z: p.z, heading: Math.atan2(p.x - m.x, p.z - m.z) } // (forward(psi) = (-sin psi, -cos psi) points at the pieces)
+}
 const none: ShipInput = { steer: 0, gearDelta: 0, brake: 0 }
 /** Wind blowing toward +x: with heading -PI/2 (facing +x) it is dead astern, with heading 0 (facing -z) it is on the beam. */
 const BEAM: Wind = { dx: 1, dz: 0, speed: 12 }
@@ -249,6 +258,14 @@ export const SCENES: readonly Scene[] = [
     seed: 1, world: true, props: true, wind: BEAM, start: 'lighthouse', photoReq: { at: 'ruins', village: 1 }, gear: 0, speed: 0, time: { at: 'noon', plus: 0 }, script: () => none, seconds: 30 },
   { name: 'builder-mayor', description: "Noon, docked at village 1 of world 1, the builder's village (Q769): the Mayor screen shows 'Ask Otto about the lighthouse' (held: he asks for lumber and comes aboard, then the Quests tab shows 'Take Otto to the fallen lighthouse'); the fallen lighthouse's map cell is explored, so the Quests tab shows 'Find a builder for the lighthouse'.",
     seed: 1, world: true, props: true, wind: BEAM, start: 'dock', dock: { village: 1, slot: 0, at: 'docked' }, builder: { at: 'mayor' }, gear: 0, speed: 0, script: () => none, seconds: 20 },
+  { name: 'lighthouse-repair', description: "Noon, parked at the work spot beside the fallen lighthouse's lamp room and roof (Q769, seed 1), the builder aboard (stage 2) and the 6 loads of lumber piled: the prompt reads 'Hold to rebuild the lighthouse' (touch: BUILD). Hold Interact: the lamp room and the roof are lifted from the sand back onto the tower (a letterboxed cinematic, Circle / Backspace skips), and the tower stays dark.",
+    seed: 1, world: true, props: true, wind: BEAM, start: 'repair', builder: { at: 'site', stage: 2, pile: 6 }, gear: 0, speed: 0, time: { at: 'noon', plus: 0 }, script: () => none, seconds: 30 },
+  { name: 'lighthouse-unload', description: "Noon, parked at the work spot beside the fallen lighthouse (Q769, seed 1), the builder aboard (stage 2), 2 loads of lumber piled and 3 aboard: the prompt reads 'Hold to unload lumber'; holding Interact moves the 3 loads onto the pile (5 of 6; the prompt then says the builder needs 6 lumber, 5 there).",
+    seed: 1, world: true, props: true, wind: BEAM, start: 'repair', builder: { at: 'site', stage: 2, pile: 2 }, timber: 3, gear: 0, speed: 0, time: { at: 'noon', plus: 0 }, script: () => none, seconds: 30 },
+  { name: 'lighthouse-rebuilt', description: 'Noon, 140 m from the lighthouse that was fallen (Q769, seed 1), facing it: the builder has raised it again (stage 3), a whole tower of four pieces, its lamp dark, nothing lying at its foot.',
+    seed: 1, world: true, props: true, wind: BEAM, start: 'lighthouse', builder: { at: 'rebuilt', stage: 3 }, gear: 0, speed: 0, time: { at: 'noon', plus: 0 }, script: () => none, seconds: 30 },
+  { name: 'lighthouse-rebuilt-dark', description: 'Midnight, 140 m from the rebuilt lighthouse (Q769): the tower stands whole but dark, so there is no beam and no pool of light (Q768 will light both towers later).',
+    seed: 1, world: true, props: true, wind: BEAM, start: 'lighthouse', builder: { at: 'rebuilt', stage: 3 }, gear: 0, speed: 0, time: { at: 'midnight', plus: 0 }, script: () => none, seconds: 30 },
   { name: 'race-report', description: "Noon, docked at village 1 of world 1 (Q239): the Mayor's Gold request is won (the Bronze and Silver rungs paid), the Mayor screen shows 'I won Gold on the course' (held: report, pays 35).",
     seed: 1, world: true, props: true, wind: BEAM, start: 'dock', dock: { village: 1, slot: 0, at: 'docked' }, race: { at: 'report', village: 1 }, gear: 0, speed: 0, script: () => none, seconds: 20 },
   { name: 'forest', description: 'Noon, 55 m from a forest (Q289): an irregular wooded region about 70-250 m across of Kenney Mini Forest trees (7-14 m tall), undergrowth (no rocks since Q784) on a dark forest floor, with 2 to 4 posts (a lookout or a treehouse) 8-20 m in from the edge, each with a person on the deck. You face the forest at the side of its first post, gear 2. Q473: every tree of the edge ring and the interior can be felled: below 3 m/s the ring is solid (like a rock), at 3 m/s or more with &auto the ship tears trees down (each gives a load of timber if the hold has room). The minimap and the map show a dark green patch.',
@@ -689,6 +706,7 @@ export function sceneStart(scene: Scene): ShipState {
     : scene.start === 'marina' ? (() => { const p = marinaSpot(getWorld(scene.seed)); return newShip(p.x, p.z, p.heading) })()
     : scene.start === 'race' ? (() => { const p = raceSpot(scene); return newShip(p.x, p.z, p.heading) })()
     : scene.start === 'lighthouse' || scene.start === 'lighthouse-far' ? (() => { const p = lighthouseSpot(getWorld(scene.seed), scene.start === 'lighthouse' ? 140 : 900); return newShip(p.x, p.z, p.heading) })()
+    : scene.start === 'repair' ? (() => { const p = repairStart(scene.seed); return newShip(p.x, p.z, p.heading) })()
     : scene.start === 'forest' || scene.start === 'forest-near' ? (() => { const p = forestSpot(getWorld(scene.seed), scene.start === 'forest' ? 55 : 32); return newShip(p.x, p.z, p.heading) })()
     : newShip(0, 0, scene.heading ?? 0)
   s.gear = s.fromGear = scene.gear
@@ -716,7 +734,7 @@ export function raceSpot(scene: Scene): { x: number; z: number; heading: number;
 /** The heading the ship starts with (terrain override must be applied for `uphill`). */
 export const sceneStartHeading = (scene: Scene): number =>
   scene.start === 'uphill' ? findSlope(scene.seed).heading : scene.start === 'home-dock' ? homeVillage(scene.seed).dock.heading
-    : scene.start === 'biome' ? biomeSpot(getWorld(scene.seed), scene.biome!).heading : scene.start === 'rim' ? rimSpot(getWorld(scene.seed)).heading : scene.start === 'island' ? islandSpot(getWorld(scene.seed), scene.island!).heading : scene.start === 'lane' ? laneSpot(scene).heading : scene.start === 'ghost' ? ghostSpot(scene).heading : scene.start === 'stranded' ? strandedSpot(scene).heading : scene.start === 'homecoming' ? homecomingSpot(scene).heading : scene.start === 'dock' ? dockSpot(scene).heading : scene.start === 'animals' ? animalsSpot(scene).heading : scene.start === 'trains' ? trainsSpot(scene).heading : scene.start === 'rift' ? riftSpot(getWorld(scene.seed)).heading : scene.start === 'outcrop' ? outcropSpot(getWorld(scene.seed)).heading : scene.start === 'marina' ? marinaSpot(getWorld(scene.seed)).heading : scene.start === 'race' ? raceSpot(scene).heading : scene.start === 'lighthouse' || scene.start === 'lighthouse-far' ? lighthouseSpot(getWorld(scene.seed), scene.start === 'lighthouse' ? 140 : 900).heading : scene.start === 'forest' || scene.start === 'forest-near' ? forestSpot(getWorld(scene.seed), scene.start === 'forest' ? 55 : 32).heading : scene.heading ?? 0
+    : scene.start === 'biome' ? biomeSpot(getWorld(scene.seed), scene.biome!).heading : scene.start === 'rim' ? rimSpot(getWorld(scene.seed)).heading : scene.start === 'island' ? islandSpot(getWorld(scene.seed), scene.island!).heading : scene.start === 'lane' ? laneSpot(scene).heading : scene.start === 'ghost' ? ghostSpot(scene).heading : scene.start === 'stranded' ? strandedSpot(scene).heading : scene.start === 'homecoming' ? homecomingSpot(scene).heading : scene.start === 'dock' ? dockSpot(scene).heading : scene.start === 'animals' ? animalsSpot(scene).heading : scene.start === 'trains' ? trainsSpot(scene).heading : scene.start === 'rift' ? riftSpot(getWorld(scene.seed)).heading : scene.start === 'outcrop' ? outcropSpot(getWorld(scene.seed)).heading : scene.start === 'marina' ? marinaSpot(getWorld(scene.seed)).heading : scene.start === 'race' ? raceSpot(scene).heading : scene.start === 'lighthouse' || scene.start === 'lighthouse-far' ? lighthouseSpot(getWorld(scene.seed), scene.start === 'lighthouse' ? 140 : 900).heading : scene.start === 'repair' ? repairStart(scene.seed).heading : scene.start === 'forest' || scene.start === 'forest-near' ? forestSpot(getWorld(scene.seed), scene.start === 'forest' ? 55 : 32).heading : scene.heading ?? 0
 
 /** The wind a scene blows, fixed for the whole scene (evaluated against the start heading). */
 export const sceneWind = (scene: Scene): Wind => (typeof scene.wind === 'function' ? scene.wind(sceneStartHeading(scene)) : scene.wind)

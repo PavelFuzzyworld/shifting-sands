@@ -36,7 +36,7 @@ import { focusRow, listIndex, menuView, newMenu as newMenuList, openMenu, reveal
 import { newPointer, pointerStep, type PointerState } from './sim/menuPointer.ts'
 import { armTimberReward, categoryEmpty, newTimberReward, parentScreen, screenChoices, SCREEN_ROLE, VISIT_CHOOSE, visitSpec, takeTimberReward, type Screen, type TimberReward } from './sim/visit.ts'
 import { raceCourseOfRow, racesRows, BOOK_GOODS_ROW, BOOK_LETGO_ROW, villageOfRow, isBookHoldRow, BOOK_RESPEC_ROW, BOOK_SKILL_ROW, BOOK_SKILL_ADD_ROW, skillPageLines, canAddPoint, bookTabs, type BookTab, BOOK_TRAVEL_ROW, villagesRows, mateSpots, pruneMates, setMate, bookInfoRows, bookInfoStatus, bookTabAt, bookTabName, firstRowOf, stepBookTab, type BookInfo } from './sim/book.ts'
-import { repairJobOpen } from './sim/lighthouseRepair.ts'
+import { fallenCentre, newRepairScene, repairCaptionStage, repairJobOpen, repairLength, repairOffer, repairPiecePose, repairSpot, stepRepairScene, unloadCount, type RepairOffer, type RepairScene } from './sim/lighthouseRepair.ts'
 import { allQuests, builderRows, haroldRows, questCap, questKey, questNextStep, questRows, questStatus, questStepOpen, removedQuestKey, type QuestRow, type QuestWorld } from './sim/quests.ts'
 import { questText } from './content/quests.ts'
 import { eventLine, eventRows, eventStatus, logEvent, openAfterAdd, OUTCOME_IDS, type LogEvent } from './sim/eventLog.ts'
@@ -83,7 +83,7 @@ import { buildHighlights, type Highlight } from './sim/highlights.ts'
 import { WAYPOINT_REMOVE_R, setWaypoint, waypointHint, waypointReached, type Waypoint } from './sim/waypoint.ts'
 import { CURSOR_TAP_R, clampCursor, cursorAt, cursorOnShip, followCursor, moveCursor, onCursor, type MapCursor } from './sim/mapCursor.ts'
 import { drawLighthouses, lighthouseBeams, lighthouseLightOn, lighthouseSpin, spinLighthouses, updateLighthouses } from './render/lighthouses.ts'
-import { beamAngle, exploredLighthouses, getLighthouses, isFallen, lampPos, lighthouseTileKeys, setLighthouseRepairs, sightHidden, type Lighthouse } from './sim/lighthouses.ts'
+import { beamAngle, exploredLighthouses, getLighthouses, isFallen, lampPos, lighthouseTileKeys, setLighthouseRepairs, sightHidden, towerHeight, LIGHTHOUSE_PIECES, type Lighthouse } from './sim/lighthouses.ts'
 import { drawShipLanterns, resetShipLanterns, setShipFlamesOut, setShipLanternsHidden, shipLightsOn, updateShipLanterns } from './render/shipLanterns.ts'
 import { nextLanternMode } from './sim/shipLanterns.ts'
 import { LIGHT_SLOTS_LIGHTHOUSE, LIGHT_SLOTS_SHIP, LIGHT_SLOTS_VILLAGE, type LampVillage } from './sim/lanternLights.ts'
@@ -258,7 +258,7 @@ import { sleepText } from './content/sleep.ts'
 import { lossWakeVillage, LOSS_VESSEL, wakeSlot, clampHull, fadeAlpha, fadeLength, fadeSwitchAt, hullMax, needsRepair, timberAfterLoss, type Choice } from './sim/encounter.ts'
 import { battleText, repairText } from './content/battle.ts'
 import { clearFinds, clearStorms, loadFinds, loadStorms, saveFinds, saveStorms } from './mapStore.ts'
-import { loadCargo, saveCargo, clearCargo, clearSkills, loadSkills, saveSkills, clearPurse, loadPurse, savePurse, clearFight, clearLossPending, loadLossPending, clearPirates, loadFight, loadPirates, saveFight, savePirates, clearScatter, loadScatter, saveScatter, clearCharacters, loadCharacters, saveCharacters } from './mapStore.ts'
+import { loadCargo, saveCargo, clearCargo, clearSkills, loadSkills, saveSkills, clearPurse, loadPurse, savePurse, clearFight, clearLossPending, loadLossPending, clearPirates, loadFight, loadPirates, saveFight, savePirates, clearScatter, loadScatter, saveScatter, clearCharacters, loadCharacters, saveCharacters, clearRepairPile, loadRepairPile, saveRepairPile } from './mapStore.ts'
 import { BASE_SKILLS, SKILL_IDS, addPoint, crewSkills, cutOf, effectiveSkills, engineerCargo, incomeFx, personSkills, pirateSkills, pirateTraits, pointsLeft, pointsSpent, repairPointPrice, type SkillId, type SkillSet, type SkillSource } from './sim/skills.ts'
 import { SKILL_NAMES, TRAIT_NAMES, breakdownText, skillSay, skillsText, type SkillSay } from './content/skills.ts'
 import { crewBreakdown, crewDelta, type CrewPerson, type SkillBreakdown } from './sim/skillView.ts'
@@ -508,7 +508,7 @@ const galeNow: Gale = { s: 0, dx: 0, dz: 0 } // Q558 S4: the stormwind at the sh
 const zoneGaleNow: Gale = { s: 0, dx: 0, dz: 0 } // Q750: the merged one for the sailboat in the cut-off zone (reused)
 /** Q558 S4 / Q750: the stormwind for the player's ship this step: the moving storms' (none while docked, building a dock, in a race, in a fight or with the time frozen), and for the SAILBOAT alone the zone's perpetual storm on top (`zoneGale`: it also slows it in a fight, where the line ship is firing: the line stays unpassable); never in a race, docked or frozen either. */
 const shipGaleNow = (): Gale | undefined => {
-  if (!stormsOn || vig || dockBuild || dock.phase === 'waiting' || race || freeze.frozen) return undefined
+  if (!stormsOn || vig || buildScene() || dock.phase === 'waiting' || race || freeze.frozen) return undefined
   return zoneGale(storms, sim.x, sim.z, playerVessel, fight?.on ? undefined : stormGale(storms, sim.x, sim.z, galeNow), zoneGaleNow)
 }
 /** Q760: what lies inside a moving storm is not drawn while the wall is seen from outside (src/sim/storms.ts StormHide; src/render/propSets.ts stormMask). Prepared once a frame from the camera and the ship; the masks are refreshed every TUNING.storms.hideEvery frames, or at once when the set of storms hiding changes, and on every fresh build of a set (so a new tile never flashes). */
@@ -707,6 +707,12 @@ let dockBuild: DockBuild<Placed> | undefined, buildCam: CamPose | undefined, bui
 /** Q347 slice 2: the action scene running (src/sim/vignette.ts) and the logs it swings onto the deck (timber). `buildRoutes` = the trade routes a dock build opened (their far ends' names; fireworks and a caption at the end of the build scene). */
 let vig: Vignette | undefined
 let buildRoutes: string[] = [], buildFired = false
+/** Q769 slice 3: the lumber piled at the fallen lighthouse (loads; its own save per seed, src/sim/lighthouseRepair.ts; a scene keeps its own in memory), the rebuild cinematic (src/sim/lighthouseRepair.ts) with its lighthouse and the player's camera to give back, and what the Interact button means at the work spot now. */
+let repairPile = 0
+let repairScene: RepairScene | undefined, repairLh: Lighthouse | undefined, repairCam: CamPose | undefined
+let repairOfferNow: RepairOffer | undefined
+/** Q347 / Q769: a build scene is on (the dock build or the lighthouse rebuild): the ship is not driven, the camera is the scene's, nothing else starts. Every generic gate reads this, not `dockBuild` (which stays for what is the dock's own). */
+const buildScene = (): boolean => !!dockBuild || !!repairScene
 /** Q367: the dock the ship lay at when it handed over timber for ANOTHER dock of the same village (-1 when it shouted): the build scene ends with the ship still there. */
 let buildFromSlot = -1
 /** Q347: the fireworks over the villages (src/sim/fireworks.ts), stepped by world time. */
@@ -714,9 +720,9 @@ let fireworks = newFireworks()
 /** For the screenshot hook: Interact is pressed for this many more ticks. */
 let forceInteract = 0
 const takeForceInteract = (): boolean => (forceInteract > 0 ? (forceInteract--, true) : false)
-const shipKin = (): boolean => kinematic(dock) || trainKinematic(trainDock) || !!dockBuild || !!vig || !!tour || !!sight || !!carry || !!fall // (Q536: a tour or a sighting scene owns the camera: no interact hold, shout or dock offer starts under it)
+const shipKin = (): boolean => kinematic(dock) || trainKinematic(trainDock) || buildScene() || !!vig || !!tour || !!sight || !!carry || !!fall // (Q536: a tour or a sighting scene owns the camera: no interact hold, shout or dock offer starts under it)
 /** A cinematic plays (docking, leaving, coming alongside, leaving the train): the letterbox, Skip and Pause only. */
-const anyCine = (): boolean => cinematic(dock) || trainCinematic(trainDock) || !!dockBuild || !!vig || !!tour || !!sight
+const anyCine = (): boolean => cinematic(dock) || trainCinematic(trainDock) || buildScene() || !!vig || !!tour || !!sight
 /** A hub menu is up: the village menu (docked) or the train menu (locked). */
 const anyMenu = (): boolean => dock.phase === 'docked' || trainDock.phase === 'locked'
 /** Q630 (Pavel 2026-11-22: "look around" while riding a train; src/sim/lookAround.ts, docs/look-around-plan.md): the look-around camera. `lookS` = what it is doing (on, the view, the turn); `lookH` = the Circle / Backspace hold; `lookBars` = its thin letterbox (0..1; NOT in `barsNow`:
@@ -757,7 +763,7 @@ function endLook(): void { // back to the riding orbit camera, exactly as it was
 }
 /** A new world, a reset, a scene: look-around starts over (off, bars gone, the hold needs a release). */
 function resetLookNow(): void { lookS = newLookState(); lookH = newLookHold(); lookBars = 0; lookPose = undefined; fovNow = undefined }
-const barsNow = (): number => Math.max(dock.bars, trainDock.bars, dockBuild?.bars ?? 0, vig?.bars ?? 0, introBars, fight?.show?.s.bars ?? 0)
+const barsNow = (): number => Math.max(dock.bars, trainDock.bars, dockBuild?.bars ?? 0, repairScene?.bars ?? 0, vig?.bars ?? 0, introBars, fight?.show?.s.bars ?? 0)
 let interactNow: InteractOffer
 /** Q469 / Q470: the conversation on screen (the docking welcome; the village menu waits behind it), and a docking that must not open the welcome (the ship stayed at its dock while a new one was built). */
 let talk: TalkState | undefined
@@ -982,6 +988,8 @@ function setVillage(sc: Scene | undefined, buildSets = true): void {
   explored = newExplored()
   persistent = !sc && world !== undefined && !UTOPIA // only free sailing keeps its map (not Utopia: Q378, nothing of it is saved)
   charStates = persistent && world ? loadCharacters(world.seed) : new Map() // (Q660; Q769: read BEFORE the props are laid out: the builder's stage 3 = the lighthouse is repaired, a scene or Utopia starts with none, nothing leaks from the last world)
+  if (sc?.builder?.stage !== undefined) charStates = withBuilderStage(charStates, sc.builder.stage) // (Q769: a scene starts the builder's job at its stage, in memory)
+  repairPile = persistent && world ? loadRepairPile(world.seed) : sc?.builder?.pile ?? 0
   if (world) setLighthouseRepairs(world.seed, repairedLighthouseIds())
   villageLogoList = world ? villageLogos(world.seed, world.villages.length) : []
   playerLogo = fixPlayerLogo((persistent && world ? loadPlayerLogo(world.seed) : undefined) ?? defaultPlayerLogo(world?.seed ?? BASE_SEED, villageLogoList), villageLogoList) // Q366: a saved logo that now clashes with a village's is moved to an allowed one
@@ -1098,8 +1106,8 @@ function setVillage(sc: Scene | undefined, buildSets = true): void {
   cellColors(sc ? sc.seed : BASE_SEED, sc?.terrain?.biome === 'dunes', explored.size, explored.cell) // the minimap's ground (and the world map's) is cached from here on, not built on the first frame
   if (buildSets) { updateVillageSets(); updatePropSets(Infinity); refreshLogView() }
 }
-/** Q769: which lighthouses are repaired: the broken one(s) once the builder is at stage 3 (src/sim/characters.ts BuilderStage, in the characters save). `__spike.setLighthouseRepaired` sets the stage in memory (never saved by itself). */
-const repairedLighthouseIds = (): number[] => (builderStage(charStates) === 3 && world ? getLighthouses(world.seed).filter((l) => l.broken).map((l) => l.id) : [])
+/** Q769: which lighthouses are repaired: the broken one(s) once the builder is at stage 3 (src/sim/characters.ts BuilderStage, in the characters save), or in the perfect world. `__spike.setLighthouseRepaired` sets the stage in memory (never saved by itself). */
+const repairedLighthouseIds = (): number[] => ((builderStage(charStates) === 3 || (!SCENE && (UTOPIA || dockProg.perfect))) && world ? getLighthouses(world.seed).filter((l) => l.broken).map((l) => l.id) : []) // (item 6: the perfect world, Utopia and the debug view, shows the tower whole and dark; a scene shows its own state)
 /** Q769: applies the repair state NOW: the registry, then the prop tiles holding the towers' pieces (dropped with their render sets, their colliders gone) are laid out again at once with the new state. */
 function applyRepairNow(): void {
   if (!world) return
@@ -1794,7 +1802,7 @@ function stepDustStorms(dt: number, live = true): void {
   setStormLight(stormHere) // Q558 S1: the storm's own light and fog (src/sim/stormLook.ts), on top of the dust
 }
 /** Q558 S5: may a Fury lift or strike the player's ship now? The stormwind's exclusions (docked, in line, in a vignette, building a dock, in a fight, on a train, in a race, the debug time-freeze) and every scene, menu, map and blackout. */
-const furyOk = (): boolean => !!world && stormsOn && !blackout && !outScene && !titleUp && !pause.paused && !pause.map && !questsOpen && !shipKin() && !vig && !tour && !dockBuild && !boarding && !landing && !anyCine() && !anyMenu() && !fight && !race && !freeze.frozen && !glass.on && !glassFly
+const furyOk = (): boolean => !!world && stormsOn && !blackout && !outScene && !titleUp && !pause.paused && !pause.map && !questsOpen && !shipKin() && !vig && !tour && !buildScene() && !boarding && !landing && !anyCine() && !anyMenu() && !fight && !race && !freeze.frozen && !glass.on && !glassFly
   && (dock.phase === 'idle' || dock.phase === 'prompt' || dock.phase === 'holding') && (trainDock.phase === 'idle' || trainDock.phase === 'prompt' || trainDock.phase === 'holding')
 /** Q558 S5: the lightning of a Fury (src/sim/lightning.ts): a ring and its crackle when a strike is scheduled, the bolt, thunder and flash when it falls; a bolt over the ship's ring costs 1 hull (never below 1). `live` = the world is really being watched: false in the sleep and the dock / train time-lapses (worldTick), where the schedule still runs but nothing is heard, drawn or flashed, and nothing can hit the ship (furyOk is false there anyway). */
 function stepFuryLightning(dt: number, live: boolean): void {
@@ -2076,7 +2084,7 @@ function builderRow(event: 'ask' | 'board'): void {
   if (!r.changed) return
   charStates = withBuilderStage(charStates, r.stage); saveCharsNow()
   if (event === 'ask') queueTalk(dock.vi, builderAskTalk(dock.vi, o.name, TUNING.lighthouses.repairLumber))
-  activateQuest('builder:take|', '', true) // (the talk / the row says it: no toast)
+  activateQuest('builder:', '', true) // (the talk / the row says it: no toast; the lumber row, or taking him to the site once the pile is full)
 }
 /** Q769: a lost fight sends the builder home (stage 2 -> 1; he is a villager again, 'Take him aboard' at the Mayor's). Saved. */
 function builderHome(): void {
@@ -2308,7 +2316,7 @@ function onRaceEvents(ev: RaceEvent[], c: RaceCourse): void {
 /** Q239: one world tick of the race (after the ship's step): the boost or a frozen time voids it, the segment from `prev` to the ship now is followed, and a ship taken off by a dock, a train lock, a fight, a scene, a blackout or a fast travel breaks it (armed: silently; running: 'Race abandoned'). */
 function stepRaceNow(prev: { x: number; z: number }, boost: number, dt: number): void {
   if (!race) return
-  const busy = (dock.phase !== 'idle' && dock.phase !== 'prompt' && dock.phase !== 'holding') || trainDock.phase !== 'idle' && trainDock.phase !== 'prompt' && trainDock.phase !== 'holding' || !!fight || !!blackout || !!outScene || !!vig || !!dockBuild
+  const busy = (dock.phase !== 'idle' && dock.phase !== 'prompt' && dock.phase !== 'holding') || trainDock.phase !== 'idle' && trainDock.phase !== 'prompt' && trainDock.phase !== 'holding' || !!fight || !!blackout || !!outScene || !!vig || buildScene()
   const c0 = raceCourseNow()
   const strayed = race.phase === 'armed' && !!c0 && courseDist(c0, sim.x, sim.z) > TUNING.races.armedLeave // (review: an armed race far from its course ends silently: it must not hang on, keeping its HUD line and gold column, for the whole session)
   const broken = raceBroken(race, busy || (race.phase === 'armed' && (actDone || strayed))) // (an armed race: taking a traveller aboard, bringing one home, salvaging, digging cancel it silently too)
@@ -2387,10 +2395,11 @@ function timberRow(row: 'task' | 'deliver'): void {
 }
 /** Q347: the scene camera. Its pivot (`cam.target`) glides from where it is toward `focus` (toward the ship when `back`), and it looks at the focus from `dist` m, swung 0.6 rad off the line
  *  from the ship to the focus, on the side away from `away` (a village centre: the camera stays over the open sand). */
-function framePivot(focus: { x: number; z: number }, away: { x: number; z: number } | undefined, dist: number, pitch: number, back: boolean, swing = 0.6, cut = false): void {
+function framePivot(focus: { x: number; z: number }, away: { x: number; z: number } | undefined, dist: number, pitch: number, back: boolean, swing = 0.6, cut = false, pivotY?: number): void {
   const a = cut ? 1 : Math.min(1, 2.2 / 60), gx = back ? sim.x : focus.x, gz = back ? sim.z : focus.z
   buildFocus.x += (gx - buildFocus.x) * a; buildFocus.z += (gz - buildFocus.z) * a
-  cam.target = vec3(buildFocus.x, heightAt(SEED, buildFocus.x, buildFocus.z) + 2, buildFocus.z)
+  const baseY = heightAt(SEED, buildFocus.x, buildFocus.z) + 2, w = pivotY === undefined ? 0 : Math.min(1, Math.hypot(buildFocus.x - sim.x, buildFocus.z - sim.z) / Math.max(1, Math.hypot(focus.x - sim.x, focus.z - sim.z))) // (Q769: `pivotY` = the height the pivot rises to as it reaches the focus: a tower is looked at by its middle, the top stays in frame)
+  cam.target = vec3(buildFocus.x, baseY + (pivotY === undefined ? 0 : (pivotY - baseY) * w), buildFocus.z)
   const dx = focus.x - sim.x, dz = focus.z - sim.z, base = Math.hypot(dx, dz) > 1 ? Math.atan2(-dx, -dz) : sim.heading + Math.PI / 2
   const camAt = (y: number): number => { if (!away) return 0; const [fx, fz] = forward(y); return Math.hypot(focus.x - fx * dist - away.x, focus.z - fz * dist - away.z) }
   const yaw = camAt(base + swing) >= camAt(base - swing) ? base + swing : base - swing
@@ -2399,10 +2408,10 @@ function framePivot(focus: { x: number; z: number }, away: { x: number; z: numbe
 /** Q436: the shot an action scene / the dock-build scene showed last tick (a change is a cut). */
 let sceneShotNow: 0 | 1 = 0
 /** Q347 + Q436: frames a scene's shot `shot` (0: the scene's own framing; 1: secondShot of it), cutting when the shot changed since the last tick. */
-function frameShot(shot: 0 | 1, focus: { x: number; z: number }, away: { x: number; z: number } | undefined, dist: number, pitch: number, back: boolean, swing = 0.6): void {
+function frameShot(shot: 0 | 1, focus: { x: number; z: number }, away: { x: number; z: number } | undefined, dist: number, pitch: number, back: boolean, swing = 0.6, pivotY?: number): void {
   const f = shot === 1 ? secondShot({ distance: dist, pitch, swing }) : { distance: dist, pitch, swing }, cut = shot !== sceneShotNow
   sceneShotNow = shot
-  framePivot(focus, away, f.distance, f.pitch, back, f.swing, cut)
+  framePivot(focus, away, f.distance, f.pitch, back, f.swing, cut, pivotY)
 }
 /** Q377: the job colour each speaker role is drawn in. */
 const ROLE_JOB: Record<SpeakerRole, Job> = { mayor: 'mayor', shopkeeper: 'merchant', mechanic: 'mechanic', keeper: 'merchant' }
@@ -2585,7 +2594,7 @@ function stepTour_(skip: boolean): void {
 }
 /** Q347: starts an action scene (one at a time: a new one replaces a running one, whose end action still runs). */
 function startVig(kind: VignetteKind, o: Parameters<typeof newVignette>[1]): void {
-  if (dockBuild) return // (the build scene owns the camera; nothing starts during it)
+  if (buildScene()) return // (the build scene owns the camera; nothing starts during it)
   if (vig && vig.kind === 'home' && kind === 'home') { // landings one after another at the dock: one homecoming scene, made longer, the welcome said once
     vig.length = Math.min(TUNING.cine.max, Math.max(vig.length, vig.t + o.length)) // (TUNING.cine.max: a long chain of landings is cut short; the walks go on)
     for (const l of o.lines.slice(1)) vig.lines.push({ at: vig.t + l.at, text: l.text })
@@ -2672,6 +2681,85 @@ function stepBuild(skip: boolean): void {
   }
   dockCam = own; dockLife = 0
 }
+// ---- Q769 slice 3: the lumber pile and the rebuild of the fallen lighthouse (src/sim/lighthouseRepair.ts) ----
+const repairSpotCache = new Map<string, { x: number; z: number }>()
+/** Where the ship works at fallen lighthouse `l` (src/sim/lighthouseRepair.ts `repairSpot`), worked out once per world. */
+function repairSpotNow(l: Lighthouse): { x: number; z: number } {
+  const key = `${world?.seed ?? 0}:${l.id}`
+  let c = repairSpotCache.get(key)
+  if (!c) { c = repairSpot(world?.seed ?? 0, l); repairSpotCache.set(key, c) }
+  return c
+}
+/** The pile is saved in free sailing only (a scene's, and Utopia's, stay in memory). */
+const saveRepairPileNow = (): void => { if (persistent && world && !UTOPIA) saveRepairPile(world.seed, repairPile) }
+/** What the one Interact button means at the work spot of the fallen lighthouse now, or none (no fallen tower, the job closed or not taken, too far). */
+function repairOfferHere(): RepairOffer | undefined {
+  const l = fallenNow()
+  if (!l || !world || !repairJobOpen()) return undefined
+  const sp = repairSpotNow(l)
+  return repairOffer({ stage: builderStage(charStates), pile: repairPile, aboard: dockProg.timber, dist: Math.hypot(sim.x - sp.x, sim.z - sp.z), speed: speedOf(sim) })
+}
+/** Hold, 'Unload lumber': the loads aboard (up to what is still needed) go onto the pile. Both are saved; no toast: the prompt and the Quests row already say the count. */
+function unloadLumber(): void {
+  const n = unloadCount(repairPile, dockProg.timber)
+  if (n <= 0) return
+  repairPile += n; dockProg.timber -= n
+  saveRepairPileNow(); saveDockProgressNow()
+  uiPlay('select')
+}
+/** The placement and its prop set of tower `l`'s lamp room (k 0) or roof (k 1) as the whole tower has it (the tile's own placement: `place` draws it elsewhere, `show` puts it back). */
+function towerPieceOf(l: Lighthouse, k: number): { p: Placed; ps: PropSets } | undefined {
+  const key = lighthouseTileKeys(l)[0]!, model = LIGHTHOUSE_PIECES[2 + k]
+  const p = propStream?.tiles.get(key)?.props.find((q) => q.model === model && q.x === l.x && q.z === l.z), ps = propSets.get(key)
+  return p && ps ? { p, ps } : undefined
+}
+/** Draws the lamp room and the roof of `l` where the cinematic has them at scene time `t`. */
+function poseRepairPieces(l: Lighthouse, t: number): void {
+  for (let k = 0; k < 2; k++) {
+    const q = towerPieceOf(l, k), pose = repairPiecePose(l, k, t)
+    if (q && pose) q.ps.place(q.p, pose.x, pose.y, pose.z, pose.yaw, 1, pose.tilt)
+  }
+}
+/** Hold, 'Rebuild the lighthouse': the builder goes to stage 3 and is SAVED first (a reload mid-scene finds the tower whole), the lumber is used up, the photo job is withdrawn, the world is laid out with the tower whole and both pieces are drawn lying on the sand AT ONCE (no frame with the whole tower), then the cinematic runs. The lamp stays dark. */
+function startRepair(): void {
+  const l = fallenNow(), b = world ? builderOf(world) : undefined
+  if (!l || !b || !world || buildScene()) return
+  const r = builderStep(builderStage(charStates), 'repair')
+  if (!r.changed) return
+  charStates = withBuilderStage(charStates, r.stage); saveCharsNow()
+  repairPile = 0; saveRepairPileNow()
+  withdrawRuinsPhotos()
+  addEvent({ kind: 'lhRebuilt', v: b.vi })
+  applyRepairNow()
+  repairLh = l
+  poseRepairPieces(l, 0)
+  repairScene = newRepairScene()
+  sceneShotNow = 0
+  buildFocus = { x: sim.x, z: sim.z }
+  repairCam = { yaw: cam.yaw, pitch: cam.pitch, distance: cam.distance }
+  sim.vx = sim.vz = 0
+  releaseAll(touch)
+}
+/** One tick of the rebuild cinematic: the letterbox, the knocks as the pieces land, the pieces' flight, the camera on the middle of the tower (the pivot lifted toward mid-tower so the top stays in frame); Circle skips. At its end the ship is where it was, the camera goes back to the player's distance and pitch, and the letterbox slides out. */
+function stepRepair(skip: boolean): void {
+  const s = repairScene, l = repairLh
+  if (!s || !l) { repairScene = undefined; return }
+  s.bars = stepBars(s.bars, true, 1 / 60)
+  const len = repairLength(), early = skip && s.t < len - 1 / 60, r = stepRepairScene(s, 1 / 60, skip)
+  for (let i = 0; i < r.knocks; i++) { rumblePulse(0.12, 0.2, 45); uiPlay('select') }
+  poseRepairPieces(l, s.t)
+  const c = fallenCentre(l)
+  frameShot(skip ? sceneShotNow : sceneShot(s.t, len), { x: (l.x + c.x) / 2, z: (l.z + c.z) / 2 }, undefined, 52, 0.3, s.t > len - 0.8, 0.6, l.baseY + towerHeight() * 0.45)
+  if (!r.done) return
+  for (let k = 0; k < 2; k++) { const q = towerPieceOf(l, k); if (q) q.ps.show(q.p) } // (back to the tile's own placement: the whole tower)
+  repairScene = undefined; repairLh = undefined
+  dock.bars = Math.max(dock.bars, s.bars) // (the letterbox slides out by the dock's own step)
+  cam.target = ship
+  const own = repairCam
+  repairCam = undefined
+  if (own) { cam.distance = own.distance; cam.pitch = own.pitch; if (early) cutCamera({ yaw: sim.heading, pitch: own.pitch, distance: own.distance }) }
+}
+
 /** The autopilot's pose: position, heading and the path's velocity (the trails, the wake, the sound and the traders' avoidance see a normal moving ship). */
 function applyDockPose(p: { x: number; z: number; heading: number; vx: number; vz: number }): void {
   sim.x = p.x; sim.z = p.z; sim.heading = p.heading; sim.vx = p.vx; sim.vz = p.vz
@@ -2888,12 +2976,12 @@ function characterQuestRows(): QuestRow[] {
 function builderQuestRows(): QuestRow[] {
   const b = world ? builderOf(world) : undefined, bw = b ? world!.villages[b.vi] : undefined, l = fallenNow()
   if (!world || !b || !bw || !l || !repairJobOpen()) return []
-  const pieces = l.fallen ?? [], site = pieces.length ? { x: pieces.reduce((a, p) => a + p.x, 0) / pieces.length, z: pieces.reduce((a, p) => a + p.z, 0) / pieces.length } : { x: l.x, z: l.z }
-  return builderRows(builderStage(charStates), explored.bits[cellIndex(explored, l.x, l.z)] === 1, { name: bw.name, x: bw.village.cx, z: bw.village.cz }, builderNameNow(), site, TUNING.lighthouses.repairLumber)
+  const site = repairSpotNow(l), forest = timberSpotsNow().sort((a, c) => Math.hypot(a.x - sim.x, a.z - sim.z) - Math.hypot(c.x - sim.x, c.z - sim.z))[0] // (the waypoint of the lumber row: the work spot when lumber is aboard, else the nearest known forest or log)
+  return builderRows(builderStage(charStates), explored.bits[cellIndex(explored, l.x, l.z)] === 1, { name: bw.name, x: bw.village.cx, z: bw.village.cz }, builderNameNow(), site, TUNING.lighthouses.repairLumber, { pile: repairPile, aboard: dockProg.timber, forest })
 }
 /** Q660 review: where the spyglass may open (it was the photo panel's gate): free sailing as `canMeet` has it (no scene, boarding, landing, blackout, menu, dock or train in the way), minus the pirate parts, and not while riding a train. */
 function photoGate(): boolean {
-  return !!world && !blackout && !outScene && !titleUp && !pause.paused && !pause.map && !questsOpen && !shipKin() && !vig && !tour && !dockBuild && !boarding && !landing && !anyCine() && !anyMenu() && !fight
+  return !!world && !blackout && !outScene && !titleUp && !pause.paused && !pause.map && !questsOpen && !shipKin() && !vig && !tour && !buildScene() && !boarding && !landing && !anyCine() && !anyMenu() && !fight
     && (dock.phase === 'idle' || dock.phase === 'prompt' || dock.phase === 'holding') && (trainDock.phase === 'idle' || trainDock.phase === 'prompt' || trainDock.phase === 'holding') && !trainRiding(trainDock)
 }
 /** The name of the village nearest (x, z), or '' with no world. */
@@ -3214,7 +3302,7 @@ function endBattle(): void {
 }
 /** Q518 / Q750: the sailboat and the dinghy cannot fight back, but the pirate line's ships still meet the sailboat (and fire on it): the same free-of-docks-and-menus rules as `canFight` without the guns. */
 function canMeet(): boolean {
-  return !!world && piratesOn && !blackout && !outScene && !titleUp && !pause.paused && !pause.map && !questsOpen && !shipKin() && !vig && !tour && !dockBuild && !boarding && !landing && !anyCine() && !anyMenu()
+  return !!world && piratesOn && !blackout && !outScene && !titleUp && !pause.paused && !pause.map && !questsOpen && !shipKin() && !vig && !tour && !buildScene() && !boarding && !landing && !anyCine() && !anyMenu()
     && (dock.phase === 'idle' || dock.phase === 'prompt' || dock.phase === 'holding') && (trainDock.phase === 'idle' || trainDock.phase === 'prompt' || trainDock.phase === 'holding')
 }
 /** May a pirate be aimed at now (and may pirates notice the player)? The sand ship (the dinghy is ignored: pirates keep patrolling past it), free of the docks, trains, scenes, menus and the map. A fight already on does not stop it (the panel opens on it). */
@@ -3403,7 +3491,7 @@ function wakeUp(): void {
   saveRunNow()
 }
 /** Q758: may a rift swallow the ship now? Like `furyOk` (free sailing: no scene, menu, map, dock or train phase in the way) but also in a fight (it ends as if the player left it) and in a race (it ends), and with or without storms. */
-const swallowOk = (): boolean => swallowAllowed({ world: !!world, blackout: !!blackout, outScene: !!outScene, title: titleUp, paused: pause.paused, map: pause.map, quests: questsOpen, kin: shipKin(), vig: !!vig, tour: !!tour, dockBuild: !!dockBuild, boarding: !!boarding, landing: !!landing, cine: anyCine(), menu: anyMenu(), frozen: freeze.frozen, glass: glass.on, glassFly: !!glassFly, dockPhase: dock.phase, trainPhase: trainDock.phase, fightOver: !!fight?.f.over, fightResolving: !!fight?.resolving })
+const swallowOk = (): boolean => swallowAllowed({ world: !!world, blackout: !!blackout, outScene: !!outScene, title: titleUp, paused: pause.paused, map: pause.map, quests: questsOpen, kin: shipKin(), vig: !!vig, tour: !!tour, dockBuild: buildScene(), boarding: !!boarding, landing: !!landing, cine: anyCine(), menu: anyMenu(), frozen: freeze.frozen, glass: glass.on, glassFly: !!glassFly, dockPhase: dock.phase, trainPhase: trainDock.phase, fightOver: !!fight?.f.over, fightResolving: !!fight?.resolving })
 /** Q758 (Pavel 2026-11-28): the ship went into a rift's lip fast and is swallowed: 1 hull point (never below 1; the dinghy has no hull), a fight ends as a Leave (no loss), a race ends silently, the fall, the black and the card; the wake is at the nearest found village with a built dock (village 0 always counts) or, with none, on the lip. Nothing else is lost, no time passes and the Logbook says nothing. The run is saved at once (the wake berth, the hull reduced). */
 function startSwallow(hit: { x: number; z: number; nx: number; nz: number }): void {
   if (!world) return
@@ -4214,7 +4302,7 @@ const titleRideNow = (): { train: number; name: string; several: boolean } | und
 }
 /** Q651 (Pavel 2026-11-23: "change the 'resume' option to say 'resume from last location', and allow the last part to change, by listing all the known villages"): the villages the main menu's Resume can start docked at (found, with a built dock: src/sim/titleMenu.ts resumeVillages). None while a fight or a loss is waiting to come back (resuming elsewhere would slip out of it), before the intro, in a test scene or Utopia. */
 /** Q651: a fight (saved or on), a lost fight's outcome, or a scene still running (a dock being built, a tour, a sighting, a vignette, a traveller stepping aboard or ashore, a blackout, a dig): the main menu offers neither another place to resume from nor a train ride (Pavel 2026-11-23: "let's block train rides from main menu if there's a fight going"; review: a scene left running would carry on at the old place). */
-const titleHeld = (): boolean => !!(pendingFight || pendingLoss || fight || outScene || dockBuild || tour || sight || vig || boarding || landing || blackout || digRun)
+const titleHeld = (): boolean => !!(pendingFight || pendingLoss || fight || outScene || buildScene() || tour || sight || vig || boarding || landing || blackout || digRun)
 const titleResumePlaces = (): number[] => (SCENE || UTOPIA || introPending || titleHeld() || !world ? [] : resumeVillages(discovery.found, (vi) => world!.villages[vi]?.village.docks.length ?? 0))
 /** Q651: the place the Resume row shows (undefined = the last location; Left / Right step it) and its words. */
 let resumeChoice: number | undefined
@@ -5221,11 +5309,12 @@ let lift = 0 // camera ground-clearance lift (see placeCamera in gameInit); rese
 function loadScene(next: Scene | undefined): void {
   closeQuests() // (Q346: a new world never reopens an old Quests menu, e.g. New game while it was open)
   endBattle() // (Q376: every way into another world ends the fight and lets the time run again)
-  if (dockBuild || vig || tour || sight) cam.target = ship
+  if (buildScene() || vig || tour || sight) cam.target = ship
   sight = undefined; sightWant = undefined // (Q536)
   resetLookNow() // (Q630)
   tour = undefined; tourWant = undefined; tourCam = undefined; introBars = 0; freeze.scene = false // (Q375: no old village's tour in a new world; Q620: nor its frozen time)
   dockBuild = undefined // (Q347: nor carries on an old build scene)
+  repairScene = undefined; repairLh = undefined; repairCam = undefined; repairOfferNow = undefined // (Q769: nor an old rebuild scene)
   vig = undefined; vigCam = undefined
   fireworks = newFireworks()
   SCENE = next
@@ -5488,7 +5577,7 @@ async function gameInit(): Promise<void> {
     /** Q497, for tests and screenshots: the fight (on, panel open, mode, the selection, fight time, each ship's stats and timers, the balls in flight, the outcome, the label grid and the panel's rectangles) or undefined. */
     fight: () => (fight ? { on: fight.on, aim: !!fight.aim, /** Q747, for screenshots: the description of the chosen action (part names raw). */ desc: fight.aim ? describeEntry({ f: fight.f, poses: fightPoses(fight), grid: [], skillFrom: fightSays(), coins: purse.coins }, fight.aim.ui, (p) => p) : undefined, mode: fight.aim?.mode, ui: fight.aim ? { ...fight.aim.ui, ask: { ...fight.aim.ui.ask }, out: { ...fight.aim.ui.out } } : undefined, show: fight.show ? { kind: fight.show.s.kind, phase: fight.show.s.phase, t: fight.show.s.t, vt: fight.show.s.vt, flight: fight.show.s.flight, text: fight.show.s.text, cued: fight.show.s.cued, cues: fight.show.s.cues.length } : undefined, poses: fightPoses(fight), day: dayTime, t: fight.f.t, over: fight.f.over, ships: fight.f.ships.map((s) => ({ id: s.id, side: s.side, status: s.status, stats: s.stats, reload: s.reload, cool: { ...s.cool }, fire: s.fire, braceLeft: s.braceLeft })), flying: fight.f.flying.length, labels: (fight.aim?.grid ?? []).map((g) => ({ ship: g.ship, part: g.part, id: g.id, ...g.rect, hit: g.hit })), layout: fight.aim ? { parch: fight.aim.layout.parch, strip: fight.aim.layout.strip.map((q) => ({ id: q.id, ...q.rect })), values: fight.aim.layout.values, odds: fight.aim.layout.odds, rows: listRows(fight.aim.layout, 2), stage: fight.aim.layout.stage } : undefined } : undefined),
     /** Q376 slice 2, for screenshots and checks: the pirates (state, place, sight), the routes warned about, the marks the maps show, the player's hull, and whether a fight is on. */
-    pirates: () => ({ on: piratesOn, ships: pirates.ships.map((p) => ({ id: p.id, hull: p.hull, state: p.state, route: p.route, dir: p.dir, along: Math.round(p.along), x: Math.round(p.x * 10) / 10, z: Math.round(p.z * 10) / 10, heading: p.heading, speed: p.speed, seenT: p.seenT, sighted: p.sighted, hold: p.hold, fights: p.fights, cargo: p.cargo, salvaged: p.salvaged })), warned: [...pirates.warned], marks: piratePoints(), hull: playerHull, fight: !!fight, aim: !!fight?.aim, blackout: blackout ? { t: blackout.t, done: blackout.done } : undefined, can: canFight(), why: { world: !!world, on: piratesOn, ship: vesselCls().guns, fight: !!fight, black: !!blackout, title: titleUp, paused: pause.paused, map: pause.map, quests: questsOpen, kin: shipKin(), vig: !!vig, tour: !!tour, build: !!dockBuild, boarding: !!boarding, landing: !!landing, cine: anyCine(), menu: anyMenu(), dock: dock.phase, train: trainDock.phase }, aimNow: aimNow?.id, wreckOffer: wreckOfferNow?.id, interact: interactNow?.kind, timber: dockProg.timber }),
+    pirates: () => ({ on: piratesOn, ships: pirates.ships.map((p) => ({ id: p.id, hull: p.hull, state: p.state, route: p.route, dir: p.dir, along: Math.round(p.along), x: Math.round(p.x * 10) / 10, z: Math.round(p.z * 10) / 10, heading: p.heading, speed: p.speed, seenT: p.seenT, sighted: p.sighted, hold: p.hold, fights: p.fights, cargo: p.cargo, salvaged: p.salvaged })), warned: [...pirates.warned], marks: piratePoints(), hull: playerHull, fight: !!fight, aim: !!fight?.aim, blackout: blackout ? { t: blackout.t, done: blackout.done } : undefined, can: canFight(), why: { world: !!world, on: piratesOn, ship: vesselCls().guns, fight: !!fight, black: !!blackout, title: titleUp, paused: pause.paused, map: pause.map, quests: questsOpen, kin: shipKin(), vig: !!vig, tour: !!tour, build: buildScene(), boarding: !!boarding, landing: !!landing, cine: anyCine(), menu: anyMenu(), dock: dock.phase, train: trainDock.phase }, aimNow: aimNow?.id, wreckOffer: wreckOfferNow?.id, interact: interactNow?.kind, timber: dockProg.timber }),
     /** Q376 slice 2, for screenshots: puts pirate `i` at (x, z) facing `heading` in `state` (it stays where it is put until stepped), or sets the player's hull. */
     placePirate: (i: number, x: number, z: number, heading: number, state: Pirate['state'] = 'patrol') => { const p = pirates.ships[i]; if (!p) return false; p.x = x; p.z = z; p.heading = heading; p.state = state; p.speed = 0; p.vx = p.vz = 0; p.hold = 0; if (state === 'stalk') p.timer = TUNING.pirates.stalkMax; noteRelocation(p); return true },
     routePoint: (route: number, along: number) => { const r = world?.routes[route]; if (!r) return undefined; const [x, z] = pointAt(r.out, along), [dx, dz] = directionAt(r.out, along); return { x, z, heading: Math.atan2(-dx, -dz) } },
@@ -5813,6 +5902,7 @@ async function gameInit(): Promise<void> {
     trainAt: (i: number, d = 20) => { const t = trainsState?.trains[i]; if (!t) return undefined; const p = bodyPoint(t, d); return { x: p.x, z: p.z, y: heightAt(SEED, p.x, p.z) } },
     /** The lighthouses (Q268) of this scene's seed, for the screenshots: position, tower base height, lamp position and where the beam points now. */
     /** Q769 slice 1: sets the in-memory repaired state of the broken lighthouse(s) (the builder's save is slice 2): the lamp room and roof stand on the tower again (no tilt, no fallen colliders), and the ruins photo requests are withdrawn silently. */
+    repair: () => ({ offer: repairOfferNow, interact: interactNow, pile: repairPile, aboard: dockProg.timber, stage: builderStage(charStates), scene: repairScene ? { t: repairScene.t, bars: repairScene.bars, knocked: repairScene.knocked } : undefined, spot: (() => { const l = fallenNow(); return l ? repairSpotNow(l) : undefined })(), cam: { yaw: cam.yaw, pitch: cam.pitch, distance: cam.distance } }), // Q769 slice 3: the work spot's offer and the cinematic, for tests and screenshots
     setLighthouseRepaired: (on: boolean) => { charStates = withBuilderStage(charStates, on ? 3 : 0); applyRepairNow(); if (on) withdrawRuinsPhotos(); return builderStage(charStates) },
     lighthouses: () => lighthouseList.map((l) => ({ id: l.id, source: l.source, x: l.x, z: l.z, baseY: l.baseY, lamp: lampPos(l), angle: beamAngle(l, lighthouseSpin()), lit: l.lit, broken: l.broken, repaired: l.repaired })),
     /** Q238: the houseboat villages (marinas) of this scene's seed, for the screenshots and tests: place, size, the walkway's end, the mooring, the houseboats and the marks the maps show now. */
@@ -5941,7 +6031,7 @@ function resetEverything(): void {
   const seed = world?.seed
   shelfNow = undefined; closeRetake()
   if (persistent && seed !== undefined) void photoStore.clear(seed) // (Q660 S1c: the world's kept photos go with the rest; async, nothing waits for it)
-  const cleared = !persistent || seed === undefined ? true : [clearProgress(seed), clearFelled(seed), clearLogs(seed), clearRun(seed), clearTraffic(seed), clearRescue(seed), clearTrails(seed), clearAgents(seed), clearWeather(seed), clearTrains(seed), clearWaypoint(seed), clearDockProgress(seed), clearEvents(seed), clearPlayerLogo(seed), clearVessel(seed), clearPirates(seed), clearFight(seed), clearLossPending(seed), clearScatter(seed), clearPurse(seed), clearSkills(seed), clearStorms(seed), clearFinds(seed), clearStory(seed), clearAlmanac(seed), clearCargo(seed), clearCharacters(seed), clearRaces(seed), clearPhotoRequests(seed)].every(Boolean) // all twenty-nine run, whatever one returns
+  const cleared = !persistent || seed === undefined ? true : [clearProgress(seed), clearFelled(seed), clearLogs(seed), clearRun(seed), clearTraffic(seed), clearRescue(seed), clearTrails(seed), clearAgents(seed), clearWeather(seed), clearTrains(seed), clearWaypoint(seed), clearDockProgress(seed), clearEvents(seed), clearPlayerLogo(seed), clearVessel(seed), clearPirates(seed), clearFight(seed), clearLossPending(seed), clearScatter(seed), clearPurse(seed), clearSkills(seed), clearStorms(seed), clearFinds(seed), clearStory(seed), clearAlmanac(seed), clearCargo(seed), clearCharacters(seed), clearRaces(seed), clearPhotoRequests(seed), clearRepairPile(seed)].every(Boolean) // all thirty run, whatever one returns
   persistent = false // setVillage's own save of the world being left must not write the old state back
   felledDirty = false
   progressDirty = false
@@ -6148,7 +6238,7 @@ function readControls(): Frame {
   touch.minimapOn = settings.minimap !== 'off'
   const lineNow = interactNow?.kind === 'dock' && !freeze.frozen && canQueue(dockOfferNow, speedOf(sim)) // Q365: hold the button to get in line
   touch.skipOn = talk ? canShowAll(talk) : dock.phase !== 'waiting' // Q488: the conversation's SKIP button only while show all is offered; Q737 (Pavel: Skip did nothing in line): none while waiting in line
-  touch.interactOn = ((interactNow?.state === 'ok' || lineNow || catchNow()) && !shipKin()) || trainRiding(trainDock) // (Q597: riding, the button leaves the train) a stranded traveller beats a dock beats bringing one home (src/sim/dockFlow.ts interactOffer)
+  touch.interactOn = ((interactNow?.state === 'ok' || (interactNow?.kind === 'repair' && (interactNow.state === 'unload' || interactNow.state === 'rebuild')) || lineNow || catchNow()) && !shipKin()) || trainRiding(trainDock) // (Q597: riding, the button leaves the train) a stranded traveller beats a dock beats bringing one home (src/sim/dockFlow.ts interactOffer)
   touch.interactLabel = trainRiding(trainDock) ? TOUCH_LABEL.leave : lineNow ? TOUCH_LABEL.line : catchNow() ? TOUCH_LABEL.catch : touchLabel(interactNow?.kind)
   touch.viewOn = lookAllowed() // Q630: riding a train: the VIEW button (where AIM sits) goes into look-around
   touch.glassOn = !glass.on && glassGate() // Q677: the GLASS button (left of AIM) whenever the spyglass may open
@@ -6429,13 +6519,14 @@ function gameUpdateBody(): void {
     dockOfferNow = world && idleish && !trainOn && !boardHint && !pause.map && !fighting && !racingNow ? offerDock(dockPlaces().filter((e) => e.vi !== undockLock), sim, claimsOf) : undefined
     if (dock.phase !== 'holding') dockOfferNow = applyAvailability(dockOfferNow, !!boarding || !!landing, dockFeasible) // busy / no way from here: said instead of 'hold to dock' (a running hold keeps its offer)
     shoutOfferNow = world && !SCENE && idleish && !trainOn && !boardHint && !pause.map && !boarding && !landing && !fighting && !racingNow ? shoutOffer(foundVillages().filter((e) => e.vi !== undockLock), sim) : undefined // (the village just left is skipped, so a neighbour in reach is still offered; Q343: free sailing only; test scenes are the perfect world)
+    repairOfferNow = world && idleish && !trainOn && !boardHint && !pause.map && !boarding && !landing && !fighting && !racingNow ? repairOfferHere() : undefined // (Q769: beside the fallen lighthouse's pieces; the same gates as the shout; scenes too)
     applyTrainPilot()
     const trainFree = !fighting && !racingNow && !kinematic(dock) && !!world && !pause.map && !boardHint && !!trainsState && trainDock.cooldown <= 0 && (trainDock.phase === 'idle' || trainDock.phase === 'prompt' || trainDock.phase === 'holding') // (stranded travellers and docks come first: src/sim/dockFlow.ts interactOffer)
     const trainCand = trainFree ? trainOffer(trainsState!, sim, freeze.frozen) : undefined
     const fightOk = canFight() // (a wreck within reach can be salvaged)
     wreckOfferNow = fightOk && !racingNow ? wreckNear(pirates, sim.x, sim.z, 18, SEED) : undefined // (Q681: not one under the sand)
     { const n = findsOn && !shipKin() && !fighting && !vig && !racingNow ? findNear(findList, sim.x, sim.z, findExposed) : undefined; findOfferNow = n ? { find: n.find, state: speedOf(sim) > TUNING.finds.offerSpeed ? 'tooFast' : 'ok' } : undefined } // Q440
-    const offerBase = shipKin() || dock.phase === 'waiting' || fighting ? undefined : interactOffer(boardHint, dockOfferNow, undockLock >= 0 && homecomingVillage() === undockLock ? undefined : landHint, trainCand, shoutOfferNow, { wreck: !!wreckOfferNow }, findOfferNow ? { kind: findAction(findOfferNow.find.kind), state: findOfferNow.state } : undefined)
+    const offerBase = shipKin() || dock.phase === 'waiting' || fighting ? undefined : interactOffer(boardHint, dockOfferNow, undockLock >= 0 && homecomingVillage() === undockLock ? undefined : landHint, trainCand, shoutOfferNow, { wreck: !!wreckOfferNow }, findOfferNow ? { kind: findAction(findOfferNow.find.kind), state: findOfferNow.state } : undefined, repairOfferNow ? { state: repairOfferNow.state } : undefined)
     interactNow = (racingNow || (race && !offerBase && !fighting && !shipKin() && dock.phase !== 'waiting')) ? { kind: 'quitRace', state: 'ok' } : offerBase // (Q239: while racing the one offer is QUIT; an armed race with no other offer showing can be quit the same way)
     stepRaceQuit(act.dockHold && !shipKin(), !!offerBase && !racingNow)
     const trainWants = interactNow?.kind === 'train', trainMenu = trainDock.phase === 'locked'
@@ -6496,7 +6587,7 @@ function gameUpdateBody(): void {
     else if (tr.pose) { applyDockPose(tr.pose); if (trainLapse > 0 || tr.events.some((e) => e.type === 'aborted')) jumpWatch.respawn('player') } // (Q639: the catch-up's ship was carried tick by tick; the lapse's end is a declared relocation all the same)
     else if (carry) stepCarryNow(wdt) // (Q558 S5: a Fury has the ship: it does not sail)
     else if (fall) stepFallNow() // (Q758: a rift has the ship)
-    else if (!trainKinematic(trainDock) && !glass.on && !fight?.aim && !fight?.show && !freeze.scene) { const mine = fight ? shipOf(fight.f, 'you:0') : undefined, pm = skillMuls(mine ? mine.skills : crewNow()).speed; sim.speedMul = pm; sim.turnMul = pm; stepShip(sim, vig || dockBuild || dock.phase === 'waiting' ? { steer: 0, gearDelta: 0, brake: 1, boost: 0, throttle: 0 } : fight?.on ? { ...input, throttle: (input.throttle ?? 0) * (shipOf(fight.f, 'you:0') ? sailMulOf(shipOf(fight.f, 'you:0')!) : 1) } : input, windNow(), SEED, 1 / 60, colliders, shipGaleNow()) } // (Q347: during a scene the controls are off and the ship brakes to a stop; Q657 S2: the Pilot sets speedMul / turnMul: the crew's, or in a fight the fight's saved skills, the one source gunnery reads too)
+    else if (!trainKinematic(trainDock) && !glass.on && !fight?.aim && !fight?.show && !freeze.scene) { const mine = fight ? shipOf(fight.f, 'you:0') : undefined, pm = skillMuls(mine ? mine.skills : crewNow()).speed; sim.speedMul = pm; sim.turnMul = pm; stepShip(sim, vig || buildScene() || dock.phase === 'waiting' ? { steer: 0, gearDelta: 0, brake: 1, boost: 0, throttle: 0 } : fight?.on ? { ...input, throttle: (input.throttle ?? 0) * (shipOf(fight.f, 'you:0') ? sailMulOf(shipOf(fight.f, 'you:0')!) : 1) } : input, windNow(), SEED, 1 / 60, colliders, shipGaleNow()) } // (Q347: during a scene the controls are off and the ship brakes to a stop; Q657 S2: the Pilot sets speedMul / turnMul: the crew's, or in a fight the fight's saved skills, the one source gunnery reads too)
     stepRaceNow(racePrev, input.boost ?? 0, wdt > 0 ? 1 / 60 : 0)
     { const hit = sim.rift; sim.rift = undefined; if (hit && !fall && swallowOk()) startSwallow(hit) } // Q758: the player's ship that went into a rift's lip fast (an NPC ship never gets here: it bounces)
     if (!carry && wdt > 0 && furyOk()) { const f = furyCoreAt(storms, sim.x, sim.z); if (f && !f.carried && lightningRand(lightning) < pickChance(wdt)) beginCarry(f) } // Q558 S5: the unlucky ship in a Fury's core, once per Fury
@@ -6511,7 +6602,7 @@ function gameUpdateBody(): void {
   updateSandFish(carry || fall ? 0 : wdt) // (after the ship's step: the school follows where the ship is now)
   simTime += wdt
   fellBroken()
-  pickUpLogsNow(dock.phase === 'idle' && !vig && !dockBuild && !fight && !pause.paused && wdt > 0)
+  pickUpLogsNow(dock.phase === 'idle' && !vig && !buildScene() && !fight && !pause.paused && wdt > 0)
   tickRegrow(wdt) // 0 while frozen: the palms wait too
   lap('ship')
   // A hit: rumble in proportion to how hard (scrapes along a wall are quiet), at most one every quarter second.
@@ -6525,7 +6616,7 @@ function gameUpdateBody(): void {
   updateRaceGatesNow()
   shipGuns?.update(shipPoseNow(), isShipTier(playerVessel) && !fight && !ownBoatHidden(), playerVessel) // (Q376: the sand ship's cannons stand on its deck always; a fight mounts its own)
   // Pavel, 2026-11-18: every out-sailing action that a tap used to do (take aboard, bring home, salvage, dig / search) now needs Interact HELD TUNING.dock.actionHold s (the ring fills); one action per hold (release to do the next). Fights are not affected.
-  { const k = interactNow?.kind, ok = (k === 'board' || k === 'land') ? interactNow?.state === 'ok' : k === 'wreck' ? !!wreckOfferNow : (k === 'dig' || k === 'search') ? findOfferNow?.state === 'ok' : false
+  { const k = interactNow?.kind, ok = (k === 'board' || k === 'land') ? interactNow?.state === 'ok' : k === 'wreck' ? !!wreckOfferNow : (k === 'dig' || k === 'search') ? findOfferNow?.state === 'ok' : k === 'repair' ? (interactNow?.state === 'unload' || interactNow?.state === 'rebuild') : false
     if (ok && act.dockHold && !actLatch && !pause.paused && !shipKin()) { if (actHoldKind !== k) { actHoldKind = k ?? ''; actHoldT = 0 } actHoldT += 1 / 60 } else { actHoldT = 0; actHoldKind = '' }
     actDone = actHoldT >= TUNING.dock.actionHold
     if (actDone) { actHoldT = 0; actLatch = true }
@@ -6542,6 +6633,7 @@ function gameUpdateBody(): void {
   if (actDone && interactNow?.kind === 'wreck' && wreckOfferNow) { // (a 1 s hold, Pavel 2026-11-18) // Q376 slice 2: a sunk pirate's wreck gives its timber once
     if (salvageWreck(wreckOfferNow)) { let n = 0; while (n < TUNING.pirates.salvage && loadTimber(dockProg, timberCapNow())) n++; if (n > 0) { const rep = isShipTier(playerVessel) ? repairedHull(playerHull, hullMax(playerVessel), TUNING.pirates.salvageRepair) : { hull: playerHull, healed: 0 }; const mended = rep.healed > 0 ? `  ${battleText('salvageMend', { d: rep.healed, a: playerHull, b: rep.hull })}` : ''; playerHull = rep.hull; saveDockProgressNow(); savePiratesNow(); saveRunNow(); notify(`${battleText('salvaged', { n })}${mended}  ${earnCoins('salvage', TUNING.money.salvage).text}`, 3); uiPlay('select') } else { wreckOfferNow.salvaged = false; notify(battleText('cargoFull'), 3) } }
   }
+  if (actDone && interactNow?.kind === 'repair' && repairOfferNow && !pause.paused) { if (repairOfferNow.state === 'unload') unloadLumber(); else if (repairOfferNow.state === 'rebuild') startRepair() } // Q769 (a 1 s hold)
   if (interactNow?.kind === 'shout' && shoutOfferNow && !shipKin() && !pause.paused) { // Q343; Pavel, 2026-11-18: HOLD Interact like docking (the ring fills over TUNING.dock.holdSeconds); a tap only reminds, too fast says so; a button still held from the menu's Sail on must be released first (dock.latch)
     if (shoutOfferNow.state === 'ok' && act.dockHold && !dock.latch) { shoutHoldT += 1 / 60; if (shoutHoldT >= TUNING.dock.holdSeconds) { shoutHoldT = 0; startShout(shoutOfferNow.vi); uiPlay('select') } } else shoutHoldT = 0
     if (act.interact) { if (shoutOfferNow.state !== 'ok') notify(shoutText('tooFast'), 2.5); else if (!dock.latch) { holdHintT = 1; if (!touchWidgets()) notify(shoutText('holdTap'), 1) } }
@@ -6634,7 +6726,7 @@ function gameUpdateBody(): void {
   const factor = Math.exp(zoomOut * TUNING.camera.zoomSpeed / 60 + mouseWheel * TUNING.camera.wheelZoom) / touchOut.zoom // fingers apart = closer (the spyglass zooms itself: its own pinch and wheel)
   if (ownCut) { ownCut = false; if (!kin) cutCamera({ yaw: sim.heading, pitch: cam.pitch, distance: cam.distance }) } // (Q436: an undocking cut short: straight behind the ship)
   if (fight?.aim || fight?.show) { /* Q497: the panel cut the camera (updateAimCamera, every tick of stepAim); Q585: an action's show cuts it every tick (stepFightShow) */ }
-  else if (vig || dockBuild) { /* Q347: a scene frames the camera itself (no zoom either) */ } else if (kin) updateDockCamera()
+  else if (vig || buildScene()) { /* Q347 / Q769: a scene frames the camera itself (no zoom either) */ } else if (kin) updateDockCamera()
   else if (dock.phase === 'waiting') updateQueueCamera() // Q365
   else if (!lookS.on && !glass.on) cam.distance = Math.min(TUNING.camera.distanceMax, Math.max(TUNING.camera.distanceMin, cam.distance * factor)) // (Q630: no zoom while looking around)
   // Continuous feel: sand hiss, sliding, braking. Pulses (gear shifts, hits) take priority inside haptics.
@@ -6679,6 +6771,7 @@ function gameUpdateBody(): void {
   skillsTipPoll()
   tradeStartsPoll()
   stepAlmanacNotice()
+  if (repairScene) stepRepair(act.skipCinematic)
   if (dockBuild) stepBuild(act.skipCinematic) // (Q347: after the village sets: the new dock's pieces are posed in the frame their set is made)
   lap('props')
   if (reveal(explored, sim.x, sim.z) > 0) { progressDirty = true; fogVersion++ }
@@ -7049,6 +7142,19 @@ function drawBoardHint(family: ReturnType<typeof padFamilyOf> | null): void {
     drawTextScreen(text, vec2(g.tx, y + 2 * k), g.size, WHITE, 3, BLACK, 'left')
     return
   }
+  if (io.kind === 'repair') { // Q769: the fallen lighthouse's work spot: hold to unload lumber / to rebuild, or the reason (no glyph, no ring)
+    const o = repairOfferNow, nm = builderNameNow()
+    if (!o) return
+    if (o.state === 'tooFast') { say(characterText('repairTooFast')); return }
+    if (o.state === 'needLumber') { say(characterText('repairNeed', { name: nm, n: TUNING.lighthouses.repairLumber, done: o.pile })); return }
+    if (o.state === 'needBuilder') { say(characterText('repairNoBuilder', { name: nm })); return }
+    if (touchWidgets()) return
+    const text = holdTo(characterText(o.state === 'unload' ? 'unloadHint' : 'repairHint')), g = group(text)
+    drawGlyph(family ? padGlyphId(family, 'south') : 'key_e', g.gx, y, 44 * k, 1)
+    if (actHoldT > 0) drawHoldRing(g.gx, y, 32 * k, actHoldT / TUNING.dock.actionHold)
+    drawTextScreen(text, vec2(g.tx, y + 2 * k), g.size, WHITE, 3, BLACK, 'left')
+    return
+  }
   if (io.kind === 'shout') { // Q343
     if (io.state !== 'ok') { say(shoutText('tooFast')); return }
     if (touchWidgets()) return
@@ -7215,6 +7321,7 @@ function gameRenderPostBody(): void {
     const name = placeNameOf(dock.vi) ?? 'the village', tn = trainName(trainsState?.trains[trainDock.train]?.kind ?? 'passenger')
     if (vig) captionKept = vignetteLine(vig) || captionKept
     else if (dockBuild) captionKept = buildCaptionStage(dockBuild) === 'built' ? (buildRoutes.length ? sceneText('routeOpen', { other: buildRoutes.join(' and ') }) : shoutText('buildDone', { village: world?.villages[dockBuild.vi]?.name })) : '' // (Q542: no announcer's line while it is built: the caption comes when the dock stands)
+    else if (repairScene) captionKept = characterText(repairCaptionStage(repairScene) === 'done' ? 'captionDone' : 'captionWork', { name: builderNameNow() }) // (Q769: the work, then the tower; no toast after)
     else if (fight?.show) captionKept = fight.show.s.phase === 'result' ? fight.show.s.text : '' // (Q585: the result of the action just shown)
     else if (tour || sight) captionKept = '' // (Q375: the tour has the big title, no caption; Q536: nor the sighting scene)
     else if (trainBars ? trainDock.phase !== 'idle' : dock.phase !== 'idle') captionKept = trainBars ? (trainText(trainDock.phase === 'undocking' ? 'captionUndock' : trainDock.phase === 'coupling' ? 'captionCouple' : trainDock.phase === 'uncoupling' ? 'captionUncouple' : trainDock.phase === 'catchup' ? 'captionCatch' : 'captionApproach', { train: tn })) : dockCaption(name) // (Q347: the second half of each scene is a person talking) // (once the flow is idle the bars fade out 0.6 s: they keep the last words)

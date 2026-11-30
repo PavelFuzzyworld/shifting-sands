@@ -29,6 +29,7 @@ event:
   ownWayHome: "Made it home on their own: {village} {n}/{of}"
   passedThrough: "A traveler of {other} came through {village}, still on the way home"
   timberSold: "Lumber sold at {village}: +{n} {coin}"
+  lhRebuilt: "*Lighthouse rebuilt near {village}*"
 eventPage:
   title: "Log"
   status: "Newest first"

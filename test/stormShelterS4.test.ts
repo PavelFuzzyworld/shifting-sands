@@ -287,7 +287,7 @@ describe('Q558 S4: wiring in src/main.ts', () => {
   })
   it('the gale is withheld while docked or queuing, in a fight, a race or the debug freeze', () => {
     const gale = src.slice(src.indexOf('const shipGaleNow'), src.indexOf('const shipGaleNow') + 700)
-    expect(gale).toMatch(/!stormsOn \|\| vig \|\| dockBuild \|\| dock\.phase === 'waiting' \|\| race \|\| freeze\.frozen\) return undefined/)
+    expect(gale).toMatch(/!stormsOn \|\| vig \|\| buildScene\(\) \|\| dock\.phase === 'waiting' \|\| race \|\| freeze\.frozen\) return undefined/)
     expect(gale).toMatch(/zoneGale\(storms, sim\.x, sim\.z, playerVessel, fight\?\.on \? undefined : stormGale\(/) // (Q750: the moving storms' gale is still withheld in a fight; the sailboat's zone gale is not)
     expect(src).toMatch(/windNow\(\), SEED, 1 \/ 60, colliders, [^\n]*shipGaleNow\(\)\)/)
   })

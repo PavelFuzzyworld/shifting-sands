@@ -32,6 +32,7 @@ import { cargoKey, decodeCargo, emptyCargo, encodeCargo, type Cargo } from './si
 import { decodePurse, emptyPurse, encodePurse, purseKey, type Purse } from './sim/purse.ts'
 import { decodeHires, encodeHires, hiresKey } from './sim/hiring.ts'
 import { charactersKey, decodeCharacters, encodeCharacters, type CharacterId, type CharState } from './sim/characters.ts'
+import { decodeRepairPile, encodeRepairPile, repairPileKey } from './sim/lighthouseRepair.ts'
 import { decodeRaces, encodeRaces, racesKey } from './sim/raceSave.ts'
 import { decodePhotoRequests, encodePhotoRequests, photoRequestsKey } from './sim/photoRequestSave.ts'
 import { emptyPhotoBook, type PhotoBook } from './sim/photoRequests.ts'
@@ -595,6 +596,17 @@ export function saveCharacters(seed: number, c: ReadonlyMap<CharacterId, CharSta
 /** Forgets the characters' progress of a world seed (New game). */
 export function clearCharacters(seed: number): boolean {
   try { localStorage.removeItem(charactersKey(seed)); return true } catch { return false }
+}
+/** Q769 slice 3: the lumber piled at the fallen lighthouse (loads) of a world seed: its own key (older builds never read it); 0 when nothing is saved or storage is unavailable. */
+export function loadRepairPile(seed: number): number {
+  try { return decodeRepairPile(localStorage.getItem(repairPileKey(seed))) } catch { return 0 }
+}
+export function saveRepairPile(seed: number, pile: number): boolean {
+  try { localStorage.setItem(repairPileKey(seed), encodeRepairPile(pile)); return true } catch { return false }
+}
+/** Forgets the lumber pile of a world seed (New game). */
+export function clearRepairPile(seed: number): boolean {
+  try { localStorage.removeItem(repairPileKey(seed)); return true } catch { return false }
 }
 /** Q239: the race records and the race requests taken on (src/sim/raceSave.ts) of a world seed: their own key (older builds never read it); empty when nothing is saved or storage is unavailable. A race in progress is never saved. */
 export function loadRaces(seed: number, villages: number): RaceBook {

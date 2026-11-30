@@ -679,6 +679,8 @@ export const TUNING = {
     fallGap: 6,
     /** Q769: the loads of lumber the builder needs piled at the fallen lighthouse (slice 2: the quest rows and the talk name it; slice 3: the pile and the repair). */
     repairLumber: 6,
+    /** Q769 slice 3: how close (m) the ship must be to the fallen pieces' work spot (`repairSpot`) for the unload / rebuild offer. */
+    repairRange: 40,
     revPerSec: 0.15,
     beamLen: 260,
     beamWidth: 22,

@@ -6,6 +6,7 @@
 // undocking ends the ship is kinematic: the game does not run the ship physics, it writes the pose this returns.
 import { newRun, planEnd, stepRun, type DockFrame, type DockOfferState, type DockOffer, type DockPlan, type PathRun, type PlanFail, type Pose } from './autodock.ts'
 import { TUNING } from './tuning.ts'
+import type { RepairState } from './lighthouseRepair.ts'
 import type { MenuRow } from './uiKit.ts'
 import type { TrainOfferState } from './trainDock.ts'
 import { moveSel, type VillageRow } from './villageMenu.ts'
@@ -235,9 +236,9 @@ export function stepDock(s: DockState, i: DockInput): { pose?: DockPose; events:
 /** Q365: can the player get in line for this offer? A dock in use ('taken') while the ship is slow enough to dock. */
 export const canQueue = (o: { state: DockOfferState } | undefined, speed: number): boolean => o?.state === 'taken' && speed <= TUNING.dock.offerSpeed
 
-export type InteractOffer = { kind: 'board' | 'dock' | 'land'; state: DockOfferState; count?: number } | { kind: 'train'; state: TrainOfferState } | { kind: 'shout'; state: 'ok' | 'tooFast' } | { kind: 'wreck'; state: 'ok' } | { kind: 'dig' | 'search'; state: 'ok' | 'tooFast' } | { kind: 'quitRace'; state: 'ok' } | undefined
+export type InteractOffer = { kind: 'board' | 'dock' | 'land'; state: DockOfferState; count?: number } | { kind: 'train'; state: TrainOfferState } | { kind: 'shout'; state: 'ok' | 'tooFast' } | { kind: 'wreck'; state: 'ok' } | { kind: 'repair'; state: RepairState } | { kind: 'dig' | 'search'; state: 'ok' | 'tooFast' } | { kind: 'quitRace'; state: 'ok' } | undefined
 /** What the one Interact button means right now: a stranded traveller in reach beats a dock offer beats a train alongside beats bringing a traveller home (each with its reasons: 'tooFast', 'match', ...). A dock that is only 'taken' (every dock in use) gives way to bringing a traveller home, which is what that tap is for; a dock that cannot be used now gives way to a train that CAN (and a train that cannot gives way to bringing a traveller home) (the ship matching a train's speed is far too fast for the dock anyway). */
-export function interactOffer(board: 'ok' | 'tooFast' | undefined, dock: { state: DockOfferState } | undefined, land: { state: 'ok' | 'tooFast'; count: number } | undefined, train?: { state: TrainOfferState }, shout?: { state: 'ok' | 'tooFast' }, pirate?: { wreck?: boolean }, find?: { kind: 'dig' | 'search'; state: 'ok' | 'tooFast' }): InteractOffer {
+export function interactOffer(board: 'ok' | 'tooFast' | undefined, dock: { state: DockOfferState } | undefined, land: { state: 'ok' | 'tooFast'; count: number } | undefined, train?: { state: TrainOfferState }, shout?: { state: 'ok' | 'tooFast' }, pirate?: { wreck?: boolean }, find?: { kind: 'dig' | 'search'; state: 'ok' | 'tooFast' }, repair?: { state: RepairState }): InteractOffer {
   if (board) return { kind: 'board', state: board }
   if (dock && dock.state === 'ok') return { kind: 'dock', state: dock.state }
   if (pirate?.wreck) return { kind: 'wreck', state: 'ok' }
@@ -246,18 +247,20 @@ export function interactOffer(board: 'ok' | 'tooFast' | undefined, dock: { state
   if (dock && !(dock.state === 'taken' && land)) return { kind: 'dock', state: dock.state }
   if (land) return { kind: 'land', state: land.state, count: land.count }
   if (shout) return { kind: 'shout', state: shout.state } // (Q343: a village with no dock; it has no dock offer, so it never competes with one)
+  if (repair) return { kind: 'repair', state: repair.state } // (Q769: beside the fallen lighthouse's pieces, far from every village; after the shout)
   if (find) return { kind: find.kind, state: find.state }
   return undefined
 }
 
 /** Q624 (Pavel 2026-11-22: "whenever we are dealing with a 'slow down to dock'/'match speed' type of events, mark in blue the speed range on the speedometer that will satisfy the challenge"): the speeds (m/s, lo..hi) at which the offered Interact action's SPEED condition holds, or undefined when the offer has none (a wreck, a busy train (catching up needs no speed), a dock in use by a walk or with no way in).
- *  Take aboard / bring home: up to `stranded.pickupSpeed`; a dock (and getting in line, Q365), a village shout: up to `dock.offerSpeed`; a find: up to `finds.offerSpeed`; a train: its speed now (`trainSpeed`; cruise unless it slowed for the player, Q650) +- `trainDock.matchSpeed` (its heading must match too: not a speed, not shown). */
+ *  Take aboard / bring home: up to `stranded.pickupSpeed`; a dock (and getting in line, Q365), a village shout, the fallen lighthouse's unload / rebuild (Q769): up to `dock.offerSpeed`; a find: up to `finds.offerSpeed`; a train: its speed now (`trainSpeed`; cruise unless it slowed for the player, Q650) +- `trainDock.matchSpeed` (its heading must match too: not a speed, not shown). */
 export function speedWindow(o: InteractOffer, trainSpeed = TUNING.trains.cruise): { lo: number; hi: number } | undefined {
   if (!o) return undefined
   switch (o.kind) {
     case 'board': case 'land': return o.state === 'ok' || o.state === 'tooFast' ? { lo: 0, hi: TUNING.stranded.pickupSpeed } : undefined
     case 'dock': return o.state === 'ok' || o.state === 'tooFast' || o.state === 'taken' ? { lo: 0, hi: TUNING.dock.offerSpeed } : undefined
     case 'shout': return { lo: 0, hi: TUNING.dock.offerSpeed }
+    case 'repair': return o.state === 'unload' || o.state === 'rebuild' || o.state === 'tooFast' ? { lo: 0, hi: TUNING.dock.offerSpeed } : undefined // (no band while lumber or the builder is missing: no speed would do)
     case 'dig': case 'search': return { lo: 0, hi: TUNING.finds.offerSpeed }
     case 'train': return o.state === 'busy' ? undefined : { lo: Math.max(0, trainSpeed - TUNING.trainDock.matchSpeed), hi: trainSpeed + TUNING.trainDock.matchSpeed } // (Q650: `trainSpeed` = the train's speed now: one that slowed for a T4 is matched at its slower speed)
     default: return undefined
