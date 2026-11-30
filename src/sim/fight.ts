@@ -384,6 +384,14 @@ export function stepFight(f: Fight, dt: number, poses: Poses, o: Frame & { dust?
   return ev
 }
 
+/** Debug attack toggle (Q790; Pavel 2026-11-30: "make the shots more powerful, so a component is wiped out in one shot"): sets the target up so that `applyShot` of this hit takes the WHOLE aimed part: the hull (or walls) to 0, every sail, every gun on both sides, the crew down to `crewFloor`. */
+function wipeOut(t: ShipStats, shot: Shot, crewFloor: number): void {
+  if (shot.part === 'hull') shot.damage = Math.max(shot.damage, t.hull)
+  else if (shot.part === 'sails') { const i = t.sailHp.findIndex((h) => h > 0); for (let j = 0; j < t.sailHp.length; j++) if (j !== i) t.sailHp[j] = 0; if (i >= 0) shot.damage = Math.max(shot.damage, t.sailHp[i]!) }
+  else if (shot.part === 'gun') { const keep: keyof Guns = t.guns[shot.facing] > 0 ? shot.facing : shot.facing === 'port' ? 'starboard' : 'port'; if (t.guns[keep] > 0) { t.guns.port = keep === 'port' ? 1 : 0; t.guns.starboard = keep === 'starboard' ? 1 : 0 } }
+  else if (t.crew > crewFloor) t.crew = crewFloor + 1
+}
+
 /** Lands `shots` (balls in `f.flying`) in order of landing: out of the air, the damage applied, a hull at 0 catches fire. */
 function landShots(f: Fight, shots: Shot[], ev: FightEvent[], fr: Frame = {}): void {
   const landed = [...shots].sort((a, b) => a.landsAt - b.landsAt)
@@ -394,6 +402,7 @@ function landShots(f: Fight, shots: Shot[], ev: FightEvent[], fr: Frame = {}): v
     if (t.immune) continue // (Q772 S2: a ball in the air when the walls were still unbreakable does nothing)
     if (fr.dev?.attack && t.who === 'player') continue // (Q790: a ball already in the air when the toggle went on does nothing to the player's ship)
     const before = partPoints(t.stats, shot.part), morale = t.stats.morale
+    if (fr.dev?.attack && shot.hit && shipOf(f, shot.from)?.who === 'player') wipeOut(t.stats, shot, t.who === 'player' ? PLAYER_CREW_FLOOR : 0) // (Pavel 2026-11-30: with the debug attack toggle one hit wipes the aimed part out)
     const fire = applyShot(t.stats, shot, t.who === 'player' ? PLAYER_CREW_FLOOR : 0) // (Q608: the captain stays aboard)
     ev.push({ kind: 'landed', shot, before, after: partPoints(t.stats, shot.part), moraleLost: morale - t.stats.morale })
     if (fire && t.status === 'in' && t.who === 'base') { shot.effect = undefined; leave(f, t, 'sunk', ev) } // (Q772 S2: the base's walls fall at once: no fire to put out)

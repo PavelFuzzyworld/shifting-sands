@@ -6902,7 +6902,7 @@ function gameUpdateBody(): void {
   const act = decide(frame)
   claudeMode = act.mode
   if (act.mode === 'title') stepTitleMenu(act)
-  if (act.toggleAttack) { debugAttack = !debugAttack; try { if (debugAttack) localStorage.setItem(ATTACK_KEY, '1'); else localStorage.removeItem(ATTACK_KEY) } catch { /* blocked storage: this session only */ } notify(debugAttack ? 'Attack mode on: your ship cannot be hurt, every shot hits (debug)' : 'Attack mode off: normal fights (debug)', 2) } // L1 + L2 / ` + K (Q790)
+  if (act.toggleAttack) { debugAttack = !debugAttack; try { if (debugAttack) localStorage.setItem(ATTACK_KEY, '1'); else localStorage.removeItem(ATTACK_KEY) } catch { /* blocked storage: this session only */ } notify(debugAttack ? 'Attack mode on: your ship cannot be hurt, every shot hits and wipes out what it hits (debug)' : 'Attack mode off: normal fights (debug)', 2) } // L1 + L2 / ` + K (Q790)
   if (act.toggleBase) devToggleBase() // L1 + R1 / ` + J (Q794 groundwork)
   if (act.baseReady) devBaseReady() // L1 + R3 / ` + H (Q772 S3b)
   if (act.togglePirates) { piratePeace = !piratePeace; try { if (piratePeace) localStorage.setItem(PEACE_KEY, '1'); else localStorage.removeItem(PEACE_KEY) } catch { /* blocked storage: this session only */ } notify(piratePeace ? 'Pirates leave you alone (debug)' : 'Pirates hunt again (debug)', 2) } // L1 + Options / ` + O (Q441)

@@ -606,6 +606,17 @@ describe('Q790: the debug attack toggle (DevOverrides.attack)', () => {
     for (let seed = 1; seed <= 40; seed++) for (const e of pirateFire(duel(seed)).events) if (e.kind === 'fired' && e.shot.hit) hits++
     expect(hits).toBeGreaterThan(0)
   })
+  it('on: one hit wipes the aimed part out (Pavel 2026-11-30): hull to 0, every sail, every gun, the crew', () => {
+    for (const part of ['hull', 'sails', 'gun', 'crew'] as const) {
+      const f = duel(3), t = shipOf(f, 'pir:0')!
+      act(f, { ship: 'you:0', kind: 'fire', weapon: 'cannons', ammo: part === 'sails' ? 'chain' : 'round', target: 'pir:0', part }, side(), { dev: ATTACK })
+      landNow(f, 'you:0', { dev: ATTACK })
+      if (part === 'hull') expect(t.stats.hull).toBe(0)
+      if (part === 'sails') expect(t.stats.sailHp.every((h) => h <= 0)).toBe(true)
+      if (part === 'gun') expect(t.stats.guns.port + t.stats.guns.starboard).toBe(0)
+      if (part === 'crew') expect(t.stats.crew).toBe(0)
+    }
+  })
   it('on: the player\'s side vs another pirate shot is not touched (only shots at the player\'s ship are zeroed)', () => {
     const f = duel(3), pc = aimChance(f, 'pir:0', 'you:0', 'hull', 'round', side(), { dev: ATTACK })
     expect(pc).toBeUndefined() // (0 % is not an aim label)

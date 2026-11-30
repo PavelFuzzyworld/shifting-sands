@@ -10,8 +10,8 @@ describe('Q791: the dev modes label', () => {
   })
   it('lists each mode that is on, in a fixed order', () => {
     expect(devModesLabel({ piratePeace: true })).toBe('DEV: pirates ignore you')
-    expect(activeDevModes({ utopia: true, frozen: true, mapReveal: true, attack: true, piratePeace: true })).toEqual(['pirates ignore you', 'attack (invincible, every shot hits)', 'maps revealed', 'time frozen', 'utopia'])
-    expect(devModesLabel({ attack: true, mapReveal: true })).toBe('DEV: attack (invincible, every shot hits) · maps revealed')
+    expect(activeDevModes({ utopia: true, frozen: true, mapReveal: true, attack: true, piratePeace: true })).toEqual(['pirates ignore you', 'attack (invincible, one shot wipes a part)', 'maps revealed', 'time frozen', 'utopia'])
+    expect(devModesLabel({ attack: true, mapReveal: true })).toBe('DEV: attack (invincible, one shot wipes a part) · maps revealed')
   })
   it('Q794: the pirate base flag shows, between time frozen and utopia', () => {
     expect(devModesLabel({ baseDestroyed: true })).toBe('DEV: pirate base destroyed')

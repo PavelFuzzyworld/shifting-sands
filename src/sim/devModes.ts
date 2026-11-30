@@ -17,7 +17,7 @@ export interface DevModes {
 export function activeDevModes(m: DevModes): string[] {
   const out: string[] = []
   if (m.piratePeace) out.push('pirates ignore you')
-  if (m.attack) out.push('attack (invincible, every shot hits)')
+  if (m.attack) out.push('attack (invincible, one shot wipes a part)')
   if (m.mapReveal) out.push('maps revealed')
   if (m.frozen) out.push('time frozen')
   if (m.baseDestroyed) out.push('pirate base destroyed')
