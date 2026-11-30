@@ -160,11 +160,11 @@ if (!process.env.ONLY || process.env.ONLY === 'crumble') { // Q772 S4: a damaged
     await page.evaluate(() => window.__spike.view(0, 0.2, 32))
     await page.waitForTimeout(1500)
     await shot(page, `${label}-base-crumbled-far`)
-    const standNear = (gun) => page.evaluate((gun) => { // 34 m out from the middle (or from tower `gun`) along the line from the middle through it: the way the 'close' look shot stands at the gate (the ship faces it, the camera 34 m behind and up)
-      const s = window.__spike.baseFalls(), b = window.__spike.base().spot, t = gun === null ? { x: b.x + Math.cos(b.face) * 14, z: b.z + Math.sin(b.face) * 14 } : s.towers.find((q) => q.gun === gun)
-      const a = Math.atan2(t.z - b.z, t.x - b.x)
-      window.__spike.teleport(t.x + Math.cos(a) * 34, t.z + Math.sin(a) * 34, Math.atan2(Math.cos(a), Math.sin(a)), false); window.__spike.view(0, 0.55, 34) // (the scene's heading convention: this turn faces the base)
-    }, gun)
+    const standNear = (gun) => page.evaluate((gun) => { // the middle (gun null) or tower `gun`, seen past the terrace's cliff and the rocks (__spike.clearView ray-casts from each tried camera; Pavel 2026-11-30), preferring the side the gate faces
+      const s = window.__spike.baseFalls(), b = window.__spike.base().spot, t = gun === null ? { x: b.x, z: b.z } : s.towers.find((q) => q.gun === gun)
+      const v = window.__spike.clearView(t.x, b.y + 8, t.z, { prefer: Math.atan2(t.z - b.z, t.x - b.x) || b.face, stopShort: gun === null ? 26 : 8, ignoreNear: 30, pitchPrefer: 0.35, side: 0.3 }) // (the walls stand out to the 22 m footprint: not tested; the base's circles have no top, so none of them counts as a blocker)
+      return v && { at: [Math.round(v.x), Math.round(v.z)], pitch: +v.pitch.toFixed(2), clear: +v.clear.toFixed(2), seesShip: v.seesShip }
+    }, gun).then((v) => { out[`${label}:view:${gun}`] = v; if (!v || v.clear < 1) console.warn(`no clear view of ${gun ?? 'the middle'} (${label})`, v) })
     await standNear(null); await page.waitForTimeout(3500)
     await shot(page, `${label}-base-crumbled-near`)
     const silenced = await page.evaluate(() => window.__spike.baseFalls().silenced)

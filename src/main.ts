@@ -90,6 +90,7 @@ import { LIGHT_SLOTS_LIGHTHOUSE, LIGHT_SLOTS_SHIP, LIGHT_SLOTS_VILLAGE, type Lam
 import { sandDriftAt, sandTime, setPads, setSandTime, setTerrainOverride } from './sim/terrain.ts'
 import { addColliders, buildHash, chained, removeColliders, freeFraction, hullOf as playerHullOf, nearby, playerShipOffs, setPlayerTier, type Collider, type ColliderHash } from './sim/collision.ts'
 import { newOcclusion, occludeCamera } from './sim/cameraOcclusion.ts'
+import { findClearView, type ClearViewOpts } from './sim/clearView.ts'
 import { sampleFrame, drawFpsGraph } from './ui/fpsGraph.ts'
 import { drawCollisionCircles } from './render/debugCircles.ts'
 import { islandAt } from './sim/islands.ts'
@@ -300,7 +301,7 @@ import { drawOutcome, outcomeSkipRect } from './ui/outcome.ts'
 import { createJumpWatch } from './sim/jumpWatch.ts'
 import { consumeRelocation, noteRelocation } from './sim/relocations.ts'
 import { berthClaims, berthedAt, clearBerths, deckLoaded, encodeTraffic, hullColliders, dormantRoute, hullOf, leavingLane, originOf, placementAt, shipCount, spawnTraffic, stepTraffic, takeHail, trafficKey, waitsForPlayer, type ShipPlacement, type Traffic } from './sim/traffic.ts'
-import { directionAt, legDashes, pointAt, worldSeedFor, type Route } from './sim/routes.ts'
+import { directionAt, isOpen, legDashes, pointAt, worldSeedFor, type Route } from './sim/routes.ts'
 import { fovForSpeed, smoothFov } from './sim/fov.ts'
 import { crunchPulse, hitPulse, shipFeel, shipMotion } from './input/shipHaptics.ts'
 import { createAudio } from './audio/engine.ts'
@@ -3413,7 +3414,7 @@ function moveCam(tgt: CamPose, cut: boolean): void {
   const c = blendCam({ yaw: cam.yaw, pitch: cam.pitch, distance: cam.distance }, tgt, 1 / 60)
   cam.yaw = c.yaw; cam.pitch = c.pitch; cam.distance = c.distance
 }
-function cutCamera(p: CamPose): void { cam.yaw = p.yaw; cam.pitch = p.pitch; cam.distance = p.distance; lift = 0; occlusion.occl = 1; cam.snap() }
+function cutCamera(p: CamPose): void { shotAim = undefined; cam.yaw = p.yaw; cam.pitch = p.pitch; cam.distance = p.distance; lift = 0; occlusion.occl = 1; cam.snap() }
 // ---- Q660 S1b / S2: PHOTOGRAPHY (src/sim/photoUi.ts; the camera is Harold's gift: src/sim/characters.ts)
 const saveCharsNow = (): void => { if (persistent && world && !UTOPIA) saveCharacters(world.seed, charStates) }
 /** Q660 S2 (Pavel 2026-11-24): the player owns a camera once Harold has handed it over (his first quest); no photo, no photo row and no photo button before that. */
@@ -5924,6 +5925,7 @@ function uiRestore(): void {
 /** Switches to a test scene (or back to free sailing with undefined) without reloading the page. */
 let fovNow: number | undefined // the smoothed field of view (deg); undefined = take the next target at once (scene change, camera snap)
 const occlusion = newOcclusion() // share of the camera pole left after the occlusion pull-in (src/sim/cameraOcclusion.ts); reset with the lift
+let shotAim: { x: number; y: number; z: number } | undefined // dev only (__spike.clearView): the orbit camera looks here instead of at the ship, so an off-line target fits the frame; cleared by the next camera reset
 let lift = 0 // camera ground-clearance lift (see placeCamera in gameInit); reset on every snap
 function loadScene(next: Scene | undefined): void {
   closeQuests() // (Q346: a new world never reopens an old Quests menu, e.g. New game while it was open)
@@ -5953,6 +5955,7 @@ function loadScene(next: Scene | undefined): void {
   pendingFight = !next && persistent && world ? loadFight(world.seed, TUNING.world.size / 2) : undefined
   applyVessel(true) // (a scene switch / load: silently)
   lift = 0
+  shotAim = undefined
   occlusion.occl = 1
   fovNow = undefined
   resetShipLanterns()
@@ -6106,6 +6109,7 @@ async function gameInit(): Promise<void> {
       render3D.camera.lookAt(vec3(q.ax, q.ay, q.az))
       camPoseNow = q
     } else camPoseNow = orbit
+    if (shotAim) { render3D.camera.lookAt(vec3(shotAim.x, shotAim.y, shotAim.z)); camPoseNow = { ...camPoseNow, ax: shotAim.x, ay: shotAim.y, az: shotAim.z } }
   }
   cam.swingDelay = TUNING.camera.swingDelay
   cam.swingSmoothing = TUNING.camera.swingSmoothing
@@ -6471,7 +6475,7 @@ async function gameInit(): Promise<void> {
     /** Q799, for screenshots and tests: a skiff of `hull` lying at the first supply keeper's mooring (the scene's skiffs are cleared); returns its place, or undefined with no keeper. */
     keeperSkiff: (hull: 'row' | 'speed' | 'fishing' | 'sail' | 'canoe' = 'sail'): { x: number; z: number; heading: number } | undefined => { const c = skiffCtx(), k = c.keepers?.[0]; if (!k) return undefined; skiffs = newSkiffs(); const m = moorAtKeeper(skiffs, c, k, hull); return m ? { x: m.x, z: m.z, heading: m.heading } : undefined },
     keepers: () => keepersNow().map((k) => ({ key: k.key, vi: k.vi, tower: k.l.id, spot: k.spot, stand: keeperStand(k) })),
-    teleport: (x: number, z: number, heading: number, refill = true) => { resetDock(); sim.x = x; sim.z = z; sim.heading = heading; sim.vx = sim.vz = 0; if (skiffsOn && refill) skiffs = fillSkiffs(SEED, skiffCtx()); cam.snap() },
+    teleport: (x: number, z: number, heading: number, refill = true) => { shotAim = undefined; resetDock(); sim.x = x; sim.z = z; sim.heading = heading; sim.vx = sim.vz = 0; if (skiffsOn && refill) skiffs = fillSkiffs(SEED, skiffCtx()); cam.snap() },
     /** For screenshots: give the ship this speed (m/s) along its heading. */
     setSpeed: (v: number) => { const [fx, fz] = forward(sim.heading); sim.vx = fx * v; sim.vz = fz * v },
     /** For checks: where the ship is stopped relative to the circles. */
@@ -6579,7 +6583,23 @@ async function gameInit(): Promise<void> {
     forestLife: () => forestFolk.map((ctx, fi) => { const sv = agents.forests?.[fi]; return { index: ctx.f.index, people: (sv?.agents ?? []).map((a, i) => { const q = folkPose(a, ctx.people[i]!, ctx, sim); return { key: q.key, model: q.model, kind: ctx.people[i]!.kind, goal: a.goal, clip: q.clip.name, x: q.x, y: q.y, z: q.z, rotY: q.rotY } }) } }),
     stranded: () => ({ sites: strandedList.map((t) => ({ id: t.id, x: t.x, y: t.y, z: t.z, face: t.face })), rescued: [...rescued], home: [...homeList], boarding, hint: boardHint }),
     /** For screenshots: put the camera `yaw` radians round from behind the ship, at `pitch` and `distance`, and keep it there. */
-    view: (yaw: number, pitch: number, distance: number) => { TUNING.camera.swingDelay = 1e9; TUNING.camera.distanceMin = Math.min(TUNING.camera.distanceMin, distance); cam.yaw = sim.heading + yaw; cam.pitch = pitch; cam.distance = distance; lift = 0; occlusion.occl = 1; cam.snap() },
+    // Pavel 2026-11-30 (src/sim/clearView.ts): stand the ship where the camera sees (tx, ty, tz) past the ground and the big rocks, and point the camera at it. `o` overrides the search (ranges, pitches,
+    // distance, prefer, stopShort...); `apply` false only reports. Returns the view (clear < 1 when nothing tried was clear) or undefined (nowhere to stand).
+    clearView: (tx: number, ty: number, tz: number, o: Partial<ClearViewOpts> = {}, apply = true) => {
+      const K = TUNING.camera
+      const v = findClearView({
+        groundAt: (x, z) => heightAt(SEED, x, z),
+        occluders: colliders,
+        canStand: (x, z) => isOpen(SEED, x, z) && !(colliders && nearby(colliders, x, z, 6).some((c) => c.kind !== 'ship' && c.kind !== 'rift' && Math.hypot(c.x - x, c.z - z) < c.r + 6)),
+      }, { target: { x: tx, y: ty, z: tz }, ranges: [34, 45, 60, 80], pitches: [0.15, 0.25, 0.35, 0.45, 0.55, 0.7, 0.85, 1], distance: 34, pivotUp: cam.pivotOffset.y, fovHalf: (fovShownNow ?? fovNow ?? TUNING.spyglass.fovBase) * Math.PI / 360, groundClearance: K.groundClearance, minRadius: K.occlusionMinRadius, occlusionMargin: K.occlusionMargin, ...o })
+      if (v && apply) {
+        resetDock(); sim.x = v.x; sim.z = v.z; sim.heading = v.yaw; sim.vx = sim.vz = 0
+        TUNING.camera.swingDelay = 1e9; TUNING.camera.distanceMin = Math.min(TUNING.camera.distanceMin, o.distance ?? 34)
+        cam.yaw = v.yaw; cam.pitch = v.pitch; cam.distance = o.distance ?? 34; lift = 0; occlusion.occl = 1; shotAim = v.aim; cam.snap()
+      }
+      return v
+    },
+    view: (yaw: number, pitch: number, distance: number) => { shotAim = undefined; TUNING.camera.swingDelay = 1e9; TUNING.camera.distanceMin = Math.min(TUNING.camera.distanceMin, distance); cam.yaw = sim.heading + yaw; cam.pitch = pitch; cam.distance = distance; lift = 0; occlusion.occl = 1; cam.snap() },
   }
   loadingMark('ready')
 }
@@ -7334,7 +7354,7 @@ function gameUpdateBody(): void {
   }
   const kin = (shipKin() && !trainRiding(trainDock)) || !!fight?.aim || !!fight?.show || !!tour || !!sight // (Q597: riding a train, the camera is the player's: orbit, zoom, mouse look)
   cam.autoSwing = !kin && !lookS.on && !glass.on && dock.phase !== 'waiting' // the docking scene's camera is scripted (updateDockCamera): the engine must not swing it
-  if (act.resetCamera && !kin) { cam.yaw = sim.heading; lift = 0; occlusion.occl = 1; cam.snap() } // R3 / R: back behind the ship (R1 until Q346)
+  if (act.resetCamera && !kin) { shotAim = undefined; cam.yaw = sim.heading; lift = 0; occlusion.occl = 1; cam.snap() } // R3 / R: back behind the ship (R1 until Q346)
   const look = glass.on || kin || lookS.on || dock.phase === 'waiting' ? { x: 0, y: 0 } : gamepadStick(1) // (Q630: look-around turns its own view)
   const k = TUNING.camera.stickSpeed / 60
   // turn() restarts the auto-swing timer, so only call it while the stick is actually pushed.
