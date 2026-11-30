@@ -23,10 +23,10 @@ export function startFall(F: Falls, id: number, from: PiecePose, to: PiecePose, 
 /** Nothing in the air or waiting. */
 export const fallsIdle = (F: Falls): boolean => F.active.length === 0 && F.queue.length === 0
 
-/** Moves every piece on by `dt`: the poses to draw now (the ones that just landed at their final pose) and which ones landed (their pose is where the dust and the knock go). */
-export function stepFalls(F: Falls, dt: number): { poses: { id: number; pose: PiecePose }[]; landed: { id: number; pose: PiecePose }[] } {
+/** Moves every piece on by `dt` (at most `max` in the air at once: `FALL.max` for a crumbling base, TUNING.ending.fallMax for S5's collapse): the poses to draw now (the ones that just landed at their final pose) and which ones landed (their pose is where the dust and the knock go). */
+export function stepFalls(F: Falls, dt: number, max: number = FALL.max): { poses: { id: number; pose: PiecePose }[]; landed: { id: number; pose: PiecePose }[] } {
   for (const q of F.queue) q.wait -= dt
-  for (let i = 0; i < F.queue.length && F.active.length < FALL.max;) {
+  for (let i = 0; i < F.queue.length && F.active.length < max;) {
     const q = F.queue[i]!
     if (q.wait <= 0) { F.queue.splice(i, 1); F.active.push(q) } else i++
   }

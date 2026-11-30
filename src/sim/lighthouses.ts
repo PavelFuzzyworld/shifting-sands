@@ -44,10 +44,11 @@ export interface Lighthouse {
 /** Q769: is the tower's lamp room and roof lying on the sand now (broken, and not yet repaired)? Visuals, collision and the photo request follow this; `underFallen` and the photo kinds stay on `broken`. */
 export const isFallen = (l: Lighthouse): boolean => l.broken && !l.repaired
 
-/** The tower's pieces from the bottom up (the pirate kit's tower models; the lamp room is `tower-top`). */
-export const LIGHTHOUSE_PIECES: readonly string[] = ['tower-base', 'tower-middle-windows', 'tower-top', 'tower-roof']
+/** The tower's pieces from the bottom up (the pirate kit's tower models; the lamp room is `tower-top`). Pavel 2026-11-30: "the night watch needs to be taller, let's add at least 2 sections" (both towers, plain + windowed):
+ *  two more middles (a plain one, then a windowed one) under the lamp room; a broken tower's stump keeps them, so the same lamp room and roof lie on the sand. */
+export const LIGHTHOUSE_PIECES: readonly string[] = ['tower-base', 'tower-middle-windows', 'tower-middle', 'tower-middle-windows', 'tower-top', 'tower-roof']
 /** Index of the lamp room in LIGHTHOUSE_PIECES. */
-const LAMP_PIECE = 2
+const LAMP_PIECE = 4
 /** Q484: the lamp room holds a big fire: the Nature Kit's campfire_stones at this scale (0.54 m x 4.5 = 2.4 m across; the room is 5 m wide inside its battlements) on the floor of the crenellated top, which lies 2.015 m up the model's 2.785 m (measured from its triangles, like village.ts's tower floors). */
 export const LIGHTHOUSE_FIRE = 'nature-campfire_stones'
 const FIRE_SCALE = 4.5, LAMP_FLOOR = 2.015
@@ -181,8 +182,8 @@ export function lighthouseProps(l: Lighthouse): IslandProp[] {
   return out
 }
 
-/** The pieces that stay standing on a broken tower (the base and the windowed middle) and the ones that fell (the lamp room and the roof). */
-const STANDING = 2
+/** The pieces that stay standing on a broken tower (the base and the three middles) and the ones that fell (the lamp room and the roof). */
+export const STANDING = LAMP_PIECE
 /** The broken tower's stump height (m). */
 const standingHeight = (): number => LIGHTHOUSE_PIECES.slice(0, STANDING).reduce((a, m) => a + pieceHeight(m), 0)
 /** Q785: where the fallen pieces of a tower standing at `c` lie: on the sand just past the rock's foot, out from the rock's middle through the tower (the side it fell to), the two a few metres apart along the foot (fixed by the seed's geometry, no draw).

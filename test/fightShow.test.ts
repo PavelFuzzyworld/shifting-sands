@@ -196,3 +196,20 @@ describe('the camera', () => {
     expect([a.x, a.z]).toEqual([me.x, me.z]); expect(a.distance).toBe(T.ownDist); expect(a.pitch).toBe(T.ownPitch); expect(Math.abs(b.yaw - a.yaw)).toBeCloseTo(T.drift, 6)
   })
 })
+
+describe('a fatal volley (Pavel 2026-11-30: "the \'pirate ship is burning\' message and countdown appear before the fatal canonballs land")', () => {
+  it('the rules set the fire at once, but the shown look stays not burning until the last ball lands; main.ts gates the countdown by it', async () => {
+    let got: ReturnType<typeof fire> | undefined
+    for (let seed = 1; seed < 40 && !got; seed++) { const f = newDuel(seed, 'pirateMedium'); shipOf(f, 'pir:0')!.stats.hull = 1; const r = fire(f); if (shipOf(r.f, 'pir:0')!.fire !== undefined) got = r }
+    expect(got).toBeDefined()
+    const { show } = got!
+    expect(shownLooks(show)['pir:0']?.burning).toBe(false) // (the balls are still in the air)
+    const cues: FightEvent[] = []
+    run(show, 30, cues)
+    expect(shownLooks(show)['pir:0']).toBeUndefined() // (landed: the rules' own look, burning)
+    expect(cues.some((e) => e.kind === 'fire')).toBe(true) // (the fire's line comes on the show's clock, as its ball lands)
+    const { readFileSync } = await import('node:fs')
+    const src = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8')
+    expect(src).toMatch(/const shown = F\.show \? shownLooks\(F\.show\.s\) : \{\}[^\n]*\n[^\n]*sh\.fire !== undefined && sh\.status === 'in' && battleView && \(shown\[sh\.id\]\?\.burning \?\? true\)\) burn\(/)
+  })
+})

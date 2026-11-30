@@ -40,6 +40,7 @@ export type Ctl =
   | 'attack'       // pressed: L2, K (debug only; Q790): the attack toggle: your ship cannot be hurt and every shot of yours hits. On the pad L2 is also the analog brake, so the press brakes for as long as it is held (harmless)
   | 'baseDev'      // pressed: R1, J (debug only; Q794 groundwork): toggles the story flag `baseDestroyed` (the pirate base is destroyed). R1 opens the Logbook in play only, so with L1 held it is free
   | 'baseReady'    // pressed: R3, H (debug only; Q772 S3b): "Base ready": the three named ships sunk, the storm lifted, the ship 120 m from the pirate base. R3 opens the spyglass in play only (`glass` is not read with L1 held)
+  | 'endingDev'    // pressed: L3, U (debug only; Q772 S5): plays the pirate base's ending now (a standing base collapses, a finished ending plays again). L3 is free since the storm keys moved to the D-pad
   | 'peace'        // pressed: Options, O (debug only, so L1 + Options does not pause): pirates leave you alone on / off (Q441)
   | 'stormTier'    // pressed: D-pad up, I (debug only, Q558 S5; Pavel 2026-11-28: was L2): the tier the storm key makes, Squall / Dust storm / Haboob / Fury (src/main.ts)
   | 'storm'        // held: D-pad down, G (debug only; Pavel 2026-11-28: was L3): a press = a dust storm coming, a hold of TUNING.storms.debugHold s = one on top of you (Q439; src/main.ts times it)
@@ -168,6 +169,7 @@ export interface Actions {
   toggleBase: boolean
   /** Q772 S3b debug: L1 + R3 / ` + H puts the ship 120 m from the pirate base with its walls breakable (src/main.ts `devBaseReady`). */
   baseReady: boolean
+  playEnding: boolean
   /** -1 previous scene, +1 next scene, 0 none. */
   stepScene: -1 | 0 | 1
   /** -1 time back, +1 forward, 0 none (both held = 0). */
@@ -232,6 +234,7 @@ export const PHYSICAL: { held: Partial<Record<Ctl, { pad?: keyof typeof PAD_BUTT
     peace: { pad: 'options', keys: ['KeyO'] },
     attack: { pad: 'l2', keys: ['KeyK'] }, // (with L1 held, Q790; L2 is also the brake, so the press brakes briefly)
     baseReady: { pad: 'r3', keys: ['KeyH'] }, // (with L1 held, Q772 S3b; R3 is the spyglass only without L1 and the look-around reset only on a train)
+    endingDev: { pad: 'l3', keys: ['KeyU'] }, // (with L1 held, Q772 S5; L3 is nothing else now)
     baseDev: { pad: 'r1', keys: ['KeyJ'] }, // (with L1 held, Q794 groundwork; R1 opens the Logbook only in play, and J is unused)
     glass: { pad: 'r3', keys: ['KeyY'] },
     glassIn: { pad: 'dpadUp', keys: ['Equal'] },
@@ -279,7 +282,7 @@ export const PHYSICAL: { held: Partial<Record<Ctl, { pad?: keyof typeof PAD_BUTT
 }
 
 export function decide(f: Frame): Actions {
-  const off: Actions = { mode: 'play', toggleMapReveal: false, openQuests: false, quests: { move: 0, select: false, back: false, pause: false, tab: 0 }, title: { move: 0, select: false, back: false }, toggleNorthUp: false, placeWaypoint: false, clearWaypoint: false, cycleLegend: false, cycleLanterns: false, nextMusic: false, musicHeld: false, cycleMinimap: false, openMap: false, closeMap: false, togglePause: f.pressed.has('pause'), toggleControls: false, resetCamera: false, interact: false, dockHold: false, skipCinematic: false, dockMenu: { move: 0 }, debugStorm: false, cycleStormTier: false, togglePirates: false, toggleAttack: false, toggleBase: false, baseReady: false, toggleFreeze: false, stepScene: 0, scrub: 0, boost: 0, throttle: 0, brake: 0, menu: { move: 0, adjust: 0, tab: 0, select: false, back: false, circle: false, escape: false }, battle: { target: undefined, act: undefined, select: false, hold: false, skip: false }, openAim: false, talk: { confirm: false, skip: false }, look: { hold: false, step: 0, reset: false, toggle: false }, openGlass: false, glass: { close: false, zoom: 0, photo: false, choice: { move: 0, hold: false } } }
+  const off: Actions = { mode: 'play', toggleMapReveal: false, openQuests: false, quests: { move: 0, select: false, back: false, pause: false, tab: 0 }, title: { move: 0, select: false, back: false }, toggleNorthUp: false, placeWaypoint: false, clearWaypoint: false, cycleLegend: false, cycleLanterns: false, nextMusic: false, musicHeld: false, cycleMinimap: false, openMap: false, closeMap: false, togglePause: f.pressed.has('pause'), toggleControls: false, resetCamera: false, interact: false, dockHold: false, skipCinematic: false, dockMenu: { move: 0 }, debugStorm: false, cycleStormTier: false, togglePirates: false, toggleAttack: false, toggleBase: false, baseReady: false, playEnding: false, toggleFreeze: false, stepScene: 0, scrub: 0, boost: 0, throttle: 0, brake: 0, menu: { move: 0, adjust: 0, tab: 0, select: false, back: false, circle: false, escape: false }, battle: { target: undefined, act: undefined, select: false, hold: false, skip: false }, openAim: false, talk: { confirm: false, skip: false }, look: { hold: false, step: 0, reset: false, toggle: false }, openGlass: false, glass: { close: false, zoom: 0, photo: false, choice: { move: 0, hold: false } } }
   if (f.title) { const q = (c: Ctl): boolean => f.pressed.has(c); return { ...off, mode: 'title', togglePause: false, title: { move: ((q('menuDown') ? 1 : 0) - (q('menuUp') ? 1 : 0)) as -1 | 0 | 1, select: q('menuSelect'), hold: f.held.has('doHold'), adjust: ((q('menuRight') ? 1 : 0) - (q('menuLeft') ? 1 : 0)) as -1 | 0 | 1, back: q('circle') || q('mapClose') || q('escape') } } } // the main menu (Q373): its own controls, nothing else (not even Options / P or L1)
   if (f.mapOpen) return { ...off, mode: 'map', toggleMapReveal: f.held.has('debug') && f.pressed.has('mapReveal'), closeMap: f.pressed.has('mapClose') || (f.pressed.has('map') && !f.held.has('debug')) || f.pressed.has('mapAlt') || f.pressed.has('escape'), placeWaypoint: f.pressed.has('waypoint'), clearWaypoint: f.pressed.has('waypointClear'), cycleLegend: f.pressed.has('legend') } // the map's own controls: nothing else
   if (f.quests) { // the ship's book (Q346, tabs Q384): its own controls, nothing else (not even L1)
@@ -335,6 +338,7 @@ export function decide(f: Frame): Actions {
     toggleAttack: debug && p('attack'),
     toggleBase: debug && p('baseDev'),
     baseReady: debug && p('baseReady'),
+    playEnding: debug && p('endingDev'),
     toggleMapReveal: debug && p('mapReveal'),
     toggleFreeze: debug && p('freeze'),
     stepScene: debug ? ((p('sceneFwd') ? 1 : 0) - (p('sceneBack') ? 1 : 0)) as -1 | 0 | 1 : 0,

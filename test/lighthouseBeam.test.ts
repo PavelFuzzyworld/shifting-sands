@@ -8,11 +8,13 @@ import { TUNING } from '../src/sim/tuning.ts'
 
 afterEach(() => setPads([]))
 const K = TUNING.lighthouses
+/** Seeds with lamps among hills: since the towers grew two sections (Pavel 2026-11-30) seeds 1-4 have no beam the ground cuts; 6, 15 and 22 still do. */
+const BEAM_SEEDS = [1, 2, 3, 4, 6, 15, 22]
 
 describe('beamCut', () => {
   it('is never longer than the beam and never shorter than the lamp\'s own radius, in every direction, on every lighthouse of several seeds', () => {
     let cut = 0, full = 0
-    for (const seed of [1, 2, 3, 4]) {
+    for (const seed of BEAM_SEEDS) {
       setPads(getWorld(seed).pads)
       for (const l of getLighthouses(seed)) for (let k = 0; k < 24; k++) {
         const c = beamCut(seed, l, k * Math.PI / 12)
@@ -27,7 +29,7 @@ describe('beamCut', () => {
   })
   it('a cut by the ground sits on its edge: clear under the beam at the cut, the ground rising into it within the last refine step', () => {
     let checked = 0
-    for (const seed of [1, 2, 3, 4]) {
+    for (const seed of BEAM_SEEDS) {
       setPads(getWorld(seed).pads)
       for (const l of getLighthouses(seed)) for (let k = 0; k < 72; k++) {
         const a = k * Math.PI / 36, c = beamCut(seed, l, a), y = lampPos(l).y

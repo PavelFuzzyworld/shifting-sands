@@ -122,7 +122,7 @@ describe('baseDestroyed (Q794 groundwork)', () => {
   it('main.ts: the toggle is dev-only, free sailing only, saves the story and calls applyStoryStage; __spike has both hooks', () => {
     const src = readFileSync('src/main.ts', 'utf8')
     expect(src).toMatch(/if \(act\.toggleBase\) devToggleBase\(\)/)
-    expect(src).toMatch(/function setBaseDestroyed\(on: boolean\): void \{\n  if \(!DEBUG_OK\) return\n  if \(SCENE \|\| UTOPIA \|\| !world\)[\s\S]{0,400}setBaseFlag\(on\)/)
+    expect(src).toMatch(/function setBaseDestroyed\(on: boolean\): void \{\n  if \(!DEBUG_OK\) return\n  if \(SCENE \|\| UTOPIA \|\| !world\)[\s\S]{0,800}setBaseFlag\(on\)/)
     expect(src).toMatch(/function setBaseFlag\(on: boolean\): void \{[\s\S]{0,200}saveStoryNow\(\)[\s\S]{0,200}applyStoryStage\(\)/) // (Q772 S3b: the real fall goes through the same flag setter)
     expect(src).toContain('setBaseDestroyed: (on: boolean) => setBaseDestroyed(on)')
     expect(src).toContain('story: () => ({ ...storyFlags, want: sightWant })') // (existing hook: shows baseDestroyed too)
@@ -140,7 +140,8 @@ describe('the storm eases and survives a reload (Q768 review, Q772 S0)', () => {
   it('main.ts (Q772 S0): the region level comes from regionLevel at load (light after the lift played, gone only for the base / Utopia / the perfect world); a lit, unlifted free-sailing game wants the scene; the scene ends at the light level and saves the flag', () => {
     const src = readFileSync('src/main.ts', 'utf8')
     expect(src).toContain('const stormLiftedSaved = ')
-    expect(src).toContain('regionLevel(persistent ? loadStory(world.seed) ?? { intro: true } : { intro: true }, allLitNow(), UTOPIA || dockProg.perfect)')
+    expect(src).toContain('regionLevel(endingPending(savedStory) ? { ...savedStory, baseDestroyed: undefined } : savedStory, allLitNow(), UTOPIA || dockProg.perfect)') // (Q772 S5: savedStory = the saved flags, or { intro: true } for a scene / a new game; a destroyed base whose ending is unfinished keeps its storm)
+    expect(src).toContain('loadStory(world.seed) ?? { intro: true }')
     expect(src).toMatch(/regionLvl > 0\) \{ withRegion\(storms, world\.seed\); if \(regionLvl < 1\) storms\.regionFade = regionLvl \}/)
     expect(src).toMatch(/if \(persistent && allLitNow\(\) && !stormLiftedSaved && !dockProg\.perfect && storms\.region\) liftWant = true/)
     expect(src).toMatch(/if \(liftTarget\(\) <= 0\) liftRegion\(storms\); else storms\.regionFade = liftTarget\(\); markStormLifted\(\) \}/)

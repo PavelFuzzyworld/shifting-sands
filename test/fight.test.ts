@@ -234,6 +234,16 @@ describe('the pirate', () => {
     const m = duel(); shipOf(m, 'pir:0')!.stats.morale = 2; expect(sideChoice(m, 'pir:0', side())).toEqual({ ship: 'pir:0', kind: 'yield' })
     const b = duel(); shipOf(b, 'pir:0')!.stats.hull = 0; shipOf(b, 'pir:0')!.fire = 9; expect(sideChoice(b, 'pir:0', side())).toEqual({ ship: 'pir:0', kind: 'patch' })
   })
+  it('a ship with no crew left can neither patch nor brace: a fire burns on (Pavel 2026-11-30: Ursula, crew gone, kept patching her hull back from 0)', () => {
+    const f = duel(), p = shipOf(f, 'pir:0')!
+    p.stats.crew = 0; p.stats.hull = 0; p.fire = 9
+    expect(sideChoice(f, 'pir:0', side())).not.toMatchObject({ kind: 'patch' })
+    expect(canDo(f, { ship: 'pir:0', kind: 'patch' }, side())).toMatchObject({ ok: false, reason: 'noCrew' })
+    expect(canDo(f, { ship: 'pir:0', kind: 'brace' }, side())).toMatchObject({ ok: false, reason: 'noCrew' })
+    expect(reasonText('noCrew')).toBe('No crew left')
+    const h = duel(); shipOf(h, 'pir:0')!.stats.hull = 5; shipOf(h, 'pir:0')!.stats.crew = 0
+    expect(sideChoice(h, 'pir:0', side())).not.toMatchObject({ kind: 'brace' })
+  })
   it('inside the zone the chance falls smoothly toward the limits: best broadside, 0.7 of it at 30 deg off the bow or stern (endOn 0.6); the hull base 80 + 5 beam / the rake bonuses are part of it', () => {
     const f = duel(), at = (deg: number, r = 30) => ({ 'you:0': { x: 0, z: 0, heading: 0 }, 'pir:0': { x: Math.sin(deg * Math.PI / 180) * r, z: -Math.cos(deg * Math.PI / 180) * r, heading: 0 } })
     const c = (deg: number) => aimChance(f, 'you:0', 'pir:0', 'hull', 'round', at(deg))!

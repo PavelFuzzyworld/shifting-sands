@@ -249,6 +249,7 @@ export default {
       "reasonNoGun": "No gun ready",
       "reasonNoTarget": "Nothing left to aim at",
       "reasonFull": "The hull is whole",
+      "reasonNoCrew": "No crew left",
       "reasonOver": "The fight is over",
       "hit": "{who}: hit, {part}",
       "miss": "{who}: missed",
@@ -1072,6 +1073,16 @@ export default {
       "repair": "Build",
       "light": "Light"
     }
+  },
+  "ending": {
+    "stormDies": "The storm that guarded the pirates dies away",
+    "tour": [
+      "The sea lanes are safe",
+      "The lighthouses shine over a quiet desert"
+    ],
+    "endHead": "The pirates are gone",
+    "endName": "The end",
+    "thanks": "Thanks for playing"
   },
   "events": {
     "event": {

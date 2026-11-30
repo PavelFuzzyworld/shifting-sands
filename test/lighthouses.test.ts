@@ -4,7 +4,7 @@ import { ENGINE_LIGHT_SLOTS, LIGHT_SLOTS_LIGHTHOUSE, LIGHT_SLOTS_NPC, LIGHT_SLOT
 import { newExplored, reveal } from '../src/sim/explored.ts'
 import { getIslands, islandProps, MESA_MODELS } from '../src/sim/islands.ts'
 import { buildHash } from '../src/sim/collision.ts'
-import { fallenPiecePose, isFallen, lighthouseTileKeys, lighthousePropsInTile as propsInTile, setLighthouseRepairs, sightHidden, towerPiecePose, underFallen, LIGHTHOUSE_FIRE, beaconScale, easeVisibility, lampHidden, lighthouseVisibility, LIGHTHOUSE_PIECES, mesaTowerSite, mesaTowers, underMesaTower, spireTopRadius, beamAngle, beamOn, exploredLighthouses, facingFlash, getLighthouses, lampPos, lighthouseOnOutcrop, nearTower, fallenCircles, lighthouseProps, lighthousePropsInTile, nearestLitLighthouse, outcropTowerSite, outcropTowers, placeLighthouses, resetLighthouseCache, spireTop, towerHalf, towerHeight, underTower, type Lighthouse } from '../src/sim/lighthouses.ts'
+import { fallenPiecePose, isFallen, lighthouseTileKeys, lighthousePropsInTile as propsInTile, setLighthouseRepairs, sightHidden, towerPiecePose, underFallen, LIGHTHOUSE_FIRE, beaconScale, easeVisibility, lampHidden, lighthouseVisibility, LIGHTHOUSE_PIECES, STANDING, mesaTowerSite, mesaTowers, underMesaTower, spireTopRadius, beamAngle, beamOn, exploredLighthouses, facingFlash, getLighthouses, lampPos, lighthouseOnOutcrop, nearTower, fallenCircles, lighthouseProps, lighthousePropsInTile, nearestLitLighthouse, outcropTowerSite, outcropTowers, placeLighthouses, resetLighthouseCache, spireTop, towerHalf, towerHeight, underTower, type Lighthouse } from '../src/sim/lighthouses.ts'
 import { walkGraphOf } from '../src/sim/inhabitants.ts'
 import { MODEL_FOOTPRINTS, MODEL_TRIS } from '../src/sim/modelFootprints.ts'
 import { getOutcrops, outcropGround, outcropProps } from '../src/sim/outcrops.ts'
@@ -158,8 +158,9 @@ describe('lighthouses: props', () => {
     for (const s of SEEDS) {
       const l = getLighthouses(s)[0]!, ps = lighthouseProps(l), T = TUNING.props.tile
       expect(ps.map((p) => p.model), `seed ${s}`).toEqual([...LIGHTHOUSE_PIECES])
-      expect(ps[0]).toMatchObject({ x: l.x, z: l.z, y: l.baseY }); expect(ps[1]!.tilt).toBeUndefined(); expect(ps[1]!.x).toBe(l.x)
-      for (const p of ps.slice(2)) {
+      expect(ps[0]).toMatchObject({ x: l.x, z: l.z, y: l.baseY }); for (const p of ps.slice(1, STANDING)) { expect(p.tilt).toBeUndefined(); expect(p.x).toBe(l.x) } // (Pavel 2026-11-30: the stump keeps the base and the three middles)
+      expect(ps.length - STANDING).toBe(2)
+      for (const p of ps.slice(STANDING)) {
         expect(p.tilt).toBeCloseTo(Math.PI / 2, 9); expect(p.circles).toHaveLength(1)
         expect(Math.hypot(p.x - l.x, p.z - l.z), `seed ${s} ${p.model}`).toBeGreaterThan(towerHalf() + 2) // (off the top, not on it)
         expect(heightAtRest(s, p.x, p.z), `seed ${s} ${p.model}`).toBeLessThan(l.baseY - 1) // (down on the sand, below the top)
@@ -394,14 +395,14 @@ describe('Q769: the repaired state of the broken lighthouse', () => {
     for (const s of SEEDS) {
       const l = getLighthouses(s)[0]!, ps = lighthouseProps(l)
       for (let k = 0; k < 2; k++) {
-        const f = fallenPiecePose(l, k)!, p = ps[2 + k]!
+        const f = fallenPiecePose(l, k)!, p = ps[STANDING + k]!
         expect(f).toMatchObject({ x: p.x, y: p.y, z: p.z, yaw: p.yaw, tilt: p.tilt })
       }
       expect(fallenPiecePose(l, 2)).toBeUndefined()
       const [top, roof] = [towerPiecePose(l, 0)!, towerPiecePose(l, 1)!]
       setLighthouseRepairs(s, [0])
       const whole = lighthouseProps(l)
-      expect(top).toMatchObject({ x: whole[2]!.x, y: whole[2]!.y, z: whole[2]!.z, yaw: whole[2]!.yaw, tilt: 0 }); expect(roof.y).toBeCloseTo(whole[3]!.y!, 9)
+      expect(top).toMatchObject({ x: whole[STANDING]!.x, y: whole[STANDING]!.y, z: whole[STANDING]!.z, yaw: whole[STANDING]!.yaw, tilt: 0 }); expect(roof.y).toBeCloseTo(whole[STANDING + 1]!.y!, 9)
       expect(towerPiecePose(l, 2)).toBeUndefined(); expect(fallenPiecePose(l, 0)).toBeDefined()
       setLighthouseRepairs(s, [])
     }
@@ -417,7 +418,7 @@ describe('Q769: the repaired state of the broken lighthouse', () => {
   })
   it('the stump height hides a point just above it only after the repair', () => {
     const s = 1, l = getLighthouses(s)[0]!
-    const stump = l.baseY + LIGHTHOUSE_PIECES.slice(0, 2).reduce((a, m) => a + MODEL_FOOTPRINTS[m]!.size[1] * K.scale, 0)
+    const stump = l.baseY + LIGHTHOUSE_PIECES.slice(0, STANDING).reduce((a, m) => a + MODEL_FOOTPRINTS[m]!.size[1] * K.scale, 0)
     // an eye 200 m away on the sky-high side looks at a target on the far side of the tower, level with a point 1 m above the stump
     const eye = { x: l.x + 200, z: l.z }, to = { x: l.x - 200, y: stump + 1, z: l.z }
     const look = () => sightHidden(s, eye.x, to.y, eye.z, to, undefined, -1)

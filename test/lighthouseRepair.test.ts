@@ -7,7 +7,7 @@ import { eventText } from '../src/content/events.ts'
 import { interactOffer, speedWindow } from '../src/sim/dockFlow.ts'
 import { decodeEventLog, encodeEventLog } from '../src/sim/eventLog.ts'
 import { REPAIR, decodeRepairPile, encodeRepairPile, fallenCentre, liftEnd, liftPose, liftStart, newRepairScene, repairCaptionStage, repairLength, repairOffer, repairPileKey, repairPiecePose, repairSpot, repairU, stepRepairScene, unloadCount } from '../src/sim/lighthouseRepair.ts'
-import { LIGHTHOUSE_PIECES, fallenCircles, fallenPiecePose, getLighthouses, nearTower, towerPiecePose } from '../src/sim/lighthouses.ts'
+import { LIGHTHOUSE_PIECES, STANDING, fallenCircles, fallenPiecePose, getLighthouses, nearTower, towerPiecePose } from '../src/sim/lighthouses.ts'
 import { layoutTile } from '../src/sim/props.ts'
 import { builderRows, questNextStep, questRows, allQuests, type QuestWorld } from '../src/sim/quests.ts'
 import { SCENES } from '../src/sim/testScenes.ts'
@@ -173,7 +173,7 @@ describe('the event and the scenes (Q769)', () => {
   })
   it('a lighthouse that is not repaired stays dark (the rebuilt one is lit: test/lighthouses.test.ts)', () => {
     const l = getLighthouses(1).find((q) => q.broken)!
-    expect(l.lit).toBe(false); expect(LIGHTHOUSE_PIECES.length - 2).toBe(2)
+    expect(l.lit).toBe(false); expect(LIGHTHOUSE_PIECES.length - STANDING).toBe(2) // (the lamp room and the roof lie on the sand)
   })
 })
 
@@ -183,7 +183,7 @@ describe('main.ts wiring (Q769 slice 3)', () => {
     for (const gate of [
       /const shipKin = \(\): boolean => [^\n]*buildScene\(\)/, /const anyCine = \(\): boolean => [^\n]*buildScene\(\)/, /const barsNow = \(\): number => Math\.max\([^\n]*repairScene\?\.bars/,
       /const furyOk = [^\n]*!buildScene\(\)/, /if \(!stormsOn \|\| vig \|\| buildScene\(\)/, /\|\| !!vig \|\| buildScene\(\)\n  const c0 = raceCourseNow/, /function startVig[^\n]*\n  if \(buildScene\(\)\) return/,
-      /dockBuild: buildScene\(\)/, /const titleHeld = [^\n]*buildScene\(\)/, /if \(buildScene\(\) \|\| vig \|\| tour \|\| sight\) cam\.target = ship/, /vig \|\| buildScene\(\) \|\| dock\.phase === 'waiting' \?/,
+      /dockBuild: buildScene\(\)/, /const titleHeld = [^\n]*buildScene\(\)/, /if \(buildScene\(\) \|\| vig \|\| tour \|\| sight \|\| endingRun\) cam\.target = ship/, /vig \|\| buildScene\(\) \|\| dock\.phase === 'waiting' \?/,
       /pickUpLogsNow\([^\n]*!buildScene\(\)/, /else if \(vig \|\| buildScene\(\)\) \{/,
     ]) expect(src, String(gate)).toMatch(gate)
     expect((src.match(/!tour && !buildScene\(\) && !boarding/g) ?? []).length).toBe(3) // (the storm, the pirate and the hail gates)

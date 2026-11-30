@@ -146,11 +146,11 @@ describe('walls wording in the shot lines', () => {
 describe('the winning volley and reloads (static)', () => {
   const main = src('src/main.ts')
   it('the win brings the camera back from the show, and a reload in the show, or a base saved at 0 walls, still ends in the fall', () => {
-    expect(main).toMatch(/function baseFell\(resume\?: \{ ui: AimUi; own: CamPose \}\): void \{[\s\S]{0,300}if \(resume\) \{ cam\.target = ship; cutCamera\(resume\.own\) \}[\s\S]{0,200}finishBaseFall\(\)/)
+    expect(main).toMatch(/function baseFell\(resume\?: \{ ui: AimUi; own: CamPose \}\): void \{[\s\S]{0,300}if \(resume\) \{ cam\.target = ship; cutCamera\(resume\.own\) \}[\s\S]{0,500}finishBaseFall\(\)/)
     expect(main).toContain('{ baseFell(resume); return }')
     expect(main).toContain('if (fight.f.over) fightOver(); else if (vesselCls().guns) openAim(\'base\')')
     expect(main).toMatch(/function resolveBaseBattle\(\): void \{\n  const F = fight!\n  if \(!SCENE && F\.f\.over\?\.winner === PLAYER_TEAM && F\.f\.over\.how === 'sunk'\) \{ baseFell\(\); return \}/)
-    expect(main).toMatch(/baseState\.hull <= 0 && !baseDown\(storyFlags\)[^\n]*finishBaseFall\(\); startBaseEnding\(\)/)
+    expect(main).toMatch(/baseState\.hull <= 0 && !baseDown\(storyFlags\)[^\n]*endingWant = 'fall'; finishBaseFall\(\); endingHad = had/)
   })
 })
 
@@ -187,12 +187,12 @@ describe('main.ts wiring (static)', () => {
     expect(fn).toContain('baseShouldFire('); expect(fn).toContain('piratesCalm()'); expect(fn).toContain("battleText('baseFires')"); expect(fn).toContain('baseHoldT = TUNING.base.hold'); expect(fn).toContain('!vesselCls().guns')
   })
   it('the win saves the story flag FIRST, then clears the fight and base saves, writes the Log line, and calls the S5 hook', () => {
-    const fn = main.slice(main.indexOf('function finishBaseFall(): void'), main.indexOf('function startBaseEnding(): void'))
+    const fn = main.slice(main.indexOf('function finishBaseFall(): void'), main.indexOf('function startBaseEnding('))
     const order = ['setBaseFlag(true)', 'clearFight(world.seed); clearBase(world.seed)', "addEvent({ kind: 'baseDown'"].map((s) => fn.indexOf(s))
     expect(order.every((i) => i >= 0)).toBe(true); expect([...order].sort((a, b) => a - b)).toEqual(order)
     const fell = main.slice(main.indexOf('function baseFell('), main.indexOf('function finishBaseFall(): void'))
-    expect(fell.indexOf('finishBaseFall()')).toBeLessThan(fell.indexOf('endBattle()')); expect(fell.indexOf('endBattle()')).toBeLessThan(fell.indexOf('startBaseEnding()'))
-    expect(main).toContain('function startBaseEnding(): void { /* S5 */ }')
+    expect(fell.indexOf('finishBaseFall()')).toBeLessThan(fell.indexOf('endBattle()')); expect(fell.indexOf('endBattle()')).toBeLessThan(fell.indexOf('startBaseEnding(had)'))
+    expect(main).toContain("function startBaseEnding(had: ReadonlySet<number> = new Set(), phase: EndingPhase = 'fall'): boolean {") // (Q772 S5: the stub is the real ending)
     expect(main).toContain("o.winner === PLAYER_TEAM && o.how === 'sunk') { baseFell(resume); return }")
   })
   it('the base\'s damage is saved with every fight save and when the fight ends; the hold starts when it ends', () => {

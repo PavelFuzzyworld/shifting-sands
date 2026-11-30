@@ -52,6 +52,7 @@ battle:
   reasonNoGun: "No gun ready"
   reasonNoTarget: "Nothing left to aim at"
   reasonFull: "The hull is whole"
+  reasonNoCrew: "*No crew left*"
   reasonOver: "The fight is over"
   hit: "{who}: hit, {part}"
   miss: "{who}: missed"

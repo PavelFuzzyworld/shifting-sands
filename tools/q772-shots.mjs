@@ -181,6 +181,93 @@ if (!process.env.ONLY || process.env.ONLY === 'crumble') { // Q772 S4: a damaged
     await page.context().close()
   }
 }
+if (!process.env.ONLY || process.env.ONLY === 'ending') { // Q772 S5: the ending: the collapse, the storm dying, the flight round the world with the white credits, the flight home, free play (scene 'base-fall'; the later phases are jumped to with __spike.endingSeek: software rendering runs the 63 s ending at ~8 minutes)
+  const phase = (page) => page.evaluate(() => window.__spike.endingPhase())
+  const waitPhase = (page, ph, t = 0, ms = 240000) => page.waitForFunction(([ph, t]) => { const e = window.__spike.endingPhase(); return e.phase === ph && (e.t ?? 0) >= t }, [ph, t], { timeout: ms, polling: 50 })
+  for (const [label, vp, touch] of SIZES) {
+    const q = (scene) => `?scene=${scene}&notitle&nointro${touch ? '&touch' : ''}`
+    let page = await open(q('base-fall'), vp, touch)
+    await waitPhase(page, 'fall', 0.3)
+    for (const k of [1, 2, 3, 4, 5]) { await waitPhase(page, 'fall', k * 1.1).catch(() => {}); out[`${label}:fall${k}`] = await phase(page); await shot(page, `${label}-ending-fall${k}`) }
+    await waitPhase(page, 'calm', 0.5); out[`${label}:calm1`] = await phase(page); await shot(page, `${label}-ending-calm1`)
+    await page.evaluate(() => window.__spike.endingSeek(0.7)); await waitPhase(page, 'calm', 3.6); out[`${label}:calm2`] = await phase(page); await shot(page, `${label}-ending-calm2-storm-dying`)
+    await waitPhase(page, 'tour', 0.5)
+    for (const [k, u] of [[1, 0.02], [2, 0.2], [3, 0.4], [4, 0.6], [5, 0.8], [6, 0.97]]) {
+      await page.evaluate((u) => window.__spike.endingSeek(u), u); await page.waitForTimeout(9000)
+      out[`${label}:tour${k}`] = await phase(page); await shot(page, `${label}-ending-tour${k}-credits`)
+    }
+    await waitPhase(page, 'home', 0.5)
+    for (const [k, u] of [[1, 0.1], [2, 0.5], [3, 0.8]]) { await page.evaluate((u) => window.__spike.endingSeek(u), u); await page.waitForTimeout(2500); out[`${label}:home${k}`] = await phase(page); await shot(page, `${label}-ending-home${k}`) }
+    await waitPhase(page, 'none', 0, 120000); await page.waitForTimeout(3500); out[`${label}:free`] = await phase(page); await shot(page, `${label}-ending-free`)
+    await page.context().close()
+  }
+}
+if (process.env.ONLY === 'ending-motion') { // Q772 S5: the flight's motion (scene 'base-ending-credits' = the tour phase over the ruins): the hand-over from the orbit, a caption (no credits), credits (no caption), six frames 0.5 s apart in the middle of the flight, the hand-over home
+  const phase = (page) => page.evaluate(() => window.__spike.endingPhase())
+  const waitT = (page, ph, t, ms = 240000) => page.waitForFunction(([ph, t]) => { const e = window.__spike.endingPhase(); return e.phase === ph && (e.t ?? 0) >= t }, [ph, t], { timeout: ms, polling: 50 })
+  for (const [label, vp, touch] of SIZES.slice(0, 1)) {
+    const page = await open(`?scene=base-ending-credits&notitle&nointro${touch ? '&touch' : ''}`, vp, touch)
+    for (const t of [0.5, 5, 10, 16, 22]) { await waitT(page, 'tour', t); out[`handover${t}`] = await phase(page); await shot(page, `${label}-motion-handover-${String(t).replace('.', '_')}`) }
+    await page.evaluate(() => window.__spike.endingSeek(3.2 / 250)); await page.waitForTimeout(3000); out.caption = await phase(page); await shot(page, `${label}-motion-caption-no-credits`)
+    await page.evaluate(() => window.__spike.endingSeek(9 / 250)); await page.waitForTimeout(2500); await shot(page, `${label}-motion-caption2`)
+    await page.evaluate(() => window.__spike.endingSeek(60 / 250)); await page.waitForTimeout(4000); out.credits = await phase(page); await shot(page, `${label}-motion-credits-no-caption`)
+    await page.evaluate(() => window.__spike.endingSeek(0.5)); await page.waitForTimeout(6000)
+    const t0 = (await phase(page)).t
+    for (let k = 0; k < 6; k++) { await waitT(page, 'tour', t0 + k * 0.5); out[`mid${k}`] = await phase(page); await shot(page, `${label}-motion-mid${k}`) }
+    await page.evaluate(() => window.__spike.endingSeek(0.9999)); await waitT(page, 'home', 0.3)
+    for (const t of [0.3, 1.5, 3, 5, 7]) { await waitT(page, 'home', t); out[`home${t}`] = await phase(page); await shot(page, `${label}-motion-home-${String(t).replace('.', '_')}`) }
+    await page.context().close()
+  }
+}
+if (process.env.ONLY === 'ending-live') { // Q772 S5: the world RUNS in the flight round the world (free sailing, real traffic): two frames 10 s of game time apart, with the clock, the traffic tick, the trains and the player's ship printed
+  const waitT = (page, t, ms = 300000) => page.waitForFunction((t) => { const e = window.__spike.endingPhase(); return e.phase === 'tour' && (e.t ?? 0) >= t }, t, { timeout: ms, polling: 50 })
+  const snap = (page) => page.evaluate(() => ({ t: window.__spike.endingPhase().t, time: window.__spike.time(), traffic: window.__spike.traffic().tick, trains: window.__spike.trains()?.trains?.map((t) => [t.x, t.z]), ship: [window.__spike.sim().x, window.__spike.sim().z] }))
+  for (const [label, vp, touch] of SIZES.slice(0, 1)) {
+    const ctx = await browser.newContext({ viewport: vp })
+    await ctx.addInitScript(() => { navigator.getGamepads = () => []; try { localStorage.clear(); localStorage.setItem('shifting-sands:story:v1:seed1', JSON.stringify({ v: 1, intro: true })) } catch {} })
+    const page = await ctx.newPage()
+    page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`))
+    await page.goto(`${base}?notitle&nointro&vessel=shipLarge`); await page.waitForFunction(() => window.__spike, null, { timeout: 120000 })
+    await page.waitForTimeout(4000)
+    await page.evaluate(() => window.__spike.startBaseEnding('tour')); await page.evaluate(() => window.__spike.endingSeek(0.3)); await page.waitForTimeout(8000); await waitT(page, 76)
+    out.a = await snap(page); await shot(page, `${label}-live-a`)
+    const t0 = out.a.t; await waitT(page, t0 + 10)
+    out.b = await snap(page); await shot(page, `${label}-live-b`)
+    await ctx.close()
+  }
+}
+if (process.env.ONLY === 'ending-real') { // Q772 S5: the real game (free sailing): Base ready, win the fight, the ending starts; a reload mid-ending RESTARTS it; Skip through the credits saves the flag; a reload after that never replays it
+  const phase = (page) => page.evaluate(() => window.__spike.endingPhase())
+  const flags = (page) => page.evaluate(() => window.__spike.endingFlags())
+  const waitPhase = (page, ph, t = 0, ms = 240000) => page.waitForFunction(([ph, t]) => { const e = window.__spike.endingPhase(); return e.phase === ph && (e.t ?? 0) >= t }, [ph, t], { timeout: ms, polling: 50 })
+  for (const [label, vp, touch] of SIZES.slice(0, 1)) {
+    const ctx = await browser.newContext({ viewport: vp, ...(touch ? { hasTouch: true, isMobile: true } : {}) })
+    await ctx.addInitScript(() => { navigator.getGamepads = () => []; try { if (!sessionStorage.getItem('q772-init')) { localStorage.clear(); sessionStorage.setItem('q772-init', '1'); localStorage.setItem('shifting-sands:story:v1:seed1', JSON.stringify({ v: 1, intro: true })) /* (?nointro writes no story unless one is stored) */ } } catch {} })
+    const page = await ctx.newPage()
+    page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`))
+    page.on('console', (m) => { if (m.type() === 'error') errors.push(`console: ${m.text()}`) })
+    const url = `${base}?notitle&nointro&vessel=shipLarge${touch ? '&touch' : ''}` // (the sailboat has no guns: no fight panel)
+    await page.goto(url); await page.waitForFunction(() => window.__spike, null, { timeout: 120000 })
+    await page.waitForTimeout(3000)
+    await page.evaluate(() => window.__spike.baseReady()); await page.waitForTimeout(2500)
+    await page.evaluate(() => window.__spike.aimBase()); await page.waitForFunction(() => window.__spike.fight()?.aim, null, { timeout: 30000 })
+    await page.evaluate(() => window.__spike.winBase())
+    await waitPhase(page, 'fall', 0.5); out.start = { phase: await phase(page), flags: await flags(page) }
+    await waitPhase(page, 'calm', 1); await shot(page, `${label}-ending-real-calm`); out.calm = { phase: await phase(page), flags: await flags(page) }
+    await page.reload(); await page.waitForFunction(() => window.__spike, null, { timeout: 120000 })
+    await page.waitForTimeout(2500); out.reloaded = { phase: await phase(page), flags: await flags(page) }
+    await shot(page, `${label}-ending-real-after-reload`)
+    await waitPhase(page, 'fall', 0.5); out.restarted = await phase(page)
+    await page.waitForTimeout(1200); await page.keyboard.press('Backspace'); await waitPhase(page, 'calm', 0); await page.waitForTimeout(500)
+    await page.keyboard.press('Backspace'); await waitPhase(page, 'tour', 0); out.tourSkipFlag = await flags(page) // (not yet saved: the credits are still to come)
+    await page.waitForTimeout(1500); await page.keyboard.press('Backspace'); await waitPhase(page, 'home', 0); out.homeFlag = await flags(page)
+    await page.waitForTimeout(1500); await page.keyboard.press('Backspace'); await waitPhase(page, 'none', 0); await page.waitForTimeout(3000)
+    out.free = { phase: await phase(page), flags: await flags(page) }; await shot(page, `${label}-ending-real-free`)
+    await page.reload(); await page.waitForFunction(() => window.__spike, null, { timeout: 120000 }); await page.waitForTimeout(6000)
+    out.afterFinished = { phase: await phase(page), flags: await flags(page) }; await shot(page, `${label}-ending-real-reload-finished`)
+    await ctx.close()
+  }
+}
 if (process.env.ONLY === 'balls') { // Q772 S3b: the base's balls leave its gun towers: the sailboat (it faces the base) takes the first volley, frames taken as fast as the page allows
   for (const [label, vp, touch] of SIZES) {
     const ctx = await browser.newContext({ viewport: vp })

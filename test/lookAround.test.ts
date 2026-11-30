@@ -297,7 +297,7 @@ describe('Q630 slice 2: a shot\'s life', () => {
 describe('Q630: no rumble while riding a train (Pavel 2026-11-23)', () => {
   it('the continuous rumble fades out while riding', async () => {
     const { readFileSync } = await import('node:fs')
-    expect(readFileSync('src/main.ts', 'utf8')).toMatch(/rumbleQuiet = stepQuiet\(rumbleQuiet, wdt <= 0 \|\| !!fight\?\.on \|\| trainRiding\(trainDock\), 1 \/ 60\)/)
+    expect(readFileSync('src/main.ts', 'utf8')).toMatch(/rumbleQuiet = stepQuiet\(rumbleQuiet, wdt <= 0 \|\| !!endingRun \|\| !!fight\?\.on \|\| trainRiding\(trainDock\), 1 \/ 60\)/)
   })
 })
 

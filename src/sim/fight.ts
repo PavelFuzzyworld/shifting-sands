@@ -78,7 +78,7 @@ export type FightAction =
   | { ship: ShipId; kind: 'fire'; weapon: WeaponId; ammo: Ammo; target: ShipId; part: Part }
   | { ship: ShipId; kind: 'hail'; target: ShipId }
   | { ship: ShipId; kind: 'brace' } | { ship: ShipId; kind: 'patch' } | { ship: ShipId; kind: 'yield' }
-export type Reason = 'unbreakable' | 'reloading' | 'outOfRange' | 'tooAhead' | 'tooAstern' | 'noGun' | 'noTarget' | 'cooling' | 'full' | 'noFight' | 'notIn' | 'over'
+export type Reason = 'unbreakable' | 'reloading' | 'outOfRange' | 'tooAhead' | 'tooAstern' | 'noGun' | 'noTarget' | 'cooling' | 'full' | 'noCrew' | 'noFight' | 'notIn' | 'over'
 export type FightEvent =
   | { kind: 'fired'; shot: Shot }
   | { kind: 'landed'; shot: Shot; before: number; after: number; moraleLost: number } // (landed: the part's points just before and after the ball, and the morale it cost; told, never saved)
@@ -208,6 +208,7 @@ export function canDo(f: Fight, a: FightAction, poses: Poses, fr: Frame = {}): C
     if (me.who === 'base') return { ok: false, reason: 'noGun' } // (Q772 S2: walls are neither braced nor patched)
     if (me.cool[a.kind] > 0 && !free) return { ok: false, reason: 'cooling', left: me.cool[a.kind] }
     if (a.kind === 'patch' && me.stats.hull >= me.stats.hullMax) return { ok: false, reason: 'full' }
+    if (me.stats.crew <= 0) return { ok: false, reason: 'noCrew' } // (Pavel 2026-11-30: Ursula, her crew all gone, kept patching her hull back from 0: nobody is left to brace or to mend; the player's crew never falls below the captain)
     return { ok: true }
   }
   const target = shipOf(f, a.target)
@@ -301,9 +302,9 @@ export function sideChoice(f: Fight, id: ShipId, poses: Poses, fr: Frame = {}): 
   if (!me || me.status !== 'in' || f.over) return undefined
   const foes = foesOf(f, id)
   if (!foes.length) return undefined
-  if (me.fire !== undefined && me.cool.patch <= 0 && me.stats.hull < me.stats.hullMax) return { ship: id, kind: 'patch' }
+  if (me.fire !== undefined && me.cool.patch <= 0 && me.stats.hull < me.stats.hullMax && me.stats.crew > 0) return { ship: id, kind: 'patch' } // (no crew, no Patch: canDo)
   if (!neverStrikes(me.id) && wouldStrike(me.stats, me.who !== 'player')) return { ship: id, kind: 'yield' } // (Q771: a named ship fights until it is sunk; so does the base)
-  if (me.who !== 'base' && me.stats.hull <= me.stats.hullMax * B().braceHull && me.cool.brace <= 0 && !me.stats.braced) return { ship: id, kind: 'brace' }
+  if (me.who !== 'base' && me.stats.hull <= me.stats.hullMax * B().braceHull && me.cool.brace <= 0 && !me.stats.braced && me.stats.crew > 0) return { ship: id, kind: 'brace' }
   const cycle: Part[] = ['hull', 'crew', 'hull', 'sails', 'gun']
   const near = [...foes].sort((a, b) => (geoBetween(id, a.id, poses, fr)?.dist ?? Infinity) - (geoBetween(id, b.id, poses, fr)?.dist ?? Infinity))
   for (const t of near) {
@@ -424,7 +425,7 @@ export function strikeNow(f: Fight): FightEvent[] {
   const ev: FightEvent[] = []
   for (const s of f.ships) {
     if (f.over) break
-    if (s.fire !== undefined && s.cool.patch <= 0 && s.stats.hull < s.stats.hullMax) continue // (a burning ship with Patch ready patches first on its next live tick, as sideChoice does)
+    if (s.fire !== undefined && s.cool.patch <= 0 && s.stats.hull < s.stats.hullMax && s.stats.crew > 0) continue // (a burning ship with Patch ready patches first on its next live tick, as sideChoice does)
     if (s.ai && s.status === 'in' && !neverStrikes(s.id) && foesOf(f, s.id).length && wouldStrike(s.stats, s.who !== 'player')) ev.push(...act(f, { ship: s.id, kind: 'yield' }, {}).events)
   }
   return ev

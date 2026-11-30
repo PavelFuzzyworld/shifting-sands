@@ -83,7 +83,7 @@ import { buildHighlights, type Highlight } from './sim/highlights.ts'
 import { WAYPOINT_REMOVE_R, setWaypoint, waypointHint, waypointReached, type Waypoint } from './sim/waypoint.ts'
 import { CURSOR_TAP_R, clampCursor, cursorAt, cursorOnShip, followCursor, moveCursor, onCursor, type MapCursor } from './sim/mapCursor.ts'
 import { drawLighthouses, lighthouseBeams, lighthouseLightOn, lighthouseSpin, spinLighthouses, updateLighthouses } from './render/lighthouses.ts'
-import { LIGHTHOUSE_FIRE, beamAngle, beamOn, exploredLighthouses, getLighthouses, isFallen, lampPos, lighthouseTileKeys, setLighthouseRepairs, sightHidden, towerHeight, LIGHTHOUSE_PIECES, type Lighthouse } from './sim/lighthouses.ts'
+import { LIGHTHOUSE_FIRE, beamAngle, beamOn, exploredLighthouses, getLighthouses, isFallen, lampPos, lighthouseTileKeys, setLighthouseRepairs, sightHidden, towerHeight, LIGHTHOUSE_PIECES, STANDING as LIGHTHOUSE_STANDING, type Lighthouse } from './sim/lighthouses.ts'
 import { drawShipLanterns, resetShipLanterns, setShipFlamesOut, setShipLanternsHidden, shipLightsOn, updateShipLanterns } from './render/shipLanterns.ts'
 import { nextLanternMode } from './sim/shipLanterns.ts'
 import { LIGHT_SLOTS_LIGHTHOUSE, LIGHT_SLOTS_SHIP, LIGHT_SLOTS_VILLAGE, type LampVillage } from './sim/lanternLights.ts'
@@ -97,7 +97,7 @@ import { islandAt } from './sim/islands.ts'
 import { MODEL_FOOTPRINTS } from './sim/modelFootprints.ts'
 import { PACK_PROP_MODELS, PROP_MODELS, dropTiles, newPropStream, solidPart, updatePropStream, type PropPlacement, type PropStream } from './sim/props.ts'
 import { fell, isNightfall, nightfall, regrow, type Felled } from './sim/trees.ts'
-import { palmDebris, stoneChips } from './render/debris.ts'
+import { explosion, palmDebris, stoneChips } from './render/debris.ts'
 import { biomeWeightsAt, dominantBiome } from './sim/biomes.ts'
 import { rimRise } from './sim/rim.ts'
 import { getRifts, riftNear, riftTint } from './sim/rifts.ts'
@@ -166,7 +166,7 @@ import { stepMapHold, stepTravelChoice, travelPlaces, travelRows, type MapHold, 
 import { userPaused, type UiState } from './sim/uiRestore.ts'
 import { drawNowPlaying } from './ui/nowPlaying.ts'
 import { channelUrl, otherChannel } from './sim/channel.ts'
-import { ABOUT_TEXT, DIARY_URL, fightTrackOf, SOURCE_URL, MUSIC_AREA_NAME, MUSIC_INSTRUMENT_TEXT, TRACKS, fillAbout } from './content/about.ts'
+import { ABOUT_SECTIONS, ABOUT_TEXT, DIARY_URL, fightTrackOf, SOURCE_URL, MUSIC_AREA_NAME, MUSIC_INSTRUMENT_TEXT, TRACKS, fillAbout } from './content/about.ts'
 import { formatReport } from './sim/perfReport.ts'
 import type { Wind } from './sim/wind.ts'
 import { drawControlsPanel, drawGlyph } from './ui/controlsOverlay.ts'
@@ -181,6 +181,10 @@ import { buildPirateBaseView, type PirateBaseView } from './render/pirateBaseVie
 import { BASE_MODELS, baseColliders, basePieces, fallenPose } from './sim/baseLayout.ts'
 import { crumble, gunTowers, silencedGuns } from './sim/baseCrumble.ts'
 import { newFalls, startFall as startPieceFall, stepFalls, type Falls } from './sim/pieceFall.ts'
+import { ENDING_PHASES, endingWorldRuns, blastPlan, creditsU, endCardAlpha, phaseLength, tourCaptionAt, endingOn, endingPending, endingPiano, endingPose, fallStagger, newEnding, newEndingCtx, phaseU, savesEnding, stepEnding, type BaseEnding, type Blast, type EndingCtx, type EndingPhase } from './sim/baseEnding.ts'
+import { creditsOf } from './sim/creditsLayout.ts'
+import { ENDING_TEXT } from './content/ending.ts'
+import { drawCredits } from './ui/credits.ts'
 import { baseSpot } from './sim/baseSpot.ts'
 import { baseFightsVessel, baseFoePose, baseRig, baseShouldFire, baseUnbreakable, baseVolleyHitsDinghy } from './sim/baseFight.ts'
 import { hashString } from './sim/rng.ts'
@@ -253,7 +257,7 @@ import { BASE_SHIP_ID, NAMED_BASE, isBaseShipId, isAfterBand, isNamedBand, named
 import { namedName } from './content/pirates.ts'
 import { WRECK_R, wreckLie, lineOfSight, canSee, battleSeedOf, beginEngage, endEngage, pirateColliders, pirateMarks, pirateHull, salvageWreck, stripHulk, repairedHull, spawnPirates, withBands, withLine, syncLargeBand, stepPirates, updateSight, inSight, wreckNear, type Pirate, type PirateCtx, type Pirates } from './sim/pirates.ts'
 import { stormEta, type StormView } from './sim/stormShelter.ts'
-import { newStorms, sceneStorms, stormsInSight, withRegion, liftRegion, regionLevel, regionK, spawnStormComing, spawnStormOnTop, stepStorms, stormMarks, stormArrival, stormGale, zoneGale, stormStrengthAt, stormToWarn, stormWallPuffs, newStormHide, prepareStormHide, hiddenByStorm, stormHideActive, dropStormHidden, newStormHideClock, stormHideDue, stormHideDone, stormHideReset, furyCoreAt, stormStrengthOf, type Gale, type Puff, type Storm, type Storms } from './sim/storms.ts'
+import { newStorms, sceneStorms, stormsInSight, withRegion, liftRegion, dieRegion, regionLevel, regionK, spawnStormComing, spawnStormOnTop, stepStorms, stormMarks, stormArrival, stormGale, zoneGale, stormStrengthAt, stormToWarn, stormWallPuffs, newStormHide, prepareStormHide, hiddenByStorm, stormHideActive, dropStormHidden, newStormHideClock, stormHideDue, stormHideDone, stormHideReset, furyCoreAt, stormStrengthOf, type Gale, type Puff, type Storm, type Storms } from './sim/storms.ts'
 import { TIER_ORDER, type StormTier } from './sim/stormTiers.ts'
 import { drawLightning, setLightning, BOLT_LIFE, type BoltShape, type RingShape } from './render/lightning.ts'
 import { stormText } from './content/storms.ts'
@@ -773,9 +777,9 @@ let fireworks = newFireworks()
 /** For the screenshot hook: Interact is pressed for this many more ticks. */
 let forceInteract = 0
 const takeForceInteract = (): boolean => (forceInteract > 0 ? (forceInteract--, true) : false)
-const shipKin = (): boolean => kinematic(dock) || trainKinematic(trainDock) || buildScene() || !!vig || !!tour || !!sight || !!carry || !!fall // (Q536: a tour or a sighting scene owns the camera: no interact hold, shout or dock offer starts under it)
+const shipKin = (): boolean => kinematic(dock) || trainKinematic(trainDock) || buildScene() || !!vig || !!tour || !!sight || !!endingRun || !!carry || !!fall // (Q772 S5: the ending too; Q536: a tour or a sighting scene owns the camera: no interact hold, shout or dock offer starts under it)
 /** A cinematic plays (docking, leaving, coming alongside, leaving the train): the letterbox, Skip and Pause only. */
-const anyCine = (): boolean => cinematic(dock) || trainCinematic(trainDock) || buildScene() || !!vig || !!tour || !!sight
+const anyCine = (): boolean => cinematic(dock) || trainCinematic(trainDock) || buildScene() || !!vig || !!tour || !!sight || !!endingRun
 /** A hub menu is up: the village menu (docked) or the train menu (locked). */
 const anyMenu = (): boolean => dock.phase === 'docked' || trainDock.phase === 'locked'
 /** Q630 (Pavel 2026-11-22: "look around" while riding a train; src/sim/lookAround.ts, docs/look-around-plan.md): the look-around camera. `lookS` = what it is doing (on, the view, the turn); `lookH` = the Circle / Backspace hold; `lookBars` = its thin letterbox (0..1; NOT in `barsNow`:
@@ -1006,12 +1010,16 @@ function setBaseDestroyed(on: boolean): void {
   if (!DEBUG_OK) return
   if (SCENE || UTOPIA || !world) { notify('Pirate base: free sailing only', 2); return } // ?utopia saves nothing, so the flag could not stick
   if (baseDown(storyFlags) === on) return
+  if (endingRun) abortEnding()
+  endingWant = undefined // (Q772 S5 review: a waiting ending is dropped whichever way the toggle goes)
+  if (on) storyFlags = { ...storyFlags, ending: true } // (the dev toggle shows the ruins at once: the ending is counted as played)
+  else { if (persistent) clearBase(world.seed); baseState = newBaseState(); baseFalls = newFalls() } // (back to a standing, undamaged base; its ending is to play again: `setBaseFlag` drops the flag)
   setBaseFlag(on)
   notify(on ? 'Pirate base destroyed (debug)' : 'Pirate base standing (debug)', 2.5)
 }
 /** The story flag `baseDestroyed` set (saved AT ONCE) and what follows from it: the storm goes with the base (Q772 S0; back, it is light or full by the flags), the pirates and the traffic stage (Q794), the base's ruins (Q772 S1). The one place both the debug toggle and the real fall (`baseFell`) go through. */
 function setBaseFlag(on: boolean): void {
-  storyFlags = { ...storyFlags, baseDestroyed: on || undefined }
+  storyFlags = { ...storyFlags, baseDestroyed: on || undefined, ...(on ? {} : { ending: undefined }) }
   saveStoryNow()
   applyRegionLevel()
   applyStoryStage()
@@ -1148,7 +1156,7 @@ function setVillage(sc: Scene | undefined, buildSets = true): void {
   storms = !world ? newStorms(0) : sc ? newStorms(world.seed) : (persistent ? loadStorms(world.seed) : undefined) ?? newStorms(world.seed) // free sailing carries on from the save; Utopia and scenes start fresh and are never saved
   liftWant = false
   const stormLiftedSaved = persistent && !!world && !!loadStory(world.seed)?.stormLifted // (Q768 review: the lift scene has played or been skipped before the reload)
-  const regionLvl = !world || sc ? 1 : regionLevel(persistent ? loadStory(world.seed) ?? { intro: true } : { intro: true }, allLitNow(), UTOPIA || dockProg.perfect) // (Q772 S0: 0 = gone (the pirate base is down; Utopia / the perfect world with both lamps lit), the light level once the lighthouse scene has played, else 1)
+  const savedStory = !world || sc || !persistent ? { intro: true } : loadStory(world.seed) ?? { intro: true }, regionLvl = !world || sc ? 1 : regionLevel(endingPending(savedStory) ? { ...savedStory, baseDestroyed: undefined } : savedStory, allLitNow(), UTOPIA || dockProg.perfect) // (Q772 S5: a destroyed base whose ending has not finished still has its storm: the ending kills it) // (Q772 S0: 0 = gone (the pirate base is down; Utopia / the perfect world with both lamps lit), the light level once the lighthouse scene has played, else 1)
   if (world && stormsOn && !sc && regionLvl > 0) { withRegion(storms, world.seed); if (regionLvl < 1) storms.regionFade = regionLvl } // Q768 / Q772 S0: a reload between the last lamp and the lift scene keeps the full storm, and the scene then plays; after it, a LIGHT storm stays until the pirate base falls. Q518: the perpetual storm over the pirate line's cut-off region (free sailing and Utopia; a scene asks for it with storm.at 'region')
   if (persistent && allLitNow() && !stormLiftedSaved && !dockProg.perfect && storms.region) liftWant = true // (Q768 review: lit but not yet lifted: the scene plays now)
   stormsPending = sc?.storm?.at; stormsPendingTier = sc?.storm?.tier ?? 'dust'; stormHere = 0; stormNear = 0; setStormLight(0); stormWarnT = 0
@@ -1231,17 +1239,25 @@ function buildBaseNow(): void {
   if (dmg) baseState = { ...baseState, hull: dmg.hull, guns: [dmg.guns[0], dmg.guns[1]] }
   baseFalls = newFalls(); baseSeen = undefined
   syncBaseCrumble(baseState.hull, baseState.guns[0] + baseState.guns[1], undefined, false) // (the pieces lying are the damage's: an old save, a scene's damage, a volley a reload cut short)
-  baseView = buildPirateBaseView(catalog, world.seed, baseDown(storyFlags) && !SCENE ? 'all' : baseState.fallen)
+  sceneBaseDown = !!SCENE?.base?.ruins
+  baseView = buildPirateBaseView(catalog, world.seed, (baseDown(storyFlags) && !SCENE && !endingOpen()) || sceneBaseDown ? 'all' : baseState.fallen) // (Q772 S5: a destroyed base whose ending has not finished stands again: the ending collapses it)
   stormMask(baseView?.ps)
   applyBase()
+  if (SCENE?.base?.ending) endingWant = SCENE.base.ending // (a scene that plays the ending: it starts when nothing else is up)
+  else if (endingOpen() && baseView) endingWant = 'fall' // (a reload with the base destroyed and the ending unfinished: the whole ending again, from the collapse)
 }
+/** Q772 S5: the base is destroyed but its ending has not finished (the story flag `ending` unset): the base is shown standing, the storm is still up, and the ending plays or waits to (a reload restarts it). Free sailing only. */
+function endingOpen(): boolean { return !SCENE && !UTOPIA && baseDown(storyFlags) && endingPending(storyFlags) }
 /** Q772 S1: the base as the story flags say: standing (its circles solid, its pieces as saved) or, once it is destroyed, ruins (every piece lying, nothing solid). */
+/** Q772 S5: in a TEST SCENE (the story flags are not used there) the base is in ruins: from the scene's start (`base.ruins`) or once its ending has begun. No fire, nothing solid. */
+let sceneBaseDown = false
 function applyBase(): void {
   if (!world || !baseHash) return
-  const down = baseDown(storyFlags) && !SCENE
+  const down = (baseDown(storyFlags) && !SCENE) || sceneBaseDown
   if (down && baseSolid) { removeColliders(baseHash, baseCircles); baseSolid = false }
   else if (!down && !baseSolid) { addColliders(baseHash, baseCircles); baseSolid = true }
-  if (down) baseFalls = newFalls() // (the ruins: every piece lies; S5 animates the full collapse with `dropBasePieces`)
+  if (down && (endingOpen() || endingRun || endingWant)) return // (Q772 S5: the ending shows the base: standing, then falling; also a world that saves nothing, whose flag is set before the ending starts)
+  if (down) baseFalls = newFalls() // (the ruins: every piece lies)
   baseView?.setFallen(down ? 'all' : baseState.fallen)
 }
 /**
@@ -1260,20 +1276,20 @@ function syncBaseCrumble(hull: number, guns: number, shooter: { x: number; z: nu
  * Q772 S4 (also what S5's collapse calls: every piece, `stagger` s apart): the pieces `ids` fall from where they stand to where they lie (`fallenPose`), at most `FALL.max` in the air at once (the rest wait), with dust, stone chips, a knock and a rumble as each lands;
  * `instant` lays them down at once. The pieces' ids are the base's `basePieces` ids; the save is the caller's.
  */
-function dropBasePieces(ids: readonly number[], stagger = 0, instant = false): void {
+function dropBasePieces(ids: readonly number[], stagger: number | ((k: number, n: number) => number) = 0, instant = false): void {
   if (!world || !baseView) return
   const pieces = basePieces(world.seed)
   ids.forEach((id, k) => {
     const p = pieces[id], rest = fallenPose(world!.seed, id)
     if (!p || !rest) return
     if (instant) baseView!.restPiece(id)
-    else startPieceFall(baseFalls, id, { x: p.x, y: p.y, z: p.z, yaw: p.yaw, tilt: 0 }, rest, k * stagger)
+    else startPieceFall(baseFalls, id, { x: p.x, y: p.y, z: p.z, yaw: p.yaw, tilt: 0 }, rest, typeof stagger === 'function' ? stagger(k, ids.length) : k * stagger)
   })
 }
 /** Q772 S4: one tick of the pieces in the air (every frame, even while a fight's panel or show holds the world): posed in the view, and each landing throws dust and stone chips, knocks and (near enough) rumbles the pad (`rumblePulse` honors the rumble setting). */
 function stepBaseFalls(): void {
   if (!baseView || (!baseFalls.active.length && !baseFalls.queue.length)) return
-  const r = stepFalls(baseFalls, 1 / 60), pieces = world ? basePieces(world.seed) : []
+  const r = stepFalls(baseFalls, 1 / 60, endingRun ? TUNING.ending.fallMax : undefined), pieces = world ? basePieces(world.seed) : []
   for (const q of r.poses) baseView.placePiece(q.id, q.pose)
   for (const l of r.landed) {
     baseView.restPiece(l.id)
@@ -1330,7 +1346,7 @@ function withdrawRuinsPhotos(): void {
 /** Streams the props with the ship: builds the tiles within TUNING.props.loadRange (at most `budget` per call, nearest first) and releases those beyond releaseRange. The tiles' colliders come and go in the stream's hash; the instanced sets here. */
 function updatePropSets(budget = TUNING.props.tilesPerFrame): void {
   if (!propStream || !catalog) return
-  const { built, released } = updatePropStream(propStream, sim.x, sim.z, budget, felled, CAPS.propLoadRange)
+  const { built, released } = updatePropStream(propStream, streamFocus?.x ?? sim.x, streamFocus?.z ?? sim.z, streamFocus ? budget * 3 : budget, felled, CAPS.propLoadRange) // (Q772 S5: the flight round the world builds round the camera, faster)
   for (const t of released) dropTileSets(t.key)
   for (const t of built) buildTileSets(t)
 }
@@ -1539,7 +1555,7 @@ function updatePirates(dt: number): void {
   else if (dt > 0 && !fight && canMeet() && !canFight() && hasHull(playerVessel) && !piratesCalm()) { const t = fightTrigger(pirates, sim).find((q) => isLineBand(q.id) || isNamedBand(q.id) || isAfterBand(q.id)); if (t) { unlockAlmanac('pirates'); if (isLineBand(t.id)) unlockAlmanac('pirateLine', true); makeFight(t, battleSeedOf(SEED, t)); beginFight(); if (battleView) notify(meetsFireText(t), 3) } } // (Q518 / Q750: a line ship that closes on the sailboat opens the real-time fight and fires on it: the sailboat has a hull but no guns and no actions, it can only sail away)
 }
 /** Q772 S3b: is the pirate base standing and in this world (free sailing, or a scene that has it)? Not in Utopia or the flat scenes (no base view there), not once it is destroyed. */
-const baseStandingNow = (): boolean => !!world && !!baseView && baseSpot(world.seed) !== undefined && !(baseDown(storyFlags) && !SCENE)
+const baseStandingNow = (): boolean => !!world && !!baseView && baseSpot(world.seed) !== undefined && !(baseDown(storyFlags) && !SCENE) && !sceneBaseDown
 const baseDistNow = (): number => { const sp = world ? baseSpot(world.seed) : undefined; return sp ? Math.hypot(sim.x - sp.x, sim.z - sp.z) : Infinity }
 /**
  * Q772 S3b (Pavel 2026-11-30): the pirate base fires on ANY non-pirate vessel within `TUNING.base.trigger` m of its middle (the sand ships, the sailboat and the dinghy), unbreakable or not, unless it is holding its fire (`TUNING.base.hold` s after a fight with it) or the
@@ -2783,6 +2799,16 @@ const captionLogo = (vi: number): { tile: TileInfo; color: Color } | undefined =
 let tour: (ArrivalTour & { course?: CourseTour }) | undefined // (Q239: `course` = the course fly-over, which runs as a tour: every check for a scene holds for it too)
 let tourWant: number | undefined, tourCam: CamPose | undefined
 let introBars = 0
+/**
+ * Q772 S5 (the ending after the pirate base falls, Pavel 2026-11-30; the phases and the camera are src/sim/baseEnding.ts): `e` = the phase and its clock, `ctx` = the camera's paths, `blasts` / `nextBlast` = the collapse's explosions and the next to fire, `had` = the pieces that already lay (a damaged base),
+ * `left` = where the glide was left (the flight home starts there), `shown` = the camera pose of this tick, `credits` = the credits' text. While it runs it is a cinematic (`anyCine`): the world is frozen except in the flight round the world (`endingWorldRuns`), the bars are in, the controls are Skip and Pause only.
+ * `endingWant` = an ending that waits for a quiet moment (a reload with the base destroyed but the ending not finished: `endingOpen`; a scene that plays it). `streamFocus` = where the world streams in round (the camera, in the flight round the world) instead of round the ship.
+ */
+interface EndingRun { e: BaseEnding; ctx: EndingCtx; blasts: Blast[]; nextBlast: number; had: Set<number>; left?: ShowPose; shown: ShowPose; credits: ReturnType<typeof creditsOf> }
+let endingRun: EndingRun | undefined
+let endingWant: EndingPhase | undefined
+let endingHad: Set<number> | undefined // (the pieces that lay when a waiting ending was decided: a base saved at 0 walls whose fall a reload cut short)
+let streamFocus: { x: number; z: number } | undefined
 /** The player's view now, as a ShowOff pose (the camera's eased pivot less the engine's pivot offset, and its pole). */
 function playerView(): ShowPose {
   const p = cam.pivot.subtract(cam.pivotOffset)
@@ -2936,7 +2962,7 @@ const liftTarget = (): number => (UTOPIA || dockProg.perfect ? 0 : TUNING.storms
 /** Q772 S0: sets the perpetual storm to the level the story flags give (the debug base toggle; the lighthouse scene and the load do their own): gone, light or full. */
 function applyRegionLevel(): void {
   if (SCENE || !world || !stormsOn) return
-  const lvl = regionLevel(storyFlags, allLitNow(), UTOPIA || dockProg.perfect)
+  const lvl = regionLevel(endingOpen() ? { ...storyFlags, baseDestroyed: undefined } : storyFlags, allLitNow(), UTOPIA || dockProg.perfect) // (Q772 S5: the storm dies IN the ending, not at the flag)
   if (lvl <= 0) liftRegion(storms)
   else { if (!storms.region) withRegion(storms, world.seed); storms.regionFade = lvl < 1 ? lvl : undefined }
   stormHide.region = undefined; stormHideReset(stormClock) // (the masks are worked out again next frame)
@@ -3140,7 +3166,7 @@ function unloadLumber(): void {
 }
 /** The placement and its prop set of tower `l`'s lamp room (k 0) or roof (k 1) as the whole tower has it (the tile's own placement: `place` draws it elsewhere, `show` puts it back). */
 function towerPieceOf(l: Lighthouse, k: number): { p: Placed; ps: PropSets } | undefined {
-  const key = lighthouseTileKeys(l)[0]!, model = LIGHTHOUSE_PIECES[2 + k]
+  const key = lighthouseTileKeys(l)[0]!, model = LIGHTHOUSE_PIECES[LIGHTHOUSE_STANDING + k]
   const p = propStream?.tiles.get(key)?.props.find((q) => q.model === model && q.x === l.x && q.z === l.z), ps = propSets.get(key)
   return p && ps ? { p, ps } : undefined
 }
@@ -3957,10 +3983,12 @@ function baseFell(resume?: { ui: AimUi; own: CamPose }): void {
   if (!world || !baseSpot(world.seed)) return
   playerHull = hullKept(F.f, playerHull)
   if (resume) { cam.target = ship; cutCamera(resume.own) } // (the winning volley ends through its show: the camera goes back to the player's own, as the escape does)
+  const had = new Set(baseState.fallen) // (the pieces that already lay: the damage; `finishBaseFall` clears the save)
+  endingWant = 'fall' // (set before the flag: `applyBase` leaves the picture alone until the ending takes it, whether or not the world is saved)
   finishBaseFall()
-  endBattle()
+  endBattle() // (the fight music stops with the fight: `audio.setFight` follows `fightMusicOn`)
   saveRunNow()
-  startBaseEnding()
+  if (!startBaseEnding(had)) endingWant = 'fall'
 }
 /** The part of the fall that needs no fight: the story flag (saved first), the fight and base saves cleared, the Log line. Also the late finish of a win a reload cut short (`baseState.hull` 0 with the flag unset). */
 function finishBaseFall(): void {
@@ -3969,10 +3997,107 @@ function finishBaseFall(): void {
   setBaseFlag(true)
   if (persistent) { clearFight(world.seed); clearBase(world.seed) }
   baseState = newBaseState()
-  addEvent({ kind: 'baseDown', v: nearestVillageIndex(sp.x, sp.z) })
+  if (!eventLog.some((e) => e.kind === 'baseDown')) addEvent({ kind: 'baseDown', v: nearestVillageIndex(sp.x, sp.z) }) // (a dev replay of the ending adds no second line)
 }
-/** Q772 S5 hook (the ending: the base falls, the storm dies, the flight round the world, the credits; Pavel 2026-11-30): a STUB until S5. `baseFell` calls it once the story flag is saved, the saves are cleared and the ruins stand. */
-function startBaseEnding(): void { /* S5 */ }
+/**
+ * Q772 S5 (the ending after the pirate base falls, Pavel 2026-11-30; src/sim/baseEnding.ts): starts it from the player's view, at `phase` (the dev routes and the scenes may start later: what the earlier phases do is then done at once). The base STANDS (`had` = the pieces that already lay) and collapses; the south-west storm dies; the camera flies round the world
+ * with the credits; it flies back to the ship. The world is frozen except in that flight (the ship stays parked), and the controls are Skip and Pause. `baseFell` calls it once the story flag is saved, the saves are cleared and the ruins are the ending's to show. False when it cannot start (no base here, or one is running).
+ */
+function startBaseEnding(had: ReadonlySet<number> = new Set(), phase: EndingPhase = 'fall'): boolean {
+  const sp = world ? baseSpot(world.seed) : undefined
+  if (endingRun || !world || !baseView || !sp) return false
+  const w = world, pieces = basePieces(w.seed), keep = pieces.find((q) => q.kind === 'keep') ?? sp, from = playerView()
+  endingWant = undefined
+  beginIntro(); clearMessages(); stopRumble(); occlusion.occl = 1; sim.vx = sim.vz = 0 // (parked: no speed left over from the fight for the hiss, the trail or the free play after)
+  const stops = [...w.villages.map((v) => ({ x: v.village.cx, z: v.village.cz })), ...getLighthouses(w.seed).map((l) => ({ x: l.x, z: l.z }))]
+  endingRun = { e: newEnding(phase), ctx: newEndingCtx({ x: sp.x, y: sp.y, z: sp.z }, from, stops, endingGround), blasts: blastPlan(keep, gunTowers(w.seed)), nextBlast: 0, had: new Set(had), shown: from, credits: creditsOf(ABOUT_SECTIONS, ENDING_TEXT.thanks) }
+  if (SCENE) { sceneBaseDown = true; endingWant = undefined } // (a scene: no fire from now on; solid until the end, the ship is frozen)
+  baseFalls = newFalls()
+  baseView.setFallen(phase === 'fall' ? [...had] : 'all') // (it stands as the damage left it, or lies already when starting later: whatever applyBase did before)
+  if (phase === 'tour' || phase === 'home') killStorm() // (... and the storm has died)
+  enterEndingPhase(phase)
+  return true
+}
+/** What a phase of the ending does when it begins (by time or by Skip). */
+function enterEndingPhase(p: EndingPhase): void {
+  const R = endingRun
+  if (!R || !world) return
+  freeze.scene = !endingWorldRuns(R.e) // (Q772 S5, Pavel: "during the final fly-over, the world is frozen. can we unfreeze it?": the flight round the world runs the world's time; the player's ship is never stepped in the ending, so it stays where it is)
+  if (savesEnding(p) && !SCENE && persistent) { storyFlags = { ...storyFlags, ending: true }; saveStoryNow() } // (the credits are over, or skipped past: a reload never plays the ending again)
+  if (p === 'fall' && baseView) {
+    const pieces = basePieces(world.seed), ids = pieces.map((q) => q.id).filter((id) => !R.had.has(id)).sort((a, b) => pieces[b]!.y - pieces[a]!.y || a - b) // (the high pieces first: the tops, then the walls)
+    dropBasePieces(ids, fallStagger)
+  } else if (p === 'calm') { baseFalls = newFalls(); baseView?.setFallen('all') } // (a Skip: what still hangs in the air lies at once)
+  else if (p === 'tour') killStorm() // (a Skip: the storm is gone at once)
+  else if (p === 'home') R.left = R.shown
+  else if (p === 'free') endEnding()
+}
+/** Q772 S5: the ending is over (free play): the camera and the time are the player's again, the storm is gone and every piece lies. */
+function endEnding(): void {
+  endingRun = undefined; streamFocus = undefined
+  restoreAfterScene()
+  killStorm()
+  baseFalls = newFalls()
+  if (SCENE) { baseView?.setFallen('all'); applyBase() } else { applyRegionLevel(); applyBase() }
+}
+/** The south-west storm is gone for good (the ending's calm, a Skip, its end): the region and its dying state go, and the storm masks are worked out again next frame (as `applyRegionLevel` does). */
+function killStorm(): void { liftRegion(storms); stormHide.region = undefined; stormHideReset(stormClock) }
+/** Dev (the base toggle, a scene change): drops a running ending without its end. */
+function abortEnding(): void { if (endingRun) { endingRun = undefined; streamFocus = undefined; endingWant = undefined; restoreAfterScene(); storms.regionDieFrom = undefined; applyRegionLevel() } }
+/** One of the collapse's blasts: a fireball and smoke over the keep or a gun tower, a big dust cloud, a heavy knock and (near enough) a rumble. */
+function fireBlast(b: Blast): void {
+  if (!world) return
+  const y = (baseSpot(world.seed)?.y ?? 0) + b.up
+  explosion(b.x, y, b.z, touchWidgets() ? Math.min(b.size, 1.5) : b.size) // (fewer particles on a phone)
+  shipFx?.puff(b.x, y - b.up + 1, b.z, Math.round(10 * b.size))
+  const near = Math.hypot(b.x - sim.x, b.z - sim.z)
+  audio.thump({ gain: TUNING.audio.thump * Math.min(1.4, 0.6 + b.size * 0.4) * Math.max(0.25, 1 - near / 300), f0: 70, f1: 28, ms: 520 })
+  if (near < 260) rumblePulse(Math.min(1, 0.4 + b.size * 0.2), Math.min(1, 0.5 + b.size * 0.2), 280)
+}
+/** The camera on `p` at once (the ending's path is already smooth). */
+function putEndingCamera(p: ShowPose): void {
+  cam.target = vec3(p.x, p.y, p.z)
+  cam.yaw = p.yaw; cam.pitch = p.pitch; cam.distance = Math.min(TUNING.camera.distanceMax, p.distance)
+  cam.snap()
+}
+/** One tick of the ending: the collapse's blasts, the storm dying, the phase clock (Skip goes to the next phase), the camera and where the world streams in. */
+function stepEndingRun(skip: boolean): void {
+  const R = endingRun
+  if (!R || !world) return
+  const e = R.e
+  if (e.phase === 'fall') while (R.nextBlast < R.blasts.length && e.t >= R.blasts[R.nextBlast]!.at) fireBlast(R.blasts[R.nextBlast++]!)
+  else if (e.phase === 'calm') dieRegion(storms, e.t, TUNING.ending.calmStorm)
+  if (skip && e.phase === 'home' && e.total >= TUNING.ending.skipGuard) { e.t = Math.max(e.t, phaseLength('home') - 1 / 60); skip = false } // (Skip in the flight home: the flight is at its end, the camera is the player's already: no cut)
+  const entered = stepEnding(e, 1 / 60, skip)
+  if (entered) enterEndingPhase(entered)
+  if (!endingRun) return
+  const p = endingPose(e, R.ctx, endingGround, R.left)
+  R.shown = p
+  putEndingCamera(p)
+  streamFocus = e.phase === 'tour' || e.phase === 'home' ? { x: p.x, z: p.z } : undefined
+}
+/** Is nothing else up, so a waiting ending (a reload, a scene) may begin? */
+function endingFree(): boolean { return !!world && !!baseView && !endingRun && !titleUp && !fight && !pendingFight && !blackout && !outScene && !talk && !glass.on && !glassFly && !pause.paused && !pause.map && !questsOpen && !anyCine() && !anyMenu() && dock.phase === 'idle' && trainDock.phase === 'idle' && !boarding && !landing && !tour && !sight && tourWant === undefined && !introPending && !lookS.on }
+/** The caption in the bottom bar: the storm dying, then the lines of the flight round the world. */
+function endingCaption(): string { return !endingRun ? '' : endingRun.e.phase === 'calm' ? ENDING_TEXT.stormDies : '' }
+/** The ground the flight round the world must clear: the sand and what stands on it (a lighthouse's top). */
+function endingGround(x: number, z: number): number {
+  let h = heightAt(SEED, x, z)
+  if (world) for (const l of getLighthouses(world.seed)) if (Math.hypot(l.x - x, l.z - z) < 40) h = Math.max(h, l.baseY + towerHeight())
+  return h
+}
+/** Dev (L1 + L3 / ` + U, `__spike.playEnding`): plays the pirate base's ending now: a standing base collapses, a destroyed one stands again first (the storm back as the story flags say); nothing is kept but the story flags. A scene plays it over its own base. */
+function devPlayEnding(): void {
+  if (!DEBUG_OK) return
+  if (UTOPIA || !world || !baseView || !baseSpot(world.seed)) { notify('Base ending: free sailing or a base scene only', 2); return }
+  if (endingRun) { notify('Base ending: already playing', 2); return }
+  if (fight) { if (persistent && !SCENE) clearFight(world.seed); endBattle() }
+  if (SCENE) { startBaseEnding(new Set(baseState.fallen)); return }
+  if (baseDown(storyFlags) && !endingOpen()) { if (persistent) clearBase(world.seed); baseState = newBaseState(); baseFalls = newFalls(); setBaseFlag(false) } // (a finished ending: the base stands again, the story back to before it)
+  const had = new Set(baseState.fallen)
+  if (!baseDown(storyFlags)) finishBaseFall()
+  startBaseEnding(had)
+}
 /** The fight is over (`f.over`): an escape ends in a toast and the pirate falls back to patrolling (60 s hold); anything else opens the outcome panel (the picture goes on: the sinking). */
 function fightOver(resume?: { ui: AimUi; own: CamPose }): void {
   const F = fight!, o = F.f.over!, unarmed = !vesselCls().guns // (Q750: the sailboat has no panel: its fight ends in the settlement at once)
@@ -5511,7 +5636,7 @@ function tickRegrow(dt: number): void {
 /** Builds the models of the villages within loadRange of the ship and releases those beyond releaseRange (decisions.md: six villages of meshes are not kept alive). */
 function updateVillageSets(): void {
   if (!world || !catalog) return
-  const next = activeVillages(aliveVillages, sim.x, sim.z, world.villages.map((v) => v.village))
+  const next = activeVillages(aliveVillages, streamFocus?.x ?? sim.x, streamFocus?.z ?? sim.z, world.villages.map((v) => v.village)) // (Q772 S5: round the camera in the flight round the world)
   const changed = next.size !== aliveVillages.size || [...next].some((i) => !aliveVillages.has(i))
   aliveVillages = next
   for (const [i, ps] of villageSets) if (!aliveVillages.has(i)) { ps.destroy(); villageSets.delete(i); const cs = cropState.get(i); if (cs) { cs.ps.destroy(); cropState.delete(i) } } // (the crops' instanced sets go with the village's)
@@ -5828,14 +5953,16 @@ function remeshDunes(scrubbing: boolean): number {
 }
 
 function updateChunks(): void {
-  const ccx = Math.floor(ship.pos3D.x / CHUNK), ccz = Math.floor(ship.pos3D.z / CHUNK)
+  const ccx = Math.floor((streamFocus?.x ?? ship.pos3D.x) / CHUNK), ccz = Math.floor((streamFocus?.z ?? ship.pos3D.z) / CHUNK) // (Q772 S5: the flight round the world streams in round the camera)
+  let made = 0 // (Q772 S5: in the flight round the world at most 2 chunks are built a frame, the rest next frames: no hitch)
   for (let dz = -VIEW; dz <= VIEW; dz++)
     for (let dx = -VIEW; dx <= VIEW; dx++) {
+      if (streamFocus && made >= 2) break
       const key = `${ccx + dx},${ccz + dz}`
       // Chunks well outside the bounded world are not built (the rim hides them).
       const outside = (c: number): boolean => c * CHUNK > TUNING.world.size / 2 + CHUNK || (c + 1) * CHUNK < -TUNING.world.size / 2 - CHUNK
       if (outside(ccx + dx) || outside(ccz + dz)) continue
-      if (!chunks.has(key)) { const hm = makeChunk(ccx + dx, ccz + dz); chunks.set(key, hm); trailView?.attach(ccx + dx, ccz + dz, hm) }
+      if (!chunks.has(key)) { const hm = makeChunk(ccx + dx, ccz + dz); chunks.set(key, hm); trailView?.attach(ccx + dx, ccz + dz, hm); made++ }
     }
   for (const [key, hm] of chunks) {
     const [x, z] = key.split(',').map(Number) as [number, number]
@@ -5850,7 +5977,7 @@ function updateChunks(): void {
 /** Q413 / Q414 (Pavel 2026-11-17/18): the message log (src/sim/messages.ts): every short message gets its own line (no message hides another), kept long enough to be read. */
 let msgs: MessageLog = newMessageLog()
 /** Shows a message: it stays at least `seconds`, and longer when its reading time (from its length) is longer. */
-function notify(text: string, seconds = 0, tag?: string): void { msgs = pushMessage(msgs, text, seconds, tag) }
+function notify(text: string, seconds = 0, tag?: string): void { if (endingOn(endingRun?.e)) return /* (Q772 S5: no toast over the ending: they are dropped, not queued) */; msgs = pushMessage(msgs, text, seconds, tag) }
 /** The spyglass clears the toasts like a fight panel does, but an Almanac notice still on screen goes back in the queue (its pending list was already emptied): it shows again after, so the Logbook shortcut it carries is not lost. */
 function clearMessagesKeepNotice(): void {
   if (almanacNotice && noticeShowing(msgs, almanacNotice.msg)) { almanacPending = [...almanacPending, almanacNotice.id]; almanacNotice = undefined }
@@ -5930,9 +6057,10 @@ let lift = 0 // camera ground-clearance lift (see placeCamera in gameInit); rese
 function loadScene(next: Scene | undefined): void {
   closeQuests() // (Q346: a new world never reopens an old Quests menu, e.g. New game while it was open)
   endBattle() // (Q376: every way into another world ends the fight and lets the time run again)
-  if (buildScene() || vig || tour || sight) cam.target = ship
+  if (buildScene() || vig || tour || sight || endingRun) cam.target = ship
   sight = undefined; sightWant = undefined // (Q536; Q768: a storm-lift scene cut short leaves nothing: the next world decides its region from the lit towers)
   resetLookNow() // (Q630)
+  endingRun = undefined; endingWant = undefined; streamFocus = undefined // (Q772 S5: a new world never carries on an old ending: it is decided again when its base is built)
   tour = undefined; tourWant = undefined; tourCam = undefined; introBars = 0; freeze.scene = false // (Q375: no old village's tour in a new world; Q620: nor its frozen time)
   dockBuild = undefined // (Q347: nor carries on an old build scene)
   repairScene = undefined; repairLh = undefined; repairCam = undefined; repairOfferNow = undefined // (Q769: nor an old rebuild scene)
@@ -6093,7 +6221,7 @@ async function gameInit(): Promise<void> {
     place()
     const p = render3D.camera.pos
     // Giant rocks between the ship and the camera: pull the camera in to just before them (fast), release slowly; the lift below then keeps it above the ground.
-    if (occludeCamera(colliders, occlusion, cam.pivot, p)) render3D.camera.lookAt(cam.pivot) // the pull-in changes the angle: keep looking at the ship
+    if (!endingRun && occludeCamera(colliders, occlusion, cam.pivot, p)) render3D.camera.lookAt(cam.pivot) // the pull-in changes the angle: keep looking at the ship (Q772 S5: not in the ending: the pivot is the base's middle, inside its own circles, and the flight is high over the rocks)
     const need = Math.max(0, heightAt(SEED, p.x, p.z) + TUNING.camera.groundClearance - p.y)
     lift = need >= lift ? need : lift + (need - lift) * (1 - Math.exp(-1 / 60 / TUNING.camera.liftRelease)) // up at once (never inside the ground), down slowly
     if (lift > 0.001) {
@@ -6244,6 +6372,15 @@ async function gameInit(): Promise<void> {
     aimBase: () => { if (!battleView) return false; openAim('base'); return !!fight }, // Q772 S3b: opens the targeting panel on the pirate base (a fight is made; it is not on until a shot)
     baseFight: () => { const b = fight?.f ? shipOf(fight.f, BASE_SHIP_ID) : undefined; return { on: fight?.foe.kind === 'base' ? !!fight.on : false, immune: !!b?.immune, hull: b?.stats.hull ?? baseState.hull, guns: b ? [b.stats.guns.port, b.stats.guns.starboard] : baseState.guns, hold: Math.round(baseHoldT * 10) / 10, over: fight?.f.over?.how ?? null, aim: !!fight?.aim, saved: baseState, strip: fight ? stripOf(fight.f, 'you:0') : [] } },
     baseReady: () => devBaseReady(), // Q772 S3b: same as L1 + R3
+    playEnding: () => devPlayEnding(), // Q772 S5: same as L1 + L3
+    /** Q772 S5: starts the ending over the base as it is (nothing saved but the story flags in free sailing); `phase` = where to begin ('fall' default, 'calm', 'tour', 'home': what the earlier phases do is done at once). */
+    startBaseEnding: (phase: EndingPhase = 'fall') => startBaseEnding(new Set(baseState.fallen), phase),
+    /** Q772 S5: where the ending is: { phase, t (s in it), total, u (0..1 of the phase), blasts fired, pieces still falling / waiting, streaming round, storm fade }, or phase 'none'. */
+    endingPhase: () => { const R = endingRun; return R ? { phase: R.e.phase, t: +R.e.t.toFixed(2), total: +R.e.total.toFixed(2), u: +phaseU(R.e).toFixed(3), blasts: R.nextBlast, falling: baseFalls.active.length, waiting: baseFalls.queue.length, stream: streamFocus ? [Math.round(streamFocus.x), Math.round(streamFocus.z)] : null, storm: storms.region ? +regionK(storms).toFixed(3) : 0, caption: endingCaption() || tourCaptionAt(R.e.t, ENDING_TEXT.tour)?.text || '', credits: +creditsU(R.e.t, ENDING_TEXT.tour.length).toFixed(3), piano: endingPiano(R.e), flag: !!storyFlags.ending } : { phase: 'none', storm: storms.region ? +regionK(storms).toFixed(3) : 0, flag: !!storyFlags.ending, want: endingWant ?? null } },
+    /** Q772 S5 (screenshots): jumps the running ending to `u` (0..1) of its phase. */
+    endingSeek: (u: number) => { const R = endingRun; if (!R || R.e.phase === 'free') return false; R.e.t = Math.max(0, Math.min(0.999, u)) * phaseLength(R.e.phase); R.e.total = ENDING_PHASES.slice(0, ENDING_PHASES.indexOf(R.e.phase)).reduce((a, p) => a + phaseLength(p), 0) + R.e.t; return true },
+    /** Q772 S5: the ending's story flag and what the reload rule says (dev checks). */
+    endingFlags: () => ({ destroyed: baseDown(storyFlags), ending: !!storyFlags.ending, pending: endingOpen(), want: endingWant ?? null }),
     winBase: () => { const b = fight && shipOf(fight.f, BASE_SHIP_ID); if (!fight || !b) return false; b.stats.hull = 0; b.status = 'sunk'; fight.f.over = endOf(fight.f); if (fight.aim) { fight.aim = undefined; freeze.battle = false } fightOver(); return true }, // Q772 S3b test hook: the walls fall now (the win path)
     setBaseHold: (s: number) => { baseHoldT = s },
     aimAt: (i: number) => { const p = pirates.ships[i]; if (!p || !battleView) return false; openAim(p); return !!fight },
@@ -6969,7 +7106,8 @@ function updateMusicArea(): void {
   const live = world && !titleUp && !TERRAIN_DUNES() ? world : null
   const target = live ? areaKindAt(SEED, sim.x, sim.z) : AREA_HOME
   if (live !== musicAreaWorld) { musicAreaWorld = live; seedMusicArea(musicAreaState, target) } // (a world has just loaded, or the title screen was left: start in the ground's own instrument, no 6 s of harp first)
-  audio.setMusicArea(instrumentFor(stepMusicArea(musicAreaState, target, dt), settings.musicInstrument, settings.musicRegions)) // (Q735: the player's instrument for the area, or one for the whole game; a change in the menu crossfades at the next lookup)
+  const heard = instrumentFor(stepMusicArea(musicAreaState, target, dt), settings.musicInstrument, settings.musicRegions) // (the area's own state keeps stepping through the credits)
+  audio.setMusicArea(endingPiano(endingRun?.e) ? 'piano' : heard) // (Q772 S5: the credits play on the piano) // (Q735: the player's instrument for the area, or one for the whole game; a change in the menu crossfades at the next lookup)
 }
 function gameUpdateBody(): void {
   // LittleJS calls gameUpdate at a fixed 60 Hz, so one update = one sim tick.
@@ -6977,9 +7115,9 @@ function gameUpdateBody(): void {
   if (!fight && !fightStarted && SCENE?.battle && battleView && !titleUp && pirates.ships[0]) { const p = pirates.ships[0], f = sceneFight(SCENE, playerVessel, p.id); if (f) { fightStarted = true; const [rx, rz] = right(sim.heading); p.x = sim.x + rx * 30; p.z = sim.z + rz * 30; p.heading = sim.heading; p.speed = 0; p.vx = p.vz = 0; noteRelocation(p); makeFight(p, f.seed, f); openAim(p) } } // (side-on: the pirate 30 m to starboard, the same heading: the cannons face it and the first thing to do is fire) } // (Q497: a scene with `battle` opens the panel on its pirate on the first tick: nothing is on until a shot or hail)
   if (pendingLoss && !blackout && !outScene && !titleUp && !SCENE && world) { pendingLoss = false; startLoss() } // (Q518: the loss a reload cut short begins again)
   if (pendingFight && !fight && battleView && !titleUp && !SCENE) resumeFight()
-  if (!SCENE && persistent && world && baseView && !fight && !pendingFight && baseState.hull <= 0 && !baseDown(storyFlags) && baseSpot(world.seed)) { finishBaseFall(); startBaseEnding() } // (belt and braces: a base saved at 0 walls whose fall never finished) // (Q376 slice 2: a fight saved before a reload starts again where it was)
+  if (!SCENE && persistent && world && baseView && !fight && !pendingFight && baseState.hull <= 0 && !baseDown(storyFlags) && baseSpot(world.seed)) { const had = new Set(baseState.fallen); endingWant = 'fall'; finishBaseFall(); endingHad = had } // (belt and braces: a base saved at 0 walls whose fall never finished) // (Q376 slice 2: a fight saved before a reload starts again where it was)
   if (padsActive(navigator.getGamepads?.() ?? [])) noteActive(afk, performance.now() / 1000)
-  if (!SCENE && !titleUp && !pause.paused && !pause.map && dock.phase !== 'waiting' && afkStill() && afkShouldPause(afkIdle())) { autoPaused = true; autoPausedSel = menu.sel; pause.paused = true } // Q441: away for a while: the game pauses itself (an automatic pause, like a hidden tab)
+  if (!SCENE && !titleUp && !endingRun && !pause.paused && !pause.map && dock.phase !== 'waiting' && afkStill() && afkShouldPause(afkIdle())) { autoPaused = true; autoPausedSel = menu.sel; pause.paused = true } // Q441: away for a while: the game pauses itself (an automatic pause, like a hidden tab)
   const frame = readControls()
   if (DEBUG_OK) { // Q609 / Q614 (local runs): "send to Claude": F8 (then a note box), or a pad: L1 held + Share / View / Minus pressed (that Share press then does nothing else: no map)
     const gp = navigator.getGamepads?.()[gamepadPrimary]
@@ -6993,6 +7131,7 @@ function gameUpdateBody(): void {
   if (act.toggleAttack) { debugAttack = !debugAttack; try { if (debugAttack) localStorage.setItem(ATTACK_KEY, '1'); else localStorage.removeItem(ATTACK_KEY) } catch { /* blocked storage: this session only */ } notify(debugAttack ? 'Attack mode on: your ship cannot be hurt, every shot hits and wipes out what it hits (debug)' : 'Attack mode off: normal fights (debug)', 2) } // L1 + L2 / ` + K (Q790)
   if (act.toggleBase) devToggleBase() // L1 + R1 / ` + J (Q794 groundwork)
   if (act.baseReady) devBaseReady() // L1 + R3 / ` + H (Q772 S3b)
+  if (act.playEnding) devPlayEnding() // L1 + L3 / ` + U (Q772 S5)
   if (act.togglePirates) { piratePeace = !piratePeace; try { if (piratePeace) localStorage.setItem(PEACE_KEY, '1'); else localStorage.removeItem(PEACE_KEY) } catch { /* blocked storage: this session only */ } notify(piratePeace ? 'Pirates leave you alone (debug)' : 'Pirates hunt again (debug)', 2) } // L1 + Options / ` + O (Q441)
   debugHold = act.mode === 'debug' && l1T > TUNING.input.l1Tap
   showControlsDebug = debugHold || forceDebugView // (only once it is a HOLD: a tap is the overlay toggle and must not flash the debug view)
@@ -7266,7 +7405,7 @@ function gameUpdateBody(): void {
     else if (tr.pose) { applyDockPose(tr.pose); if (trainLapse > 0 || tr.events.some((e) => e.type === 'aborted')) jumpWatch.respawn('player') } // (Q639: the catch-up's ship was carried tick by tick; the lapse's end is a declared relocation all the same)
     else if (carry) stepCarryNow(wdt) // (Q558 S5: a Fury has the ship: it does not sail)
     else if (fall) stepFallNow() // (Q758: a rift has the ship)
-    else if (!trainKinematic(trainDock) && !glass.on && !fight?.aim && !fight?.show && !freeze.scene) { const mine = fight ? shipOf(fight.f, 'you:0') : undefined, pm = skillMuls(mine ? mine.skills : crewNow()).speed; sim.speedMul = pm; sim.turnMul = pm; stepShip(sim, vig || buildScene() || dock.phase === 'waiting' ? { steer: 0, gearDelta: 0, brake: 1, boost: 0, throttle: 0 } : fight?.on ? { ...input, throttle: (input.throttle ?? 0) * (shipOf(fight.f, 'you:0') ? sailMulOf(shipOf(fight.f, 'you:0')!) : 1) } : input, windNow(), SEED, 1 / 60, colliders, shipGaleNow()) } // (Q347: during a scene the controls are off and the ship brakes to a stop; Q657 S2: the Pilot sets speedMul / turnMul: the crew's, or in a fight the fight's saved skills, the one source gunnery reads too)
+    else if (!trainKinematic(trainDock) && !glass.on && !fight?.aim && !fight?.show && !freeze.scene && !endingRun) { const mine = fight ? shipOf(fight.f, 'you:0') : undefined, pm = skillMuls(mine ? mine.skills : crewNow()).speed; sim.speedMul = pm; sim.turnMul = pm; stepShip(sim, vig || buildScene() || dock.phase === 'waiting' ? { steer: 0, gearDelta: 0, brake: 1, boost: 0, throttle: 0 } : fight?.on ? { ...input, throttle: (input.throttle ?? 0) * (shipOf(fight.f, 'you:0') ? sailMulOf(shipOf(fight.f, 'you:0')!) : 1) } : input, windNow(), SEED, 1 / 60, colliders, shipGaleNow()) } // (Q347: during a scene the controls are off and the ship brakes to a stop; Q657 S2: the Pilot sets speedMul / turnMul: the crew's, or in a fight the fight's saved skills, the one source gunnery reads too)
     stepRaceNow(racePrev, input.boost ?? 0, wdt > 0 ? 1 / 60 : 0)
     { const hit = sim.rift; sim.rift = undefined; if (hit && !fall && swallowOk()) startSwallow(hit) } // Q758: the player's ship that went into a rift's lip fast (an NPC ship never gets here: it bounces)
     if (!carry && wdt > 0 && furyOk()) { const f = furyCoreAt(storms, sim.x, sim.z); if (f && !f.carried && lightningRand(lightning) < pickChance(wdt)) beginCarry(f) } // Q558 S5: the unlucky ship in a Fury's core, once per Fury
@@ -7412,9 +7551,9 @@ function gameUpdateBody(): void {
   // Continuous feel: sand hiss, sliding, braking. Pulses (gear shifts, hits) take priority inside haptics.
   haptics.scale = hapticsScale() // no rumble while the window is not in front
   const feel = shipFeel(sim, input.brake, SEED, input.boost ?? 0)
-  shipQuiet = stepQuiet(shipQuiet, wdt <= 0, 1 / 60) // (the world frozen: the sand hiss fades out, then back in)
+  shipQuiet = stepQuiet(shipQuiet, wdt <= 0 || !!endingRun, 1 / 60) // (the world frozen: the sand hiss fades out, then back in; the ending: the ship is parked, world time runs in its flight)
   worldQuiet = stepQuiet(worldQuiet, freeze.village, 1 / 60) // (Q541: docked at a village the wind / dust and the train fade out too)
-  rumbleQuiet = stepQuiet(rumbleQuiet, wdt <= 0 || !!fight?.on || trainRiding(trainDock), 1 / 60) // (the rumble: also off for the whole fight; Q630, Pavel 2026-11-23: "turn it off": and while riding a train, the boat is carried, not sailing (coupling on and leaving still rumble; pulses still come through))
+  rumbleQuiet = stepQuiet(rumbleQuiet, wdt <= 0 || !!endingRun || !!fight?.on || trainRiding(trainDock), 1 / 60) // (the rumble: also off for the whole fight; Q630, Pavel 2026-11-23: "turn it off": and while riding a train, the boat is carried, not sailing (coupling on and leaving still rumble; pulses still come through))
   for (const [name, lv] of Object.entries(feel)) haptics.setContinuous(name, lv.strong * rumbleQuiet, lv.weak * rumbleQuiet)
   haptics.update()
   { // sound (Q195): the continuous voices follow the ship; hits and felled palms are one-shot (fellBroken)
@@ -7441,12 +7580,14 @@ function gameUpdateBody(): void {
   updateVillageSets()
   updatePropSets()
   if (vig) stepVig(act.skipCinematic) // (Q347 slice 2: the action scene)
-  introBars = stepBars(introBars, !!tour || !!sight, 1 / 60) // (Q620: the bars go once the scene is over and the time runs again)
+  introBars = stepBars(introBars, !!tour || !!sight || endingOn(endingRun?.e), 1 / 60) // (Q620: the bars go once the scene is over and the time runs again)
   if (tour) stepTour_(act.skipCinematic) // (Q375: the first-arrival tour)
   else if (sight) stepSight_(act.skipCinematic) // (Q536: the first-sighting scene)
+  else if (endingRun) stepEndingRun(act.skipCinematic) // (Q772 S5: the ending after the pirate base falls)
+  else if (endingWant && endingFree()) { const had = endingHad ?? new Set(baseState.fallen); endingHad = undefined; startBaseEnding(had, endingWant) } // (Q772 S5: a reload with the ending unfinished, or a scene that plays it)
   else if (tourWant !== undefined && !glass.on && !anyCine() && !anyMenu() && !pause.map && !questsOpen && !fight && !blackout && !outScene && !boarding && !landing && !talk) { startTour(tourWant); tourWant = undefined } // (review, Q620: a frozen 8 s flight must not start in a fight or a scene)
   if (courseWant !== undefined) { const vi = courseWant; courseWant = undefined; if (!tour && !sight && race?.vi === vi && race.phase === 'armed' && !glass.on && !anyCine() && !anyMenu() && !pause.map && !questsOpen && !fight && !blackout && !outScene && !boarding && !landing && !talk) startCourseTour(vi) } // (Q239: the course fly-over, after this tick's scene step: keep this line BELOW `if (tour) stepTour_(`)
-  if (!tour && !sight) updateSights()
+  if (!tour && !sight && !endingRun) updateSights()
   pollAlmanac()
   skillsTipPoll()
   tradeStartsPoll()
@@ -7976,7 +8117,8 @@ function gameRenderPostBody(): void {
   const fightHudUp = !!fight && !pause.paused && !pause.map && !fight.aim && !fight.show && fight.on && !!vesselCls().guns && !questsOpen // (the fight HUD's block: the touch help keeps clear of it, Q529)
   if (fight && !pause.paused && !pause.map) {
     const F = fight, burn = (text: string, p: { x: number; y: number; z: number }): void => { const sp = render3D.worldToScreen(vec3(p.x, p.y, p.z)); if (sp) drawTextScreen(text, vec2(sp.x, sp.y), Math.max(14, 20 * battleScale()), new Color(1, 0.55, 0.2), 4, BLACK, 'center') } // (Q497: the fire's countdown over the burning ship)
-    for (const sh of F.f.ships) if (sh.fire !== undefined && sh.status === 'in' && battleView) burn(battleText('burnLeft', { n: fightSecs(sh.fire) }), sh.id === 'you:0' ? { x: sim.x, y: ship.pos3D.y + 9, z: sim.z } : { ...battleView.ends()[2], y: battleView.ends()[2].y + 5 })
+    const shown = F.show ? shownLooks(F.show.s) : {} // (Pavel 2026-11-30: "the 'pirate ship is burning' message and countdown appear before the fatal canonballs land": while our volley is shown, a ship still wears its old look, not burning, until its last ball lands)
+    for (const sh of F.f.ships) if (sh.fire !== undefined && sh.status === 'in' && battleView && (shown[sh.id]?.burning ?? true)) burn(battleText('burnLeft', { n: fightSecs(sh.fire) }), sh.id === 'you:0' ? { x: sim.x, y: ship.pos3D.y + 9, z: sim.z } : { ...battleView.ends()[2], y: battleView.ends()[2].y + 5 })
     if (F.aim) {
       const A = F.aim
       if (A.mode === 'aim') A.grid = buildAimGrid(F, A) // (worked out from this frame's picture: it moves with a ship that is moved or a screen that is resized)
@@ -7997,6 +8139,7 @@ function gameRenderPostBody(): void {
   }
   if (flashK > 0.01 && flashT > 0 && !pause.map && !pause.paused && !questsOpen && !titleUp) drawRect(vec2(W / 2, H / 2), vec2(W, H), new Color(0.86, 0.9, 1, 0.42 * flashK * Math.min(1, flashT / TUNING.fury.flash)), 0, false, true) // Q558 S5: the lightning's flash (one soft white pulse, never a strobe)
   if (catchBlack > 0.002 && !pause.map && !pause.paused && !questsOpen) drawRect(vec2(W / 2, H / 2), vec2(W, H), new Color(0, 0, 0, catchBlack), 0, false, true) // Q639: the hidden lapse of a catch-up (under the letterbox and the caption: the bars stay)
+  if (endingRun?.e.phase === 'tour' && !pause.map && !pause.paused) drawCredits(endingRun.credits, creditsU(endingRun.e.t, ENDING_TEXT.tour.length), W, H, touchWidgets()) // (Q772 S5: the white credits roll over the flight; the bars come over them)
   if (barsNow() > 0.001 && !pause.map) { // the docking / leaving / coming alongside scene: the letterbox over everything, the caption and the Skip hint in the bottom bar
     const trainBars = trainDock.bars > dock.bars, bars = barsNow()
     drawLetterbox(W, H, bars)
@@ -8006,18 +8149,14 @@ function gameRenderPostBody(): void {
     else if (lampScene) captionKept = characterText(lampCaptionStage(lampScene) === 'lit' ? 'captionLit' : 'captionClimb', { name: operatorNameNow() }) // (Q770: the keeper's climb, then the lit tower)
     else if (repairScene) captionKept = characterText(repairCaptionStage(repairScene) === 'done' ? 'captionDone' : 'captionWork', { name: builderNameNow() }) // (Q769: the work, then the tower; no toast after)
     else if (fight?.show) captionKept = fight.show.s.phase === 'result' ? fight.show.s.text : '' // (Q585: the result of the action just shown)
+    else if (endingRun) captionKept = endingCaption() // (Q772 S5: the storm dying, the lines of the flight round the world)
     else if (tour || sight) captionKept = '' // (Q375: the tour has the big title, no caption; Q536: nor the sighting scene)
     else if (trainBars ? trainDock.phase !== 'idle' : dock.phase !== 'idle') captionKept = trainBars ? (trainText(trainDock.phase === 'undocking' ? 'captionUndock' : trainDock.phase === 'coupling' ? 'captionCouple' : trainDock.phase === 'uncoupling' ? 'captionUncouple' : trainDock.phase === 'catchup' ? 'captionCatch' : 'captionApproach', { train: tn })) : dockCaption(name) // (Q347: the second half of each scene is a person talking) // (once the flow is idle the bars fade out 0.6 s: they keep the last words)
+    if (endingRun?.e.phase === 'tour') { const tc = tourCaptionAt(endingRun.e.t, ENDING_TEXT.tour), bh = barHeight(H, bars); if (tc && tc.alpha > 0.01 && bh >= 8) drawTextScreen(tc.text, vec2(W / 2, H - bh / 2), Math.min(30, bh * 0.5), new Color(1, 1, 1, tc.alpha * Math.min(1, bars)), 0, new Color(0, 0, 0, tc.alpha), 'center', undefined, undefined, Math.max(200, W - 420)) } // (Q772 S5: the flight's captions at its start, each fading in and out; none once the credits roll)
     if (!(trainBars && trainDock.phase === 'locked')) drawCaption(captionKept, W, H, bars, captionLogo) // (Q639 review: the train menu is up: the closing bars' last words are gone)
     const title = tour ? sightTitle(tour.course ? 'course' : 'village', tour.name) : sight?.title, sc = (tour ?? sight)?.show
-    if (title && sc) { // Q375: the village's name in big white letters between the bars; Q536: the same for the first pirate and each train: the small head over the big name
-      const a = introTitleAlpha(sc), em = (t: string): number => measure(t, 100, titleFont()) / 100, size = Math.min(W * 0.8 / Math.max(2.2, em(title.name)), H * 0.14, 110), head = Math.min(size * 0.42, W * 0.9 / Math.max(4.4, em(title.head))), // (Q682: Special Elite, measured, not the old 0.55 em a letter of the device font)
-         top = barHeight(H, bars) + H * 0.03
-      if (a > 0) {
-        drawTextScreen(title.head, vec2(W / 2, top + head * 0.75), head, new Color(1, 1, 1, a), head * 0.07, new Color(0, 0, 0, 0.55 * a), 'center', titleFont())
-        drawTextScreen(title.name, vec2(W / 2, top + head * 1.5 + size * 0.75), size, new Color(1, 1, 1, a), size * 0.06, new Color(0, 0, 0, 0.55 * a), 'center', titleFont())
-      }
-    }
+    if (title && sc) drawTitleCard(title.head, title.name, introTitleAlpha(sc), W, H, bars) // Q375: the village's name in big white letters between the bars; Q536: the same for the first pirate and each train: the small head over the big name
+    if (endingRun) drawTitleCard(ENDING_TEXT.endHead, ENDING_TEXT.endName, endCardAlpha(endingRun.e), W, H, bars, true) // (Q772 S5: the end card on the flight home)
     if (!touchWidgets() && ((anyCine() && dock.phase !== 'waiting') || fight?.show)) drawSkipHint(family, W, H, bars) // (Q586: an action's show can be skipped in every phase; Q620 review: not while the bars only fade out after a scene)
   }
   if (barsNow() <= 0.001 && lookBars > 0.001 && !pause.map && !pause.paused && !questsOpen) { // Q630: look-around's thin letterbox (not part of barsNow: the scenes' captions and Skip hint read that); its hint in the bottom bar
@@ -8029,6 +8168,15 @@ function gameRenderPostBody(): void {
   const menuOver = pause.paused || questsOpen || pause.map // (review: the pause menu, the book and the map are never hidden under the outcome scene's or the sleep's black: they draw before it, so it steps aside while they are up)
   if (outScene && !menuOver) drawOutcome(outScene.s, W, H, { touch: touchWidgets(), scale: touchDom?.layout().scale ?? 1, family }) // Q395
   if (blackout && !blackout.loss && !menuOver) { const a = fadeAlpha(blackout.t); if (a > 0.002) drawRect(vec2(W / 2, H / 2), vec2(W, H), new Color(0, 0, 0, a), 0, false, true); if (blackout.sleep && a > 0.6) { const c = new Color(1, 0.95, 0.85, (a - 0.6) / 0.4), f = sleepTarget === undefined ? (blackout.done ? 1 : 0) : Math.max(0, Math.min(1, (dayTime - sleepFrom) / Math.max(1e-6, sleepTarget - sleepFrom))), bw = Math.min(W * 0.4, 320), by = H / 2 + Math.min(H * 0.06, 34); drawTextScreen(sleepText('asleep'), vec2(W / 2, H / 2), Math.min(H * 0.06, 34), c, 0, BLACK, 'center'); drawRect(vec2(W / 2, by), vec2(bw, 4), new Color(1, 1, 1, 0.15 * c.a), 0, false, true); drawRect(vec2(W / 2 - bw / 2 + bw * f / 2, by), vec2(bw * f, 4), new Color(1, 0.8, 0.3, 0.9 * c.a), 0, false, true) } } // (Q400: the night passing, as a thin bar under the words) // (Q376 slice 2: the fade of a loss)
+}
+
+/** The big white title card between the bars (the village's name, a sighting, the ending's end card): the small `head` over the big `name`, at opacity `a`. */
+function drawTitleCard(head: string, name: string, a: number, W: number, H: number, bars: number, spaced = false): void {
+  if (a <= 0) return
+  const em = (t: string): number => measure(t, 100, titleFont()) / 100, size = Math.min(W * 0.8 / Math.max(2.2, em(name)), H * 0.14, 110), hs = Math.min(size * 0.42, W * 0.9 / Math.max(4.4, em(head))), // (Q682: Special Elite, measured, not the old 0.55 em a letter of the device font)
+    top = barHeight(H, bars) + H * 0.03
+  drawTextScreen(head, vec2(W / 2, top + hs * 0.75), hs, new Color(1, 1, 1, a), hs * 0.07, new Color(0, 0, 0, 0.55 * a), 'center', titleFont())
+  drawTextScreen(name, vec2(W / 2, top + hs * (spaced ? 2.1 : 1.5) + size * 0.75), size, new Color(1, 1, 1, a), size * 0.06, new Color(0, 0, 0, 0.55 * a), 'center', titleFont())
 }
 
 /** Q614 (local runs): what the old debug info text showed (chunks, lights, dust / fog, camera, perf, jumps, trains, animals, audio, rumble, steer), now saved as `debug` in a "send to Claude" drop instead of drawn. */
