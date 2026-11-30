@@ -219,7 +219,7 @@ import { damageLook, lookOf, type ShipLook } from './sim/damageLook.ts'
 import { attachDamageMarks, makeDamageTextures, type DamageMarks, type DamageTextures } from './render/damageMarks.ts'
 import { aimLayout, listRowAt, listRows, pickAim, rowAt, type AimLayout } from './sim/aimLayout.ts'
 import { buildGrid, shipBoxOf, type GridSlot } from './sim/aimGrid.ts'
-import { act as doFightAction, landNow, strikeNow, newFight, outcomeId, pirateShip, playerShip, saveDue, sailMulOf, shipOf, skillMuls, speedMulOf, stepFight, turnMulOf, type Fight, type FightAction, type FightEvent, type Poses, type Skills } from './sim/fight.ts'
+import { act as doFightAction, fightSecs, landNow, strikeNow, newFight, outcomeId, pirateShip, playerShip, saveDue, sailMulOf, shipOf, skillMuls, speedMulOf, stepFight, turnMulOf, type Fight, type FightAction, type FightEvent, type Poses, type Skills } from './sim/fight.ts'
 import { PLAYER_TEAM, endingOfFight, lossReplays, settleAll, type SavedFight } from './sim/fightSave.ts'
 import { aimTakesInput, beginResolve, hullKept, mayDo, otherPiratesMayHunt } from './sim/fightFlow.ts'
 import { aimTarget, fightTrigger } from './sim/fightSteer.ts'
@@ -7302,7 +7302,7 @@ function gameRenderPostBody(): void {
   const fightHudUp = !!fight && !pause.paused && !pause.map && !fight.aim && !fight.show && fight.on && !!vesselCls().guns && !questsOpen // (the fight HUD's block: the touch help keeps clear of it, Q529)
   if (fight && !pause.paused && !pause.map) {
     const F = fight, burn = (text: string, p: { x: number; y: number; z: number }): void => { const sp = render3D.worldToScreen(vec3(p.x, p.y, p.z)); if (sp) drawTextScreen(text, vec2(sp.x, sp.y), Math.max(14, 20 * battleScale()), new Color(1, 0.55, 0.2), 4, BLACK, 'center') } // (Q497: the fire's countdown over the burning ship)
-    for (const sh of F.f.ships) if (sh.fire !== undefined && sh.status === 'in' && battleView) burn(battleText('burnLeft', { n: Math.ceil(sh.fire) }), sh.id === 'you:0' ? { x: sim.x, y: ship.pos3D.y + 9, z: sim.z } : { ...battleView.ends()[2], y: battleView.ends()[2].y + 5 })
+    for (const sh of F.f.ships) if (sh.fire !== undefined && sh.status === 'in' && battleView) burn(battleText('burnLeft', { n: fightSecs(sh.fire) }), sh.id === 'you:0' ? { x: sim.x, y: ship.pos3D.y + 9, z: sim.z } : { ...battleView.ends()[2], y: battleView.ends()[2].y + 5 })
     if (F.aim) {
       const A = F.aim
       if (A.mode === 'aim') A.grid = buildAimGrid(F, A) // (worked out from this frame's picture: it moves with a ship that is moved or a screen that is resized)

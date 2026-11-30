@@ -25,7 +25,7 @@ export const REPAIR_TEXT: Record<'price' | 'poor' | 'mended' | 'partlyMended' | 
 export const repairText = (id: keyof typeof REPAIR_TEXT, v: { n?: number; max?: number; cost?: number; pts?: number; gap?: number; per?: number } = {}): string =>
   withCoin(REPAIR_TEXT[id]).replaceAll('{n}', String(v.n ?? '')).replaceAll('{max}', String(v.max ?? '')).replaceAll('{cost}', String(v.cost ?? '')).replaceAll('{pts}', String(v.pts ?? '')).replaceAll('{gap}', String(v.gap ?? '')).replaceAll('{per}', String(v.per ?? ''))
 
-export const battleText = (id: BattleTextId, v: { n?: number; max?: number; part?: string; pct?: number; who?: string; village?: string; rating?: string; action?: string; d?: number; a?: number; b?: number } = {}): string =>
+export const battleText = (id: BattleTextId, v: { n?: number | string; max?: number; part?: string; pct?: number; who?: string; village?: string; rating?: string; action?: string; d?: number; a?: number; b?: number } = {}): string =>
   BATTLE_TEXT[id].replaceAll('{n}', String(v.n ?? '')).replaceAll('{max}', String(v.max ?? '')).replaceAll('{part}', v.part ?? '').replaceAll('{pct}', String(v.pct ?? '')).replaceAll('{who}', v.who ?? '').replaceAll('{village}', v.village ?? 'a village').replaceAll('{rating}', v.rating ?? '').replaceAll('{action}', v.action ?? '').replaceAll('{d}', String(v.d ?? '')).replaceAll('{a}', String(v.a ?? '')).replaceAll('{b}', String(v.b ?? ''))
 
 /** Q497 (Pavel 2026-11-20): what the chosen action will do, at the top of the view (touch) or under the strip (desktop); there is no DO button (the focused row has its own ring), with the numbers of the moment (src/sim/aimDescribe.ts picks the ids and fills them).

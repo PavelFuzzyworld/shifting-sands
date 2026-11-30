@@ -1,7 +1,7 @@
 // Q497: the real-time fight (src/sim/fight.ts, fightRules.ts, fightOdds.ts): reasons, timers with tier x skill multipliers, dice at firing / damage at landing, N-vs-N hostility, fire and Patch, escape, the save, determinism, no stalemate.
 import { describe, expect, it } from 'vitest'
 import { BATTLE_TEXT, battleText } from '../src/content/battle.ts'
-import { PLAYER_CREW_FLOOR, act, canDo, cloneFight, landNow, strikeNow, type Shot, coolOf, decodeFightState, encodeFight, endOf, foesOf, newDuel, newFight, outcomeText, pirateShip, playerShip, reasonText, reloadOf, saveDue, shipOf, sideChoice, speedMulOf, stepFight, topSpeedOf, aimChance, isHostile, type Fight, type FightEvent, type Poses } from '../src/sim/fight.ts'
+import { PLAYER_CREW_FLOOR, fightSecs, act, canDo, cloneFight, landNow, strikeNow, type Shot, coolOf, decodeFightState, encodeFight, endOf, foesOf, newDuel, newFight, outcomeText, pirateShip, playerShip, reasonText, reloadOf, saveDue, shipOf, sideChoice, speedMulOf, stepFight, topSpeedOf, aimChance, isHostile, type Fight, type FightEvent, type Poses } from '../src/sim/fight.ts'
 import { settleAll } from '../src/sim/fightSave.ts'
 import { fightOdds, oddsNow, ratingOf } from '../src/sim/fightOdds.ts'
 import { applyShot, hailChance, hitChance, resolveShot, targetsOf, wouldStrike } from '../src/sim/fightRules.ts'
@@ -80,7 +80,8 @@ describe('reasons', () => {
   it('the reasons all have words', () => {
     for (const r of ['reloading', 'outOfRange', 'tooAhead', 'tooAstern', 'noGun', 'noTarget', 'cooling', 'full', 'noFight', 'notIn', 'over'] as const) expect(reasonText(r, 3.2)).toBeTruthy()
     expect(reasonText('outOfRange', 140)).toBe(battleText('reasonOutOfRange', { n: 140, max: TUNING.battle.cannon.max })); expect(reasonText('tooAhead')).toBe(BATTLE_TEXT.reasonTooAhead); expect(reasonText('tooAstern')).toBe(BATTLE_TEXT.reasonTooAstern)
-    expect(reasonText('reloading', 3.2)).toBe(battleText('reasonReloading', { n: 4 })); expect(reasonText('cooling', 12)).toBe(battleText('reasonCooling', { n: 12 }))
+    expect(reasonText('reloading', 3.2)).toBe(battleText('reasonReloading', { n: '3.2' })); expect(reasonText('cooling', 12)).toBe(battleText('reasonCooling', { n: '12.0' })) // (Q797, Pavel 2026-11-29: one decimal)
+    expect(fightSecs(3.21)).toBe('3.3'); expect(fightSecs(0.01)).toBe('0.1'); expect(fightSecs(0)).toBe('0.0'); expect(fightSecs(2)).toBe('2.0') // (rounded UP to the tenth: never 0.0 while still waiting)
   })
 })
 

@@ -17,7 +17,7 @@ const name = (p: string): string => p.toUpperCase()
 const ui = (entry: StripId | 'brace' | 'patch' | 'hail' | 'yield', part: 'hull' | 'sails' | 'gun' | 'crew' = 'hull', ammo: 'round' | 'chain' = 'round'): AimUi =>
   ({ actor: 'you:0', target: { ship: 'pir:0', part }, entry: entry === 'brace' || entry === 'patch' ? 'defence' : entry === 'hail' || entry === 'yield' ? 'interact' : entry, defence: entry === 'patch' ? 'patch' : 'brace', interact: entry === 'yield' ? 'yield' : 'hail', ammo, confirm: false, ask: newHoldList(), hold: 0, latch: false, out: newHoldList() })
 /** Seconds as the panel shows them (src/sim/aimDescribe.ts: whole, or one decimal under 10). */
-const secs = (s: number): string => (s < 10 ? String(Math.round(s * 10) / 10) : String(Math.round(s)))
+const secs = (s: number): string => (Math.ceil(s * 10 - 1e-9) / 10).toFixed(1) // (Q797: one decimal, rounded up like the countdowns)
 const at = (f = newDuel(1, 'pirateMedium')): AimCtx => ({ f, poses, grid: [] })
 
 describe('the action descriptions', () => {

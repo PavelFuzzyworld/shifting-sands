@@ -2,7 +2,7 @@
 // PURE (no engine, no DOM): src/ui/aim.ts draws the text under the strip (desktop) or at the top of the view (touch). The words are in src/content/battle.ts DESCRIBE_TEXT.
 import { describeText } from '../content/battle.ts'
 import type { Part } from './battle.ts'
-import { aimChance, coolOf, foesOf, reloadOf, shipOf, skillMuls } from './fight.ts'
+import { aimChance, coolOf, fightSecs, foesOf, reloadOf, shipOf, skillMuls } from './fight.ts'
 import { gunsTotal, hailChance } from './fightRules.ts'
 import type { AimCtx, AimUi } from './aimUi.ts'
 import { TUNING } from './tuning.ts'
@@ -14,7 +14,7 @@ import type { FightShip } from './fight.ts'
 
 const B = () => TUNING.battle
 /** Seconds as the panel shows them (whole, or one decimal under 10). */
-const secs = (s: number): string => (s < 10 ? String(Math.round(s * 10) / 10) : String(Math.round(s)))
+const secs = (s: number): string => fightSecs(s) // (Q797, Pavel 2026-11-29: battle seconds with one decimal; the same rounding as the countdowns, so 'Then 13.4 s to reload' starts at 13.4)
 
 /** Q747 slice 3 (Pavel 2026-11-28: "if a attribute helps with aiming, mention that in the battle section"): a short sentence saying a skill shaped the number just given, only for the player's ship and only above level 1; the person is named only when the fight's own level is the crew's now (a saved fight keeps its own). Every number is the one the rules use. */
 function skillLine(ctx: AimCtx, me: FightShip, k: 'pilot' | 'fighter' | 'engineer', id: 'fightHit' | 'fightReload' | 'fightCool' | 'fightHail' | 'fightYield' | 'fightLeave', changes = true): string {

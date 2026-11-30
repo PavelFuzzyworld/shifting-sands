@@ -506,7 +506,9 @@ export function outcomeId(o: Outcome): BattleTextId {
 }
 export const outcomeText = (o: Outcome): string => battleText(outcomeId(o))
 /** Why an action was refused, in words; `left` = seconds to wait (shown rounded up; for 'outOfRange' the distance in metres). */
-export const reasonText = (r: Reason, left?: number): string => battleText(`reason${r[0]!.toUpperCase()}${r.slice(1)}` as BattleTextId, { n: left === undefined ? undefined : Math.ceil(left), max: r === 'outOfRange' ? TUNING.battle.cannon.max : undefined })
+/** Q797 (Pavel 2026-11-29: "the seconds that show up during battle are rounded to integers. can you change it to show one digit after the decimal?"): a countdown in seconds with one decimal, rounded UP to the tenth (it reads 0.1 until it is really ready: never '0.0 s' while still waiting). */
+export const fightSecs = (s: number): string => (Math.ceil(Math.max(0, s) * 10 - 1e-9) / 10).toFixed(1)
+export const reasonText = (r: Reason, left?: number): string => battleText(`reason${r[0]!.toUpperCase()}${r.slice(1)}` as BattleTextId, { n: left === undefined ? undefined : r === 'reloading' || r === 'cooling' ? fightSecs(left) : Math.ceil(left), max: r === 'outOfRange' ? TUNING.battle.cannon.max : undefined })
 /** A part's condition 0..1 (the label's bar). */
 export function partCondition(s: ShipStats, part: Part): number {
   if (part === 'hull') return s.hullMax ? s.hull / s.hullMax : 0
