@@ -459,6 +459,10 @@ export default {
       "harold": {
         "name": "Harold",
         "title": "Storekeeper"
+      },
+      "builder": {
+        "name": "Otto",
+        "title": "Builder"
       }
     },
     "character": {
@@ -517,7 +521,22 @@ export default {
       "questEdithNote2": "her head came out as a dune rolled by, maybe she will show again",
       "questShowEdith": "Show Harold the photo of Edith",
       "toastEdithPeek": "A stone head in the sand: Edith! The Logbook has a note.",
-      "toastEdith": "Got Edith! Show Harold the photo."
+      "toastEdith": "Got Edith! Show Harold the photo.",
+      "builderRow": "Ask {name} about the lighthouse",
+      "builderRowDesc": "{name} builds things here, and might know how to raise a fallen tower",
+      "builderBoardRow": "Take {name} aboard",
+      "builderBoardDesc": "{name} is ready to sail to the fallen lighthouse with you",
+      "builderNoSeat": "No free seat",
+      "builderAsk1": "{name}: The lighthouse that fell? I know it. The lamp room and the roof lie in the sand, and the tower is still sound.",
+      "builderAsk2": "{name}: I can raise it again. I will need {n} loads of lumber at the site, and a seat on your ship.",
+      "builderAsk3": "{name}: Bring the lumber to the fallen tower, and bring me. I will see to the rest.",
+      "builderAskReply": "Climb aboard",
+      "questBuilderFind": "Find a builder for the lighthouse",
+      "questBuilderFindNote": "someone in a village near the fallen tower",
+      "questBuilderFetch": "Pick up {name} in {what}",
+      "questBuilderFetchNote": "the builder is waiting at the dock",
+      "questBuilderTake": "Take {name} to the fallen lighthouse",
+      "questBuilderTakeNote": "and bring {n} loads of lumber"
     }
   },
   "clock": {

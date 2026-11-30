@@ -92,3 +92,8 @@ export function haroldThanksTalk(vi: number, coins: number): Talk {
   const lines = [characterText('haroldThanks1'), characterText('haroldThanks2', { n: coins })]
   return { start: 'haroldThanks', nodes: { haroldThanks: { id: 'haroldThanks', speaker: { role: 'shopkeeper', vi }, lines, choices: [{ id: 'ok', label: characterText('haroldThanksReply') }] } } }
 }
+/** Q769: the builder (src/sim/characters.ts, `name` = Otto) hears about the fallen lighthouse and climbs aboard; `n` = the loads of lumber he needs at the site. A MESSAGE (he has no portrait of his own yet: the lines name him). */
+export function builderAskTalk(vi: number, name: string, n: number): Talk {
+  const lines = [characterText('builderAsk1', { name }), characterText('builderAsk2', { name, n }), characterText('builderAsk3', { name })]
+  return { start: 'builderAsk', nodes: { builderAsk: { id: 'builderAsk', speaker: { role: 'mayor', vi }, lines, choices: [{ id: 'ok', label: characterText('builderAskReply') }], message: true } } }
+}

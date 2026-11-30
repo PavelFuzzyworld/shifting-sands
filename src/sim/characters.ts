@@ -5,14 +5,15 @@
 // Pure, no clock, deterministic from the seed. The cast (src/sim/cast.ts) is NOT touched: `fullCastOf` is the cast plus the characters' skills, `castOf` stays exactly what it was for every seed.
 import { CHARACTER_WORDS } from '../content/characters.ts'
 import { castOf, haroldVillageIndex, type Cast, type CastWorld } from './cast.ts'
-import { hireKey } from './hiring.ts'
+import { hireKey, hireOrder } from './hiring.ts'
+import { getLighthouses } from './lighthouses.ts'
 import { speakerOf } from './speakers.ts'
 import type { SkillId, SkillSet, SkillSource } from './skills.ts'
 import { villagersOf } from './villagers.ts'
 import type { Hire } from './purse.ts'
 
 /** The characters (append-only: a save holds them by id). */
-export const CHARACTER_IDS = ['photographer', 'harold', 'photoNut', 'speedEngineer'] as const
+export const CHARACTER_IDS = ['photographer', 'harold', 'photoNut', 'speedEngineer', 'builder'] as const
 export type CharacterId = (typeof CHARACTER_IDS)[number]
 /** What a character gives while at work. */
 export type Perk = { kind: 'skill'; skill: SkillId; delta: number } | { kind: 'speed'; mul: number }
@@ -29,6 +30,7 @@ export interface CharacterDef {
 }
 
 export const CHARACTERS: Readonly<Partial<Record<CharacterId, CharacterDef>>> = {
+  builder: { id: 'builder', kind: 'local', perks: [[]], upgradeAt: [] }, // (Q769: Otto, the village builder who rebuilds the fallen lighthouse; his stage is kept in the saved `done`, like Harold's)
   harold: { id: 'harold', kind: 'local', perks: [[]], upgradeAt: [] }, // (no crew character exists today: the Photographer was removed, Q660 S2)
 }
 
@@ -64,6 +66,32 @@ export function haroldOf(world: CastWorld): HaroldPlace | undefined {
   let c = haroldMemo.get(world.villages)
   if (!c) { c = { h: buildHarold(world) }; haroldMemo.set(world.villages, c) }
   return c.h
+}
+
+/** Q769 (Pavel 2026-11-29): the BUILDER's place: a brand-new villager (not the Mayor, the Store's keeper or the mechanic: no speaker) of the village nearest the fallen lighthouse, never home (village 0) and never Harold's; when no other village will do (only those two
+ *  are left) only home is excluded; none in a world with no fallen lighthouse or one village. He is met on that village's MAYOR screen (src/sim/visit.ts), and is drawn as that villager the town already walks about. The person is the LAST of the village's `hireOrder` (not a speaker; preferring one who is not in the cast); the Inn never offers him (src/main.ts `builderNotForHire`, `hireCandidates`' `notFor`); the cast (src/sim/cast.ts) is untouched. */
+export interface BuilderPlace { vi: number; key: string }
+export function buildBuilder(world: CastWorld): BuilderPlace | undefined {
+  const lh = getLighthouses(world.seed).find((l) => l.broken)
+  if (!lh || world.villages.length < 2) return undefined
+  const hv = haroldVillageIndex(world.villages), d = (i: number): number => Math.hypot(world.villages[i]!.village.cx - lh.x, world.villages[i]!.village.cz - lh.z)
+  const all = world.villages.map((_, i) => i).filter((i) => i > 0).sort((a, b) => d(a) - d(b) || a - b)
+  const cast = castOf(world)
+  for (const pool of [all.filter((i) => i !== hv), all]) {
+    for (const vi of pool) {
+      const people = hireOrder(world.seed, vi, villagersOf(world.seed, vi, world.villages[vi]!.village), []).reverse()
+      const p = people.find((q) => !cast.has(q.key)) ?? people[0]
+      if (p) return { vi, key: p.key }
+    }
+  }
+  return undefined
+}
+const builderMemo = new WeakMap<object, { b: BuilderPlace | undefined }>()
+/** The builder's village and key, built once per world. */
+export function builderOf(world: CastWorld): BuilderPlace | undefined {
+  let c = builderMemo.get(world.villages)
+  if (!c) { c = { b: buildBuilder(world) }; builderMemo.set(world.villages, c) }
+  return c.b
 }
 const memo = new WeakMap<object, ReadonlyMap<string, CharacterId>>(), castMemo = new WeakMap<object, Cast>()
 /** The world's characters, built once per world (a world's `villages` list). */
@@ -170,4 +198,19 @@ export function haroldStep(stage: HaroldStage, event: HaroldEvent): { stage: Har
   const s = HAROLD_STEPS[event]
   if (!s.from.includes(stage)) return { stage, changed: false, pay: false }
   return { stage: s.to, changed: true, pay: event === 'show' || event === 'showEdith' }
+}
+
+/** Q769: the builder's stage (kept in his saved `done`): 0 not asked, 1 the job is taken and Otto is at home (after a lost fight), 2 aboard, 3 the lighthouse is rebuilt. Old saves have no row: stage 0. */
+export type BuilderStage = 0 | 1 | 2 | 3
+export const BUILDER_LAST: BuilderStage = 3
+export const builderStage = (states: CharStates): BuilderStage => Math.max(0, Math.min(BUILDER_LAST, Math.floor(states.get('builder')?.done ?? 0))) as BuilderStage
+/** The states with the builder at `stage`. */
+export const withBuilderStage = (states: CharStates, stage: BuilderStage): Map<CharacterId, CharState> => new Map(states).set('builder', stateOf(CHARACTERS.builder!, stage))
+/** What can happen to the builder: the player asks him at the Mayor's ('ask'), takes him aboard again after a lost fight ('board'), a lost fight sends him home ('home'), the lighthouse is rebuilt ('repair'). */
+export type BuilderEvent = 'ask' | 'board' | 'home' | 'repair'
+const BUILDER_STEPS: Record<BuilderEvent, { from: BuilderStage; to: BuilderStage }> = { ask: { from: 0, to: 2 }, board: { from: 1, to: 2 }, home: { from: 2, to: 1 }, repair: { from: 2, to: 3 } }
+/** The one step function of the builder: an event moves the stage on ONLY from the stage it belongs to; any other event changes nothing. */
+export function builderStep(stage: BuilderStage, event: BuilderEvent): { stage: BuilderStage; changed: boolean } {
+  const s = BUILDER_STEPS[event]
+  return s.from === stage ? { stage: s.to, changed: true } : { stage, changed: false }
 }

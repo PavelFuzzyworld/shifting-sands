@@ -30,13 +30,14 @@ import { glyphSlotOf } from './sim/inlineGlyphs.ts'
 import { drawTalk } from './ui/conversation.ts'
 import { talkLayout } from './sim/talkLayout.ts'
 import { canShowAll, lineOf, newTalk, nodeOf, replySpec, stepTalk, type Talk, type TalkState } from './sim/conversation.ts'
-import { askTalk, choicesTestTalk, haroldAskTalk, haroldEdithTalk, haroldEdithThanksTalk, haroldThanksTalk, sailTipsButtons, sailTipsTalk, homeMessageTalk, ownHomeMessageTalk, stepOffMessageTalk, introTalk, newsTalk, timberRewardTalk, welcomeTalk } from './sim/talks.ts'
+import { askTalk, builderAskTalk, choicesTestTalk, haroldAskTalk, haroldEdithTalk, haroldEdithThanksTalk, haroldThanksTalk, sailTipsButtons, sailTipsTalk, homeMessageTalk, ownHomeMessageTalk, stepOffMessageTalk, introTalk, newsTalk, timberRewardTalk, welcomeTalk } from './sim/talks.ts'
 import { holdOff, holdShare, newHoldList } from './sim/holdList.ts'
 import { focusRow, listIndex, menuView, newMenu as newMenuList, openMenu, revealRows, scrollMarks, shownRows, stepMenu as stepMenuList, windowOf, type MenuResult, type MenuSpec, type MenuState as MenuListState } from './sim/menuList.ts' // (aliased: the pause menu's newMenu / stepMenu / MenuState until Q591 S8)
 import { newPointer, pointerStep, type PointerState } from './sim/menuPointer.ts'
 import { armTimberReward, categoryEmpty, newTimberReward, parentScreen, screenChoices, SCREEN_ROLE, VISIT_CHOOSE, visitSpec, takeTimberReward, type Screen, type TimberReward } from './sim/visit.ts'
 import { raceCourseOfRow, racesRows, BOOK_GOODS_ROW, BOOK_LETGO_ROW, villageOfRow, isBookHoldRow, BOOK_RESPEC_ROW, BOOK_SKILL_ROW, BOOK_SKILL_ADD_ROW, skillPageLines, canAddPoint, bookTabs, type BookTab, BOOK_TRAVEL_ROW, villagesRows, mateSpots, pruneMates, setMate, bookInfoRows, bookInfoStatus, bookTabAt, bookTabName, firstRowOf, stepBookTab, type BookInfo } from './sim/book.ts'
-import { allQuests, haroldRows, questCap, questKey, questNextStep, questRows, questStatus, questStepOpen, removedQuestKey, type QuestRow, type QuestWorld } from './sim/quests.ts'
+import { repairJobOpen } from './sim/lighthouseRepair.ts'
+import { allQuests, builderRows, haroldRows, questCap, questKey, questNextStep, questRows, questStatus, questStepOpen, removedQuestKey, type QuestRow, type QuestWorld } from './sim/quests.ts'
 import { questText } from './content/quests.ts'
 import { eventLine, eventRows, eventStatus, logEvent, openAfterAdd, OUTCOME_IDS, type LogEvent } from './sim/eventLog.ts'
 import { OUTCOME_ONGOING, actText, addLanded, groupAddAct, groupAddShot, newGroup, newVolleys, packGroup, reportOfShot, shotText, takeVolleys, unpackGroup, type ActId, type FightGroup } from './sim/shotReport.ts'
@@ -262,7 +263,7 @@ import { BASE_SKILLS, SKILL_IDS, addPoint, crewSkills, cutOf, effectiveSkills, e
 import { SKILL_NAMES, TRAIT_NAMES, breakdownText, skillSay, skillsText, type SkillSay } from './content/skills.ts'
 import { crewBreakdown, crewDelta, type CrewPerson, type SkillBreakdown } from './sim/skillView.ts'
 import { CHARACTER_WORDS, characterText } from './content/characters.ts'
-import { charactersOf, characterNames, characterOfHire, characterSources, CHARACTERS, fullCastOf, hasCamera, haroldOf, HAROLD_LAST, haroldStage, haroldStep, nextAt, type Perk, stateFor, withHaroldStage, type CharState, type CharacterId, type HaroldStage, type SubjectKey } from './sim/characters.ts'
+import { builderOf, builderStage, builderStep, withBuilderStage, charactersOf, characterNames, characterOfHire, characterSources, CHARACTERS, fullCastOf, hasCamera, haroldOf, HAROLD_LAST, haroldStage, haroldStep, nextAt, type Perk, stateFor, withHaroldStage, type CharState, type CharacterId, type HaroldStage, type SubjectKey } from './sim/characters.ts'
 import { PHOTO_FLASH, decidePhoto, decideShutter, flashAlpha, ownNamed, photoNames, shutterReady } from './sim/photoUi.ts'
 import { drawFlash, drawRetakeLabel } from './ui/photo.ts'
 import { aimAt, centredSubject, easeFov, endGlass, glassEye, glassLayout, glassTurn, groundHit, newGlass, pickCone, pinchZoom, startGlass, stepZoom, turnGlass, viewDir, type GlassCand } from './sim/spyglass.ts' // Q677: the spyglass
@@ -969,7 +970,6 @@ function setVillage(sc: Scene | undefined, buildSets = true): void {
   else if (!sc && dockProgLoaded !== BASE_SEED) { const hadDock = hasDockProgress(BASE_SEED); dockProg = loadDockProgress(BASE_SEED); dockProgLoaded = BASE_SEED; flagLegacyVisited(dockProg, hadDock, hasSavedWorld(BASE_SEED, TUNING.world.size / 2)) } // (Q338: free sailing is built from the saved dock progression, read once; test scenes are the perfect world)
   setDockLevels(sc || UTOPIA ? undefined : (vi) => dockLevelOf(dockProg, vi, DOCK_SLOTS), encodeDockProgress(dockProg))
   world = sc ? sceneWorld(sc) : getWorld(BASE_SEED)
-  if (world) { lighthouseRepairedOn = false; setLighthouseRepairs(world.seed, repairedLighthouseIds()) } // (Q769: every world load starts from its saved repairs, none yet in slice 1: nothing leaks from the last world or scene)
   shelfNow = undefined; refreshShelf() // (Q676: the photo shelf's cache is read as the world loads, so the first shutter knows it)
   void world?.routes // plan the trade routes now (65-165 ms), not on the first tile of props
   if (world && !plainDunes()) edithSite(world.seed, true) // Q715: find Edith's place now (~0.3 s, once per seed and world build), not inside a later height read once the sand moves
@@ -981,6 +981,8 @@ function setVillage(sc: Scene | undefined, buildSets = true): void {
   discovery = newDiscovery(world ? [0] : []) // the voyage starts at the home village: it is already found
   explored = newExplored()
   persistent = !sc && world !== undefined && !UTOPIA // only free sailing keeps its map (not Utopia: Q378, nothing of it is saved)
+  charStates = persistent && world ? loadCharacters(world.seed) : new Map() // (Q660; Q769: read BEFORE the props are laid out: the builder's stage 3 = the lighthouse is repaired, a scene or Utopia starts with none, nothing leaks from the last world)
+  if (world) setLighthouseRepairs(world.seed, repairedLighthouseIds())
   villageLogoList = world ? villageLogos(world.seed, world.villages.length) : []
   playerLogo = fixPlayerLogo((persistent && world ? loadPlayerLogo(world.seed) : undefined) ?? defaultPlayerLogo(world?.seed ?? BASE_SEED, villageLogoList), villageLogoList) // Q366: a saved logo that now clashes with a village's is moved to an allowed one
   playerLogoView?.set(playerLogo)
@@ -1067,13 +1069,14 @@ function setVillage(sc: Scene | undefined, buildSets = true): void {
   cargo = persistent && world && !UTOPIA ? loadCargo(world.seed) : emptyCargo() // (Q662)
   refreshAgentPeople() // (Q657 S3: the hired hands are not in their village)
   playerSkills = persistent && world && !UTOPIA ? loadSkills(world.seed) : BASE_SKILLS // (Q657)
-  charStates = persistent && world && !UTOPIA ? loadCharacters(world.seed) : new Map() // (Q660)
   raceBook = persistent && world && !UTOPIA ? loadRaces(world.seed, world.villages.length) : emptyRaceBook() // (Q239: a scene or Utopia starts with no records; a race in progress is never saved)
   photoBook = persistent && world && !UTOPIA ? loadPhotoRequests(world.seed) : emptyPhotoBook() // (Q342: a scene or Utopia starts with none)
+  if (persistent && builderStage(charStates) === 3) withdrawRuinsPhotos() // (Q769: a repaired lighthouse is no photo job: idempotent, saved only when a row was withdrawn)
   race = undefined; raceWant = undefined; courseWant = undefined; raceQuitT = 0; raceQuitLatch = true; raceSceneGold = false; raceSplit = undefined
   if (world && sc?.terrain?.biome !== 'dunes') getCourses(world.seed) // (Q239: the race courses are placed now, behind the loading, not at the first tile: about a second)
   if (sc?.race && world) sceneRaceSetup(sc)
   if (sc?.photoReq && world) scenePhotoSetup(sc)
+  if (sc?.builder && world) { const l = getLighthouses(world.seed).find((x) => x.broken); if (l) { reveal(explored, l.x, l.z, 40); fogVersion++ } } // (Q769: the builder scene: the fallen lighthouse's map cell is explored, in memory)
   if (trainsState) markMoving(trainsState.pass, scatter.waiting) // (Q621: who of the pool is on the move, from the pool itself)
   owedList = persistent && world ? loadOwed(world.seed, strandedList.length) : []; arrivedHere.clear(); metList = persistent && world ? loadMet(world.seed, strandedList.length, world.villages.length) : []
   applyRescue(persistent && world ? loadRescue(world.seed, strandedList.length) : (sc && sceneRescue(sc)) || { aboard: [], home: [] })
@@ -1095,9 +1098,8 @@ function setVillage(sc: Scene | undefined, buildSets = true): void {
   cellColors(sc ? sc.seed : BASE_SEED, sc?.terrain?.biome === 'dunes', explored.size, explored.cell) // the minimap's ground (and the world map's) is cached from here on, not built on the first frame
   if (buildSets) { updateVillageSets(); updatePropSets(Infinity); refreshLogView() }
 }
-/** Q769 slice 1: which lighthouses are repaired. In memory only for now (the save comes with the builder, slice 2); `__spike.setLighthouseRepaired` flips it. */
-let lighthouseRepairedOn = false
-const repairedLighthouseIds = (): number[] => (lighthouseRepairedOn && world ? getLighthouses(world.seed).filter((l) => l.broken).map((l) => l.id) : [])
+/** Q769: which lighthouses are repaired: the broken one(s) once the builder is at stage 3 (src/sim/characters.ts BuilderStage, in the characters save). `__spike.setLighthouseRepaired` sets the stage in memory (never saved by itself). */
+const repairedLighthouseIds = (): number[] => (builderStage(charStates) === 3 && world ? getLighthouses(world.seed).filter((l) => l.broken).map((l) => l.id) : [])
 /** Q769: applies the repair state NOW: the registry, then the prop tiles holding the towers' pieces (dropped with their render sets, their colliders gone) are laid out again at once with the new state. */
 function applyRepairNow(): void {
   if (!world) return
@@ -1474,7 +1476,9 @@ function hireCharacter(h: Hire): { character?: { title: string; level: number; d
   return { character: { title, level: st.level, done: st.done, ...(next !== undefined ? { next } : {}) } }
 }
 /** Q657 S3 (Q406): the villagers of the docked village the Inn offers now (src/sim/hiring.ts). */
-const hireOffersNow = (): HireCandidate[] => (world && dock.slot >= 0 && !sim.dinghy ? hireCandidates(world.seed, dock.vi, rosterPeople[dock.vi] ?? NO_PEOPLE, purse.hires, undefined, fullCastOf(world), characterNames(charactersOf(world))) : [])
+/** Q769: the lighthouse builder is never on the Inn's list (he has his own job: the Mayor's row). */
+const builderNotForHire = (): ReadonlySet<string> => { const b = world ? builderOf(world) : undefined; return new Set(b ? [b.key] : []) }
+const hireOffersNow = (): HireCandidate[] => (world && dock.slot >= 0 && !sim.dinghy ? hireCandidates(world.seed, dock.vi, rosterPeople[dock.vi] ?? NO_PEOPLE, purse.hires, undefined, fullCastOf(world), characterNames(charactersOf(world)), builderNotForHire()) : [])
 /** Q662: the straight-line distance (m) between the centres of villages `a` and `b`. */
 const villageDist = (a: number, b: number): number => { const va = world?.villages[a]?.village, vb = world?.villages[b]?.village; return va && vb ? Math.hypot(va.cx - vb.cx, va.cz - vb.cz) : NaN }
 /** Q662: this village trades (its lost home AND a built dock; the ship lies at a real dock then). */
@@ -1563,7 +1567,7 @@ function updateStranded(interact: boolean): void {
       if (scatter.strays.some((x) => x.id === e.id)) { scatter = { ...scatter, strays: scatter.strays.filter((x) => x.id !== e.id) }; applyRescue({ aboard: rescued, home: homeList }) } // (Q395: found again)
       saveRescueNow()
       { const st = strandedList[e.id]; if (st) addEvent({ kind: 'boarded', v: st.home }) } // (Q354)
-      notify(rescued.length + homeList.length >= strandedList.length ? vesselText('allAboard') : rescued.length > vesselCls().seats ? vesselText('rescuedHold') : vesselText('rescued', { n: rescued.length }), 3.5) // (Q608: past the seats they ride in the hold)
+      notify(rescued.length + homeList.length >= strandedList.length ? vesselText('allAboard') : holdNow().travellers > vesselCls().seats ? vesselText('rescuedHold') : vesselText('rescued', { n: rescued.length }), 3.5) // (Q608: past the seats they ride in the hold)
       rumblePulse(0.3, 0.5, 120)
     } else if (e.type === 'cancelled') { notify(toastText('tooFastBehind'), 2.5); if (vig?.kind === 'board') endVig() }
   }
@@ -1666,7 +1670,7 @@ function villageInfoBase(): VillageInfo | undefined {
   const w = world?.villages[dock.vi]
   if (!world || !w) return undefined
   const p = villageProgress(world.seed, dock.vi, { home: homeList })
-  return { sleep: dock.slot >= 0 ? { ok: canSleep(dayTime) } : undefined, hull: hasHull(playerVessel) ? { now: playerHull, max: hullMax(playerVessel), coins: purse.coins, per: repairPointNow(), say: saysOf('engineer'), ...(dock.vi === 0 ? { free: true } : {}) } : undefined, name: w.name, slot: dock.slot, slots: w.village.docks.length, people: agentPeople[dock.vi]?.length ?? 0, lost: p.lost, home: p.home, trading: tradesAt(strandedList.length ? strandedList : [], world.seed, dock.vi, { home: homeList }), aboardHere: aboardFor(strandedList, rescued, dock.vi).length, pickUp: dock.slot >= 0 ? { n: waitingAt(scatter, dock.vi).travellers.length, room: roomFor('traveller', holdNow(), playerVessel, cargoExtra()) } : undefined, timber: { aboard: dockProg.timber, asked: dockProg.tasks.includes(dock.vi) }, ...(sim.dinghy ? { dinghy: true as const } : {}), ...(dock.slot < 0 ? { shout: true } : { moreDocks: !dockProg.perfect && w.village.docks.length < w.village.dockMax, logo: { icon: LOGO_ICONS[playerLogo.icon]!.id, colour: LOGO_COLOURS[playerLogo.colour]!.id, editing: visitScreen === 'logo' }, ships: { current: playerVessel, offers: shipOffers(playerVessel, holdNow(), undefined, cargoExtraOn, { fleet: playerFleet, coins: purse.coins }).map((o) => { const gone = hiresAfterSwitch(purse.hires, mateSpots(o.id)).letGo; return gone.length ? { ...o, goHome: gone.map(hireNameOf) } : o }), travellers: rescued.length, used: holdUsed(holdNow(), playerVessel), cap: holdCap(playerVessel, cargoExtra()), editing: visitScreen === 'ships' }, ...(sim.dinghy ? {} : { ...(world && haroldOf(world)?.vi === dock.vi ? { harold: { stage: haroldStoreStage() } } : {}), trade: tradeInfoNow(w, p, tradesAt(strandedList.length ? strandedList : [], world.seed, dock.vi, { home: homeList })), hire: { offers: hireOffersNow().map((c) => ({ name: c.name, ...(c.title !== undefined ? { title: c.title, perk: hirePerkLine(c.key) } : {}), traits: c.traits.map((t) => TRAIT_NAMES[t.id]), skills: c.skills, cut: hireCut(c.skills, crewNow().trader), raw: cutOf(c.skills), raise: crewDelta(crewMemoNow().people, crewMemoNow().sources, c.skills) })), free: freeSpots(mateSpots(playerVessel), mates, purse.hires), missing: strandedList.length ? Math.max(0, p.lost - p.home) : 0, editing: visitScreen === 'hire' } }) }) }
+  return { sleep: dock.slot >= 0 ? { ok: canSleep(dayTime) } : undefined, hull: hasHull(playerVessel) ? { now: playerHull, max: hullMax(playerVessel), coins: purse.coins, per: repairPointNow(), say: saysOf('engineer'), ...(dock.vi === 0 ? { free: true } : {}) } : undefined, name: w.name, slot: dock.slot, slots: w.village.docks.length, people: agentPeople[dock.vi]?.length ?? 0, lost: p.lost, home: p.home, trading: tradesAt(strandedList.length ? strandedList : [], world.seed, dock.vi, { home: homeList }), aboardHere: aboardFor(strandedList, rescued, dock.vi).length, pickUp: dock.slot >= 0 ? { n: waitingAt(scatter, dock.vi).travellers.length, room: roomFor('traveller', holdNow(), playerVessel, cargoExtra()) } : undefined, timber: { aboard: dockProg.timber, asked: dockProg.tasks.includes(dock.vi) }, ...(sim.dinghy ? { dinghy: true as const } : {}), ...(dock.slot < 0 ? { shout: true } : { moreDocks: !dockProg.perfect && w.village.docks.length < w.village.dockMax, logo: { icon: LOGO_ICONS[playerLogo.icon]!.id, colour: LOGO_COLOURS[playerLogo.colour]!.id, editing: visitScreen === 'logo' }, ships: { current: playerVessel, offers: shipOffers(playerVessel, holdNow(), undefined, cargoExtraOn, { fleet: playerFleet, coins: purse.coins }).map((o) => { const gone = hiresAfterSwitch(purse.hires, mateSpots(o.id)).letGo; return gone.length ? { ...o, goHome: gone.map(hireNameOf) } : o }), travellers: holdNow().travellers, used: holdUsed(holdNow(), playerVessel), cap: holdCap(playerVessel, cargoExtra()), editing: visitScreen === 'ships' }, ...(sim.dinghy ? {} : { ...(world && haroldOf(world)?.vi === dock.vi ? { harold: { stage: haroldStoreStage() } } : {}), ...(builderOfferNow() ? { builder: builderOfferNow()! } : {}), trade: tradeInfoNow(w, p, tradesAt(strandedList.length ? strandedList : [], world.seed, dock.vi, { home: homeList })), hire: { offers: hireOffersNow().map((c) => ({ name: c.name, ...(c.title !== undefined ? { title: c.title, perk: hirePerkLine(c.key) } : {}), traits: c.traits.map((t) => TRAIT_NAMES[t.id]), skills: c.skills, cut: hireCut(c.skills, crewNow().trader), raw: cutOf(c.skills), raise: crewDelta(crewMemoNow().people, crewMemoNow().sources, c.skills) })), free: freeSpots(mateSpots(playerVessel), mates, purse.hires), missing: strandedList.length ? Math.max(0, p.lost - p.home) : 0, editing: visitScreen === 'hire' } }) }) }
 }
 /** Q505: takes ship `to` at this dock. Q783 (Pavel 2026-11-29: "ships cost money"): one not owned yet is BOUGHT (TUNING.money.shipPrice, a "A ship bought" ledger line) and stays the player's; one owned is free and comes back with the hull it was parked with (a new one is whole); the ship left behind is parked with its hull. It carries the sail logo; hired hands without a working spot on it are let go and head home. Refused (nothing happens) when it is the one sailed, what is aboard does not fit, or the purse cannot pay (the row is greyed then). */
 function switchShip(to: TierVessel): void {
@@ -1989,6 +1993,8 @@ function onDockEvent(e: DockEvent): void {
       else if (e.row === 'hireCrew') visitScreen = 'hire' // Q657 S3: the Inn's hire screen
       else if (e.row === 'store') { visitScreen = 'store'; buyQty = { n: 0, max: -1 } } // Q662: the Store (Q720: a top-level row)
       else if (e.row === 'haroldAsk') haroldAsk()
+      else if (e.row === 'builderAsk') builderRow('ask')
+      else if (e.row === 'builderBoard') builderRow('board')
       else if (e.row === 'race') raceRow() // Q239: set sail at once, the race armed
       else if (e.row === 'raceAsk') raceAskRow()
       else if (e.row === 'raceReport') raceReportRow()
@@ -2051,6 +2057,32 @@ function w_shoutAt(vi: number, tasks: number[], timber: number): boolean {
   if (!discovery.found.includes(vi)) discovery.found.push(vi)
   startShout(vi); if (vig) endVig()
   return true
+}
+/** Q769: the fallen lighthouse (the broken one that is not repaired), if the world has one. */
+const fallenNow = (): Lighthouse | undefined => lighthouseList.find(isFallen)
+/** Q769: the builder's name (placeholder in src/content/text/en/characters.yaml). */
+const builderNameNow = (): string => CHARACTER_WORDS.builder?.name ?? ''
+/** Q769: what the Mayor's screen of the builder's village offers now (src/sim/villageMenu.ts `VillageInfo.builder`): a real dock only (never the dinghy or a houseboat village), while the job is open (`repairJobOpen`, the Q768 hook) and a lighthouse lies fallen, at stage 0 or 1 (aboard and rebuilt: nothing). */
+function builderOfferNow(): VillageInfo['builder'] {
+  const b = world ? builderOf(world) : undefined, st = builderStage(charStates)
+  if (!world || !b || b.vi !== dock.vi || dock.slot < 0 || sim.dinghy || marinaOfVi(dock.vi) !== undefined || !repairJobOpen() || !fallenNow() || st > 1) return undefined
+  return { name: builderNameNow(), stage: st as 0 | 1, seat: roomFor('traveller', holdNow(), playerVessel, cargoExtra()) > 0 }
+}
+/** Q769: the Mayor's builder row, held: 'ask' (stage 0 -> 2: his talk, he comes aboard, the quest's waypoint goes to the fallen lighthouse) or 'board' (stage 1 -> 2, after a lost fight). Without a free seat nothing happens (the row is greyed). Saved at once. */
+function builderRow(event: 'ask' | 'board'): void {
+  const o = builderOfferNow()
+  if (!o || !o.seat) return
+  const r = builderStep(builderStage(charStates), event)
+  if (!r.changed) return
+  charStates = withBuilderStage(charStates, r.stage); saveCharsNow()
+  if (event === 'ask') queueTalk(dock.vi, builderAskTalk(dock.vi, o.name, TUNING.lighthouses.repairLumber))
+  activateQuest('builder:take|', '', true) // (the talk / the row says it: no toast)
+}
+/** Q769: a lost fight sends the builder home (stage 2 -> 1; he is a villager again, 'Take him aboard' at the Mayor's). Saved. */
+function builderHome(): void {
+  const r = builderStep(builderStage(charStates), 'home')
+  if (!r.changed) return
+  charStates = withBuilderStage(charStates, r.stage); saveCharsNow()
 }
 /** Q660 S2: Harold's first row on the Store screen: he asks for a photo of Chubs and hands the player his camera (stage 1, saved at once); his talk follows. */
 function haroldAsk(): void {
@@ -2757,7 +2789,7 @@ function enterSceneDock(): void {
   if (!f) return
   dockAt(dock, f)
   dockCam = { yaw: f.moor.heading, pitch: 0.4, distance: dockPole() }
-  resetVisitList(); visitScreen = SCENE?.race?.at === 'mayor' || SCENE?.race?.at === 'report' || SCENE?.photoReq?.at === 'mayor' || SCENE?.photoReq?.at === 'show' ? 'mayor' : 'top'; pendingTalks = [] // (Q239: the race scenes open on the Mayor's screen)
+  resetVisitList(); visitScreen = SCENE?.race?.at === 'mayor' || SCENE?.race?.at === 'report' || SCENE?.photoReq?.at === 'mayor' || SCENE?.photoReq?.at === 'show' || SCENE?.builder?.at === 'mayor' ? 'mayor' : 'top'; pendingTalks = [] // (Q239: the race scenes open on the Mayor's screen)
   if (SCENE?.almanac === 'all') { openQuests(); bookTab = bookTabsNow().indexOf('almanac'); const q = questWorldNow(); if (q) setBookFocus(firstRowOf(questMenuRows(q))) } // (Q544: the Almanac scene: the Logbook is open on the Almanac)
   if (SCENE?.talk === 'sailTips') talk = newTalk(sailTipsTalk(d!.village, sailTipsButtonsNow(), pointsLeft(playerSkills))) // (Q545: the first-sail tips scene)
   if (SCENE?.talk === 'intro') talk = newTalk(introTalk(d!.village, world!.villages[d!.village]!.name)) // (Q475: the new game's scene)
@@ -2850,7 +2882,14 @@ const glassButtonName = (): string => { const fam = currentPadFamily(); return t
 /** Harold's quest rows (src/sim/quests.ts QuestWorld.extra): at stage 1 'Photograph Chubs for Harold' (waypoint: the cats' home), at stage 2 'Show Harold the photo' (waypoint: his village); Q715: at 4 / 5 'Photograph Edith for Harold' (waypoint: her place), at 6 'Show Harold the photo of Edith'. */
 function characterQuestRows(): QuestRow[] {
   const h = world ? haroldOf(world) : undefined, hw = h ? world!.villages[h.vi] : undefined, g = agents.pets?.groups.find((q) => q.vi === h?.vi)
-  return h && hw ? haroldRows(haroldStage(charStates), { name: hw.name, x: hw.village.cx, z: hw.village.cz }, g ? { x: g.hx, z: g.hz } : undefined, glassButtonName(), edithNow()) : []
+  return [...(h && hw ? haroldRows(haroldStage(charStates), { name: hw.name, x: hw.village.cx, z: hw.village.cz }, g ? { x: g.hx, z: g.hz } : undefined, glassButtonName(), edithNow()) : []), ...builderQuestRows()]
+}
+/** Q769: the builder's Quests rows (src/sim/quests.ts builderRows): only while the job is open and a lighthouse lies fallen; the first row needs the fallen lighthouse's map cell explored. */
+function builderQuestRows(): QuestRow[] {
+  const b = world ? builderOf(world) : undefined, bw = b ? world!.villages[b.vi] : undefined, l = fallenNow()
+  if (!world || !b || !bw || !l || !repairJobOpen()) return []
+  const pieces = l.fallen ?? [], site = pieces.length ? { x: pieces.reduce((a, p) => a + p.x, 0) / pieces.length, z: pieces.reduce((a, p) => a + p.z, 0) / pieces.length } : { x: l.x, z: l.z }
+  return builderRows(builderStage(charStates), explored.bits[cellIndex(explored, l.x, l.z)] === 1, { name: bw.name, x: bw.village.cx, z: bw.village.cz }, builderNameNow(), site, TUNING.lighthouses.repairLumber)
 }
 /** Q660 review: where the spyglass may open (it was the photo panel's gate): free sailing as `canMeet` has it (no scene, boarding, landing, blackout, menu, dock or train in the way), minus the pirate parts, and not while riding a train. */
 function photoGate(): boolean {
@@ -3354,6 +3393,7 @@ function wakeUp(): void {
   cargo = emptyCargo(); saveCargoNow() // (Q662: the Supplies go down with the ship)
   if (sc?.fine) { purse = loseCoins(purse, sc.fine).purse; savePurseNow() } // (Q750: the line's toll, the price of a full repair of the sunk hull, taken at the wake: a reload in the scene meets the same loss again)
   sendHiresHome(purse.hires) // (no permadeath: the hired hands go home)
+  builderHome() // (Q769: so does the builder: stage 2 -> 1)
   playerFleet = fleetAfterLoss(playerFleet, playerVessel) // (Q783: the ship sunk is no longer owned)
   playerVessel = LOSS_VESSEL; applyVessel(); saveVesselNow()
   playerHull = hullMax(playerVessel)
@@ -3872,7 +3912,9 @@ function choosePhotos(r: { id: string; kind?: string; photo?: string }): void {
 /** Q384: what the book's Inventory, Personnel and Ship tabs show (src/sim/book.ts), from the live state. */
 function bookInfoNow(): BookInfo {
   const logo = { icon: LOGO_ICONS[playerLogo.icon]?.id ?? '', colour: LOGO_COLOURS[playerLogo.colour]?.id ?? '' }
-  const travellers = rescued.flatMap((id) => { const st = strandedList.find((x) => x.id === id), n = st && world ? personName(world.seed, `v${st.home}:r${st.id}`, st.model) : undefined; return st ? [{ id, name: n ? n.name : TRAVELER_FALLBACK_NAME, village: world?.villages[st.home]?.name ?? '', ...(world ? { skills: personSkills(world.seed, `v${st.home}:r${st.id}`) } : {}) }] : [{ id, name: TRAVELER_FALLBACK_NAME, village: '' }] }) // (Q474: one entry per traveller aboard, so the book's rows and the hold count agree)
+  const travellers0 = rescued.flatMap((id) => { const st = strandedList.find((x) => x.id === id), n = st && world ? personName(world.seed, `v${st.home}:r${st.id}`, st.model) : undefined; return st ? [{ id, name: n ? n.name : TRAVELER_FALLBACK_NAME, village: world?.villages[st.home]?.name ?? '', ...(world ? { skills: personSkills(world.seed, `v${st.home}:r${st.id}`) } : {}) }] : [{ id, name: TRAVELER_FALLBACK_NAME, village: '' }] }) // (Q474: one entry per traveller aboard, so the book's rows and the hold count agree)
+  const builder = builderStage(charStates) === 2 && world ? [{ name: builderNameNow(), village: world.villages[builderOf(world)?.vi ?? 0]?.name ?? '' }] : [] // (Q769: the builder aboard takes a seat and is listed after the rescued, no id: he is no Mate)
+  const travellers = [...travellers0, ...builder]
   return { vessel: playerVessel, mates, hired: purse.hires.map((h) => { return { spot: h.spot, name: hireNameOf(h), skills: world ? hireSkills(world.seed, h, fullCastOf(world)) : BASE_SKILLS, cut: h.cut, village: world?.villages[h.vi]?.name ?? '', ...hireCharacter(h) } }), breakdown: crewMemoNow().breakdown, crewOf: { people: crewMemoNow().people, sources: crewMemoNow().sources }, effectsCtx: { vessel: playerVessel }, ...(touchWidgets() ? { touch: true } : {}), ...(crewPick !== undefined ? { crewPick } : {}), skills: playerSkills, crew: crewNow(), ...(skillsOpen ? { skillsOpen, ...(skillPage ? { skillPage: skillPage.k } : {}), ...(BOOK_SKILL_ROW.test(bookList.focusId ?? '') ? { skillFocus: bookList.focusId!.slice(6) as SkillId } : {}), ...(touchWidgets() ? { touch: true } : {}) } : {}), coins: purse.coins, ledger: purse.ledger.map((e) => ({ kind: e.kind, gross: e.gross, kept: e.kept, village: placeNameOf(e.v) })), timber: dockProg.timber, goods: cargo.lots.map((l) => ({ n: l.n, village: world?.villages[l.from]?.name ?? '' })), holdCap: holdCap(playerVessel, cargoExtra()), travellers, logo, topSpeed: vesselCls().speed * skillMuls(crewNow()).speed, hull: { now: playerHull, max: hullMax(playerVessel) }, apart: [...scatter.strays.map((x) => ({ name: travellerName(x.id) })), ...scatter.waiting.map((x) => x.mv ? { name: travellerName(x.id), riding: world?.villages[strandedList[x.id]?.home ?? 0]?.name } : { name: travellerName(x.id), village: world?.villages[x.vi]?.name }), ...scatter.riding.map((x) => ({ name: travellerName(x.id), riding: world?.villages[x.to]?.name }))] }
 }
 /** The rows the book shows now (the open tab's), as plain menu rows. */
@@ -3931,7 +3973,7 @@ function chooseQuest(r: QuestRow): void {
   const key = questKey(r), mine = waypoint?.quest === key || (!!waypoint && !waypoint.quest && Math.hypot(waypoint.x - r.target.x, waypoint.z - r.target.z) <= WAYPOINT_REMOVE_R) // (this quest's own waypoint, or a map waypoint on its spot: choosing it again removes it; another quest's waypoint at the same place is taken over)
   const wp = mine ? null : setWaypoint(null, r.target.x, r.target.z).wp
   setWaypointNow(wp ? { ...wp, quest: key } : null) // (Q353: the waypoint remembers its quest step and clears itself when the step is done)
-  notify(mine ? questText('toastRemoved') : r.kind === 'harold' ? characterText('toastSet', { what: r.what ?? '' }) : questText('toastSet', { village: r.village }), 3)
+  notify(mine ? questText('toastRemoved') : r.kind === 'harold' || r.kind === 'builder' ? capFirst(characterText('toastSet', { what: r.what ?? '' })) : questText('toastSet', { village: r.village }), 3)
   uiPlay('select')
   closeQuests()
 }
@@ -4872,7 +4914,7 @@ function cargoExtraOn(to: TierVessel): number {
 /** The price of a hull point at a dock with the crew's Engineer. */
 const repairPointNow = (): number => repairPointPrice(TUNING.money.repairPoint, crewNow())
 /** Q474: what the one shared hold holds now (src/sim/hold.ts): the travellers aboard and the loads of timber. */
-const holdNow = (): HoldContents => ({ travellers: rescued.length, timber: dockProg.timber, goods: goodsCount(cargo) }) // (Q662: the Supplies take hold slots too: every pick-up, the ship switch and the book's count go through here)
+const holdNow = (): HoldContents => ({ travellers: rescued.length + (builderStage(charStates) === 2 ? 1 : 0), timber: dockProg.timber, goods: goodsCount(cargo) }) // (Q662: the Supplies take hold slots too: every pick-up, the ship switch and the book's count go through here)
 /** Q474: the most loads of timber the hold takes now (aboard + room), for `loadTimber` and the log helpers. */
 const timberCapNow = (): number => timberCapFor(holdNow(), playerVessel, cargoExtra())
 /** How far the keel sits below the ground (m): the vessel's own (the dinghy's and the sailboat's hull entries, else the ship's). */
@@ -5771,7 +5813,7 @@ async function gameInit(): Promise<void> {
     trainAt: (i: number, d = 20) => { const t = trainsState?.trains[i]; if (!t) return undefined; const p = bodyPoint(t, d); return { x: p.x, z: p.z, y: heightAt(SEED, p.x, p.z) } },
     /** The lighthouses (Q268) of this scene's seed, for the screenshots: position, tower base height, lamp position and where the beam points now. */
     /** Q769 slice 1: sets the in-memory repaired state of the broken lighthouse(s) (the builder's save is slice 2): the lamp room and roof stand on the tower again (no tilt, no fallen colliders), and the ruins photo requests are withdrawn silently. */
-    setLighthouseRepaired: (on: boolean) => { lighthouseRepairedOn = on; applyRepairNow(); if (on) withdrawRuinsPhotos() },
+    setLighthouseRepaired: (on: boolean) => { charStates = withBuilderStage(charStates, on ? 3 : 0); applyRepairNow(); if (on) withdrawRuinsPhotos(); return builderStage(charStates) },
     lighthouses: () => lighthouseList.map((l) => ({ id: l.id, source: l.source, x: l.x, z: l.z, baseY: l.baseY, lamp: lampPos(l), angle: beamAngle(l, lighthouseSpin()), lit: l.lit, broken: l.broken, repaired: l.repaired })),
     /** Q238: the houseboat villages (marinas) of this scene's seed, for the screenshots and tests: place, size, the walkway's end, the mooring, the houseboats and the marks the maps show now. */
     race: () => ({ phase: race?.phase, vi: race?.vi, next: race?.next, t: race?.t, voided: race?.voided, vessel: race?.vessel, hud: raceHudNow(), quitT: raceQuitT, offer: interactNow?.kind, mark: raceMarkNow(), want: raceWant, book: raceBook, courses: TERRAIN_DUNES() ? [] : getCourses(SEED).map((c) => ({ vi: c.vi, name: c.name, length: Math.round(c.length), marks: c.marks.map((m) => ({ x: Math.round(m.x), z: Math.round(m.z), heading: m.heading, half: m.half, kind: m.kind })) })) }), // Q239: the race state for tests and screenshots

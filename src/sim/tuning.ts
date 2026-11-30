@@ -677,6 +677,8 @@ export const TUNING = {
     minApart: 500,
     /** Q785: how far past the rock's foot (m) the broken tower's fallen pieces lie. */
     fallGap: 6,
+    /** Q769: the loads of lumber the builder needs piled at the fallen lighthouse (slice 2: the quest rows and the talk name it; slice 3: the pile and the repair). */
+    repairLumber: 6,
     revPerSec: 0.15,
     beamLen: 260,
     beamWidth: 22,

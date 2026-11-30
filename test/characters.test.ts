@@ -161,7 +161,7 @@ describe("Harold's rows, words and the flow in main.ts (Q660 S2)", () => {
     expect(src).toMatch(/haroldRows\(haroldStage\(charStates\), /)
     expect(src).toMatch(/e\.row === 'haroldAsk'\) haroldAsk\(\)/); expect(src).toMatch(/e\.row === 'haroldShow'\) haroldShow\(\)/)
     expect(src).toMatch(/const cameraNow = \(\): boolean => hasCamera\(charStates\)/)
-    expect(src).toMatch(/charStates = persistent && world && !UTOPIA \? loadCharacters\(world\.seed\)/)
+    expect(src).toMatch(/charStates = persistent && world \? loadCharacters\(world\.seed\)/)
   })
 })
 
@@ -192,6 +192,6 @@ describe('the words and rows (Q660)', () => {
     const src = readFileSync('src/main.ts', 'utf8')
     expect(src).toMatch(/crewBreakdown\(people, all\)/)
     expect(src).toMatch(/crewSkills\(\[effectiveSkills\(playerSkills\), \.\.\.keep, \.\.\.hired\], characterSources\(/)
-    expect(src).toMatch(/charStates = persistent && world && !UTOPIA \? loadCharacters\(world\.seed\)/)
+    expect(src).toMatch(/charStates = persistent && world \? loadCharacters\(world\.seed\)/)
   })
 })

@@ -38,7 +38,7 @@ export interface QuestWorld {
   waypoint: Waypoint | null
 }
 
-export type QuestKind = 'timberBring' | 'timberCut' | 'rescueBring' | 'rescueFind' | 'crewPick' | 'harold' | 'race' | 'photoReq'
+export type QuestKind = 'timberBring' | 'timberCut' | 'rescueBring' | 'rescueFind' | 'crewPick' | 'harold' | 'race' | 'photoReq' | 'builder'
 export interface QuestRow extends MenuRow {
   /** Where choosing the row puts the waypoint (undefined: disabled). */
   target?: Waypoint
@@ -56,6 +56,15 @@ export function haroldRows(stage: number, village: { name: string; x: number; z:
   if (stage === 2) return [{ id: 'harold:show', kind: 'harold', label: characterText('questShow'), note: characterText('questShowNote'), enabled: true, target: { x: village.x, z: village.z }, village: village.name, what: village.name }]
   if ((stage === 4 || stage === 5) && edith) return [{ id: 'harold:edith', kind: 'harold', label: characterText('questEdith'), note: characterText(stage === 5 ? 'questEdithNote2' : 'questEdithNote'), enabled: true, target: { x: edith.x, z: edith.z }, village: village.name, what: characterText('subjEdith') }]
   if (stage === 6) return [{ id: 'harold:showEdith', kind: 'harold', label: characterText('questShowEdith'), note: characterText('questShowNote'), enabled: true, target: { x: village.x, z: village.z }, village: village.name, what: village.name }]
+  return []
+}
+
+/** Q769: the builder's quest rows by his stage (src/sim/characters.ts BuilderStage). 0 (only once the fallen lighthouse's map cell is explored, `explored`): 'Find a builder for the lighthouse' (waypoint: his village); 1 (home again after a lost fight): 'Pick up <name> in <village>' (his village);
+ *  2 (aboard): 'Take <name> to the fallen lighthouse' (waypoint: where its pieces lie, `site`; slice 3 adds the lumber rows), the note says the lumber to bring. None at 3 (rebuilt). The caller passes nothing when the job is closed (`repairJobOpen`) or no fallen lighthouse exists. */
+export function builderRows(stage: number, explored: boolean, village: { name: string; x: number; z: number }, name: string, site: { x: number; z: number } | undefined, lumber: number): QuestRow[] {
+  if (stage === 0 && explored) return [{ id: 'builder:find', kind: 'builder', label: characterText('questBuilderFind'), note: characterText('questBuilderFindNote'), enabled: true, target: { x: village.x, z: village.z }, village: village.name, what: village.name }]
+  if (stage === 1) return [{ id: 'builder:fetch', kind: 'builder', label: characterText('questBuilderFetch', { name, what: village.name }), note: characterText('questBuilderFetchNote'), enabled: true, target: { x: village.x, z: village.z }, village: village.name, what: village.name }]
+  if (stage === 2 && site) return [{ id: 'builder:take', kind: 'builder', label: characterText('questBuilderTake', { name }), note: characterText('questBuilderTakeNote', { n: lumber }), enabled: true, target: { x: site.x, z: site.z }, what: characterText('subjLighthouseFallen') }]
   return []
 }
 
@@ -104,7 +113,7 @@ export function questRows(q: QuestWorld, max = QUEST_ROWS_MAX): { rows: QuestRow
   const timber = all.filter((r) => r.kind === 'timberBring' || r.kind === 'timberCut')
   const rescue = all.filter((r) => r.kind === 'rescueBring' || r.kind === 'rescueFind')
     .sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'rescueBring' ? -1 : 1) || (a.target ? 0 : 1) - (b.target ? 0 : 1) || (a.target && b.target ? dist(a.target, q.ship) - dist(b.target, q.ship) : 0))
-  const crew = all.filter((r) => r.kind === 'crewPick'), harold = all.filter((r) => r.kind === 'harold' || r.kind === 'race' || r.kind === 'photoReq') // (Q239: a Mayor's race request is a character-style job too: after the crew pick-ups; Q342: so is a Mayor's photo request)
+  const crew = all.filter((r) => r.kind === 'crewPick'), harold = all.filter((r) => r.kind === 'harold' || r.kind === 'race' || r.kind === 'photoReq' || r.kind === 'builder') // (Q239: a Mayor's race request is a character-style job too: after the crew pick-ups; Q342: so is a Mayor's photo request)
   const listed = [...timber, ...crew, ...harold, ...rescue].slice(0, Math.max(1, max))
   for (const r of listed) if (r.target && q.waypoint && (q.waypoint.quest ? q.waypoint.quest === questKey(r) : dist(r.target, q.waypoint) <= WAYPOINT_REMOVE_R)) r.note = r.note ? `${r.note}, ${questText('waypointOn')}` : questText('waypointOn')
   const rows: QuestRow[] = listed.length ? [...listed] : [{ id: 'none', kind: 'none', label: questText('none'), note: questText('noneNote'), enabled: false }]
@@ -133,6 +142,7 @@ export function questNextStep(q: QuestWorld, key: string): QuestRow | undefined 
   if (id.startsWith('pq:take:') && kind === 'photoReq') return allQuests(q).find((r) => r.id === `pq:show:${id.slice(8)}` && r.target) // (Q342: the photo is taken: on to the village that pays)
   if (id === 'harold:chubs' && kind === 'harold') return allQuests(q).find((r) => r.id === 'harold:show' && r.target) // (Q660 S2: the photo is taken: on to his village)
   if (id === 'harold:edith' && kind === 'harold') return allQuests(q).find((r) => r.id === 'harold:showEdith' && r.target) // (Q715: Edith is photographed: on to his village)
+  if (id.startsWith('builder:') && kind === 'builder' && id !== 'builder:take') return allQuests(q).find((r) => r.id === 'builder:take' && r.target) // (Q769: the builder is asked or picked up: on to the fallen lighthouse)
   if (kind !== 'timberCut') return undefined
   return allQuests(q).find((r) => r.id === id && r.kind === 'timberBring' && r.target)
 }

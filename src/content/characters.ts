@@ -14,6 +14,7 @@ export type CharacterTextId = 'hireLabel' | 'crewNote' | 'crewNoteMax' | 'crewNo
   | 'questChubs' | 'questChubsNote' | 'questShow' | 'questShowNote' | 'toastChubs' | 'toastSet'
   | 'subjEdith' | 'subjStatue' | 'haroldEdithRow' | 'haroldEdithRowDesc' | 'haroldShowEdithRow' | 'haroldShowEdithDesc'
   | 'haroldEdith1' | 'haroldEdith2' | 'haroldEdith3' | 'haroldEdithReply' | 'haroldEdithThanks1' | 'haroldEdithThanks2' | 'haroldEdithThanksReply'
+  | 'builderRow' | 'builderRowDesc' | 'builderBoardRow' | 'builderBoardDesc' | 'builderNoSeat' | 'builderAsk1' | 'builderAsk2' | 'builderAsk3' | 'builderAskReply' | 'questBuilderFind' | 'questBuilderFindNote' | 'questBuilderFetch' | 'questBuilderFetchNote' | 'questBuilderTake' | 'questBuilderTakeNote'
   | 'questEdith' | 'questEdithNote' | 'questEdithNote2' | 'questShowEdith' | 'toastEdithPeek' | 'toastEdith'
 const CHARACTER_TEXT: Record<CharacterTextId, string> = EN.characters.character
 export const characterText = (id: CharacterTextId, v: { name?: string; title?: string; lv?: number; done?: number; next?: number; n?: number | string; cut?: number; skill?: string; perk?: string; what?: string; button?: string } = {}): string =>

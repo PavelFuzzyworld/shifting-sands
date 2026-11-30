@@ -29,8 +29,8 @@ export function hireOrder(seed: number, vi: number, roster: readonly Villager[],
 }
 
 /** The people of village `vi` the Inn shows (at most TUNING.skills.hireShown, the first of `hireOrder`), so a person who is hired makes room for the next in line. `cast` (src/sim/cast.ts, Q664) names the people the world casts as specialists; without it everyone has `personSkills`. `names` (Q660: src/sim/characters.ts) gives a character their own name and title. */
-export function hireCandidates(seed: number, vi: number, roster: readonly Villager[], hired: readonly Pick<Hire, 'vi' | 'idx'>[], n: number = TUNING.skills.hireShown, cast?: Cast, names?: ReadonlyMap<string, { name: string; title: string }>): HireCandidate[] {
-  return hireOrder(seed, vi, roster, hired).slice(0, Math.max(0, n))
+export function hireCandidates(seed: number, vi: number, roster: readonly Villager[], hired: readonly Pick<Hire, 'vi' | 'idx'>[], n: number = TUNING.skills.hireShown, cast?: Cast, names?: ReadonlyMap<string, { name: string; title: string }>, /** Q769: people never offered (the lighthouse builder: he has his own job) */ notFor?: ReadonlySet<string>): HireCandidate[] {
+  return hireOrder(seed, vi, roster, hired).filter((p) => !notFor?.has(p.key)).slice(0, Math.max(0, n))
     .map((p) => { const skills = cast?.get(p.key) ?? personSkills(seed, p.key); const o = names?.get(p.key); return { vi, idx: p.index, key: p.key, model: p.model, name: o?.name ?? personName(seed, p.key, p.model).name, skills, traits: traitsOf(skills), ...(o ? { title: o.title } : {}) } })
 }
 

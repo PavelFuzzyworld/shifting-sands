@@ -73,7 +73,7 @@ describe('main.ts wiring (Q342)', () => {
     expect(sc[2]!.start).toBe('lighthouse'); expect(sc[2]!.time).toEqual({ at: 'noon', plus: 0 })
     expect(src).toMatch(/if \(sc\?\.photoReq && world\) scenePhotoSetup\(sc\)/)
     expect(src).toMatch(/function scenePhotoSetup[^]*?charStates = withHaroldStage\(charStates, 3\)/)
-    expect(src).toMatch(/SCENE\?\.photoReq\?\.at === 'mayor' \|\| SCENE\?\.photoReq\?\.at === 'show' \? 'mayor' : 'top'/)
+    expect(src).toMatch(/SCENE\?\.photoReq\?\.at === 'mayor' \|\| SCENE\?\.photoReq\?\.at === 'show'( \|\| SCENE\?\.builder\?\.at === 'mayor')? \? 'mayor' : 'top'/)
     expect(src).toContain('photoRequests: () =>')
   })
   it('Q342 (Pavel 2026-11-27): a pirate is photographed by its SIZE: one generic entry each for small, medium and large', () => {
