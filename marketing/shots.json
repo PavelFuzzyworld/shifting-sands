@@ -1,7 +1,7 @@
 {
   "_about": "Q430: the store screenshots, described as data. tools/store-shots.mjs reads this file and writes the PNGs for every store (npm run shots [-- [--store steam|itch] [name ...]]). A shot is taken once per size and copied to every store that wants it at that size. Steps run in the page in order: advance (s of scene time), view ([yaw round from behind the ship, pitch, distance m]), tour (the arrival tour of village n, waited to orbitAt s into its orbit), wait (ms). settle = ms after the game is up; after = ms after the steps (default 1500; not after a tour step, which waits for its own moment; a shot without steps waits only its settle). fresh = start from an empty save (clears localStorage once). art = the 3D world only (?shot=clean), for the capsule backgrounds. The itch cover candidates (630x500) are capsule entries (itch-cover*), written to marketing/itch/.",
   "stores": {
-    "steam": { "width": 1920, "height": 1080, "dir": "marketing/steam/screenshots", "artDir": "marketing/steam/art", "shots": ["01-new-game", "02-village-tour", "03-standoff", "04-harbor-noon", "05-village-night", "06-village-menu", "07-lighthouse", "08-dunes-dusk"], "art": ["art-dusk", "art-night", "art-harbor"] },
+    "steam": { "width": 1920, "height": 1080, "dir": "marketing/steam/screenshots", "artDir": "marketing/steam/art", "shots": ["01-new-game", "02-village-tour", "03-standoff", "04-harbor-noon", "05-village-night", "06-village-menu", "07-lighthouse", "08-dunes-dusk", "13-storm-wall", "14-houseboats", "15-race"], "art": ["art-dusk", "art-night", "art-harbor"] },
     "itch": { "width": 1920, "height": 1080, "dir": "marketing/itch/screenshots", "shots": ["08-dunes-dusk", "04-harbor-noon", "03-standoff", "12-train-ride", "07-lighthouse"] }
   },
   "shots": {
@@ -11,9 +11,12 @@
     "04-harbor-noon": { "query": "?scene=fleet-harbor&auto", "settle": 2500, "steps": [{ "advance": 10 }, { "view": [2.4, 0.38, 70] }], "after": 2500 },
     "05-village-night": { "query": "?scene=night-village", "settle": 2500, "steps": [{ "view": [3.1416, 0.32, 55] }], "after": 2500 },
     "06-village-menu": { "query": "?scene=dock-menu", "settle": 4000 },
-    "07-lighthouse": { "query": "?scene=lighthouse", "settle": 3000, "steps": [{ "view": [0.5, 0.18, 40] }], "after": 2500 },
+    "07-lighthouse": { "query": "?scene=lighthouse-rebuilt-lit", "settle": 3000, "steps": [{ "view": [0.3, 0.12, 24] }], "after": 2500, "_note": "0.9.0: both lighthouses start dark, so the shot shows the rebuilt one, lit" },
     "08-dunes-dusk": { "query": "?scene=dusk&auto", "settle": 2500, "steps": [{ "view": [2.3, 0.22, 26] }], "after": 3000 },
     "12-train-ride": { "query": "?scene=train-ride", "settle": 5000, "_note": "Q597: riding a train" },
+    "13-storm-wall": { "query": "?scene=storm-wall", "settle": 4000, "steps": [{ "view": [0.4, 0.12, 30] }], "after": 3000, "_note": "Q558: a dust storm's wall coming at you" },
+    "14-houseboats": { "query": "?scene=marina-night", "settle": 3500, "steps": [{ "view": [0.6, 0.26, 28] }], "after": 2500, "_note": "Q238: the big houseboat village at midnight, its windows and torches lit" },
+    "15-race": { "query": "?scene=race-run", "settle": 3500, "_note": "Q239: on a race course, the timer running" },
     "art-dusk": { "art": true, "query": "?scene=dusk&auto", "settle": 2500, "steps": [{ "view": [2.6, 0.12, 30] }], "after": 3000 },
     "art-night": { "art": true, "query": "?scene=night-village", "settle": 2500, "steps": [{ "view": [2.6704, 0.22, 48] }], "after": 2500 },
     "art-harbor": { "art": true, "query": "?scene=fleet-harbor&auto", "settle": 2500, "steps": [{ "advance": 10 }, { "view": [2.4, 0.3, 60] }], "after": 2500 }

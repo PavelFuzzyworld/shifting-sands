@@ -1,6 +1,6 @@
-// The README's pictures (docs/images/*.jpg), made reproducibly. Eight come from the Steam screenshots (marketing/steam/screenshots/*.png, made by
+// The README's pictures (docs/images/*.jpg), made reproducibly. Eleven come from the Steam screenshots (marketing/steam/screenshots/*.png, made by
 // tools/store-shots.mjs from marketing/shots.json, scaled to 1280 wide); three are taken here in the browser (world map, Almanac, phone).
-// Run: npm run readme:images [-- --steam]   (--steam first re-takes the eight Steam shots; else the PNGs on disk are reused)
+// Run: npm run readme:images [-- --steam]   (--steam first re-takes the eleven Steam shots; else the PNGs on disk are reused)
 // Needs ffmpeg on the PATH and CHROME_PATH=<chrome-headless-shell> (else Playwright's own browser).
 import { rmSync, mkdirSync, mkdtempSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -12,7 +12,7 @@ import { chromium } from 'playwright'
 const OUT = 'docs/images'
 const STEAM = 'marketing/steam/screenshots'
 mkdirSync(OUT, { recursive: true })
-const FROM_STEAM = { 'dunes-dusk': '08-dunes-dusk', 'harbor-noon': '04-harbor-noon', 'village-night': '05-village-night', fight: '03-standoff', 'village-menu': '06-village-menu', lighthouse: '07-lighthouse', 'village-tour': '02-village-tour', 'new-game': '01-new-game' }
+const FROM_STEAM = { 'dunes-dusk': '08-dunes-dusk', 'harbor-noon': '04-harbor-noon', 'village-night': '05-village-night', fight: '03-standoff', 'village-menu': '06-village-menu', lighthouse: '07-lighthouse', 'village-tour': '02-village-tour', 'new-game': '01-new-game', storm: '13-storm-wall', houseboats: '14-houseboats', race: '15-race' }
 const run = (cmd, args) => { const r = spawnSync(cmd, args, { stdio: 'inherit' }); if (r.status !== 0) throw new Error(`${cmd} ${args.join(' ')} failed`) }
 const jpg = (input, name, width) => run('ffmpeg', ['-y', '-loglevel', 'error', '-i', input, '-vf', `scale=${width}:-2:flags=lanczos`, '-q:v', '3', `${OUT}/${name}.jpg`])
 

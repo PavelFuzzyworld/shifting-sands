@@ -17,15 +17,19 @@ Version **0.9.0** (2026-11-29).
 ## What you do
 
 - 🏠 **A new start.** You wake docked at the home village with no memory of the storm that brought you; the mayor talks to you and gives you a sailboat to find some answers.
-- ⛵ **Sail the desert.** Dunes, flats, badlands and green lands, islands of rock, lighthouses, and a day that turns into night every 8 minutes.
-- 🧍 **Bring people home.** Stranded travellers wait out in the sand. Take them aboard, carry them to their village, and earn coins.
+- ⛵ **Sail the desert.** Dunes, flats, badlands and green lands, islands of rock, houseboat villages, forests, and a day that turns into night every 8 minutes.
+- 🧍 **Bring people home.** Stranded travelers wait out in the sand. Take them aboard, carry them to their village, and earn coins.
 - 🏘️ **Rebuild the villages.** Carry lumber to build new docks, and watch the trade ships come and go. Talking in a village takes a single press; only choices that commit you (a quest, a purchase, a hire) need a hold.
 - 📦 **Ferry supplies.** Buy supplies at the Store in one village and sell them in another that trades, for a profit that grows with the distance and your crew's Trader skill.
 - 🧭 **Hire a crew.** Spend points on four skills (Pilot, Fighter, Trader, Engineer) and hire villagers at the Inn, each with their own skills and traits. Pirate crews have skills too.
-- 🔭 **Look through the spyglass.** Time stands still while you look; it names what is in the middle. Once Harold lends you his camera, take photos for your Logbook, and the Mayors ask for photographs of lighthouses, ships, cats, the ghost ship and more, and pay for them.
+- 🔭 **Look through the spyglass.** Time stands still while you look; it names what is in the middle. Once Harold lends you his camera, take photos for your Logbook, and the Mayors ask for photographs of ships, herds, cats, the fallen lighthouse, the ghost ship and more, and pay for them. Ten gold trophies are hidden around the world: photograph them too.
+- 🗼 **Relight the lighthouses.** Both lighthouses have gone dark and one has fallen apart. Bring lumber and the builder, Otto, to rebuild it, and take the old keeper, Walter, to the other one at night. With both lit, the storm over the pirates' line lifts.
+- 🚢 **Buy ships.** The Harbor master sells three ships; every ship you buy stays yours, and switching between them at a dock is free.
 - 🏴‍☠️ **Face the pirates.** A pirate ship that catches you starts a fight in real time: both ships keep sailing and shooting, and you press Square to pause and aim at its sails, crew, guns or hull (the cannons only reach where they point: you see the zones on the sand).
 - 🏁 **Race.** Each village has a race course of gates (they appear when you ask the Mayor to race; the start gate has an arrow pointing at it). The Mayor lets you race it for a Bronze, Silver or Gold medal (the times fit your ship, and a good crew helps), and asks for each medal in turn: accept the request, win the medal, then report back to be paid.
-- 🗺️ **Explore.** Dig up finds half-buried in the sand, ride out dust storms, and mark the map with a waypoint.
+- 🌪️ **Ride out dust storms.** Four kinds, from a short Squall to the rare Fury, a whirlwind that can lift your ship and drop it further on. Ships, people and pirates react to them, and the music changes inside.
+- 🗺️ **Explore.** Dig up finds half-buried in the sand, and mark the map with a waypoint.
+- 🎵 **Live music.** Public-domain pieces played live in the browser, on instruments that change with the region you sail through; fights have pieces of their own.
 - 📖 **Fill the Almanac.** Everything you meet, from big cats to the ghost ship, gets an entry with a picture in your Logbook.
 
 ## Screenshots
@@ -33,17 +37,21 @@ Version **0.9.0** (2026-11-29).
 | | |
 |---|---|
 | ![The home village at noon, with trade ships at the dock](docs/images/harbor-noon.jpg) | ![A village at night, lit by lanterns](docs/images/village-night.jpg) |
-| A busy harbour at noon | Villages light up at night |
+| A busy harbor at noon | Villages light up at night |
 | ![The targeting panel of a real-time fight against a pirate ship](docs/images/fight.jpg) | ![The village menu while docked](docs/images/village-menu.jpg) |
 | Aiming at a pirate ship: the parchment panel, the part labels, and the cannon zones on the sand | Docked: the village menu (a press to choose; held only for choices that commit you) |
-| ![A lighthouse sweeping its beam at night (both lighthouses start dark; the rebuilt one shines again)](docs/images/lighthouse.jpg) | ![The first view of a newly found village](docs/images/village-tour.jpg) |
-| A lighthouse at night | Finding a new village |
+| ![The rebuilt lighthouse sweeping its beam at night](docs/images/lighthouse.jpg) | ![The first view of a newly found village](docs/images/village-tour.jpg) |
+| The rebuilt lighthouse at night | Finding a new village |
 | ![The world map, drawn on parchment, with its legend](docs/images/world-map.jpg) | ![The mayor's opening conversation at the home village](docs/images/new-game.jpg) |
 | The world map | The start: the mayor's intro |
 | ![The Almanac in the Logbook, open at the big cats entry with its picture](docs/images/almanac.jpg) | ![The game on a phone: the minimap, four buttons, the spyglass button and the throttle lever](docs/images/phone.jpg) |
 | The Almanac: an entry for everything you meet | On a phone: a clean screen, help on the ? button |
+| ![A dust storm's wall rolling towards the ship](docs/images/storm.jpg) | ![The big houseboat village at night, its windows and torches lit](docs/images/houseboats.jpg) |
+| A dust storm coming | A houseboat village at night |
+| ![On a race course: the timer running and the next mark lit gold](docs/images/race.jpg) | |
+| Racing a village's course | |
 
-The README pictures are made by `npm run readme:images` (from the Steam shots, `npm run steam:shots`, described in `marketing/shots.json`, plus three of its own).
+The README pictures are made by `npm run readme:images` (eleven from the Steam shots, `npm run steam:shots`, described in `marketing/shots.json`, plus three of its own).
 
 ## Controls
 
