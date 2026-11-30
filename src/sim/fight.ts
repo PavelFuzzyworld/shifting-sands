@@ -7,14 +7,14 @@ import type { BattleTextId } from '../content/battle.ts'
 import { battleText } from '../content/battle.ts'
 import { speedMul, sailsOfHull, type Part } from './battle.ts'
 import { fighterHailBonus, fighterHitBonus } from './skills.ts'
-import { isNamedShipId } from './namedIds.ts'
+import { BASE_SHIP_ID, isBaseShipId, neverStrikes } from './namedIds.ts'
 import { geoOf, sideToward, zoneCheck, type Geo, type Pose2 } from './fightGeometry.ts'
 import { applyShot, cloneStats, gunsTotal, partPoints, hailChance, hitChance, shotDust, makeStats, resolveShot, targetsOf, wouldStrike, type Guns, type ShipId, type ShipStats, type Shot } from './fightRules.ts'
 import { HULLS, type HullKind } from './hulls.ts'
 import { hashString, mulberry32 } from './rng.ts'
 import { TUNING } from './tuning.ts'
 import { hasHull, isVessel, tierOf, type Vessel } from './vessel.ts'
-import { AMMOS, ammoDef, gunsOn, weaponDef, type Ammo, type WeaponId } from './weapons.ts'
+import { AMMOS, ammoDef, gunsOn, weaponDef, type Ammo, type FighterKind, type WeaponId } from './weapons.ts'
 import { rangeFactor } from './fightGeometry.ts'
 import type { DevOverrides } from './devOverrides.ts'
 
@@ -30,8 +30,8 @@ export type Cooldowns = { brace: number; patch: number; hail: number }
 export interface FightShip {
   id: ShipId
   side: Team
-  /** 'player' (the player's vessel, `vessel`) or a pirate hull. */
-  who: 'player' | HullKind
+  /** 'player' (the player's vessel, `vessel`), a pirate hull, or 'base' (Q772 S2: the pirate base, `baseShip`). */
+  who: FighterKind
   vessel: Vessel
   stats: ShipStats
   /** The tier's / hull's battery reload (s), cooldown multiplier and top speed (m/s) before skills, sails and crew. */
@@ -53,6 +53,8 @@ export interface FightShip {
   aiShots: number
   /** Decides its own actions (`sideChoice`) in `stepFight`. */
   ai: boolean
+  /** Q772 S2: the pirate base while any of the three named ships still sails: no shot can be aimed at it ('unbreakable') and a ball in the air does nothing. Not saved: the caller sets it from the world (`!allNamedDown`). */
+  immune?: boolean
 }
 
 export interface Outcome { winner: Team | null; how: 'sunk' | 'yielded' | 'drawn' | 'escaped'; fates: Record<ShipId, Status> }
@@ -76,7 +78,7 @@ export type FightAction =
   | { ship: ShipId; kind: 'fire'; weapon: WeaponId; ammo: Ammo; target: ShipId; part: Part }
   | { ship: ShipId; kind: 'hail'; target: ShipId }
   | { ship: ShipId; kind: 'brace' } | { ship: ShipId; kind: 'patch' } | { ship: ShipId; kind: 'yield' }
-export type Reason = 'reloading' | 'outOfRange' | 'tooAhead' | 'tooAstern' | 'noGun' | 'noTarget' | 'cooling' | 'full' | 'noFight' | 'notIn' | 'over'
+export type Reason = 'unbreakable' | 'reloading' | 'outOfRange' | 'tooAhead' | 'tooAstern' | 'noGun' | 'noTarget' | 'cooling' | 'full' | 'noFight' | 'notIn' | 'over'
 export type FightEvent =
   | { kind: 'fired'; shot: Shot }
   | { kind: 'landed'; shot: Shot; before: number; after: number; moraleLost: number } // (landed: the part's points just before and after the ball, and the morale it cost; told, never saved)
@@ -116,7 +118,20 @@ export function pirateShip(kind: HullKind, band: number, skills?: Skills): Fight
   const guns: Guns = { port: gunsOn(kind, 'port'), starboard: gunsOn(kind, 'starboard') }
   return blank(`pir:${band}`, 'enemy', kind, 'ship', makeStats(h.fight.hull, h.fight.morale, guns, sailsOfHull(h.model), h.crew.length), h.fight.reload, 1, h.speed, skills ?? NO_SKILLS, true)
 }
-const blank = (id: ShipId, side: Team, who: 'player' | HullKind, vessel: Vessel, stats: ShipStats, baseReload: number, coolRate: number, baseSpeed: number, skills: Skills, ai: boolean): FightShip =>
+/**
+ * Q772 S2 (the pirate base, Pavel 2026-11-30): the base as a ship of the fight: the enemy team, no sails, no crew (so no Crew / Sails parts to aim at: Walls = hull and Guns only), speed 0, `TUNING.base.gunsPerSide` guns a side that fire all round
+ * (`zoneCheck` allRound), a fixed reload, no morale to break (it never strikes: `neverStrikes`) and no Patch / Brace. Its hull at 0 sinks it AT ONCE (no fire; `landShots`). It always shows the beam (`geoBetween`). `o` = what a saved base brings.
+ */
+export function baseShip(o: { hull?: number; guns?: Guns; immune?: boolean } = {}): FightShip {
+  const K = TUNING.base, guns: Guns = { port: gunsOn('base', 'port'), starboard: gunsOn('base', 'starboard') }
+  const stats = makeStats(K.hull, 1, guns, 0, 0)
+  if (o.hull !== undefined) stats.hull = Math.max(0, Math.min(K.hull, Math.round(o.hull)))
+  if (o.guns) { stats.guns = { port: Math.max(0, Math.min(guns.port, Math.round(o.guns.port))), starboard: Math.max(0, Math.min(guns.starboard, Math.round(o.guns.starboard))) } }
+  const s = blank(BASE_SHIP_ID, 'enemy', 'base', 'ship', stats, K.reload, 1, 0, NO_SKILLS, true)
+  if (o.immune) s.immune = true
+  return s
+}
+const blank = (id: ShipId, side: Team, who: FighterKind, vessel: Vessel, stats: ShipStats, baseReload: number, coolRate: number, baseSpeed: number, skills: Skills, ai: boolean): FightShip =>
   ({ id, side, who, vessel, stats, baseReload, coolRate, baseSpeed, skills: { ...skills }, reload: 0, cool: { brace: 0, patch: 0, hail: 0 }, braceLeft: 0, status: 'in', aiShots: 0, ai })
 
 const pairKey = (a: ShipId, b: ShipId): string => (a < b ? `${a}|${b}` : `${b}|${a}`)
@@ -177,6 +192,8 @@ export function geoBetween(a: ShipId, b: ShipId, poses: Poses, fr: Frame = {}): 
   const pa = poses[a], pb = poses[b]
   if (!pa || !pb) return undefined
   const g = geoOf(pa, pb)
+  if (isBaseShipId(b)) g.aspect = 'beam' // (Q772 S2: a wall has no bow or stern)
+  if (isBaseShipId(a)) g.bearing = Math.PI / 2 // (the base fires all round: for the aim's end-on penalty it always faces its target abeam, whatever way it is drawn)
   return fr.frozen ? { dist: Math.min(g.dist, B().ai.range), aspect: 'beam', facing: g.bearing >= 0 ? 'port' : 'starboard', bearing: Math.sign(g.bearing || 1) * Math.PI / 2 } : g
 }
 
@@ -188,6 +205,7 @@ export function canDo(f: Fight, a: FightAction, poses: Poses, fr: Frame = {}): C
   if (a.kind === 'yield') return { ok: true }
   const free = !!fr.dev?.fightCooldowns && me.who === 'player' // (dev: the player's reloads / cooldowns do not refuse)
   if (a.kind === 'brace' || a.kind === 'patch') {
+    if (me.who === 'base') return { ok: false, reason: 'noGun' } // (Q772 S2: walls are neither braced nor patched)
     if (me.cool[a.kind] > 0 && !free) return { ok: false, reason: 'cooling', left: me.cool[a.kind] }
     if (a.kind === 'patch' && me.stats.hull >= me.stats.hullMax) return { ok: false, reason: 'full' }
     return { ok: true }
@@ -195,15 +213,17 @@ export function canDo(f: Fight, a: FightAction, poses: Poses, fr: Frame = {}): C
   const target = shipOf(f, a.target)
   if (!target || target === me || target.status !== 'in') return { ok: false, reason: 'noTarget' }
   if (a.kind === 'hail') {
+    if (isBaseShipId(target.id)) return { ok: false, reason: 'noTarget' } // (Q772 S2: no Hail against the base)
     if (me.cool.hail > 0 && !free) return { ok: false, reason: 'cooling', left: me.cool.hail }
     return { ok: true, makesHostile: !isHostile(f, me.id, target.id) }
   }
   // fire
+  if (target.immune) return { ok: false, reason: 'unbreakable' } // (Q772 S2: the base's walls hold while a named ship sails)
   if (!targetsOf(target.stats).includes(a.part)) return { ok: false, reason: 'noTarget' }
   const w = weaponDef(a.weapon), geo = geoBetween(me.id, target.id, poses, fr)
   if (!geo) return { ok: false, reason: 'noTarget' }
   if (gunsTotal(me.stats) <= 0) return { ok: false, reason: 'noGun' }
-  const z = fr.frozen ? ({ ok: true } as const) : zoneCheck(geo.dist, geo.bearing)
+  const z = fr.frozen ? ({ ok: true } as const) : zoneCheck(geo.dist, geo.bearing, me.who === 'base')
   if (!z.ok) return { ok: false, reason: z.reason, left: geo.dist }
   if (rangeFactor(geo.dist, w) <= 0) return { ok: false, reason: 'outOfRange', left: geo.dist }
   if (me.reload > 0 && !free) return { ok: false, reason: 'reloading', left: me.reload }
@@ -221,7 +241,7 @@ export function aimChance(f: Fight, shooter: ShipId, target: ShipId, part: Part,
   const me = shipOf(f, shooter), t = shipOf(f, target)
   if (!me || !t || t.status !== 'in' || !targetsOf(t.stats).includes(part)) return undefined
   const w = weaponDef('cannons'), geo = geoBetween(shooter, target, poses, fr)
-  if (!geo || gunsTotal(me.stats) <= 0 || (!fr.frozen && !zoneCheck(geo.dist, geo.bearing).ok)) return undefined
+  if (!geo || gunsTotal(me.stats) <= 0 || (!fr.frozen && !zoneCheck(geo.dist, geo.bearing, me.who === 'base').ok)) return undefined
   const c = attackChance(me, t, hitChance(t.stats, part, geo, w, ammo, shotDust(f.dust, me.who !== 'player'), fighterHitBonus(me.skills.fighter)), fr)
   return c > 0 ? c : undefined
 }
@@ -250,7 +270,7 @@ export function act(f: Fight, a: FightAction, poses: Poses, fr: Frame = {}): { o
   } else if (a.kind === 'hail') {
     const target = shipOf(f, a.target)!
     if (setHostile(f, me.id, target.id)) ev.push({ kind: 'hostile', a: me.id, b: target.id })
-    const chance = isNamedShipId(target.id) ? 0 : hailChance(target.stats, target.who !== 'player', fighterHailBonus(me.skills.fighter)), success = roll(f) * 100 < chance // (Q771: a named ship never strikes: no chance at all; the roll is still made, so the dice of the rest of the fight do not depend on it)
+    const chance = neverStrikes(target.id) ? 0 : hailChance(target.stats, target.who !== 'player', fighterHailBonus(me.skills.fighter)), success = roll(f) * 100 < chance // (Q771: a named ship, and (Q772) the base, never strikes: no chance at all; the roll is still made, so the dice of the rest of the fight do not depend on it)
     me.cool.hail = coolOf(me, 'hail')
     ev.push({ kind: 'hail', by: me.id, target: target.id, chance, success })
     if (success) { leave(f, target, 'struck', ev); endCheck(f, ev) }
@@ -282,8 +302,8 @@ export function sideChoice(f: Fight, id: ShipId, poses: Poses, fr: Frame = {}): 
   const foes = foesOf(f, id)
   if (!foes.length) return undefined
   if (me.fire !== undefined && me.cool.patch <= 0 && me.stats.hull < me.stats.hullMax) return { ship: id, kind: 'patch' }
-  if (!isNamedShipId(me.id) && wouldStrike(me.stats, me.who !== 'player')) return { ship: id, kind: 'yield' } // (Q771: a named ship fights until it is sunk)
-  if (me.stats.hull <= me.stats.hullMax * B().braceHull && me.cool.brace <= 0 && !me.stats.braced) return { ship: id, kind: 'brace' }
+  if (!neverStrikes(me.id) && wouldStrike(me.stats, me.who !== 'player')) return { ship: id, kind: 'yield' } // (Q771: a named ship fights until it is sunk; so does the base)
+  if (me.who !== 'base' && me.stats.hull <= me.stats.hullMax * B().braceHull && me.cool.brace <= 0 && !me.stats.braced) return { ship: id, kind: 'brace' }
   const cycle: Part[] = ['hull', 'crew', 'hull', 'sails', 'gun']
   const near = [...foes].sort((a, b) => (geoBetween(id, a.id, poses, fr)?.dist ?? Infinity) - (geoBetween(id, b.id, poses, fr)?.dist ?? Infinity))
   for (const t of near) {
@@ -371,11 +391,13 @@ function landShots(f: Fight, shots: Shot[], ev: FightEvent[], fr: Frame = {}): v
   for (const shot of landed) {
     const t = shipOf(f, shot.to)
     if (!t) continue
+    if (t.immune) continue // (Q772 S2: a ball in the air when the walls were still unbreakable does nothing)
     if (fr.dev?.attack && t.who === 'player') continue // (Q790: a ball already in the air when the toggle went on does nothing to the player's ship)
     const before = partPoints(t.stats, shot.part), morale = t.stats.morale
     const fire = applyShot(t.stats, shot, t.who === 'player' ? PLAYER_CREW_FLOOR : 0) // (Q608: the captain stays aboard)
     ev.push({ kind: 'landed', shot, before, after: partPoints(t.stats, shot.part), moraleLost: morale - t.stats.morale })
-    if (fire && t.status === 'in' && t.fire === undefined) { t.fire = B().burn; ev.push({ kind: 'fire', ship: t.id }) }
+    if (fire && t.status === 'in' && t.who === 'base') { shot.effect = undefined; leave(f, t, 'sunk', ev) } // (Q772 S2: the base's walls fall at once: no fire to put out)
+    else if (fire && t.status === 'in' && t.fire === undefined) { t.fire = B().burn; ev.push({ kind: 'fire', ship: t.id }) }
   }
 }
 
@@ -394,7 +416,7 @@ export function strikeNow(f: Fight): FightEvent[] {
   for (const s of f.ships) {
     if (f.over) break
     if (s.fire !== undefined && s.cool.patch <= 0 && s.stats.hull < s.stats.hullMax) continue // (a burning ship with Patch ready patches first on its next live tick, as sideChoice does)
-    if (s.ai && s.status === 'in' && !isNamedShipId(s.id) && foesOf(f, s.id).length && wouldStrike(s.stats, s.who !== 'player')) ev.push(...act(f, { ship: s.id, kind: 'yield' }, {}).events)
+    if (s.ai && s.status === 'in' && !neverStrikes(s.id) && foesOf(f, s.id).length && wouldStrike(s.stats, s.who !== 'player')) ev.push(...act(f, { ship: s.id, kind: 'yield' }, {}).events)
   }
   return ev
 }
@@ -431,7 +453,8 @@ export function decodeFightState(text: string | null | undefined): Fight | undef
     const ships: FightShip[] = []
     for (const e of o.ships as Record<string, unknown>[]) {
       if (!e || !isStr(e.id) || !isStr(e.side) || typeof e.who !== 'string' || !isVessel(e.vs)) return undefined
-      if (e.who === 'player') { if (!hasHull(e.vs)) return undefined } else if (!(e.who in HULLS) || HULLS[e.who as HullKind].role !== 'pirate') return undefined
+      if ((e.who === 'base') !== (e.id === BASE_SHIP_ID)) return undefined // (Q772 S2: 'base' only with the base's id, and that id only for it)
+      if (e.who === 'player') { if (!hasHull(e.vs)) return undefined } else if (e.who === 'base') { if (e.vs !== 'ship' || e.side !== 'enemy') return undefined } else if (!(e.who in HULLS) || HULLS[e.who as HullKind].role !== 'pirate') return undefined
       const { h, sh, g, c, m, cd, sk } = e as { h: unknown[]; sh: unknown[]; g: unknown[]; c: unknown[]; m: unknown[]; cd: unknown[]; sk: unknown[] }
       if (!pair(h) || !Array.isArray(sh) || sh.length > 8 || !sh.every((x) => isInt(x, 0, 100)) || !pair(g, 4) || !pair(c) || !pair(m) || !pair(cd, 3) || !pair(sk, 3)) return undefined
       if (![...h, ...g, ...c, ...m].every((x) => isInt(x, 0, 1000)) || ![e.rt, ...cd, e.bl, e.rl, e.cr, e.sp, ...sk].every((x) => isNum(x, 0, 1e5)) || !isInt(e.ai, 0, 1e6) || !isInt(e.st, 0, 3) || !isInt(e.br, 0, 1) || !isInt(e.a, 0, 1)) return undefined
@@ -440,7 +463,7 @@ export function decodeFightState(text: string | null | undefined): Fight | undef
       if (!(e.at === -1 || isNum(e.at)) || !(e.fi === -1 || isNum(e.fi, 0, 1000))) return undefined
       const stats: ShipStats = { hull: hull!, hullMax: hullMax!, sailHp: sh as number[], guns: { port: gp!, starboard: gs! }, gunsMax: { port: gpm!, starboard: gsm! }, crew: crew!, crewMax: crewMax!, morale: morale!, moraleMax: moraleMax!, braced: e.br === 1 }
       const [cb, cp, ch] = cd as number[], [pi, fi, en] = sk as number[]
-      const s = blank(e.id, e.side, e.who as 'player' | HullKind, e.vs, stats, e.rl as number, e.cr as number, e.sp as number, { pilot: pi!, fighter: fi!, engineer: en! }, e.a === 1)
+      const s = blank(e.id, e.side, e.who as FighterKind, e.vs, stats, e.rl as number, e.cr as number, e.sp as number, { pilot: pi!, fighter: fi!, engineer: en! }, e.a === 1)
       s.reload = e.rt as number; s.cool = { brace: cb!, patch: cp!, hail: ch! }; s.braceLeft = e.bl as number; s.status = STATUSES[e.st as number]!; s.aiShots = e.ai as number
       if (e.at !== -1) s.leftAt = e.at as number
       if (e.fi !== -1) s.fire = e.fi as number

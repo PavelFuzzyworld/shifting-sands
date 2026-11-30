@@ -7,7 +7,7 @@ export type BattleTextId =
   | 'partHull' | 'partSails' | 'partGun' | 'partCrew'
   | 'fire' | 'defence' | 'interact' | 'brace' | 'patch' | 'hail' | 'yield' | 'confirmYield' | 'confirmYes' | 'confirmNo'
   | 'chance' | 'again' | 'partGone' | 'you' | 'them' | 'morale'
-  | 'reasonNoGun' | 'reasonNoTarget' | 'reasonFull' | 'reasonOver'
+  | 'reasonUnbreakable' | 'reasonNoGun' | 'reasonNoTarget' | 'reasonFull' | 'reasonOver'
   | 'hit' | 'miss' | 'crit' | 'sailLost' | 'sailTorn' | 'gunSilenced' | 'crewOverboard' | 'hullSunk' | 'braced' | 'patched' | 'hailFailed' | 'hailWon'
   | 'wonSunk' | 'wonYielded' | 'lostSunk' | 'lostYielded' | 'drawn'
   | 'sideYou' | 'sideThem'

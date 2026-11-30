@@ -13,7 +13,7 @@ import { TUNING } from './tuning.ts'
 import { yieldShareOf } from './purse.ts'
 import type { MenuRow } from './menuList.ts'
 import type { SkillSay } from '../content/skills.ts'
-import { isNamedShipId } from './namedIds.ts'
+import { neverStrikes } from './namedIds.ts'
 import { AMMOS, DEFENCES, INTERACTS, weaponsOf, type Ammo, type DefenceId, type EntryId, type InteractId } from './weapons.ts'
 
 export interface AimUi {
@@ -81,7 +81,7 @@ export function entryState(ctx: AimCtx, ui: AimUi, entry: StripId): Can {
 }
 export const usable = (ctx: AimCtx, ui: AimUi, entry: StripId): boolean => entryState(ctx, ui, entry).ok
 /** The choices a row holds, in stepping order. */
-export const optionsOf = (entry: ValueRow, ui?: Pick<AimUi, 'target'>): readonly EntryId[] => (entry === 'defence' ? DEFENCES : entry === 'interact' ? (ui && isNamedShipId(ui.target.ship) ? NAMED_INTERACTS : INTERACTS) : ['cannons'])
+export const optionsOf = (entry: ValueRow, ui?: Pick<AimUi, 'target'>): readonly EntryId[] => (entry === 'defence' ? DEFENCES : entry === 'interact' ? (ui && neverStrikes(ui.target.ship) ? NAMED_INTERACTS : INTERACTS) : ['cannons'])
 /** Q771 (Pavel 2026-11-29): against a NAMED pirate ship the Interact row has no Hail (she never surrenders): its one choice is Yield. */
 const NAMED_INTERACTS: readonly EntryId[] = ['yield']
 /** Q637: a row is ENABLED (focusable, the D-pad does not skip it) when ANY of its choices can be used now; with the chosen one unusable the row shows that one's reason and a hold is refused, but Left / Right still reach the usable one. */
@@ -114,7 +114,7 @@ export function newAimUi(ctx: AimCtx, actor: ShipId = 'you:0', ammo: Ammo = 'rou
   const ui: AimUi = { actor, target: { ship, part: 'hull' }, entry: 'cannons', ammo, defence: 'brace', interact: 'hail', confirm: false, ask: newAsk(), hold: 0, latch: false, out: newHoldList() }
   ui.defence = DEFENCES.find((o) => optionState(ctx, ui, o).ok) ?? DEFENCES[0]! // (Q637: each choice starts on its first usable option, Brace before Patch, Hail before Yield)
   ui.interact = INTERACTS.find((o) => optionState(ctx, ui, o).ok) ?? INTERACTS[0]!
-  if (isNamedShipId(ship)) ui.interact = 'yield'
+  if (neverStrikes(ship)) ui.interact = 'yield'
   const strip = stripOf(ctx.f, actor)
   ui.entry = strip.find((e) => e !== 'interact' && e !== 'leave' && rowEnabled(ctx, ui, e)) ?? (rowEnabled(ctx, ui, 'interact') ? 'interact' : 'leave') // (the start stays off Interact: its Yield must not be the first thing a held Cross lands on; only when nothing else can be used)
   return ui
@@ -135,7 +135,7 @@ export function normalizeUi(ui: AimUi, ctx: AimCtx): void {
   if (t2 && !targetsOf(t2.stats).includes(ui.target.part)) ui.target.part = 'hull'
   const strip = stripOf(ctx.f, ui.actor)
   if (!strip.includes(ui.entry)) ui.entry = strip[0] ?? 'leave'
-  if (isNamedShipId(ui.target.ship) && ui.interact === 'hail') ui.interact = 'yield' // (Q771: no Hail row against a named ship)
+  if (neverStrikes(ui.target.ship) && ui.interact === 'hail') ui.interact = 'yield' // (Q771: no Hail row against a named ship)
   if (ui.confirm && !(ui.entry === 'interact' && ui.interact === 'yield')) ui.confirm = false
 }
 
@@ -145,7 +145,7 @@ export const stepAmmo = (a: Ammo, dir: -1 | 1): Ammo => AMMOS[wrap(AMMOS.indexOf
 export function stepValue(ui: AimUi, entry: ValueRow, dir: -1 | 1): void {
   if (entry === 'cannons') ui.ammo = stepAmmo(ui.ammo, dir)
   else if (entry === 'defence') ui.defence = DEFENCES[wrap(DEFENCES.indexOf(ui.defence) + dir, DEFENCES.length)]!
-  else if (isNamedShipId(ui.target.ship)) ui.interact = 'yield' // (Q771: no Hail against a named ship)
+  else if (neverStrikes(ui.target.ship)) ui.interact = 'yield' // (Q771: no Hail against a named ship)
   else ui.interact = INTERACTS[wrap(INTERACTS.indexOf(ui.interact) + dir, INTERACTS.length)]!
 }
 /** The words of a value row's choice (the row's value text). */

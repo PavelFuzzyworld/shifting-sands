@@ -286,6 +286,7 @@ export default {
       "reasonCooling": "Ready in {n} s",
       "reasonNoFight": "No fight yet",
       "reasonNotIn": "This ship is out of the fight",
+      "reasonUnbreakable": "Its walls hold while its ships sail",
       "distance": "{n} m",
       "aimHint": "Take action",
       "escaped": "You got away",

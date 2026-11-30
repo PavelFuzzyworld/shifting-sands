@@ -41,10 +41,11 @@ export function cannonZone(_vessel?: string): { range: number; minOffBow: number
   return { range: C.max, minOffBow: C.offBow, minOffStern: C.offStern }
 }
 export type ZoneRefusal = 'outOfRange' | 'tooAhead' | 'tooAstern'
-/** Is a target `dist` m away at `bearing` rad from the shooter's bow inside the zone? The refusal says which limit (range first). */
-export function zoneCheck(dist: number, bearing: number): { ok: true } | { ok: false; reason: ZoneRefusal } {
+/** Is a target `dist` m away at `bearing` rad from the shooter's bow inside the zone? The refusal says which limit (range first). `allRound` = no bow / stern limit (the pirate base). */
+export function zoneCheck(dist: number, bearing: number, allRound = false): { ok: true } | { ok: false; reason: ZoneRefusal } {
   const Z = cannonZone(), off = Math.abs(wrapAngle(bearing))
   if (dist > Z.range) return { ok: false, reason: 'outOfRange' }
+  if (allRound) return { ok: true } // (Q772 S2: the pirate base fires all round: only the range limits it)
   if (off < Z.minOffBow) return { ok: false, reason: 'tooAhead' }
   if (off > Math.PI - Z.minOffStern) return { ok: false, reason: 'tooAstern' }
   return { ok: true }

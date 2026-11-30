@@ -30,3 +30,10 @@ export const afterGen = (id: number): number => Math.floor((id - AFTER_BASE) / 2
 export const afterId = (slot: number, gen: number): number => AFTER_BASE + 2 * gen + slot
 /** The `route` number of after-the-base slot `slot` (no trade route; named is -100 - k, a line ship -1 - k). */
 export const afterRoute = (slot: number): number => -200 - slot
+
+// Q772 S2 (the pirate base's fight seam): the base is ONE more ship in a fight, with this id (src/sim/fight.ts baseShip). Like a named ship it never strikes its colours (Pavel 2026-11-30: no Give up row against it; the only way out is to sail away).
+/** The fight ship id of the pirate base (there is one base). */
+export const BASE_SHIP_ID = 'base:0'
+export const isBaseShipId = (id: string): boolean => id === BASE_SHIP_ID
+/** Does this fight ship never strike its colours (no yield, no Hail, no strike when its morale breaks)? A named ship and the pirate base. */
+export const neverStrikes = (id: string): boolean => isNamedShipId(id) || isBaseShipId(id)

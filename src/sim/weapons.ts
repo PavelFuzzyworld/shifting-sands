@@ -8,6 +8,8 @@ import { HULLS, playerGuns, type HullKind } from './hulls.ts'
 import { TUNING } from './tuning.ts'
 import type { Vessel } from './vessel.ts'
 
+/** Who a fight ship is: the player's vessel, a pirate / other hull, or (Q772 S2) the pirate base. */
+export type FighterKind = 'player' | HullKind | 'base'
 export type WeaponId = 'cannons'
 export type Ammo = 'round' | 'chain'
 export const AMMOS: readonly Ammo[] = ['round', 'chain']
@@ -62,10 +64,11 @@ export function weaponDef(id: WeaponId): WeaponDef {
   return { id, min: C.min, near: C.near, max: C.max, farMul: C.farMul, reload: C.reload, speed: C.speed, arcH: C.arcH, stagger: C.stagger, parts: ['hull', 'sails', 'gun', 'crew'], ammos: AMMOS, name: 'cannons' }
 }
 /** The weapons a ship carries (stage 1: the cannons, when it has a gun on some side). */
-export const weaponsOf = (who: 'player' | HullKind, vessel: Vessel = 'ship'): WeaponId[] => (gunsOn(who, 'port', vessel) + gunsOn(who, 'starboard', vessel) > 0 ? ['cannons'] : [])
+export const weaponsOf = (who: FighterKind, vessel: Vessel = 'ship'): WeaponId[] => (gunsOn(who, 'port', vessel) + gunsOn(who, 'starboard', vessel) > 0 ? ['cannons'] : [])
 
 /** How many guns `who` has on `side` (the player's by `vessel`; a pirate's from its hull row; +side is starboard). They are ornaments on the models and the hit points of the Guns part; the cannons fire as one action. */
-export function gunsOn(who: 'player' | HullKind, side: 'port' | 'starboard', vessel: Vessel = 'ship'): number {
+export function gunsOn(who: FighterKind, side: 'port' | 'starboard', vessel: Vessel = 'ship'): number {
+  if (who === 'base') return TUNING.base.gunsPerSide // (Q772 S2: the pirate base's guns, per side, are tuning, not a hull row)
   const rows = who === 'player' ? playerGuns(vessel) : HULLS[who].guns ?? []
   return rows.filter((g) => Math.sign(g.side) === (side === 'starboard' ? 1 : -1)).length
 }
