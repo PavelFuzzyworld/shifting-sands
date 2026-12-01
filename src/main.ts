@@ -209,7 +209,7 @@ import type { GLTFModel } from 'littlejsengine'
 import { SPEAR, PLAYER_CREW, crewAnimation, crewOf, crewPlacement, type CrewMember } from './sim/crew.ts'
 import { linerIdle, lifeShare, servedVillages, skiffCount, tradersPerRoute, type VillageDocks } from './sim/worldLife.ts'
 import { baseDown, firstSeen, introLost, introPendingFor, tradeStarts, type StoryFlags } from './sim/story.ts'
-import { hasHull, isShipTier, migratedFrom, parseVessel, shipLanternMounts, startVessel, vesselClass, type TierVessel, type Vessel as PlayerVessel, type VesselClass } from './sim/vessel.ts'
+import { VESSELS, hasHull, isShipTier, migratedFrom, parseVessel, shipLanternMounts, startVessel, vesselClass, type TierVessel, type Vessel as PlayerVessel, type VesselClass } from './sim/vessel.ts'
 import { fleetAfterLoss, fleetStart, fleetSwitch, owns, shipOffers, shipPrice, switchBlock, wantsLargeBand, type Fleet } from './sim/shipSwitch.ts'
 import { vesselText } from './content/vessel.ts'
 import { ghostView as ghostRead, stepGhost, type Ghost } from './sim/ghost.ts'
@@ -4266,6 +4266,21 @@ function endingGround(x: number, z: number): number {
   if (world) for (const l of getLighthouses(world.seed)) if (Math.hypot(l.x - x, l.z - z) < 40) h = Math.max(h, l.baseY + towerHeight())
   return h
 }
+/** Dev (L1 + R2 / ` + V; Pavel 2026-11-30: "Can you add a debug key to change the current vessel? Just cycle through all the valid ones."): the next vessel in VESSELS (dinghy, sailboat, small / medium / large ship, round), with a full hull, owned for this
+ *  game (a ship tier joins the fleet, saved, so a dock's Ships rows treat it as the player's). Like a real switch, hired hands without a spot on a smaller vessel go home and an overfull hold stays overfull. Not while a fight exists (even one not yet on: it holds the
+ *  ship's stats), while docked or on a train (the dock's own Ships row switches there; a ride fits the boat it coupled), or during a blackout / outcome scene. Saved like any switch, in free sailing only. */
+function devCycleVessel(): void {
+  const still = (q: string): boolean => q === 'idle' || q === 'prompt' || q === 'holding'
+  if (fight || blackout || outScene || !still(dock.phase) || !still(trainDock.phase)) { notify(fight ? 'Not during a fight (debug)' : 'Not now: sail free first (debug)', 2); return }
+  const to = VESSELS[(VESSELS.indexOf(playerVessel) + 1) % VESSELS.length]!
+  if (isShipTier(to)) playerFleet = fleetSwitch(playerFleet, playerVessel, playerHull, to, hullMax(to)).fleet
+  playerVessel = to
+  applyVessel()
+  playerHull = hullMax(to)
+  if (cam) cam.distance = vesselCamDistance() // (the new vessel's camera pole, as a switch at a dock gives)
+  saveVesselNow(); saveRunNow()
+  notify(`Vessel: ${to} (debug)`, 2)
+}
 /** Dev (L1 + L3 / ` + U, `__spike.playEnding`): plays the pirate base's ending now: a standing base collapses, a destroyed one stands again first (the storm back as the story flags say); nothing is kept but the story flags. A scene plays it over its own base. */
 function devPlayEnding(): void {
   if (!DEBUG_OK) return
@@ -7339,6 +7354,7 @@ function gameUpdateBody(): void {
   if (act.toggleBase) devToggleBase() // L1 + R1 / ` + J (Q794 groundwork)
   if (act.baseReady) devBaseReady() // L1 + R3 / ` + H (Q772 S3b)
   if (act.playEnding) devPlayEnding() // L1 + L3 / ` + U (Q772 S5)
+  if (act.cycleVessel) devCycleVessel() // L1 + R2 / ` + V
   if (act.togglePirates) { piratePeace = !piratePeace; try { if (piratePeace) localStorage.setItem(PEACE_KEY, '1'); else localStorage.removeItem(PEACE_KEY) } catch { /* blocked storage: this session only */ } notify(piratePeace ? 'Pirates leave you alone (debug)' : 'Pirates hunt again (debug)', 2) } // L1 + Options / ` + O (Q441)
   debugHold = act.mode === 'debug' && l1T > TUNING.input.l1Tap
   showControlsDebug = debugHold || forceDebugView // (only once it is a HOLD: a tap is the overlay toggle and must not flash the debug view)

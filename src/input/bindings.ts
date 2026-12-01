@@ -162,6 +162,7 @@ export const PAD_DEBUG_CONTROLS: readonly PadControl[] = [
   { slot: 'share', label: 'Send a picture to Claude', works: true }, // (Q614: was the debug info text)
   { slot: 'options', label: 'Pirates leave you alone on / off', works: true },
   { slot: 'l2', label: 'Attack mode on / off (press; L2 also brakes)', works: true }, // (Q790, Pavel 2026-11-29: invincible, every shot hits; 2026-11-30: one hit wipes the part)
+  { slot: 'r2', label: 'Next vessel: dinghy, sailboat, small / medium / large ship (press; R2 also throttles)', works: true }, // (Pavel 2026-11-30: "Can you add a debug key to change the current vessel? Just cycle through all the valid ones.")
   { slot: 'r1', label: 'Pirate base destroyed on / off (press)', works: true }, // (Q794 groundwork)
   { slot: 'rstick', label: 'Base ready: click the right stick (R3): the ship 120 m from the pirate base, walls breakable', works: true }, // (Q772 S3b)
   { slot: 'lstick', label: 'Play the pirate base ending now: click the left stick (L3)', works: true }, // (Q772 S5)
@@ -230,6 +231,7 @@ export const KEY_DEBUG_CONTROLS: readonly KeyControl[] = [
   { glyphs: [], label: 'I: storm tier for G: Squall / Dust storm / Haboob / Fury (cycles)', works: true }, // (Q558 S5)
   { glyphs: [], label: 'M: maps fully revealed / as discovered (also on the map)', works: true }, // Q565
   { glyphs: [], label: 'K: attack mode on / off (invincible, one-shot hits)', works: true }, // Q790
+  { glyphs: [], label: 'V: next vessel (dinghy, sailboat, small / medium / large ship)', works: true }, // (Pavel 2026-11-30: "Can you add a debug key to change the current vessel? Just cycle through all the valid ones.")
   { glyphs: [], label: 'J: pirate base destroyed on / off', works: true }, // Q794 groundwork
   { glyphs: [], label: 'H: base ready (the ship 120 m from the pirate base, walls breakable)', works: true }, // Q772 S3b
   { glyphs: [], label: 'U: play the pirate base ending now (the base collapses, the flight and the credits)', works: true }, // Q772 S5
@@ -282,6 +284,7 @@ export const TOUCH_CONTROLS: readonly TouchControl[] = [
   { action: 'toggleBase', gesture: 'debug toggle (planned: stage 3)', label: 'Pirate base destroyed on / off (dev)', short: ts('toggleBase'), works: false },
   { action: 'baseReady', gesture: 'debug toggle (planned: stage 3)', label: 'Base ready: the ship 120 m from the pirate base, its walls breakable (dev)', short: ts('baseReady'), works: false },
   { action: 'playEnding', gesture: 'debug toggle (planned: stage 3)', label: 'Play the pirate base ending now (dev)', short: ts('playEnding'), works: false },
+  { action: 'cycleVessel', gesture: 'debug toggle (planned: stage 3)', label: 'Next vessel: dinghy, sailboat, small / medium / large ship (dev)', short: ts('cycleVessel'), works: false },
   { action: 'toggleAttack', gesture: 'debug toggle (planned: stage 3)', label: 'Attack mode on / off: your ship cannot be hurt, one hit wipes a part (dev)', short: ts('toggleAttack'), works: false },
   { action: 'menu', gesture: 'tap', label: 'Pause menu: tap a tab = open it; tap a row = select + activate', short: ts('menu'), works: true },
   { action: 'tilt', gesture: 'pause menu row Tilt steering (off by default)', label: 'Steer by tilting the phone like a wheel; the neutral pose is where you hold it when you switch it on and each time you resume', short: ts('tilt'), works: true },
