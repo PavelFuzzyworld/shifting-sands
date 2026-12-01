@@ -248,7 +248,7 @@ import { aimTakesInput, beginResolve, hullKept, mayDo, otherPiratesMayHunt } fro
 import { aimTarget, fightTrigger } from './sim/fightSteer.ts'
 import { targetsOf } from './sim/fightRules.ts'
 import { buildBattleView, type BattleView } from './render/battleView.ts'
-import { drawCannonZones } from './render/cannonZones.ts'
+import { clearCannonZones, drawCannonZones } from './render/cannonZones.ts'
 import type { ShipPose } from './sim/shipLanterns.ts'
 import type { Part } from './sim/battle.ts'
 import { drawAim, drawFightHud, fightHudRect } from './ui/aim.ts'
@@ -4759,7 +4759,7 @@ function updateAimCamera(): void {
 /** Q497: the cannons' zones on the sand (src/render/cannonZones.ts): the player's in gold and the pirate's in dim red, during a fight, in the targeting view and while a pirate is within Square's reach. */
 function drawCannonZonesNow(): void {
   const F = fight, target = F ? { id: foeId(F.foe), ...foePose2(F.foe) } : aimNow ? { id: pirateShipId(aimNow), x: aimNow.x, z: aimNow.z, heading: aimNow.heading } : aimBase && world && baseFoePose(world.seed) ? { id: BASE_SHIP_ID, ...baseFoePose(world.seed)! } : undefined
-  if (!target || pause.paused || pause.map || titleUp || outScene || F?.f.over || !vesselCls().guns) return
+  if (!target || pause.paused || pause.map || titleUp || outScene || F?.f.over || !vesselCls().guns) { clearCannonZones(); return } // (frees the meshes and the height grid: nothing is shown)
   drawCannonZones(SEED, [{ id: 'you:0', x: sim.x, z: sim.z, heading: sim.heading, side: 'player' }, { id: target.id, x: target.x, z: target.z, heading: target.heading, side: 'foe', ...(isBaseShipId(target.id) ? { allRound: true } : {}) }])
 }
 /** Where the fight HUD's block stands (src/ui/aim.ts drawFightHud): bottom centre, between the left edge and the speed readout (toasts go to the top meanwhile). */

@@ -22,6 +22,8 @@ export function relBearing(from: Pose2, to: { x: number; z: number }): number {
 export const sideToward = (shooter: Pose2, target: { x: number; z: number }): 'port' | 'starboard' => (relBearing(shooter, target) >= 0 ? 'starboard' : 'port')
 /** How broadside the target lies from the shooter: 1 abeam (either side), 0 dead ahead or dead astern (|sin of the bearing|). */
 export const broadside = (bearing: number): number => Math.abs(Math.sin(bearing))
+/** The end-on factor of the hit chance (TUNING.battle.endOn): 1 abeam, 1 - endOn at dead ahead or astern, smooth in between (src/sim/fightRules.ts hitChance; the zone's contour lines are drawn at its steps, src/sim/zoneMesh.ts). */
+export const endOnFactor = (bearing: number): number => 1 - TUNING.battle.endOn * (1 - broadside(bearing))
 /** The aspect `target` shows `shooter`: where the shooter lies from the target's bow: within `rake` of astern = 'stern' (a rake from behind), within `rake` of ahead = 'bow', else 'beam'. */
 export function aspectOf(target: Pose2, shooter: { x: number; z: number }): Aspect {
   const b = Math.abs(relBearing(target, shooter)), r = TUNING.battle.aspect.rake

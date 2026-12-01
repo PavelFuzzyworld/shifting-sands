@@ -21,7 +21,11 @@ let override: TerrainOverride | undefined
 
 /** A test scene's terrain shape (e.g. flat ground) laid over TUNING.terrain without touching it, so the tuning panel's
  *  values and saves stay as they are. Pass undefined to clear it. */
+/** Counts every `setTerrainOverride` (a cache of heights asks whether the ground's shape changed). */
+let overrideGen = 0
+export const terrainGeneration = (): number => overrideGen
 export function setTerrainOverride(o: TerrainOverride | undefined): void {
+  overrideGen++
   override = o && Object.keys(o).length ? o : undefined
 }
 

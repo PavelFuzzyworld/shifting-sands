@@ -3,7 +3,7 @@
 // reuses src/sim/battle.ts's `Part`, `PARTS`, `speedMul` and `sailsOfHull`.
 import { sailsOfHull, type Part } from './battle.ts'
 import type { Facing, Geo } from './fightGeometry.ts'
-import { broadside, rangeFactor } from './fightGeometry.ts'
+import { endOnFactor, rangeFactor } from './fightGeometry.ts'
 import { ammoDef, type Ammo, type WeaponDef, type WeaponId } from './weapons.ts'
 import { TUNING } from './tuning.ts'
 
@@ -64,7 +64,7 @@ export function hitChance(target: ShipStats, part: Part, geo: Pick<Geo, 'dist' |
   const K = B(), rf = rangeFactor(geo.dist, w)
   if (rf <= 0) return 0
   const base = K.hit[part] + ammoDef(ammo).chance[part] + K.aspect[geo.aspect][part] + K.sailsLostHit * sailsGone(target) - (target.braced ? K.braceCut : 0)
-  const end = 1 - K.endOn * (1 - broadside(geo.bearing ?? Math.PI / 2))
+  const end = endOnFactor(geo.bearing ?? Math.PI / 2)
   return clamp(Math.round(base * rf * end * (1 - K.dustAim * clamp(dust, 0, 1))) + bonus, K.hitMin, K.hitMax)
 }
 
