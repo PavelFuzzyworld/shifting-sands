@@ -570,7 +570,7 @@ export default {
       "operatorBoardRow": "Take {name} aboard",
       "operatorBoardDesc": "{name} is ready to sail to the Night Watch with you",
       "operatorNoSeat": "No free seat",
-      "operatorAsk1": "{name}: The Night Watch? I kept that lamp for forty years. It has not burned since the storms began, and it will not light for just anyone.",
+      "operatorAsk1": "{name}: The Night Watch? I kept that lamp burning for decades. It has not burned since the storms began, and it will not light for just anyone.",
       "operatorAsk2": "{name}: It wants a keeper at the lamp room, and it wants the dark. Take me there once night has fallen, and I will light it.",
       "operatorAsk3": "{name}: Take me to the foot of the tower. I know the stairs.",
       "operatorAskReply": "Climb aboard",

@@ -45,5 +45,5 @@ touchLabel:
   lookBack: "Back"
   catch: "Catch"
   quitRace: "Quit"
-  repair: "*Build*" # unload lumber at the fallen lighthouse, or rebuild it
-  light: "*Light*" # light the lamp of the Night Watch (held)
+  repair: "Build" # unload lumber at the fallen lighthouse, or rebuild it
+  light: "Light" # light the lamp of the Night Watch (held)

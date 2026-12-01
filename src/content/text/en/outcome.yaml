@@ -39,7 +39,7 @@ foundNone: "Nobody was picked up"
 lostSome: "{m} are lost in the desert"
 lostNone: "Nobody is lost in the desert"
 nobodyAboard: "You were alone aboard"
-goneHome: "*{name} has gone home to {village}*" # the lighthouse builder or the keeper was aboard; he waits there to be taken aboard again (one line each)
+goneHome: "{name} has gone home to {village}" # the lighthouse builder or the keeper was aboard; he waits there to be taken aboard again (one line each)
 swallowed: "The abyss swallowed you" # a ship that goes into a rift fast
 swallowedSub: "and spat you back"
 swallowWake: "You wake in {village}"

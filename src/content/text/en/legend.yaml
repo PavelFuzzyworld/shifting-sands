@@ -16,7 +16,7 @@ legend:
   route: "Trade route"
   trader: "Trade ship"
   pirate: "Pirate ship in sight"
-  pirateBase: "*Pirate base*"
+  pirateBase: "Pirate base"
   storm: "Dust storm"
   pirateRoute: "Route where pirates were seen"
   trainPassenger: "Passenger train"

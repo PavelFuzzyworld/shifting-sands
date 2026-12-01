@@ -19,11 +19,11 @@ characterWords:
     name: "Harold"
     title: "Storekeeper"
   builder:
-    name: "*Otto*"
-    title: "*Builder*"
+    name: "Otto"
+    title: "Builder"
   operator:
-    name: "*Walter*"
-    title: "*Lighthouse keeper*"
+    name: "Walter"
+    title: "Lighthouse keeper"
 character:
   hireLabel: "{name} · {title}"
   crewNote: "{name} · {title} · Lv {lv} · {done}/{next} jobs · {cut} %"
@@ -37,7 +37,7 @@ character:
   subjHouseCat: "a house cat"
   subjChubs: "Chubs"
   subjLighthouse: "a lighthouse"
-  subjLighthouseFallen: "*the fallen lighthouse*"
+  subjLighthouseFallen: "the fallen lighthouse"
   subjTrain: "a train"
   subjShip: "a trade ship"
   subjHerd: "a herd"
@@ -45,10 +45,10 @@ character:
   subjLions: "lions"
   subjTigers: "tigers"
   subjSandfish: "sand fish"
-  subjRock: "*a rock village*"
-  subjTreehouse: "*a treehouse*"
-  subjLookout: "*a lookout*"
-  subjTrophy: "*a trophy*"
+  subjRock: "a rock village"
+  subjTreehouse: "a treehouse"
+  subjLookout: "a lookout"
+  subjTrophy: "a trophy"
   haroldRow: "Harold"
   haroldRowDesc: "Harold has a favor to ask"
   haroldShowRow: "Show Harold"
@@ -96,53 +96,53 @@ character:
   questShowEdith: "Show Harold the photo of Edith"
   toastEdithPeek: "A stone head in the sand: Edith! The Logbook has a note."
   toastEdith: "Got Edith! Show Harold the photo."
-  builderRow: "*Ask {name} about the lighthouse*"
-  builderRowDesc: "*{name} builds things here, and might know how to raise a fallen tower*"
-  builderBoardRow: "*Take {name} aboard*"
-  builderBoardDesc: "*{name} is ready to sail to the fallen lighthouse with you*"
-  builderNoSeat: "*No free seat*"
+  builderRow: "Ask {name} about the lighthouse"
+  builderRowDesc: "{name} builds things here, and might know how to raise a fallen tower"
+  builderBoardRow: "Take {name} aboard"
+  builderBoardDesc: "{name} is ready to sail to the fallen lighthouse with you"
+  builderNoSeat: "No free seat"
   builderAsk1: >-
-    *{name}: The lighthouse that fell? I know it. The lamp room and the roof lie in the sand, and the tower is still sound.*
+    {name}: The lighthouse that fell? I know it. The lamp room and the roof lie in the sand, and the tower is still sound.
   builderAsk2: >-
-    *{name}: I can raise it again. I will need {n} loads of lumber at the site, and a seat on your ship.*
+    {name}: I can raise it again. I will need {n} loads of lumber at the site, and a seat on your ship.
   builderAsk3: >-
-    *{name}: Bring the lumber to the fallen tower, and bring me. I will see to the rest.*
-  builderAskReply: "*Climb aboard*"
-  questBuilderFind: "*Find a builder for the lighthouse*"
-  questBuilderFindNote: "*someone in a village near the fallen tower*"
-  questBuilderFetch: "*Pick up {name} in {what}*"
-  questBuilderFetchNote: "*the builder is waiting at the dock*"
-  questBuilderTake: "*Take {name} to the fallen lighthouse*"
-  questBuilderTakeNote: "*and bring {n} loads of lumber*"
-  questBuilderTakeNote2: "*the lumber is piled there*"
-  questBuilderLumber: "*Bring lumber to the fallen lighthouse*"
-  questBuilderLumberNote: "*{done} of {n} there, {next} aboard*" # {done} = loads piled at the site, {n} = loads needed, {next} = loads aboard now
-  repairHint: "*Rebuild the lighthouse*" # shown after "Hold to" with the first letter made small
-  unloadHint: "*Unload lumber*" # the same
-  repairTooFast: "*Slow down*"
-  repairNeed: "*{name} needs {n} lumber ({done} there)*" # {n} = the loads the job needs in all, {done} = the loads piled at the site
-  repairNoBuilder: "*Bring {name} to rebuild it*"
-  captionWork: "*{name} goes ashore with the lumber*" # the cinematic's first line
-  captionDone: "*The lighthouse stands again, and its lamp is lit.*" # and its last
-  operatorRow: "*Ask {name} about the Night Watch*"
-  operatorRowDesc: "*{name} kept lighthouses once, and may know why the Night Watch stays dark*"
-  operatorBoardRow: "*Take {name} aboard*"
-  operatorBoardDesc: "*{name} is ready to sail to the Night Watch with you*"
-  operatorNoSeat: "*No free seat*"
+    {name}: Bring the lumber to the fallen tower, and bring me. I will see to the rest.
+  builderAskReply: "Climb aboard"
+  questBuilderFind: "Find a builder for the lighthouse"
+  questBuilderFindNote: "someone in a village near the fallen tower"
+  questBuilderFetch: "Pick up {name} in {what}"
+  questBuilderFetchNote: "the builder is waiting at the dock"
+  questBuilderTake: "Take {name} to the fallen lighthouse"
+  questBuilderTakeNote: "and bring {n} loads of lumber"
+  questBuilderTakeNote2: "the lumber is piled there"
+  questBuilderLumber: "Bring lumber to the fallen lighthouse"
+  questBuilderLumberNote: "{done} of {n} there, {next} aboard" # {done} = loads piled at the site, {n} = loads needed, {next} = loads aboard now
+  repairHint: "Rebuild the lighthouse" # shown after "Hold to" with the first letter made small
+  unloadHint: "Unload lumber" # the same
+  repairTooFast: "Slow down"
+  repairNeed: "{name} needs {n} lumber ({done} there)" # {n} = the loads the job needs in all, {done} = the loads piled at the site
+  repairNoBuilder: "Bring {name} to rebuild it"
+  captionWork: "{name} goes ashore with the lumber" # the cinematic's first line
+  captionDone: "The lighthouse stands again, and its lamp is lit." # and its last
+  operatorRow: "Ask {name} about the Night Watch"
+  operatorRowDesc: "{name} kept lighthouses once, and may know why the Night Watch stays dark"
+  operatorBoardRow: "Take {name} aboard"
+  operatorBoardDesc: "{name} is ready to sail to the Night Watch with you"
+  operatorNoSeat: "No free seat"
   operatorAsk1: >-
-    *{name}: The Night Watch? I kept that lamp for forty years. It has not burned since the storms began, and it will not light for just anyone.*
+    {name}: The Night Watch? I kept that lamp burning for decades. It has not burned since the storms began, and it will not light for just anyone.
   operatorAsk2: >-
-    *{name}: It wants a keeper at the lamp room, and it wants the dark. Take me there once night has fallen, and I will light it.*
+    {name}: It wants a keeper at the lamp room, and it wants the dark. Take me there once night has fallen, and I will light it.
   operatorAsk3: >-
-    *{name}: Take me to the foot of the tower. I know the stairs.*
-  operatorAskReply: "*Climb aboard*"
-  questOperatorFind: "*Find the old lighthouse keeper*"
-  questOperatorFindNote: "*someone in a village near the Night Watch*"
-  questOperatorFetch: "*Pick up {name} in {what}*"
-  questOperatorFetchNote: "*the keeper is waiting at the dock*"
-  questOperatorTake: "*Take {name} to the Night Watch*"
-  questOperatorTakeNote: "*by night, to light its lamp*"
-  lampHint: "*Light the lamp*" # shown after "Hold to" with the first letter made small
-  lampDay: "*Come back at night*"
-  captionClimb: "*{name} climbs up to the lamp room*" # the lighting scene's first line
-  captionLit: "*The Night Watch shines again.*" # and its last
+    {name}: Take me to the foot of the tower. I know the stairs.
+  operatorAskReply: "Climb aboard"
+  questOperatorFind: "Find the old lighthouse keeper"
+  questOperatorFindNote: "someone in a village near the Night Watch"
+  questOperatorFetch: "Pick up {name} in {what}"
+  questOperatorFetchNote: "the keeper is waiting at the dock"
+  questOperatorTake: "Take {name} to the Night Watch"
+  questOperatorTakeNote: "by night, to light its lamp"
+  lampHint: "Light the lamp" # shown after "Hold to" with the first letter made small
+  lampDay: "Come back at night"
+  captionClimb: "{name} climbs up to the lamp room" # the lighting scene's first line
+  captionLit: "The Night Watch shines again." # and its last

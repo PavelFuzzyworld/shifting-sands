@@ -7,5 +7,5 @@
 # Keep the quotes around the short lines ("*Villages*" becomes "Villages"): without them some lines break or are cut short (a line starting
 # with *, { or [, a colon followed by a space, a # after a space). The long texts (after >-) never need quotes.
 
-gameOff: "*Game Off 2026*"
+gameOff: "Game Off 2026"
 title: "Shifting Sands"
