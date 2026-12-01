@@ -57,3 +57,29 @@ export function slopePen(h: Float64Array, n: number, r: number, c: number): numb
   const m = n + 1, i = r * m + c, y = h[i]!
   return Math.min(0.2, (Math.abs(h[i + 1]! - y) + Math.abs(h[i + m]! - y)) * 0.15)
 }
+
+/** Q834 (Pavel 2026-11-30: thin bright lines across the dunes at dusk, the sky showing through between neighbouring terrain chunks): the sand times a chunk is meshed at are SNAPPED to a shared grid,
+ *  one `TUNING.sand.remeshStep` m of drift apart, so two chunks meshed in the same step have exactly the same edge heights (the shared edge row is the same samples). Chunks meshed in different steps (the re-mesh
+ *  works through the chunks a few a frame) still differ along their shared edge by at most a step's worth of drift; the skirts (`skirtRing`) hide that. */
+export const sandQuantum = (): number => TUNING.sand.remeshStep * TUNING.day.length / TUNING.sand.driftPerDay
+/** The sand time `t` rounded to the nearest step of the shared grid (the time a chunk's mesh shows). */
+export const snapSand = (t: number): number => { const q = sandQuantum(); if (!(Number.isFinite(q) && q > 0)) return t; return Math.round(t / q) * q }
+
+/** Q834: how far (m) a chunk's skirt hangs below its edge (a crack between two chunks is at most about 0.2 m tall: the drift step times the lee slope). */
+export const SKIRT_DEPTH = 2
+
+/** Q834: the samples round the edge of an n x n grid, in order (row, column), 4 (n - 1) of them, the first not repeated at the end. */
+export function skirtRing(n: number): [number, number][] {
+  const ring: [number, number][] = []
+  for (let c = 0; c < n - 1; c++) ring.push([0, c])
+  for (let r = 0; r < n - 1; r++) ring.push([r, n - 1])
+  for (let c = n - 1; c > 0; c--) ring.push([n - 1, c])
+  for (let r = n - 1; r > 0; r--) ring.push([r, 0])
+  return ring
+}
+/** Q834: the skirt's triangles over a ring of `len` samples: vertex 2k is sample k at the ground, 2k + 1 the same hanging down; two triangles per edge segment (the mesh is double-sided). */
+export function skirtIndices(len: number): number[] {
+  const idx: number[] = []
+  for (let k = 0; k < len; k++) { const a = 2 * k, b = 2 * k + 1, c = 2 * ((k + 1) % len), d = c + 1; idx.push(a, b, c, c, b, d) }
+  return idx
+}

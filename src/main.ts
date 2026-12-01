@@ -131,7 +131,7 @@ import { SHOUT_RANGE, shoutFrame, shoutOffer, type ShoutOffer } from './sim/shou
 import { shoutText } from './content/shout.ts'
 import { discover, newDiscovery, type Discovery } from './sim/discovery.ts'
 import { cellIndex, exploredCount, isExplored, newExplored, reveal, type Explored } from './sim/explored.ts'
-import { lostOf, getHomeLost, setHomeLost, aboardFor, stepOffAt, boardingPose, joinedCrew, landingPose, stepBoarding, stepLanding, strandedClip, strandedSites, tradesAt, villageProgress, type LandingHint, type LandingState, type RescueState, type StrandedSite } from './sim/stranded.ts'
+import { getHomeLost, setHomeLost, aboardFor, stepOffAt, boardingPose, joinedCrew, landingPose, stepBoarding, stepLanding, strandedClip, strandedSites, tradesAt, villageProgress, type LandingHint, type LandingState, type RescueState, type StrandedSite } from './sim/stranded.ts'
 import { cellColors, clampView, mapToWorld, newPauseState, openView, panView, scaleOf, toggleMap, togglePause, worldToMap, zoomView, type MapView } from './sim/mapView.ts'
 import { drawWorldMap } from './ui/map.ts'
 import { LEGEND_TOAST } from './content/legend.ts'
@@ -301,7 +301,7 @@ import { glassCrewLine, glassText } from './content/spyglass.ts'
 import { addHire, freeSpots, validHires, hireCandidates, hireCut, hireKey, hireSkills, hiresAfterSwitch, mateSpotsFor, type HireCandidate } from './sim/hiring.ts'
 import type { Hire } from './sim/purse.ts'
 import { earn, emptyPurse, fullRepairCost, loseCoins, yieldCoins, repairQuote, sellTrade, spend, type IncomeKind, type Purse } from './sim/purse.ts'
-import { COIN, HULL, moneyText } from './content/money.ts'
+import { COIN, HULL, LUMBER, moneyText } from './content/money.ts'
 import { addLot, afterBack, afterSale, backQuote, buyQuote, canTradeAt, emptyCargo, goodsCount, saleQuote, stepBuyQty, tossLot, type Cargo } from './sim/goods.ts'
 import { tradeText } from './content/trade.ts'
 import { nextHop, riderSpot, stepRiders } from './sim/ownWayHome.ts'
@@ -313,7 +313,7 @@ import { drawOutcome, outcomeSkipRect } from './ui/outcome.ts'
 import { createJumpWatch } from './sim/jumpWatch.ts'
 import { consumeRelocation, noteRelocation } from './sim/relocations.ts'
 import { ShipSmoother } from './sim/shipSmooth.ts'
-import { type Trader, berthClaims, berthedAt, clearBerths, deckLoaded, encodeTraffic, hullColliders, dormantRoute, hullOf, leavingLane, originOf, placementAt, shipCount, shipIds, spawnTraffic, steppedInFull, stepTraffic, takeHail, trafficKey, waitsForPlayer, type ShipPlacement, type Traffic } from './sim/traffic.ts'
+import { type Trader, anchoredLiners, berthClaims, berthedAt, clearBerths, deckLoaded, encodeTraffic, hullColliders, dormantRoute, hullOf, leavingLane, originOf, placementAt, shipCount, shipIds, spawnTraffic, steppedInFull, stepTraffic, takeHail, trafficKey, waitsForPlayer, type ShipPlacement, type Traffic } from './sim/traffic.ts'
 import { directionAt, isOpen, legDashes, pointAt, worldSeedFor, type Route } from './sim/routes.ts'
 import { fovForSpeed, smoothFov } from './sim/fov.ts'
 import { crunchPulse, hitPulse, shipFeel, shipMotion } from './input/shipHaptics.ts'
@@ -336,8 +336,9 @@ import { vibrationMs } from './input/vibrate.ts'
 import { isGameKey, mergeControls, newDevices, newPadWatch, padActive, touchDown, touchShown, useDevice } from './input/devices.ts'
 import { installTouchDom, type TouchDom } from './input/touchDom.ts'
 import { drawTouchOverlay } from './ui/touchOverlay.ts'
-import { MAX_HEIGHT, duneProfile, heightAt, heightParts, plainDunes, sandPhaseAt } from './sim/terrain.ts'
-import { chunkSand, sandHeightsInto, slopePen, type ChunkSand } from './sim/sandMesh.ts'
+import { MAX_HEIGHT, duneProfile, heightAt, heightAtRest, heightParts, plainDunes, sandPhaseAt } from './sim/terrain.ts'
+import { chunkSand, sandHeightsInto, slopePen, snapSand, type ChunkSand } from './sim/sandMesh.ts'
+import { GroundChunk } from './render/groundChunk.ts'
 import { claudeShotWanted, installClaudeShot, requestClaudeShot } from './dev/claudeDev.ts'
 import { consumeSendPress, padSend } from './dev/claudeShot.ts' // (Q609 / Q614, local runs: F8, or a pad's L1 + Share: the picture + the state to screenshots/inbox/)
 import { updateReady } from './dev/updateNotice.ts' // (dev server only: a "New version ready" banner instead of automatic reloads; Q495: the pause menu's Reload row only while it is true)
@@ -623,7 +624,7 @@ const fallScratch: FallPose = { x: 0, z: 0, drop: 0, pitch: 0, roll: 0 }
 const poseOff = (): CarryPose | undefined => (carry ? carryPoseNow : fall ? fallShown : undefined)
 const stormPuffs: Puff[] = []
 const wallView = { camY: 0, shell: 0 } // (reused every frame)
-const wallGround = (x: number, z: number): number => heightAt(SEED, x, z) // Q736 review: each wall column stands on the ground at its own slot
+const wallGround = (x: number, z: number): number => heightAtRest(SEED, x, z) // Q831: the wall's base is the smoothed rest ground (src/sim/storms.ts smoothGround): never the moving dunes, never per puff
 let stormShadowsOff = false
 /** Q440: the half-buried finds (src/sim/finds.ts): the seed's fixed scatter plus what storms uncovered, minus the taken. findList is rebuilt (and findsVersion bumped) whenever that changes; findCols = their colliders (rebuilt with the list). digRun = the dig / search scene playing. */
 let finds: FindsState = emptyFinds()
@@ -1217,7 +1218,7 @@ function setVillage(sc: Scene | undefined, buildSets = true): void {
     if (saved) { discovery = newDiscovery([...new Set([0, ...saved.found])]); explored = saved.explored }
     if (migrateVisited(dockProg, discovery.found)) saveDockProgressNow() // (an older dock save had no visited list: what is discovered counts as visited)
   }
-  if (world && !sc && !UTOPIA && introPending && getHomeLost() > 0) { for (const c of lostOf(world.seed, 0)) reveal(explored, c.x, c.z, 40); fogVersion++; progressDirty = true } // (Q821: a new game: the Mayor says two folk were blown out into the dunes, so their camps' map cells are known and the quest row works, with its waypoint)
+  // (Q832, Pavel 2026-11-30: the home village's lost camps are NOT on the map at the start: no cell is uncovered, no dot, and the Quests row says 'none seen yet' with no waypoint until the player has explored a camp's cell by sailing)
   strandedList = propStream && world && sc?.terrain?.biome !== 'dunes' ? strandedSites(world.seed) : [] // computed (and cached) now, not on the first frame
   scatter = persistent && world ? loadScatter(world.seed, strandedList.length, world.villages.length, TUNING.world.size / 2) : emptyScatter() // (Q395)
   purse = persistent && world && !UTOPIA ? loadPurse(world.seed, world.villages.length) : emptyPurse() // (Q405)
@@ -1491,6 +1492,7 @@ let runnersNow: ReturnType<typeof runnerPoses> = []
 /** The runners within the full-step range of the player (the same array every tick), and the circles of the vessels near the player for the runners (Q368 review: no per-tick rebuild from every trader in the world). */
 const runnersNear: ReturnType<typeof runnerPoses> = []
 const vesselCircles: Collider[] = []
+const anchoredCircles: Collider[] = [] // (Q316: the liners at anchor, which the trains steer round)
 const playerCircle: Collider = { x: 0, z: 0, r: 5, kind: 'ship', vx: 0, vz: 0 }
 function updateTraffic(dt = 1 / 60): void { // dt 0 = time frozen: nobody moves, but the placements and views are still rebuilt
   const T = TUNING.traffic
@@ -1524,7 +1526,7 @@ function updateTraffic(dt = 1 / 60): void { // dt 0 = time frozen: nobody moves,
     if (skiffsOn) for (const k of skiffs.skiffs) vesselCircles.push(...hullColliders(k, k.hull))
     if (piratesOn) for (const q of pirates.ships) if (Math.hypot(q.x - sim.x, q.z - sim.z) <= T.fullRange + 150) { if (q.state === 'beaten') vesselCircles.push({ x: q.x, z: q.z, r: WRECK_R, kind: 'rock' }); else vesselCircles.push(...hullColliders(q, q.hull)) } // (a wreck is its one solid circle)
     playerCircle.x = sim.x; playerCircle.z = sim.z; playerCircle.vx = sim.vx; playerCircle.vz = sim.vz
-    trainCtx.ships = vesselCircles; trainCtx.player = playerCircle
+    trainCtx.ships = vesselCircles; trainCtx.player = playerCircle; trainCtx.anchored = anchoredLiners(traffic, world?.routes ?? [], anchoredCircles)
   }
   for (const r of runners) if (Math.hypot(r.x - sim.x, r.z - sim.z) < T.collideRange) near.push(...hullColliders(r, RUNNER_HULL, dt > 0)) // the runners are ships like the skiffs: solid, with their velocity
   if (near.length || npcHash.all.length) { npcHash.cells.clear(); npcHash.all.length = 0; addColliders(npcHash, near) }
@@ -1608,6 +1610,17 @@ function seeNamedShip(q: Pirate): void {
   if (!SCENE && !UTOPIA && TUNING.arrival.tour && !introPending && !sightWant && (!sight || sight.kind === 'storm')) sightWant = { kind: 'named', id: q.id, age: 0 }
   else notify(eventLine(e, world.villages.map((v) => v.name)), 4)
 }
+/** The player's hull bounding radius (hull radius + the largest circle offset), cached per vessel kind so the per-tick pirate step allocates nothing (Q829). */
+let hullReachKey: { dinghy?: boolean; sailboat?: boolean; tier?: string } | undefined, hullReachVal = 0
+const playerHullReach = (v: { dinghy?: boolean; sailboat?: boolean; tier?: 'shipSmall' | 'shipLarge' }): number => {
+  const k = hullReachKey
+  if (!k || k.dinghy !== v.dinghy || k.sailboat !== v.sailboat || k.tier !== v.tier) {
+    const ph = playerHullOf(v); let m = 0
+    for (const o of ph.offs) m = Math.max(m, Math.abs(o))
+    hullReachVal = ph.radius + m; hullReachKey = { dinghy: v.dinghy, sailboat: v.sailboat, tier: v.tier }
+  }
+  return hullReachVal
+}
 const pirateOthers: ({ x: number; z: number; heading: number; vx: number; vz: number; hull: HullKind })[] = []
 function updatePirates(dt: number): void {
   if (!world) return
@@ -1619,7 +1632,7 @@ function updatePirates(dt: number): void {
     const after = !SCENE && !UTOPIA && baseDown(storyFlags) // (Q794: the pirate base is destroyed)
     if (!SCENE && !UTOPIA && !after) syncLargeBand(pirates, world.seed, world.routes, wantsLargeBand(playerVessel), sim) // (Q505: the large band is out only while the player sails a T4)
     if (!SCENE && !UTOPIA) { if (!after) syncNamed(pirates, world.seed, namedBook, namedOn(storyFlags), sim); syncAfter(pirates, world.seed, after, sim) } // (Q794: with the base down a living named ship leaves like the others, `retireOthers`, not at once; the pair is placed out of view) // (Q771: Romulus, Little Horn and Ursula appear on their haunts once the storm has lifted, never in view; gone with the base)
-    stepPirates(pirates, { noLine: !SCENE && (!!storyFlags.stormLifted || after || (allLitNow() && (UTOPIA || dockProg.perfect))), after, seed: SEED, routes: world.routes, player: { x: sim.x, z: sim.z, vx: sim.vx, vz: sim.vz }, hunt: otherPiratesMayHunt(canFight(), piratesCalm() || race?.phase === 'running', !!fight), huntLine: otherPiratesMayHunt(canMeet() && hasHull(playerVessel), piratesCalm() || race?.phase === 'running', !!fight), hash: staticColliders, ships: pirateOthers, trains: trainDiscsNow, fight: pirateFightCtx() }, dt)
+    stepPirates(pirates, { noLine: !SCENE && (!!storyFlags.stormLifted || after || (allLitNow() && (UTOPIA || dockProg.perfect))), after, seed: SEED, routes: world.routes, player: { x: sim.x, z: sim.z, vx: sim.vx, vz: sim.vz, r: playerHullReach(sim) }, hunt: otherPiratesMayHunt(canFight(), piratesCalm() || race?.phase === 'running', !!fight), huntLine: otherPiratesMayHunt(canMeet() && hasHull(playerVessel), piratesCalm() || race?.phase === 'running', !!fight), hash: staticColliders, ships: pirateOthers, trains: trainDiscsNow, fight: pirateFightCtx() }, dt)
   }
   const res = updateSight(pirates, sim, (x, z) => heightAt(SEED, x, z), localDust(), dt, (x, z) => (stormsOn ? stormStrengthAt(storms, x, z) : 0)) // (Q558 S2: a pirate hiding in a storm sees the player first)
   for (const q of res.fresh) {
@@ -3679,6 +3692,7 @@ function takePhoto(key: SubjectKey, choose = false, cand?: { key: string; name: 
   if (r?.changed) {
     charStates = withHaroldStage(charStates, r.stage); saveCharsNow()
     notify(characterText(key === 'edith' ? 'toastEdith' : 'toastChubs'), 4)
+    if (key === 'edith' && !waypoint) activateQuest('harold:showEdith', characterText('toastEdith')) // (Q833, Pavel 2026-12-01: her waypoint clears on arrival, so the photo sets the next one, Harold's village; a waypoint still set (a far shot through the glass) moves on by itself, checkQuestWaypoint)
   }
   creditPhotoRequests(key)
 }
@@ -6186,7 +6200,7 @@ const TERRAIN_DUNES = (): boolean => SCENE?.terrain?.biome === 'dunes'
 interface ChunkCache { sand: ChunkSand; a: Float32Array; g: Float32Array; h: Float64Array; t: number }
 const chunkCache = new WeakMap<HeightMap, ChunkCache>()
 function makeChunk(cx: number, cz: number): HeightMap {
-  const x0 = cx * CHUNK, z0 = cz * CHUNK, step = CHUNK / (N - 1), t = sandTime()
+  const x0 = cx * CHUNK, z0 = cz * CHUNK, step = CHUNK / (N - 1), t = snapSand(sandTime()) // (Q834: a shared grid of sand times, so neighbours meshed in the same step meet exactly)
   const sand = chunkSand(SEED, x0, z0, N, step), m = N + 1, h = sandHeightsInto(sand, t, new Float64Array(m * m))
   const a = new Float32Array(N * N * 3), g = new Float32Array(N * N)
   const grid: number[][] = [], colors: Color[][] = []
@@ -6200,7 +6214,7 @@ function makeChunk(cx: number, cz: number): HeightMap {
     }
     grid.push(row); colors.push(crow)
   }
-  const hm = new HeightMap(grid, vec2(CHUNK, CHUNK), MAX_HEIGHT, colors, vec3(x0 + CHUNK / 2, 0, z0 + CHUNK / 2), true)
+  const hm = new GroundChunk(grid, vec2(CHUNK, CHUNK), MAX_HEIGHT, colors, vec3(x0 + CHUNK / 2, 0, z0 + CHUNK / 2), true)
   hm.castShadow = false // (Pavel 2026-11-25, jagged lines along the dunes: the ground shadowing itself drew a lee face's grazing light as the shadow map's steps, crawling once the dunes moved; the ground still RECEIVES every shadow and its slope still shades it)
   if (sand.drifts) chunkCache.set(hm, { sand, a, g, h, t })
   return hm
@@ -6228,15 +6242,15 @@ function remeshChunk(hm: HeightMap, c: ChunkCache, t: number): void {
 /** Totals since the page loaded (the `sand` hook): chunks re-meshed, their time (ms) and the most in one frame. */
 const remeshStats = { chunks: 0, ms: 0, most: 0 }
 function remeshDunes(scrubbing: boolean): number {
-  const S = TUNING.sand, t = sandTime(), now = sandDriftAt(t), vc = viewCentre(), px = vc.x, pz = vc.z // (Q818 S2: the chunks nearest the render centre re-mesh first)
+  const S = TUNING.sand, t = snapSand(sandTime()), now = sandDriftAt(t), vc = viewCentre(), px = vc.x, pz = vc.z // (Q818 S2: the chunks nearest the render centre re-mesh first)
   const due: { hm: HeightMap; c: ChunkCache; w: number }[] = []
   let jump = false
   for (const hm of chunks.values()) {
     const c = chunkCache.get(hm)
     if (!c) continue
     const lag = Math.abs(now - sandDriftAt(c.t))
-    if (lag < S.remeshStep) continue
-    if (lag >= S.remeshJump * S.remeshStep && !scrubbing) jump = true // (while the debug scrub runs, its budget only: it would jump every frame; the release catches up at once)
+    if (lag < S.remeshStep * 0.5) continue // (both times are on the shared grid: a whole step or none; the half is for rounding)
+    if (lag >= (S.remeshJump - 0.5) * S.remeshStep && !scrubbing) jump = true // (while the debug scrub runs, its budget only: it would jump every frame; the release catches up at once)
     due.push({ hm, c, w: lag / (1 + Math.hypot(hm.pos3D.x - px, hm.pos3D.z - pz) / CHUNK) })
   }
   if (!due.length) return 0
@@ -6947,6 +6961,8 @@ async function gameInit(): Promise<void> {
     setTime: (tod: number) => { dayTime = tod; daylight = applyDaylight(dayTime, true, localDust(), camDistNow()) },
     /** Q681: the sand time (s) and how far (m) the dunes have drifted; setSand moves the dunes to a sand time and remeshes every chunk. */
     sand: () => ({ t: sandTime(), drift: sandDriftAt(sandTime()), remesh: { ...remeshStats } }),
+    /** Q834: the worst height step (m) between neighbouring chunks' shared edges, and how many chunk pairs have one over 1 mm (a crack the sky can show through). */
+    seams: () => { let worst = 0, bad = 0, pairs = 0, at: number[] = []; for (const [key, a] of chunks) { const [x, z] = key.split(',').map(Number) as [number, number]; for (const [dx, dz] of [[1, 0], [0, 1]] as const) { const b = chunks.get(`${x + dx},${z + dz}`); if (!b) continue; pairs++; let w = 0; for (let k = 0; k < N; k++) w = Math.max(w, Math.abs((dx ? a.heights[k]![N - 1]! - b.heights[k]![0]! : a.heights[N - 1]![k]! - b.heights[0]![k]!)) * MAX_HEIGHT); if (w > 0.001) bad++; if (w > worst) { worst = w; at = [(x + dx) * CHUNK, (z + dz) * CHUNK] } } } return { worst, bad, pairs, at } },
     /** Q715: Edith (her place, how much of her shows now, the ground under her, the swell's next low point and period). */
     edith: () => { const e = edithSite(SEED); if (!e) return undefined; const g = heightAt(SEED, e.x, e.z); return { ...e, ground: g, shown: edithShown(e, g), next: nextPeak(e, sandTime()), first: firstPeak(e), period: swellPeriod() } },
     /** Q715: moves the dunes to `lead` s before the swell's next low point (her next window; she stands out from about 2 min before it). Returns the sand time, or undefined without an Edith. */
@@ -7600,7 +7616,7 @@ function gameUpdateBody(): void {
   audio.setMaster(audioMasterNow = masterGain(settings, pause.paused || questsOpen || titleUp, pause.map, document.hidden)) // (also while paused: the master ramps to 0)
   if (!soundToasted && feelT > 1 && (settings.soundOn || settings.musicOn) && audio.state() === 'locked' && devices.last === 'pad') { soundToasted = true; notify(toastText('soundStart'), 4) } // a pad press is no user gesture: say how to start it, once
   if (pause.paused || questsOpen || titleUp) { lookH.armed = false; lookH.t = 0; /* (Q630: the Circle that resumes must be let go before it counts) */ listsOff(); photoFlash = -1; if (fight?.aim) { const u = fight.aim.ui; holdOff(u); if (u.ask) holdOff(u.ask); if (u.out) holdOff(u.out) } /* (Q585 review: Cross pressed on Resume and kept down must not fill a fight row) */ updateShipLanternsNow(0); shipGuns?.update(shipPoseNow(), isShipTier(playerVessel) && !fight && !ownBoatHidden(), playerVessel); updateRaceGatesNow(); updateGardens(); updateCharacters(0); updateAnimals(); updateTrains(); haptics.update(); return } // (the characters keep animating while paused: the sword must keep following its hand) // the watchdog keeps running (a menu test pulse may be playing)
-  if (buildScene()) { /* (the rebuild / dock-build scene: the waypoint and quest checks wait until it ends, so no toast lands on it) */ } else if (waypointReached(waypoint, sim.x, sim.z) && !waypoint?.quest?.startsWith('harold:edith|')) { setWaypointNow(null); notify(toastText('waypointReached'), 3) } // sailing within 30 m clears it (Q715: not Edith's: the player waits there for her, and her photo moves it on to Harold's village)
+  if (buildScene()) { /* (the rebuild / dock-build scene: the waypoint and quest checks wait until it ends, so no toast lands on it) */ } else if (waypointReached(waypoint, sim.x, sim.z)) { setWaypointNow(null); notify(toastText('waypointReached'), 3) } // sailing within 30 m clears it (Q833, Pavel 2026-11-30: "please clear edith's waypoint once the player gets there": Edith's too, which Q715 had kept for the wait)
   else if (waypoint?.quest && (questCheckT = (questCheckT + 1) % 30) === 0) checkQuestWaypoint(waypoint.quest) // Q353: a quest waypoint whose step is done moves on (Cut timber -> the village) or clears itself (checked twice a second)
   freeze.village = dock.phase === 'docked' && !!world // Q540: docked at a village (the village list, a conversation, the menu): the world clock, weather, traffic, pirates and storms hold still; not the docking / undocking cinematic
   villageExtra = freeze.village && !blackout?.sleep ? villageExtra + 1 / 60 : 0
@@ -8366,7 +8382,7 @@ function drawToast(W: number, H: number): void {
 }
 /** Q412: fitText with the coin icon counted as two characters (it is drawn about that wide; Q547: a pad glyph too; Q692: the hull shield too). The padding is U+E00F, a private-use character no icon uses (U+E001 is the hull since Q692). */
 function fitMsg(text: string, w: number, h: number, max: number, lines: number): { text: string; size: number; lines: number } {
-  const r = fitText(Array.from(text).map((ch) => (ch === COIN || ch === HULL || glyphSlotOf(ch) ? `${ch}\uE00F` : ch)).join(''), w, h, max, lines) // (Q547: a pad button's picture counts as two characters too)
+  const r = fitText(Array.from(text).map((ch) => (ch === COIN || ch === HULL || ch === LUMBER || glyphSlotOf(ch) ? `${ch}\uE00F` : ch)).join(''), w, h, max, lines) // (Q547: a pad button's picture counts as two characters too)
   return { text: r.text.replaceAll('\uE00F', ''), size: r.size, lines: r.lines }
 }
 /** Fitted text line by line, centred on (cx, cy) (one drawUiText per line: the coin icon is placed within its own line). */

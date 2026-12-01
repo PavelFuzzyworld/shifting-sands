@@ -2,6 +2,7 @@
 # Keep each line short (about 30 characters with a long village name): on a 667 px wide phone the log has two columns of rows.
 # A fight's entry is worded in battle.yaml and a race's entry in races.yaml, so they have no line here.
 #
+# {lumber} = the lumber icon (a picture of logs, not the word).
 # event:     one line per kind of happening. {village} a village name, {other} another village, {n} and {of} numbers ("2/5"),
 #            {coin} the coin icon.
 # eventPage: the list's title and status lines.
@@ -19,7 +20,7 @@ event:
   home: "Home: a traveler of {village} {n}/{of}"
   restored: "{village} is whole again"
   timberTask: "Lumber promised: {village}"
-  timberLoaded: "Lumber loaded at {village} ({n})"
+  timberLoaded: "{lumber} loaded at {village} ({n})"
   dockBuilt: "Dock built: {village}"
   routeOpen: "Trade route: {village} - {other}"
   pirateSighted: "Pirate sighted near {village}"
@@ -28,7 +29,7 @@ event:
   steppedOff: "Stepped off at {village}: {n}"
   ownWayHome: "Made it home on their own: {village} {n}/{of}"
   passedThrough: "A traveler of {other} came through {village}, still on the way home"
-  timberSold: "Lumber sold at {village}: +{n} {coin}"
+  timberSold: "{lumber} sold at {village}: +{n} {coin}"
   lhRebuilt: "*Lighthouse rebuilt near {village}; the builder stays on*"
   nwLit: "*The Night Watch was lit by a keeper from {village}, who stays on*"
   baseSeen: "*Found: the pirate base, near {village}*"

@@ -67,6 +67,8 @@ export const SPRITES: Record<string, UiSprite> = {
   'kit.divider': kit('extra-divider', 64, 4),
   // Q412: the coin icon (Kenney New Platformer Pack hud_coin, CC0), drawn in text in place of the word "coins" (src/ui/kit.ts drawUiText)
   'icon.coin': { path: 'ui-icons/coin.png', w: 64, h: 64 },
+  // Q493: the lumber icon (Kenney board-game icons resource_lumber, CC0; white, tinted with the text's colour), drawn in text in place of the word "lumber"
+  'icon.lumber': { path: 'ui-icons/lumber.png', w: 128, h: 128 },
 }
 // (The speaker portraits (Q327) are NOT here: each is its own 1120x800 atlas, ~3.6 MB of texture, and only one shows at a time: src/ui/portrait.ts loads the one it needs on demand.)
 

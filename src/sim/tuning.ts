@@ -200,8 +200,8 @@ export const TUNING = {
     campStill: 25,
     /** A buried chest or wreck (find or pirate wreck) is EXPOSED (dug, searched, salvaged, seen, on the maps) while less than this many metres of sand lie over its resting ground (src/sim/finds.ts heavyLie). */
     exposeCover: 0.3,
-    /** Slice 4, the re-mesh (main.ts remeshDunes): a drifting chunk is rebuilt once the dunes have moved `remeshStep` m since its mesh (the drawn ground lags the true one by at most about that times the
-     *  lee slope, ~7 cm), `remeshPerFrame` chunks a frame (`remeshPerFrameScrub` while the debug scrub runs), every one at once after a jump of `remeshJump` steps or more (a sleep, a catch-up, a load).
+    /** Slice 4, the re-mesh (main.ts remeshDunes): a drifting chunk is rebuilt once the dunes have moved `remeshStep` m since its mesh (sand times are snapped to the step, so the drawn ground is within half a step of the true one, ahead or behind: at most about half that times the
+     *  lee slope, a few cm), `remeshPerFrame` chunks a frame (`remeshPerFrameScrub` while the debug scrub runs), every one at once after a jump of `remeshJump` steps or more (a sleep, a catch-up, a load).
      *  The light props (palms, grass, patches), logs and scattered people follow the live sand on the same step. */
     remeshStep: 0.2,
     remeshPerFrame: 1,
@@ -322,7 +322,7 @@ export const TUNING = {
   /** Vessel lights at night (Q237 follow-up, src/sim/vesselLights.ts, render/vesselLights.ts): glow billboard size (m), the one real light's radius (m) and intensity, and the distances (m) at which a vessel's lamps are fully lit / fade out. */
   vesselLights: { glowSize: 5, lightRadius: 18, lightIntensity: 1, lightFull: 40, lightFar: 140, lightHeight: 14, lightMaxRadius: 70 },
   /** Stranded travellers (Q274 slice 3, src/sim/stranded.ts; not in the tuning panel): up to `count` small camps in the open desert (not within villageClear m of a village or homeClear m of the home dock, spacing m apart, laneClear m outside the trade lanes); `clearing` m round a camp has no scattered rock or palm; the ship takes a traveller aboard when its centre is within pickupRange m of them at no more than pickupSpeed m/s (boardSeconds: the walk to the hull); a ship within greetRange m gets waved at; a rescued traveller's camp props (fire, pennant, boat) are removed `campFade` s after the pickup, once the ship is more than `campFadeRange` m away. */
-  stranded: { count: 8, villageClear: 220, homeClear: 300, spacing: 180, laneClear: 25, clearing: 8, pickupRange: 12, pickupSpeed: 3, greetRange: 70, boardSeconds: 1.2, campFade: 90, campFadeRange: 60 },
+  stranded: { count: 8, lineClear: 100, villageClear: 220, homeClear: 300, spacing: 180, laneClear: 25, clearing: 8, pickupRange: 12, pickupSpeed: 3, greetRange: 70, boardSeconds: 1.2, campFade: 90, campFadeRange: 60 },
   /** Homecoming (Q280, src/sim/stranded.ts; not in the tuning panel): a traveller is put ashore at their village's dock when the ship is within deliverRange m of it (at no more than the stranded pickupSpeed); the walk from the deck to the pier takes landSeconds; matsReserve floor mats are laid in every village for the people who come home (src/sim/village.ts). */
   /** Q821: `homeLost` = how many of the stranded camps hold villagers of the HOME village (the nearest ones outside the pirates' south-west region; Pavel 2026-11-30). */
   rescue: { deliverRange: 25, landSeconds: 1.5, matsReserve: 2, homeLost: 2 },
@@ -809,8 +809,8 @@ export const TUNING = {
   haptics: {
     /** Master rumble strength 0..1 (0 = off; later a menu setting). */
     master: 1,
-    /** Sand hiss strength (the level at 16 m/s is 0.6 x this on flat ground, 1.2 x on a steep face), sliding rumble strength, brake scrape strength. */
-    sand: 0.35,
+    /** Sand hiss strength (the level at 16 m/s; speed only, the slope no longer adds to it: Q188, 2026-11-30, was 0.35 x 0.6..1.2 = 0.21..0.42), sliding rumble strength, brake scrape strength. */
+    sand: 0.18,
     slide: 0.8,
     brake: 0.6,
     /** Sideways speed (m/s) above which the slide rumble starts. */

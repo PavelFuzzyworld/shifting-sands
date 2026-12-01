@@ -469,6 +469,15 @@ export interface Puff { x: number; y: number; z: number; size: number; alpha: nu
 /** Where the camera is, for the wall: `camY` and `shell` (m): a puff farther than `shell` from the camera is put on the sphere of that radius in the same direction, with the same angular size (src/sim/stormLook.ts projectToShell; Q580: the fog hid a wall 600 m away, as it hides nothing nearer than its end). */
 /** A fixed height, or the ground's height at (x, z). */
 export type GroundY = number | ((x: number, z: number) => number)
+/** Q831 (Pavel, 2026-11-30: "as the storm moves in, as it goes over different heights, the various components of the storm move up as if on schedule"): the wall's height must not follow the ground under each puff. This is the ground at (x, z) smoothed to `WALL_GRID` m (a bilinear blend of four corner samples of `groundY`, so it is continuous and its slope is bounded by the ground's range over one cell: a few cm/s at storm speed); a storm takes ONE of these at its centre for all its puffs, so the whole wall rises and falls together. The rows are 130 m tall quads, so the ground's detail (about -12..26 m) is hidden inside the bottom row. */
+export const WALL_GRID = 600
+export function smoothGround(groundY: GroundY, x: number, z: number): number {
+  if (typeof groundY === 'number') return groundY
+  const gx = x / WALL_GRID, gz = z / WALL_GRID, ix = Math.floor(gx), iz = Math.floor(gz), fx = gx - ix, fz = gz - iz
+  const a = groundY(ix * WALL_GRID, iz * WALL_GRID), b = groundY((ix + 1) * WALL_GRID, iz * WALL_GRID), c = groundY(ix * WALL_GRID, (iz + 1) * WALL_GRID), d = groundY((ix + 1) * WALL_GRID, (iz + 1) * WALL_GRID)
+  const sx = fx * fx * (3 - 2 * fx), sz = fz * fz * (3 - 2 * fz)
+  return (a + (b - a) * sx) * (1 - sz) + (c + (d - c) * sx) * sz
+}
 export interface WallView { camY: number; shell: number }
 const lp0: [number, number] = [0, 0], lp1: [number, number] = [0, 0], lp2: [number, number] = [0, 0] // (scratch for regionPuffs)
 const hash01 = (j: number): number => ((j * 2654435761) >>> 0) / 4294967296
@@ -484,7 +493,7 @@ function wallPuff(p: Puff, j: number, rows: number, th: number, age: number): nu
 /** Q736 (Pavel, 2026-11-27: the "brown planes change orientation when the camera moves"): the wall's puffs are upright quads at FIXED places on the edge of every storm the camera is outside of and within wallRange of, each lying
  *  along the edge (tx, tz), so moving or turning the camera never turns or slides them. The edge is cut into fixed slots (columns of `wallRows` rows, a column from the ground up, taller than the dunes); the columns drawn are the
  *  ones on the arc facing the camera (0.9 pi wide, at most count / rows of them), fading in and out at the arc's ends so none pops. They roll slowly with the storm's SIMULATED age (Q558 S1), each with its own shade.
- *  `groundY` is a height or the ground's height at a point: each column stands on the ground at its own slot (Q736 review: not at the ship's, which moved the wall up and down while sailing).
+ *  `groundY` is a height or the ground's height at a point: the whole storm stands on ONE smoothed base height (Q831; before it each column followed the ground at its own slot, Q736, and the columns rose and fell one after another as the storm crossed the dunes).
  *  With a `view` those farther than `view.shell` m are put on that sphere (Q580). Fills `out` in place (objects reused), returns it trimmed to the used length. */
 export function stormWallPuffs(st: Storms, camX: number, camZ: number, groundY: GroundY, count: number, out: Puff[], view?: WallView): Puff[] {
   const K = TUNING.storms, rows = Math.max(1, Math.round(K.wallRows)), cols = Math.floor(count / rows)
@@ -500,12 +509,11 @@ export function stormWallPuffs(st: Storms, camX: number, camZ: number, groundY: 
     const thc = Math.atan2((-ax * s.dz + az * s.dx) / R, (ax * s.dx + az * s.dz) / (R * K.elong))
     const fade = 1 - d / K.wallRange
     const k0 = Math.ceil((thc - half) / step)
+    const gy = smoothGround(groundY, s.x, s.z) // Q831: one base height for the whole storm
     for (let c = 0; c < cols; c++) {
       const th0 = (k0 + c) * step, off = Math.abs(th0 - thc)
       if (off > half) break
       const slot = (((k0 + c) % slots) + slots) % slots, endFade = Math.min(1, (half - off) / ends)
-      edgePoint(s, th0, R, ep0)
-      const gy = typeof groundY === 'number' ? groundY : groundY(ep0[0], ep0[1])
       for (let row = 0; row < rows; row++) {
         let p = out[used]
         if (!p) { p = { x: 0, y: 0, z: 0, size: 0, alpha: 0, shade: 0, tx: 1, tz: 0, inward: 1 }; out[used] = p }
@@ -548,7 +556,7 @@ function regionPuffs(r: Region, camX: number, camZ: number, groundY: GroundY, co
     if (s0 < 0 || s0 > r.length) continue
     const endFade = Math.min(1, (span / 2 - off) / ends)
     linePointInto(r, s0, lp0)
-    const gy = typeof groundY === 'number' ? groundY : groundY(lp0[0], lp0[1])
+    const gy = smoothGround(groundY, lp0[0], lp0[1]) // Q831: smoothed, never the ground under the puff
     for (let row = 0; row < rows; row++) {
       let p = out[used]
       if (!p) { p = { x: 0, y: 0, z: 0, size: 0, alpha: 0, shade: 0, tx: 1, tz: 0, inward: 1 }; out[used] = p }

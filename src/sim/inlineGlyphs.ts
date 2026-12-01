@@ -12,7 +12,7 @@ export function glyphSlotOf(ch: string): PadSlot | undefined {
   const i = ch.length === 1 ? ch.charCodeAt(0) - BASE : -1
   return i >= 0 && i < SLOTS.length ? SLOTS[i] : undefined
 }
-/** Text split into plain runs and single icon characters (the coin U+E000, the hull U+E001 (Q692) and the pad glyphs U+E010..), in order. */
-export const splitIcons = (text: string): string[] => text.split(/([\uE000\uE001\uE010-\uE01F])/).filter((p) => p !== '')
+/** Text split into plain runs and single icon characters (the coin U+E000, the hull U+E001 (Q692), the lumber U+E002 (Q493) and the pad glyphs U+E010..), in order. */
+export const splitIcons = (text: string): string[] => text.split(/([\uE000-\uE002\uE010-\uE01F])/).filter((p) => p !== '')
 /** Does the text hold any icon character? */
-export const hasIcons = (text: string): boolean => /[\uE000\uE001\uE010-\uE01F]/.test(text)
+export const hasIcons = (text: string): boolean => /[\uE000-\uE002\uE010-\uE01F]/.test(text)

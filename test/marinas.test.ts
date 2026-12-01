@@ -40,7 +40,7 @@ const q = (v: unknown): string => JSON.stringify(v, (_k, x) => (typeof x === 'nu
 // seed the game really builds for 11 base seeds): they must never change. (Each hash is hashString of the list's JSON with every number rounded to 3 decimals.)
 // ---------------------------------------------------------------------------------------------------------------------------------------------------------------------
 const PINS: Record<number, { stranded: [number, number]; pastures: [number, number]; finds: [number, number]; edith: [number, number] }> = {
-  1: { stranded: [8, 812634766], pastures: [22, 2182940918], finds: [18, 1275355923], edith: [320, -40] },
+  1: { stranded: [8, 2202875051], pastures: [21, 3637735868], finds: [18, 1275355923], edith: [320, -40] }, // (Q830: seed 1's stranded hash re-recorded: three camps moved out of the pirate zone; its pastures were re-recorded too: the camps moved, so one pasture changed; its finds and Edith did not move)
   2: { stranded: [8, 4159402723], pastures: [24, 2706312990], finds: [18, 1596941538], edith: [380, -620] },
   3: { stranded: [8, 3632747315], pastures: [24, 4241080531], finds: [18, 1233015752], edith: [620, 480] }, // (Q821: seed 3's scatter finds re-recorded: the home village is a medium; the camps, pastures and Edith of seeds 1-4 did not move)
   4: { stranded: [8, 365882875], pastures: [24, 1823139653], finds: [18, 93943254], edith: [-260, -180] },

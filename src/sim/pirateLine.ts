@@ -109,6 +109,11 @@ export function inRegion(r: Region, x: number, z: number): boolean {
   return inside
 }
 
+/** Q829 (Pavel 2026-11-30: the line ships attack only when the player is "ENTIRELY within the south-west storm", "not just sailing by"): is a hull of bounding radius `hull` m at (x, z) wholly inside the region, i.e. on its side of the line and no nearer to the line than `hull`? */
+export function hullInRegion(r: Region, x: number, z: number, hull: number): boolean {
+  return inRegion(r, x, z) && (hull <= 0 || lineDistance(r, x, z) >= hull)
+}
+
 /** How deep inside the region (x, z) is: metres from the line, positive inside, negative outside. */
 export function regionDepth(r: Region, x: number, z: number): number {
   const d = nearestOnLine(r, x, z).d

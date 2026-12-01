@@ -422,4 +422,24 @@ describe('storms: save', () => {
     expect(decodeStorms('[1,1,5,1,[[1,0,0,1,0,10,100,0,0,0,0,0,0,0]]]')).toBeUndefined() // life 0
     expect(decodeStorms('[1,1,5,1,[[1,0,0,1]]]')).toBeUndefined()
   })
+
+  it('Q831: the wall rises and falls smoothly as the storm crosses uneven ground, every puff together', () => {
+    const hilly = (x: number, z: number): number => 20 * Math.sin(x / 37) + 15 * Math.cos(z / 23) + (Math.floor(x / 50) % 2) * 12 // (rough: steps and ridges)
+    const s = mk({ age: 150 })
+    const st = withStorm(s)
+    const out: Puff[] = []
+    const cam = -(s.radius * K.elong + 300)
+    let prev: number[] | undefined
+    for (let t = 0; t < 120; t++) {
+      s.x = t * 7 // the storm moves 7 m per step over the ground
+      stormWallPuffs(st, cam, 0, hilly, K.wallPuffs, out)
+      const ys = out.map((p) => p.y)
+      if (prev && prev.length === ys.length) for (let i = 0; i < ys.length; i++) expect(Math.abs(ys[i]! - prev[i]!)).toBeLessThan(0.5) // (bounded rate: the ground itself steps 12 m)
+      prev = ys
+    }
+    // one base for the whole storm: two columns' bottom rows share the same height, up to their own size and roll
+    const rows = Math.round(K.wallRows)
+    const base = out.filter((_, i) => i % rows === 0).map((p) => p.y - p.size * 0.05)
+    expect(Math.max(...base) - Math.min(...base)).toBeLessThan(1e-6)
+  })
 })

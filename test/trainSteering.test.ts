@@ -169,7 +169,7 @@ describe('trains: nothing pops or jumps in view', () => {
       }
       tested++
       expect(sunk, 'an escalation in place was possible: no sinking').toBe(false)
-      expect(moved).toBeGreaterThan(60)
+      expect(moved).toBeGreaterThan(40) // (Q830: was 60; the camps moved out of the pirate zone, the rock of this setup changed to one whose escape arc is 54-57 m: still a train that leaves, never stopped or sunk)
       if (tested >= 3) break
     }
     expect(tested).toBeGreaterThan(0)
@@ -297,7 +297,7 @@ describe('trains: they change nothing else', () => {
       2: [4173455015, 1009669361, 3709408945, 3806762927, 2247988137, 1276056739, 2488912222, 1501844785], // (item 4 re-pinned 2026-11-25: the rounded dune corners, TUNING.terrain.duneRound, moved a lighthouse of seed 2)
       3: [2718523716, 1905976060, 1995995690, 331151556, 3975726458, 3617409030, 2195769579, 1216850239],
     }
-    const Q300: Record<number, [number, number]> = { 1: [2149328154, 1181106560], 2: [3288606060, 2176732744], 3: [1039086847, 3149527346] } // (Q821: the route hashes re-pinned, the home village became a medium: the home berth moved; the camps did not) // seed 3 routes re-pinned for Q338 (dock rework): a village's pad grows to hold every dock's lane (padExtraOf with the size class's docks), which moved one village's own area and so seed 3's route planning; the villages, islands, camps and rifts did not move
+    const Q300: Record<number, [number, number]> = { 1: [2149328154, 2470949343], 2: [3288606060, 2176732744], 3: [1039086847, 3149527346] } // (Q821: the route hashes re-pinned, the home village became a medium: the home berth moved; the camps did not) // seed 3 routes re-pinned for Q338 (dock rework): a village's pad grows to hold every dock's lane (padExtraOf with the size class's docks), which moved one village's own area and so seed 3's route planning; the villages, islands, camps and rifts did not move
     // [routes, stranded camps] (re-pinned 2026-11-25 for the rounded dune corners, Q681 duneRound: seed 1's routes and seed 3's camps; the route hashes re-baselined again 2026-11-15, Q303: the one-of-each-size classes moved the villages' own areas; the camps did not change)
     for (const seed of [1, 2, 3]) {
       const ctx = ctxOf(seed), st = newTrains(ctx)

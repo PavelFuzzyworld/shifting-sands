@@ -1,6 +1,8 @@
 # The ship's book (the Book button): the tab names and the words of the Inventory, Crew and Ship tabs.
 # (The Quests, Log and Almanac tabs keep their words in their own files.)
 #
+# {lumber} = the lumber icon (a picture of logs, not the word).
+#
 # Keep the lines short: a phone 667 px wide shows two columns of rows. A touch note (roomNoteSkillTouch, roomNoSeatsSkillTouch) is at most 26 characters.
 #
 # bookTabNames:  the tab names; the strip holds ten, so keep them short.
@@ -30,7 +32,7 @@ bookText:
   holdToss: "toss" # the footer's word for holding Cross / Enter on a lumber or supplies row ("hold: toss")
   inventoryStatus: "Seats: {s} of {seats} · Hold: {n} of {cap}" # people sit in the seats; the hold is for cargo
   inventoryOver: "Seats: {s} of {seats} · Hold: {n} of {cap}: over capacity, nothing new fits"
-  timber: "Lumber x{n}"
+  timber: "{lumber} x{n}"
   each: "{size} each"
   fromInHold: "from {village}, in the hold"
   spotEmpty: "empty" # a Mate's working spot nobody holds

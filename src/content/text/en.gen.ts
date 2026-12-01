@@ -418,7 +418,7 @@ export default {
       "holdToss": "toss",
       "inventoryStatus": "Seats: {s} of {seats} · Hold: {n} of {cap}",
       "inventoryOver": "Seats: {s} of {seats} · Hold: {n} of {cap}: over capacity, nothing new fits",
-      "timber": "Lumber x{n}",
+      "timber": "{lumber} x{n}",
       "each": "{size} each",
       "fromInHold": "from {village}, in the hold",
       "spotEmpty": "empty",
@@ -1090,7 +1090,7 @@ export default {
       "home": "Home: a traveler of {village} {n}/{of}",
       "restored": "{village} is whole again",
       "timberTask": "Lumber promised: {village}",
-      "timberLoaded": "Lumber loaded at {village} ({n})",
+      "timberLoaded": "{lumber} loaded at {village} ({n})",
       "dockBuilt": "Dock built: {village}",
       "routeOpen": "Trade route: {village} - {other}",
       "pirateSighted": "Pirate sighted near {village}",
@@ -1099,7 +1099,7 @@ export default {
       "steppedOff": "Stepped off at {village}: {n}",
       "ownWayHome": "Made it home on their own: {village} {n}/{of}",
       "passedThrough": "A traveler of {other} came through {village}, still on the way home",
-      "timberSold": "Lumber sold at {village}: +{n} {coin}",
+      "timberSold": "{lumber} sold at {village}: +{n} {coin}",
       "lhRebuilt": "Lighthouse rebuilt near {village}; the builder stays on",
       "nwLit": "The Night Watch was lit by a keeper from {village}, who stays on",
       "baseSeen": "Found: the pirate base, near {village}",
@@ -1860,8 +1860,8 @@ export default {
     "rescueUnseen": "none seen yet",
     "waypointOn": "waypoint set",
     "more": "{n} more not shown",
-    "statusTimber": "Lumber aboard: {n}",
-    "statusTimberFull": "Lumber aboard: {n} (hold full)",
+    "statusTimber": "{lumber} aboard: {n}",
+    "statusTimberFull": "{lumber} aboard: {n} (hold full)",
     "statusAboard": "Travelers aboard: {n}",
     "statusNone": "Choose a quest to set a waypoint there",
     "toastSet": "Waypoint: {village}",
@@ -1948,7 +1948,7 @@ export default {
     "status": "No dock: you shout up to the wall",
     "ask": "We will rebuild our dock: bring us lumber",
     "built": "{village} rebuilt its dock: you can dock there now",
-    "timberAboard": "Lumber aboard: {n}",
+    "timberAboard": "{lumber} aboard: {n}",
     "buildDone": "{village} has a dock again"
   },
   "sighting": {
@@ -2158,8 +2158,8 @@ export default {
     "pause": "pause"
   },
   "timber": {
-    "got": "+{gain} lumber ({n})",
-    "gotFull": "+{gain} lumber ({n}, hold full)",
+    "got": "+{gain} {lumber} ({n})",
+    "gotFull": "+{gain} {lumber} ({n}, hold full)",
     "left": "Tree felled: no room aboard, the log stays on the sand",
     "leftMany": "{gain} trees felled: no room aboard, the logs stay on the sand"
   },

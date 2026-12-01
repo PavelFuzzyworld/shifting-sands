@@ -4,7 +4,7 @@ import { JOIN_SPOTS, aboardFor, stepOffAt, boardState, boardingPose, decodeRescu
 import { berthedAt } from '../src/sim/traffic.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 import { getWorld } from '../src/sim/world.ts'
-import { cutOffRegion, inRegion } from '../src/sim/pirateLine.ts'
+import { cutOffRegion, inRegion, regionDepth } from '../src/sim/pirateLine.ts'
 import { CIVILIANS, PLAYER_CREW } from '../src/sim/crew.ts'
 import { HOMECOMING_VILLAGE, runScene, sceneByName, sceneRescue, sceneStart, sceneTraffic } from '../src/sim/testScenes.ts'
 import { tier } from './soak.ts'
@@ -194,11 +194,47 @@ describe('the home village\'s lost villagers (Q821, Pavel 2026-11-30: "stranding
         if (region) expect(inRegion(region, s.x, s.z), `seed ${seed} camp ${s.id} in the region`).toBe(false)
       }
       const cx = w.villages[0]!.village.cx, cz = w.villages[0]!.village.cz, far = Math.max(...mine.map((m) => Math.hypot(m.x - cx, m.z - cz)))
+      if (seed === 1) continue // (Q830 moved camps after homes were chosen, so 'nearest' holds on the original places only: seed 1's homes are pinned below)
       for (const s2 of strandedSites(seed)) if (s2.home !== 0 && !(region && inRegion(region, s2.x, s2.z))) expect(Math.hypot(s2.x - cx, s2.z - cz), `seed ${seed} camp ${s2.id} is nearer than a home one`).toBeGreaterThanOrEqual(far - 1e-6)
     }
   })
   it('the home village has a working dock from the start, so bringing them home works: its first dock is built at the real start', () => {
     expect(getWorld(1).villages[0]!.village.docks.length).toBeGreaterThanOrEqual(1)
+  })
+})
+
+describe('no lost villager in the pirate zone (Q830, Pavel 2026-11-30)', () => {
+  afterEach(() => { setHomeLost(TUNING.rescue.homeLost) })
+  it('seed 1: no camp (nor any of its props) lies in the region or within lineClear m of the line, with and without the home pair', () => {
+    const region = cutOffRegion(1)!
+    for (const hl of [0, 2]) {
+      setHomeLost(hl)
+      for (const s of strandedSites(1)) {
+        expect(regionDepth(region, s.x, s.z), `homeLost ${hl} camp ${s.id}`).toBeLessThanOrEqual(-TUNING.stranded.lineClear)
+        for (const p of s.camp) expect(regionDepth(region, p.x, p.z), `camp ${s.id} prop ${p.model}`).toBeLessThan(0)
+      }
+    }
+    expect(strandedSites(1)).toHaveLength(TUNING.stranded.count)
+  })
+  it('the home pair is never in the zone, and camps that were already clear keep their place and id; the three that were not (ids 0, 1, 6, in or within 100 m of the line) moved to the nearest clear spot (pinned)', () => {
+    const at = (id: number): [number, number] => { const s = strandedSites(1)[id]!; return [Math.round(s.x * 10) / 10, Math.round(s.z * 10) / 10] }
+    expect(at(2)).toEqual([-392.2, -427.4]); expect(at(3)).toEqual([538.8, -435]); expect(at(4)).toEqual([-104.1, -586.8]); expect(at(5)).toEqual([-620.9, -391]); expect(at(7)).toEqual([-550.8, 94.2])
+    expect(at(0)).toEqual([41.3, 649.5]); expect(at(1)).toEqual([-275.8, -61.9]); expect(at(6)).toEqual([283.5, 507.6])
+    expect(at(0)).not.toEqual([-6.7, 601.5]); expect(at(1)).not.toEqual([-635.8, 310.1]); expect(at(6)).not.toEqual([-244.5, 519.6]) // (the old places: 59 m outside, 16 m inside, 112 m inside)
+    setHomeLost(2)
+    for (const s of lostOf(1, 0)) expect(inRegion(cutOffRegion(1)!, s.x, s.z)).toBe(false)
+  })
+  it('placement is deterministic and every other seed (no line) is unchanged by the rule', () => {
+    expect(strandedSites(1).map((s) => [s.x, s.z])).toEqual(strandedSites(1).map((s) => [s.x, s.z]))
+    expect(strandedSites(2).map((s) => [Math.round(s.x * 10) / 10, Math.round(s.z * 10) / 10])).toEqual([[-418.7, 324.5], [606.1, 620.8], [307.8, 618.8], [604.2, -62.5], [-639.8, 349.2], [-554.2, -231.7], [-282, -3.8], [-246.9, 462.9]])
+  })
+})
+
+describe('homes are pinned on seed 1 (Q830 moves camps but never changes the village of a camp)', () => {
+  afterEach(() => { setHomeLost(TUNING.rescue.homeLost) })
+  it('homeLost 0 and 2 give exactly the recorded homes', () => {
+    setHomeLost(0); expect(strandedSites(1).map((c) => c.home)).toEqual([3, 2, 2, 4, 1, 1, 3, 4])
+    setHomeLost(2); expect(strandedSites(1).map((c) => c.home)).toEqual([0, 2, 2, 4, 1, 1, 3, 0])
   })
 })
 
@@ -222,7 +258,8 @@ describe('a world saved before Q821 keeps its camps\' homes (homeLost 0)', () =>
       const two = strandedSites(seed).map((c) => [c.x, c.z]), homes2 = strandedSites(seed).map((c) => c.home)
       setHomeLost(0)
       const zero = strandedSites(seed)
-      expect(zero.map((c) => c.home), `seed ${seed}`).toEqual(oldHomes(seed))
+      // (the copied assignment reads the CURRENT places, which Q830 may have moved: seed 1 is compared with the homes recorded from the original places instead, so re-running assignment on moved places cannot pass)
+      expect(zero.map((c) => c.home), `seed ${seed}`).toEqual(seed === 1 ? [3, 2, 2, 4, 1, 1, 3, 4] : oldHomes(seed))
       expect(zero.map((c) => [c.x, c.z]), `seed ${seed} places`).toEqual(two)
       expect(lostOf(seed, 0)).toEqual([])
       expect(homes2.filter((h) => h === 0)).toHaveLength(2)

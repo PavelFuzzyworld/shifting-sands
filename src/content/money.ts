@@ -14,7 +14,9 @@ export const COIN = '\uE000'
 /** `{coin}` in a text becomes the coin icon. */
 /** Q692 (Pavel 2026-11-24: "Hull should use the same icon that is shown on the screen" (the HUD's hull bar, the battle panel's hull line: the Kenney shield)): `{hull}` in a text is this character, drawn as that shield by src/ui/kit.ts. */
 export const HULL = '\uE001'
-export const withCoin = (s: string): string => s.replaceAll('{coin}', COIN).replaceAll('{hull}', HULL)
+/** Q493 (Pavel 2026-11-20 / 2026-11-30: "icons for resources (lumber etc.) in toasts and the Inventory"): `{lumber}` in a text is this character, drawn as the Kenney logs picture (the sail logo `resource_lumber`) in the text's colour by src/ui/kit.ts. */
+export const LUMBER = '\uE002'
+export const withCoin = (s: string): string => s.replaceAll('{coin}', COIN).replaceAll('{hull}', HULL).replaceAll('{lumber}', LUMBER)
 
 export const moneyText = (id: MoneyTextId, v: { n?: number; kept?: number; gross?: number; village?: string } = {}): string =>
   withCoin(MONEY_TEXT[id]).replaceAll('{n}', String(v.n ?? 0)).replaceAll('{kept}', String(v.kept ?? 0)).replaceAll('{gross}', String(v.gross ?? 0)).replaceAll('{cut}', String((v.gross ?? 0) - (v.kept ?? 0))).replaceAll('{village}', v.village ?? 'a village')

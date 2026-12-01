@@ -25,6 +25,8 @@ export interface TrainCtx {
   covered?: [number, number, number, number][]
   /** Q368: the circles of the vessels (traders, skiffs, the player's hull; the caller sets it every tick): a RUNNER steers round and is pushed out of them (`solidsAround` with `vessels`). The trains never see them: they never yield. Omitted: none. */
   ships?: readonly Collider[]
+  /** Q316 (Pavel 2026-11-30: "please fix #1"): the circles of the liners lying at anchor (`anchoredLiners`, src/sim/traffic.ts; the caller sets it every tick, they do not move): a TRAIN steers round them like a rock (`blockedAt`), so it no longer sails through an anchorage (the survey had 24-57 s overlaps up to 6 m deep). Omitted: none. */
+  anchored?: readonly Collider[]
   /** The player's hull as one circle (Q368 review): kept apart from `ships` because a runner in the last 12 m of its pier lane passes it. Omitted: none. */
   player?: Collider
   /** Q650: the player's top speed (m/s; the caller sets it every tick): a train near the player (TUNING.trains.slowNear) slows to it when it is below cruise, so a slow ship (a T4) can come alongside. Omitted: no train slows. */
@@ -95,6 +97,7 @@ export function blockedAt(ctx: TrainCtx, x: number, z: number, r: number): boole
   ensureTiles(ctx, x, z, r + BIG)
   for (const c of nearby(ctx.world.hash, x, z, r)) if (c.kind !== 'ship' && Math.hypot(c.x - x, c.z - z) < c.r + r) return true
   for (const c of nearby(ctx.tileHash, x, z, r)) if (Math.hypot(c.x - x, c.z - z) < c.r + r) return true
+  if (ctx.anchored) for (const c of ctx.anchored) if (Math.hypot(c.x - x, c.z - z) < c.r + r) return true
   return false
 }
 

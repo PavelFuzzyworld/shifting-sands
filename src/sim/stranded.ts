@@ -10,7 +10,7 @@ import type { ShipPose } from './traffic.ts'
 import { heightAtRest } from './terrain.ts'
 import { TUNING } from './tuning.ts'
 import { getWorld } from './world.ts'
-import { cutOffRegion, inRegion } from './pirateLine.ts'
+import { cutOffRegion, inRegion, regionDepth } from './pirateLine.ts'
 
 export interface CampProp { model: string; x: number; z: number; yaw: number; scale: number }
 /** `home` (Q280; Q821): the village the traveller belongs to and must be taken back to: any village, the player's home (0) too when the world's `homeLost` is above 0 (the nearest camps outside the south-west are the home village's: villagers blown out into the dunes by the storm). */
@@ -22,6 +22,9 @@ const FOOTPRINT_PENNANT = { minX: -0.199, maxX: 1.562, minZ: -0.199, maxZ: 0.199
 const FLAT_RADIUS = 3
 const FLAT_SPREAD = 0.6
 const TRIES = 400
+/** Q830: a camp that must move looks for the nearest valid spot on a grid of this step (m) out to this many steps (about 600 m). */
+const MOVE_STEP = 12
+const MOVE_REACH = 50
 
 /** The camp: a fire 1.6 m in front of the person, a pennant 2.5 m to one side (the catalog centres a model's box on x and z, but the pole is at the origin: shifted so the POLE stands on the point, as villageDressing.ts does), a boat 4 m behind. */
 function campOf(x: number, z: number, face: number, r: () => number): CampProp[] {
@@ -56,23 +59,45 @@ export function strandedSites(seed: number): readonly StrandedSite[] {
   const segs = laneSegments(getRoutes(seed), -half, -half, half, half, 0)
   const home = world.villages[0]!.village.dock
   const sites: StrandedSite[] = []
-  for (let k = 0; k < TRIES && sites.length < T.count; k++) {
-    const x = (rng() * 2 - 1) * half, z = (rng() * 2 - 1) * half, face = rng() * Math.PI * 2, pick = Math.floor(rng() * 4294967296)
-    if (!isOpen(seed, x, z)) continue
-    if (world.villages.some((v) => Math.hypot(v.village.cx - x, v.village.cz - z) < T.villageClear)) continue
-    if (Math.hypot(home.x - x, home.z - z) < T.homeClear) continue
-    if (sites.some((s) => Math.hypot(s.x - x, s.z - z) < T.spacing)) continue
-    if (inLane(segs, x, z, T.laneClear)) continue
+  const region = cutOffRegion(seed)
+  /** Open, clear of villages / the home dock / lanes, and nearly flat: everything but the spacing to other camps and the pirates' region. */
+  const fits = (x: number, z: number): boolean => {
+    if (!isOpen(seed, x, z)) return false
+    if (world.villages.some((v) => Math.hypot(v.village.cx - x, v.village.cz - z) < T.villageClear)) return false
+    if (Math.hypot(home.x - x, home.z - z) < T.homeClear) return false
+    if (inLane(segs, x, z, T.laneClear)) return false
     const y = heightAtRest(seed, x, z) // (Q681: placement reads the ground at rest)
     let lo = y, hi = y
     for (let i = 0; i < 8; i++) {
       const h = heightAtRest(seed, x + Math.cos(i * Math.PI / 4) * FLAT_RADIUS, z + Math.sin(i * Math.PI / 4) * FLAT_RADIUS)
       lo = Math.min(lo, h); hi = Math.max(hi, h)
     }
-    if (hi - lo > FLAT_SPREAD) continue
-    sites.push({ id: sites.length, x, y, z, face, model: CIVILIANS[pick % CIVILIANS.length]!, camp: campOf(x, z, face, rng), home: 0 })
+    return hi - lo <= FLAT_SPREAD
   }
+  const draw = () => ({ x: (rng() * 2 - 1) * half, z: (rng() * 2 - 1) * half, face: rng() * Math.PI * 2, pick: Math.floor(rng() * 4294967296) })
+  for (let k = 0; k < TRIES && sites.length < T.count; k++) {
+    const { x, z, face, pick } = draw()
+    if (!fits(x, z) || sites.some((s) => Math.hypot(s.x - x, s.z - z) < T.spacing)) continue
+    sites.push({ id: sites.length, x, y: heightAtRest(seed, x, z), z, face, model: CIVILIANS[pick % CIVILIANS.length]!, camp: campOf(x, z, face, rng), home: 0 })
+  }
+  // Homes are assigned on the ORIGINAL places (before Q830 moves any camp), so a camp's village, and with it every saved rescue / trade / reward, is what it always was (Q821 guarantee). A moved camp keeps its `home`, even if it now lies far from that village.
   assignHomes(sites, world.villages.map((v) => v.village), seed, homeLostNow)
+  // Q830 (Pavel 2026-11-30: "the home village lost people, and some of them ended up within the pirate zone. please ensure that the pirate zone doesn't contain lost villagers"): no camp may lie in the pirates' cut-off region or within `lineClear` m of its line (rescuing them must never mean crossing or skimming the line, whose ships notice a vessel from 190 m).
+  // The search above is untouched, so every camp that was already clear keeps its place AND its id (saved rescues are ids). A camp that is not is moved in place (same id, same person): to the NEAREST spot that passes every rule (a 12 m grid around it, nearest first; the other camps still to be moved do not count for spacing), so it stays in its own part of the world and what is placed after the camps (marinas, courses, finds) is disturbed as little as possible. Deterministic, no new random stream. An old save needs nothing: only ids are saved, so the person is simply somewhere else now, with the same home village (homes were assigned above, on the original places).
+  const bad = (x: number, z: number): boolean => !!region && regionDepth(region, x, z) > -T.lineClear
+  const pending = new Set(sites.filter((s) => bad(s.x, s.z)))
+  for (const m of [...pending]) {
+    const spots: { x: number; z: number; d: number }[] = []
+    for (let i = -MOVE_REACH; i <= MOVE_REACH; i++) for (let j = -MOVE_REACH; j <= MOVE_REACH; j++) {
+      const x = m.x + i * MOVE_STEP, z = m.z + j * MOVE_STEP, d = Math.hypot(i, j)
+      if (d <= MOVE_REACH && Math.abs(x) < half && Math.abs(z) < half && !bad(x, z)) spots.push({ x, z, d })
+    }
+    spots.sort((p, q) => p.d - q.d || p.x - q.x || p.z - q.z)
+    const face = rng() * Math.PI * 2
+    const spot = spots.find((c) => fits(c.x, c.z) && !sites.some((s) => s !== m && !pending.has(s) && Math.hypot(s.x - c.x, s.z - c.z) < T.spacing))
+    if (spot) sites[m.id] = { id: m.id, x: spot.x, y: heightAtRest(seed, spot.x, spot.z), z: spot.z, face, model: m.model, camp: campOf(spot.x, spot.z, face, rng), home: m.home }
+    pending.delete(m)
+  }
   cache.set(seed, { key, sites })
   return sites
 }

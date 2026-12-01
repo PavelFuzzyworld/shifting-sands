@@ -1,5 +1,6 @@
 # Shouting at a village with no dock, and the lumber job that follows (the village asks for lumber and rebuilds its dock).
 #
+# {lumber} = the lumber icon (a picture of logs, not the word).
 # {village} is the village's name; {n} a number of loads; {speaker} the mayor's title and name (not used in the words now).
 # buildDone is the caption of the dock-building scene.
 #
@@ -13,5 +14,5 @@ tooFast: "Slow down to shout"
 status: "No dock: you shout up to the wall"
 ask: "We will rebuild our dock: bring us lumber"
 built: "{village} rebuilt its dock: you can dock there now"
-timberAboard: "Lumber aboard: {n}"
+timberAboard: "{lumber} aboard: {n}"
 buildDone: "{village} has a dock again"

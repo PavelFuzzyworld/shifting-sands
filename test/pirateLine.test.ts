@@ -106,20 +106,42 @@ describe('the pirate line: its ships', () => {
 })
 
 describe('the pirate line: it meets a vessel that cannot fight; the other bands do not', () => {
-  it('with `huntLine` a line ship in sight stalks the player; the route bands, and a line ship without it, ignore them', () => {
-    const sh = lineShips(1)[1]!, [cx, cz] = pointAt(sh.leg, sh.leg.length / 2)
-    const me = { x: cx + 100, z: cz - 100, vx: 0, vz: 0 } // about 140 m from the ship, on the open side
-    const run = (o: Partial<PirateCtx>): { line: string; band: string } => {
+  it('with `huntLine` a line ship stalks a player wholly inside the region; the route bands, and a line ship without it, ignore them (Q829: and one outside is not hunted)', () => {
+    const sh = lineShips(1)[1]!, [cx, cz] = pointAt(sh.leg, sh.leg.length / 2), L = nearestOnLine(R, cx, cz)
+    const spot = (sgn: number): { x: number; z: number; vx: number; vz: number } => { // (about 140 m from the ship, 100 m beside the line, on the side `sgn` (+1 the region's side if the first guess is inside))
+      for (const dir of [[1, -1], [-1, 1], [1, 1], [-1, -1]]) { const x = cx + dir[0]! * 100, z = cz + dir[1]! * 100; if (inRegion(R, x, z) === (sgn > 0) && nearestOnLine(R, x, z).d > 40) return { x, z, vx: 0, vz: 0 } }
+      throw new Error('no spot')
+    }
+    expect(L.d).toBeLessThan(5)
+    const run = (me: { x: number; z: number; vx: number; vz: number }, o: Partial<PirateCtx>): { line: string; band: string } => {
       const st = spawnPirates(1, w.routes)
       const band = st.ships.find((p) => !p.leg)!, line = st.ships.find((p) => p.id === LINE_BAND_BASE + 1)!
       band.x = me.x + 50; band.z = me.z; line.seenT = band.seenT = 0
       for (let i = 0; i < 5; i++) { line.seenT = band.seenT = 0; stepPirates(st, ctxOf({ player: me, ...o }), 1 / 60) }
       return { line: line.state, band: band.state }
     }
-    expect(Math.hypot(me.x - cx, me.z - cz)).toBeLessThan(TUNING.pirates.detect)
-    expect(run({ hunt: false, huntLine: true })).toEqual({ line: 'stalk', band: 'patrol' })
-    expect(run({ hunt: false })).toEqual({ line: 'patrol', band: 'patrol' })
-    expect(run({ hunt: true })).toEqual({ line: 'stalk', band: 'stalk' })
+    const inn = spot(1), out = spot(-1)
+    expect(Math.hypot(inn.x - cx, inn.z - cz)).toBeLessThan(TUNING.pirates.detect)
+    expect(run(inn, { hunt: false, huntLine: true }).line).toBe('stalk')
+    expect(run(inn, { hunt: false }).line).toBe('patrol')
+    expect(run(inn, { hunt: true }).line).toBe('stalk')
+    expect(run(out, { hunt: false, huntLine: true })).toEqual({ line: 'patrol', band: 'patrol' }) // (Q829: in plain sight, outside: left alone)
+    expect(run(out, { hunt: true })).toEqual({ line: 'patrol', band: 'stalk' }) // (the route band still stalks)
+  })
+  it('Q829: grazing the line is not inside: the hull must clear it; and a stalker gives up once the hull straddles the line', () => {
+    const sh = lineShips(1)[1]!, [cx, cz] = pointAt(sh.leg, sh.leg.length / 2)
+    let inn: { x: number; z: number } | undefined
+    for (const dir of [[1, -1], [-1, 1], [1, 1], [-1, -1]]) for (let d = 1; d < 40 && !inn; d += 0.5) { const x = cx + dir[0]! * d, z = cz + dir[1]! * d; if (inRegion(R, x, z) && nearestOnLine(R, x, z).d > 6 && nearestOnLine(R, x, z).d < 9) inn = { x, z } }
+    expect(inn).toBeDefined()
+    const me = { ...inn!, vx: 0, vz: 0 }, d = nearestOnLine(R, me.x, me.z).d
+    const st = spawnPirates(1, w.routes), line = st.ships.find((p) => p.id === LINE_BAND_BASE + 1)!
+    for (let i = 0; i < 5; i++) { line.seenT = 0; stepPirates(st, ctxOf({ player: { ...me, r: d - 1 }, hunt: false, huntLine: true }), 1 / 60) }
+    expect(line.state).toBe('stalk') // (a hull that clears the line)
+    for (let i = 0; i < 5; i++) { line.seenT = 0; stepPirates(st, ctxOf({ player: { ...me, r: d + 1 }, hunt: false, huntLine: true }), 1 / 60) }
+    expect(line.state).toBe('patrol') // (the hull now straddles it: the stalker gives up)
+    expect(line.hold).toBeGreaterThan(0)
+    for (let i = 0; i < 600; i++) { line.seenT = 0; stepPirates(st, ctxOf({ player: { ...me, r: d + 1 }, hunt: false, huntLine: true }), 1 / 60) }
+    expect(line.state).toBe('patrol') // (and never stalks again while it straddles)
   })
   it('a pirate in sight shows on the maps by the same rule (line ships included)', () => {
     const st = spawnPirates(1, w.routes), sh = lineShips(1)[0]!, [cx, cz] = pointAt(sh.leg, 50)

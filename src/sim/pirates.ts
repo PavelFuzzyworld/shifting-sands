@@ -11,7 +11,7 @@ import { HULLS, type Hull } from './hulls.ts'
 import { stream, hashString } from './rng.ts'
 import { directionAt, pointAt, type Leg, type Route } from './routes.ts'
 import { isOpenSteer as isOpenPlain, isOpenBoatSteer as isOpenBoat } from './openSteer.ts'
-import { LINE_BAND_BASE, LINE_GEN, cutOffRegion, inRegion, isLineBand, lineK, lineShips } from './pirateLine.ts'
+import { LINE_BAND_BASE, LINE_GEN, cutOffRegion, hullInRegion, inRegion, isLineBand, lineK, lineShips } from './pirateLine.ts'
 import { AFTER_GENERATIONS, NAMED_BASE, afterGen, afterId, afterRoute, afterSlot, isAfterBand, isNamedBand, namedRoute } from './namedIds.ts'
 import { nearBase } from './pirateBase.ts'
 import { heightAt, sandTime } from './terrain.ts'
@@ -82,7 +82,7 @@ export interface PirateCtx {
   seed: number
   routes: readonly Route[]
   /** The player's ship (always avoided); `hunt` = pirates may notice it (false in the dinghy, docked, in a scene or a menu). */
-  player?: { x: number; z: number; vx: number; vz: number }
+  player?: { x: number; z: number; vx: number; vz: number; /** Q829: the bounding radius (m) of the player's hull (default 0): a LINE ship hunts only while all of it is inside the cut-off region. */ r?: number }
   hunt: boolean
   /** Q518: the LINE ships may notice and stalk the player in any vessel with a hull, armed or not (Q750: not the dinghy; `hunt` says whether the other bands may: they ignore a vessel that cannot fight). Default: as `hunt`. */
   huntLine?: boolean
@@ -334,8 +334,8 @@ function staticsNear(p: Pirate, ctx: PirateCtx, reach: number): Collider[] {
   return ctx.hash ? nearby(ctx.hash, p.x, p.z, reach).filter((c) => c.kind !== 'ship' && !ignoreBuried(p, c, buried(c, (x, z) => heightAt(ctx.seed, x, z), c.x, c.z), Math.hypot(c.x - p.x, c.z - p.z) < c.r + own)) : []
 }
 
-function stepOne(p: Pirate, st: Pirates, ctx: PirateCtx, dt: number, regionHunter = false): void {
-  const K = T(), h = pirateHull(p), routes = ctx.routes, r = routes[p.route], leg = legOf(routes, p), pl = ctx.player, may = isNamedBand(p.id) ? !!pl && nearBase(ctx.seed, pl.x, pl.z) && (ctx.hunt || !!ctx.huntLine) : isAfterBand(p.id) ? !!pl && inCut(ctx.seed, pl.x, pl.z) && (ctx.hunt || !!ctx.huntLine) : ctx.hunt || (isLineBand(p.id) && !!ctx.huntLine), end = marginOf(p)
+function stepOne(p: Pirate, st: Pirates, ctx: PirateCtx, dt: number, regionHunter = false, lineIn = false): void {
+  const K = T(), h = pirateHull(p), routes = ctx.routes, r = routes[p.route], leg = legOf(routes, p), pl = ctx.player, may = isNamedBand(p.id) ? !!pl && nearBase(ctx.seed, pl.x, pl.z) && (ctx.hunt || !!ctx.huntLine) : isAfterBand(p.id) ? !!pl && inCut(ctx.seed, pl.x, pl.z) && (ctx.hunt || !!ctx.huntLine) : isLineBand(p.id) ? lineIn && (ctx.hunt || !!ctx.huntLine) : ctx.hunt, end = marginOf(p)
   const dPl = pl ? Math.hypot(pl.x - p.x, pl.z - p.z) : Infinity
   const full = dPl <= K.full
   p.hold = Math.max(0, p.hold - dt)
@@ -418,10 +418,10 @@ function vanish(p: Pirate, leg: Leg, pl: { x: number; z: number } | undefined): 
 export function stepPirates(st: Pirates, ctx: PirateCtx, dt: number): void {
   if (ctx.after) retireOthers(st, ctx.player, TUNING.named.appearClear * T().sight) // (Q794: every pirate but the pair leaves, never inside the fog range of the player, like the named ships' own appearing)
   else if (ctx.noLine) retireLine(st, ctx.player, TUNING.named.appearClear * T().sight)
-  const hunter = regionHunter(st, ctx)
+  const hunter = regionHunter(st, ctx), rg = cutOffRegion(ctx.seed), lineIn = !ctx.noLine && !!rg && !!ctx.player && hullInRegion(rg, ctx.player.x, ctx.player.z, ctx.player.r ?? 0) // (Q829: the line ships hunt only a vessel wholly inside the region)
   for (const p of st.ships) {
     if (p.state === 'beaten' || (p.state === 'engage' && ctx.fight?.pirate !== p.id)) { p.vx = p.vz = 0; p.speed = 0; continue } // (a wreck, or an engaged pirate nobody steers: stands still)
-    stepOne(p, st, ctx, dt, p === hunter)
+    stepOne(p, st, ctx, dt, p === hunter, lineIn)
   }
   if (!ctx.noLine && !ctx.after) respawnLine(st, ctx, dt)
   if (ctx.after) respawnAfter(st, ctx, dt)
@@ -450,12 +450,12 @@ function retire(st: Pirates, which: (id: number) => boolean, player: { x: number
 }
 
 /**
- * Q518 (Pavel, 2026-11-20: "if an unarmed player boat goes into the zone, it will be attacked"): while the player's vessel is INSIDE the cut-off region (any vessel with a hull; `ctx.huntLine` says the pirates may hunt at all), the nearest line ship that is stalking or free to
+ * Q518 (Pavel, 2026-11-20: "if an unarmed player boat goes into the zone, it will be attacked"): while the player's vessel is INSIDE the cut-off region (any vessel with a hull; Q829: the WHOLE hull, `player.r`, inside, not grazing the line; `ctx.huntLine` says the pirates may hunt at all), the nearest line ship that is stalking or free to
  * (patrol, not on hold) is its hunter: it needs no sight and no range. Undefined outside the region, with no line, or when every line ship is a wreck, in a fight or on hold.
  */
 export function regionHunter(st: Pirates, ctx: Pick<PirateCtx, 'seed' | 'player' | 'huntLine' | 'hunt' | 'noLine'>): Pirate | undefined {
   const r = cutOffRegion(ctx.seed), pl = ctx.player
-  if (ctx.noLine || !r || !pl || !(ctx.hunt || ctx.huntLine) || !inRegion(r, pl.x, pl.z)) return undefined
+  if (ctx.noLine || !r || !pl || !(ctx.hunt || ctx.huntLine) || !hullInRegion(r, pl.x, pl.z, pl.r ?? 0)) return undefined
   let best: Pirate | undefined, bd = Infinity
   for (const p of st.ships) {
     if (!isLineBand(p.id) || (p.state !== 'stalk' && !(p.state === 'patrol' && p.hold <= 0))) continue

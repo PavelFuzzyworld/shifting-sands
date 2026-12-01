@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { hitPulse, shipFeel } from '../src/input/shipHaptics.ts'
 import { forward, newShip, right } from '../src/sim/shipPhysics.ts'
+import { TUNING } from '../src/sim/tuning.ts'
 
 const ship = (speed: number, slip = 0) => {
   const s = newShip(0, 0, 0)
@@ -31,6 +32,12 @@ describe('ship feel', () => {
     expect(fast.weak).toBeGreaterThan(slow.weak)
     expect(fast.strong).toBe(0)
     expect(fast.weak).toBeLessThanOrEqual(1)
+  })
+  it('sand hiss depends on speed only, not on the slope under the hull (Q188)', () => {
+    const flat = shipFeel(ship(16), 0, 1).sand.weak
+    const sloped = shipFeel(Object.assign(ship(16), { x: 137, z: -412 }), 0, 1).sand.weak
+    expect(sloped).toBe(flat)
+    expect(flat).toBeCloseTo(TUNING.haptics.sand, 6)
   })
   it('a slide rumbles the low-frequency motor, a straight run does not', () => {
     expect(shipFeel(ship(10, 0), 0, 1).slide.strong).toBe(0)

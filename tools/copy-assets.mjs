@@ -262,6 +262,7 @@ mkdirSync('public/assets/ui-icons', { recursive: true })
 copyFileSync(join(PLATFORMER, 'Sprites', 'Tiles', 'Default', 'hud_coin.png'), 'public/assets/ui-icons/coin.png')
 copyFileSync(join(PLATFORMER, 'License.txt'), 'public/assets/licenses/kenney-new-platformer-pack.txt')
 for (const n of ICON_BOARD) copyFileSync(join(BOARD_ICONS, 'PNG', 'Double (128px)', `${n}.png`), `public/assets/ui-icons/${n}.png`)
+copyFileSync(join(BOARD_ICONS, 'PNG', 'Double (128px)', 'resource_lumber.png'), 'public/assets/ui-icons/lumber.png') // Q493: the lumber icon drawn in text (src/ui/kit.ts), the same picture as the sail logo
 for (const n of ICON_GAME) copyFileSync(join(GAME_ICONS, 'PNG', 'White', '2x', `${n}.png`), `public/assets/ui-icons/${n}.png`)
 for (const n of ICON_CROSSHAIR) copyFileSync(join(CROSSHAIR, 'PNG', 'White Retina', `${n}.png`), `public/assets/ui-icons/${n}.png`)
 for (const n of ICON_SHOOTER) copyFileSync(join(SHOOTER, 'PNG', 'Power-ups', `${n}.png`), `public/assets/ui-icons/${n}.png`)
@@ -356,7 +357,7 @@ Source: \`kenney_new-platformer-pack-1.1/Sprites/Tiles/Default/\`. Files used (1
 Created/distributed by Kenney (www.kenney.nl). Licenses: \`public/assets/licenses/kenney-board-game-icons.txt\`, \`public/assets/licenses/kenney-game-icons.txt\`.
 The sail logos (Q366, \`src/sim/logos.ts\`, \`src/render/logos.ts\`): white icons, tinted in the game, copied to \`public/assets/logos/\`. From \`kenney_board-game-icons/PNG/Double (128px)/\` (${LOGO_BOARD.length}): ${LOGO_BOARD.join(', ')}. From \`kenney_game-icons/PNG/White/2x/\` (${LOGO_GAME.length}, 100 px): ${LOGO_GAME.join(', ')}.
 
-The UI's picture icons (Q433, \`src/ui/icons.ts\`: map, minimap and legend marks, battle stat icons and Actions, touch Pause button, the loading screen's sail; white icons tinted in the game, some with a drawn dark outline), copied to \`public/assets/ui-icons/\`. From \`kenney_board-game-icons/PNG/Double (128px)/\` (${ICON_BOARD.length}): ${ICON_BOARD.join(', ')}. From \`kenney_game-icons/PNG/White/2x/\` (${ICON_GAME.length}): ${ICON_GAME.join(', ')}.
+The UI's picture icons (Q433, \`src/ui/icons.ts\`: map, minimap and legend marks, battle stat icons and Actions, touch Pause button, the loading screen's sail; white icons tinted in the game, some with a drawn dark outline), copied to \`public/assets/ui-icons/\`. From \`kenney_board-game-icons/PNG/Double (128px)/\` (${ICON_BOARD.length}): ${ICON_BOARD.join(', ')}. From \`kenney_game-icons/PNG/White/2x/\` (${ICON_GAME.length}): ${ICON_GAME.join(', ')}. Also \`resource_lumber\` again, copied as \`ui-icons/lumber.png\` (Q493: the lumber icon drawn in text in place of the word "lumber", tinted with the text's colour: toasts, the Inventory row, the village list's lumber line; \`src/ui/kit.ts\`).
 
 ## Kenney Crosshair Pack and Space Shooter Remastered (CC0 1.0)
 Created/distributed by Kenney (www.kenney.nl). Licenses: \`public/assets/licenses/kenney-crosshair-pack.txt\`, \`public/assets/licenses/kenney-space-shooter-remastered.txt\`.

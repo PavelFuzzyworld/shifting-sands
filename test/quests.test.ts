@@ -38,6 +38,15 @@ describe('quest rows (Q346)', () => {
     expect(questRows(base({ tasks: [1] })).rows[0]).toMatchObject({ kind: 'timberCut', enabled: false })
     expect(questRows(base({ tasks: [1], timberSpots: [] })).rows[0]).toMatchObject({ kind: 'timberCut', enabled: false })
   })
+  it('Q832 the home village\'s lost at the start of a new game: no camp is on the map, so the row is greyed (none seen yet) with no waypoint; once a camp\'s cell is explored it has the normal waypoint', () => {
+    const rescue = [{ lost: 2, home: 0, aboard: 0 }]
+    const none = allQuests(base({ rescue })).find((r) => r.id === 'rescue:0')!
+    expect(none).toMatchObject({ kind: 'rescueFind', enabled: false, note: questText('rescueUnseen') })
+    expect(none.target).toBeUndefined()
+    expect(firstQuest(questRows(base({ rescue })).rows)).toBeGreaterThanOrEqual(0) // (no crash with zero camps known)
+    const seen = allQuests(base({ rescue, camps: [{ x: 400, z: 0, home: 0 }] })).find((r) => r.id === 'rescue:0')!
+    expect(seen).toMatchObject({ enabled: true, target: { x: 400, z: 0 } })
+  })
   it('rescue: only found villages with people still lost; aboard = bring home (village), else find them (nearest seen camp) or disabled when none is seen', () => {
     const rescue = [{ lost: 2, home: 2, aboard: 0 }, { lost: 3, home: 1, aboard: 1 }, { lost: 2, home: 0, aboard: 0 }, { lost: 4, home: 0, aboard: 0 }]
     const all = allQuests(base({ rescue }))

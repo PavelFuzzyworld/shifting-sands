@@ -573,7 +573,12 @@ function stepOne(t: Trader, tr: Traffic, ctx: TrafficCtx, dt: number, full: bool
   const [fx, fz] = forward(t.heading)
   t.x += fx * t.speed * dt; t.z += fz * t.speed * dt
   t.vx = fx * t.speed; t.vz = fz * t.speed
-  if (full) { pushOutOfTrains(t, ctx.trains); pushOutOfSmall(t, ctx.skiffs, ctx.runners); pushOutOfPlayer(t, ctx.player); pushOut(t) } // (the static solids last: a car never leaves a ship inside a rock)
+  if (full) { // (the static solids last: a car never leaves a ship inside a rock)
+    const sx = t.x, sz = t.z
+    pushOutOfTrains(t, ctx.trains); pushOutOfSmall(t, ctx.skiffs, ctx.runners); pushOutOfPlayer(t, ctx.player); pushOut(t)
+    // Q316 #2 (Pavel 2026-11-30): a ship squeezed between a runner (or skiff, train car) and a pier post cannot be clear of both: the pushes out of the moving vessels and the static push fought, and the ship lay 0.5-1.5 m inside the post for several ticks (3 traders a route made it common, 75 an hour at the piers). The piers win: it stays where its own step put it (overlapping the vessel, which gives way) and is only pushed out of the statics.
+    if (t.near.length && staticDepth(t) > 0.05) { t.x = sx; t.z = sz; pushOut(t) }
+  }
   if (full) updatePatience(t, tr, ctx, dt, planned, holding || settle)
   // Stuck: too little progress along the leg for too long (not while holding or backing out): back out; after several failures far from the player, jump ahead.
   if (holding || settle || (planned < 1 && remaining >= 1 && t.behaviour !== 'recovering')) { t.behaviour = holding ? 'holding' : 'arriving'; t.stuckT = 0; t.stuckAlong = t.along } // (Q368: a crawl in the last metre does not reset the stuck timer any more: no progress there still reaches the recovery)
@@ -678,6 +683,17 @@ function yields(t: Trader, o: Trader, routes: readonly Route[]): boolean {
 }
 
 /** The safety net: the hull's circles are pushed out of every static collider round the ship (a few passes), and the speed into it is lost. */
+/** How deep (m) the ship's hull lies in the deepest static solid of its last look (`near`): 0 when clear. */
+function staticDepth(t: Trader): number {
+  const [fx, fz] = forward(t.heading)
+  let worst = 0
+  for (const oc of hullOf(t).circles) {
+    const cx = t.x + fx * oc.off, cz = t.z + fz * oc.off
+    for (const c of t.near) worst = Math.max(worst, oc.r + c.r - Math.hypot(cx - c.x, cz - c.z))
+  }
+  return worst
+}
+
 function pushOut(t: Trader): void {
   if (!t.near.length) return
   const circles = hullOf(t).circles
@@ -772,7 +788,7 @@ function neighbours(t: Trader, o: Trader, routes: readonly Route[]): boolean {
 }
 
 /** Two ships never overlap: hull circles that touch are pushed apart, silently (the player is never pushed here; a berthed ship does not move). */
-function separate(ships: readonly Trader[], routes: readonly Route[]): void {
+function separate(ships: readonly Trader[], routes: readonly Route[], moved: Trader[]): void {
   for (let i = 0; i < ships.length; i++)
     for (let j = i + 1; j < ships.length; j++) {
       const a = ships[i]!, b = ships[j]!
@@ -787,6 +803,8 @@ function separate(ships: readonly Trader[], routes: readonly Route[]): void {
             const dx = ha.x - hb.x, dz = ha.z - hb.z, d = Math.hypot(dx, dz), reach = ha.r + hb.r
             if (d >= reach) continue
             const nx = d > 1e-6 ? dx / d : 1, nz = d > 1e-6 ? dz / d : 0, pen = reach - d
+            if (!moved.includes(a)) moved.push(a)
+            if (!moved.includes(b)) moved.push(b)
             a.x += nx * pen * wa; a.z += nz * pen * wa
             b.x -= nx * pen * (1 - wa); b.z -= nz * pen * (1 - wa)
             ha.x += nx * pen * wa; ha.z += nz * pen * wa
@@ -807,8 +825,11 @@ export function stepTraffic(tr: Traffic, ctx: TrafficCtx, dt: number): void {
     if (near) stepOne(t, tr, ctx, dt, true)
     else if ((tr.tick + t.id) % T.coarseTicks === 0) stepOne(t, tr, ctx, dt * T.coarseTicks, false)
   }
-  separate(tr.ships, ctx.routes)
+  MOVED.length = 0
+  separate(tr.ships, ctx.routes, MOVED)
+  for (const t of MOVED) if (t.near.length && staticDepth(t) > 0.05) pushOut(t) // (Q316 #2: the push between two ships must not leave either inside a pier post or a palm: the statics win)
 }
+const MOVED: Trader[] = []
 
 /** Length of the hull's model as drawn (m). */
 export const shipLength = (hull: HullKind): number => MODEL_FOOTPRINTS[HULLS[hull].model]!.size[2] * HULLS[hull].scale
@@ -821,6 +842,13 @@ export function placementAt(seed: number, p: ShipPose, hull: HullKind): ShipPlac
   const hr = heightAt(seed, p.x + rx * side, p.z + rz * side), hl = heightAt(seed, p.x - rx * side, p.z - rz * side)
   const c = (v: number): number => Math.max(-0.35, Math.min(0.35, v))
   return { x: p.x, z: p.z, heading: p.heading, vx: p.vx, vz: p.vz, y: (hb + hs + hr + hl) / 4 - (h.sink ?? TUNING.ship.sink), pitch: c(Math.atan2(hb - hs, 2 * half)) * (h.tilt ?? 1), roll: c(Math.atan2(hl - hr, 2 * side)) * (h.tilt ?? 1) }
+}
+
+/** Q316: the solid circles of the liners lying at anchor (`berthed`; they never move while there): what a train steers round (`TrainCtx.anchored`, src/sim/trainWorld.ts). Fills and returns `out`. */
+export function anchoredLiners(tr: { ships: readonly Trader[] }, routes: readonly Route[], out: Collider[] = []): Collider[] {
+  out.length = 0
+  for (const t of tr.ships) if (t.behaviour === 'berthed' && routes[t.route]?.kind === 'liner') for (const c of hullColliders(t, t.hull, false)) out.push(c)
+  return out
 }
 
 /** The hull's circles as colliders (kind 'ship', carrying the ship's velocity), for the collision hash while it is near the player. `moving` false (the time is frozen) gives them no velocity: a static object. */

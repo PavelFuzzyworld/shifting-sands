@@ -1,4 +1,5 @@
 # The Quests menu.
+# {lumber} = the lumber icon (a picture of logs, not the word).
 # {village} = a village's name, {name} = a person, {n} {home} {lost} {cap} = numbers, {button} = the name of the button that opens the Logbook.
 #
 # Words between asterisks (*like this*) are Claude's placeholders: remove the asterisks when you rewrite them. The game never shows an asterisk.
@@ -22,8 +23,8 @@ rescueCount: "{home}/{lost} home"
 rescueUnseen: "none seen yet"
 waypointOn: "waypoint set"
 more: "{n} more not shown"
-statusTimber: "Lumber aboard: {n}"
-statusTimberFull: "Lumber aboard: {n} (hold full)"
+statusTimber: "{lumber} aboard: {n}"
+statusTimberFull: "{lumber} aboard: {n} (hold full)"
 statusAboard: "Travelers aboard: {n}"
 statusNone: "Choose a quest to set a waypoint there"
 toastSet: "Waypoint: {village}"

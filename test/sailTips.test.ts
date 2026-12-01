@@ -2,9 +2,14 @@ import { describe, expect, it } from 'vitest'
 import { SAIL_TIPS_TEXT, sailTipsText } from '../src/content/sailTips.ts'
 import { sailTipsButtons, sailTipsTalk } from '../src/sim/talks.ts'
 import { talkProblems } from '../src/sim/conversation.ts'
-import { glyphSlotOf, padGlyphChar, splitIcons } from '../src/sim/inlineGlyphs.ts'
+import { glyphSlotOf, hasIcons, padGlyphChar, splitIcons } from '../src/sim/inlineGlyphs.ts'
 import { decodeStory, encodeStory } from '../src/sim/story.ts'
-import { COIN } from '../src/content/money.ts'
+import { COIN, LUMBER } from '../src/content/money.ts'
+import { timberGot } from '../src/content/timber.ts'
+import { bookText } from '../src/content/book.ts'
+import { questText } from '../src/content/quests.ts'
+import { shoutText } from '../src/content/shout.ts'
+import { eventText } from '../src/content/events.ts'
 
 describe('the first-sail tips (Q545)', () => {
   it('a message box (no speaker window) whose reply sets sail, naming the controls, the Logbook, the map and the pirates', () => {
@@ -48,5 +53,20 @@ describe('inline pad glyphs (Q545)', () => {
   it('text splits into plain runs and single icons (coin and glyphs), in order', () => {
     expect(splitIcons(`${padGlyphChar('l1')} shows 40 ${COIN}.`)).toEqual([padGlyphChar('l1'), ' shows 40 ', COIN, '.'])
     expect(splitIcons('plain')).toEqual(['plain'])
+  })
+})
+
+describe('the lumber icon in text (Q493)', () => {
+  it('is its own icon character, split out of a line like the coin and the pad glyphs', () => {
+    expect(LUMBER).toBe(''); expect(hasIcons(`+2 ${LUMBER} (4)`)).toBe(true); expect(hasIcons('+2 lumber')).toBe(false)
+    expect(splitIcons(`+2 ${LUMBER} (4) ${COIN}`)).toEqual(['+2 ', LUMBER, ' (4) ', COIN])
+    expect(glyphSlotOf(LUMBER)).toBeUndefined()
+  })
+  it('{lumber} is filled by the lumber texts: the toast, the Inventory row, the status lines', () => {
+    expect(timberGot(2, 4, 8)).toBe(`+2 ${LUMBER} (4)`); expect(timberGot(1, 8, 8)).toContain(LUMBER)
+    expect(bookText('timber', { n: 3 })).toBe(`${LUMBER} x3`)
+    expect(questText('statusTimber', { n: 2 })).toBe(`${LUMBER} aboard: 2`)
+    expect(shoutText('timberAboard', { n: 2 })).toBe(`${LUMBER} aboard: 2`)
+    expect(eventText('timberSold', { village: 'Dune', n: 5 })).toBe(`${LUMBER} sold at Dune: +5 ${COIN}`); expect(eventText('timberLoaded', { village: 'Dune', n: 3 })).toBe(`${LUMBER} loaded at Dune (3)`)
   })
 })

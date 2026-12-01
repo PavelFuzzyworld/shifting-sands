@@ -1,5 +1,5 @@
 // What the ship feels like through the pad, as continuous rumble levels (PLAN 4 haptics): a sand hiss that grows with speed
-// and roughens on steep ground, a rumble when the hull slides sideways, and a scraping drag when braking at speed.
+// (speed only since Q188), a rumble when the hull slides sideways, and a scraping drag when braking at speed.
 // Pure: ship state in, motor levels out (strong = low-frequency motor, weak = high-frequency).
 import { right, speedOf, type ShipState } from '../sim/shipPhysics.ts'
 import { gradientAt } from '../sim/shipPhysics.ts'
@@ -22,10 +22,11 @@ export function shipMotion(s: ShipState, seed: number): { speed: number; slip: n
 
 export function shipFeel(s: ShipState, brake: number, seed: number, boost = 0): ShipFeel {
   const H = TUNING.haptics
-  const { speed, slip, rough } = shipMotion(s, seed)
+  const { speed, slip } = shipMotion(s, seed)
   return {
-    // A hiss on the high-frequency motor: nothing at rest, growing with speed, rougher on slopes.
-    sand: { strong: 0, weak: clamp01((speed / 16) * H.sand * (0.6 + 0.6 * rough)) },
+    // A hiss on the high-frequency motor: nothing at rest, growing with speed only (Q188, Pavel 2026-11-30: "a bit much at times, and it's not
+    // exactly clear why it happens": the slope under the hull no longer doubles it; the sound's hiss still roughens on slopes, src/audio/mix.ts).
+    sand: { strong: 0, weak: clamp01((speed / 16) * H.sand) },
     // A low rumble once the hull is sliding sideways (drift), growing with the slide.
     slide: { strong: clamp01(((slip - H.slideStart) / 5) * H.slide), weak: clamp01(((slip - H.slideStart) / 8) * H.slide * 0.5) },
     // Braking scrapes: both motors, in proportion to how hard and how fast.
