@@ -42,13 +42,13 @@ const q = (v: unknown): string => JSON.stringify(v, (_k, x) => (typeof x === 'nu
 const PINS: Record<number, { stranded: [number, number]; pastures: [number, number]; finds: [number, number]; edith: [number, number] }> = {
   1: { stranded: [8, 812634766], pastures: [22, 2182940918], finds: [18, 1275355923], edith: [320, -40] },
   2: { stranded: [8, 4159402723], pastures: [24, 2706312990], finds: [18, 1596941538], edith: [380, -620] },
-  3: { stranded: [8, 3632747315], pastures: [24, 4241080531], finds: [18, 849085636], edith: [620, 480] },
+  3: { stranded: [8, 3632747315], pastures: [24, 4241080531], finds: [18, 1233015752], edith: [620, 480] }, // (Q821: seed 3's scatter finds re-recorded: the home village is a medium; the camps, pastures and Edith of seeds 1-4 did not move)
   4: { stranded: [8, 365882875], pastures: [24, 1823139653], finds: [18, 93943254], edith: [-260, -180] },
 }
 /** base seed -> [the seed the game builds, route count, hash of [kind, from, to, out length, back length] rows]. */
 const ROUTE_PINS: Record<number, [number, number, number]> = {
-  1: [1, 7, 1567742734], 2: [1000005, 7, 2689423888], 3: [3, 7, 3521374064], 4: [4, 8, 3601057618], 5: [5, 7, 1314122066], 6: [6, 7, 1686153378], 7: [4000019, 7, 3983732898], 8: [3000017, 7, 69882263],
-  27: [2000033, 8, 1615033573], 29: [1000032, 7, 3462073980], 43: [2000049, 7, 789450036],
+  1: [1, 7, 2281222091], 2: [1000005, 7, 4202357377], 3: [3, 7, 3463669540], 4: [4, 8, 2919045362], 5: [5, 7, 1460400745], 6: [6, 7, 1048535502], 7: [4000019, 7, 4079260499], 8: [3000017, 7, 812178125], // (Q821: re-recorded, the home village is a medium: the world seeds are the same, the legs from and to home moved)
+  27: [2000033, 8, 1629804773], 29: [1000032, 7, 2769460984], 43: [2000049, 7, 1770764105],
 }
 
 describe('marinas: nothing else moves', () => {
@@ -128,7 +128,7 @@ describe('marinas: placement', () => {
     expect(getMarinas(16).map((m) => m.relaxed).every((r) => r > 0)).toBe(true)
     expect(getMarinas(5).map((m) => [m.size, Math.round(m.x), Math.round(m.z), m.relaxed])).toEqual([['big', -308, 520, 3], ['small', -530, 605, 0]])
     const strictOf = (s: number): unknown[] => getMarinas(s).filter((m) => m.relaxed === 0).map((m) => [m.size, Math.round(m.x), Math.round(m.z)])
-    expect(strictOf(6)).toEqual([['small', -116, -593]]); expect(strictOf(7)).toEqual([['big', -1, -455]]); expect(strictOf(8)).toEqual([['small', 101, -602]])
+    expect(strictOf(6)).toEqual([['small', -218, 535]]); expect(strictOf(7)).toEqual([['big', -1, -455]]); expect(strictOf(8)).toEqual([['small', 101, -602]]) // (Q821: seed 6 re-recorded)
     expect(strictOf(14)).toEqual([['big', -504, -441], ['small', 532, 268]]); expect(strictOf(18)).toEqual([['big', -296, -512]])
   })
   it('count 0 gives nothing, and the nearness and the steering answer "no marina"', () => {
@@ -401,7 +401,7 @@ describe('marinas: the maps, the legend and the scene', () => {
 
 // ---------------------------------------------------------------------------------------------------------------------------------------------------------------------
 describe('marinas: tile budget', () => {
-  const WORST = { models: 26, tris: 39078, inst: 188, own: 68 } // measured on seeds 1-20
+  const WORST = { models: 26, tris: 40180, inst: 194, own: 68 } // measured on seeds 1-20 (Q821: re-measured, the home village is a medium)
   it('every tile with marina props stays in budget: at most 29 distinct models, 150k triangles, 600 instances in all, and shares no tile with an island, rock village, forest or lighthouse; the real maxima are pinned (SOAK only)', () => {
     let worstModels = 0, worstTris = 0, worstInst = 0, worstOwn = 0
     for (let seed = 1; seed <= tier(6, 20); seed++) {

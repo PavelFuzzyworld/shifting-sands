@@ -816,7 +816,7 @@ export function findSlope(seed: number, minGrad = 0.3): { x: number; z: number; 
 /** Where the ship starts in a scene. Call after the scene's terrain overrides are applied. */
 export function sceneStart(scene: Scene): ShipState {
   const s = scene.start === 'uphill' ? (() => { const p = findSlope(scene.seed); return newShip(p.x, p.z, p.heading) })()
-    : scene.start === 'home-dock' ? (() => { const d = homeVillage(scene.seed).dock; return newShip(d.x, d.z, d.heading) })()
+    : scene.start === 'home-dock' ? (() => { const d = (sceneWorld(scene)?.villages[0]?.village ?? homeVillage(scene.seed)).dock; return newShip(d.x, d.z, d.heading) })()
     : scene.start === 'biome' ? (() => { const p = biomeSpot(getWorld(scene.seed), scene.biome!); return newShip(p.x, p.z, p.heading) })()
     : scene.start === 'rim' ? (() => { const p = rimSpot(getWorld(scene.seed)); return newShip(p.x, p.z, p.heading) })()
     : scene.start === 'island' ? (() => { const p = islandSpot(getWorld(scene.seed), scene.island!); return newShip(p.x, p.z, p.heading) })()
@@ -865,7 +865,7 @@ export function raceSpot(scene: Scene): { x: number; z: number; heading: number;
 
 /** The heading the ship starts with (terrain override must be applied for `uphill`). */
 export const sceneStartHeading = (scene: Scene): number =>
-  scene.start === 'uphill' ? findSlope(scene.seed).heading : scene.start === 'home-dock' ? homeVillage(scene.seed).dock.heading
+  scene.start === 'uphill' ? findSlope(scene.seed).heading : scene.start === 'home-dock' ? (sceneWorld(scene)?.villages[0]?.village ?? homeVillage(scene.seed)).dock.heading
     : scene.start === 'biome' ? biomeSpot(getWorld(scene.seed), scene.biome!).heading : scene.start === 'rim' ? rimSpot(getWorld(scene.seed)).heading : scene.start === 'island' ? islandSpot(getWorld(scene.seed), scene.island!).heading : scene.start === 'lane' ? laneSpot(scene).heading : scene.start === 'ghost' ? ghostSpot(scene).heading : scene.start === 'stranded' ? strandedSpot(scene).heading : scene.start === 'homecoming' ? homecomingSpot(scene).heading : scene.start === 'dock' ? dockSpot(scene).heading : scene.start === 'animals' ? animalsSpot(scene).heading : scene.start === 'trains' ? trainsSpot(scene).heading : scene.start === 'rift' ? riftSpot(getWorld(scene.seed)).heading : scene.start === 'outcrop' ? outcropSpot(getWorld(scene.seed)).heading : scene.start === 'marina' ? marinaSpot(getWorld(scene.seed)).heading : scene.start === 'race' ? raceSpot(scene).heading : scene.start === 'lighthouse' || scene.start === 'lighthouse-far' ? lighthouseSpot(getWorld(scene.seed), scene.start === 'lighthouse' ? 140 : 900).heading : scene.start === 'repair' ? repairStart(scene.seed).heading : scene.start === 'trophy' ? trophyStart(scene).heading : scene.start === 'forest' || scene.start === 'forest-near' ? forestSpot(getWorld(scene.seed), scene.start === 'forest' ? 55 : 32).heading : scene.heading ?? 0
 
 /** The wind a scene blows, fixed for the whole scene (evaluated against the start heading). */

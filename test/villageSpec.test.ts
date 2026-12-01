@@ -132,11 +132,11 @@ describe('classCycle (Q303: one village of each size before any repeat)', () => 
       expect(classCycle(seed, 2)).toEqual(c.slice(0, 2))
     }
   })
-  it('the world: the home village stays an S and five villages show XS, M, L and XL (a class may step down beside the badlands, so the count is checked over many seeds)', () => {
+  it('the world: the home village is an M (Q821; it was the S) and five villages show XS, M, L and XL (a class may step down beside the badlands, so the count is checked over many seeds)', () => {
     let five = 0, all = 0
     for (let seed = 1; seed <= 30; seed++) {
       const vs = getWorld(seed).villages
-      expect(vs[0]!.village.size, `seed ${seed}`).toBe('S')
+      expect(vs[0]!.village.size, `seed ${seed}`).toBe('M')
       if (vs.length !== 5) continue
       five++
       if (['XS', 'M', 'L', 'XL'].every((c) => vs.some((e) => e.village.size === c))) all++

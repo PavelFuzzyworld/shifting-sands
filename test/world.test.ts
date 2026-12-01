@@ -3,7 +3,7 @@ import { BIOMES, BIOME_COUNT, GRID, biomeSeeds, biomeWeightsAt, dominantBiome } 
 import { buildWorld, getWorld, homeWorld, activeVillages, placeVillages, villageNames, biomeSpot, rimSpot } from '../src/sim/world.ts'
 import { islandAt } from '../src/sim/islands.ts'
 import { riftColliders } from '../src/sim/rifts.ts'
-import { HOME, homeVillage } from '../src/sim/village.ts'
+import { DOCK_SLOTS, HOME, layoutSeed, layoutVillage } from '../src/sim/village.ts'
 import { discover, newDiscovery } from '../src/sim/discovery.ts'
 import { MAX_HEIGHT, heightAt, setPads, setTerrainOverride } from '../src/sim/terrain.ts'
 import { applyRim, rimRise } from '../src/sim/rim.ts'
@@ -100,7 +100,8 @@ describe('villages', () => {
   })
   it('the home village is the slice-1 village, and the other harbors face the centre (open ground)', () => {
     const w = buildWorld(1)
-    expect(w.villages[0]!.village).toEqual(homeVillage(1))
+    expect(w.villages[0]!.village).toEqual(layoutVillage(layoutSeed(1, 0), HOME.cx, HOME.cz, HOME.harbor, DOCK_SLOTS, placeVillages(1)[0]!.spec)) // (Q821: the home village is a medium: its spec from placeVillages; `homeVillage` is still the legacy small one the layout tests use)
+    expect(w.villages[0]!.village.size).toBe('M'); expect(w.villages[0]!.village.docks).toHaveLength(2)
     expect(homeWorld(1).villages).toHaveLength(1)
     for (const v of w.villages.slice(1)) {
       const toCentre = [-v.village.cx, -v.village.cz], d = Math.hypot(toCentre[0]!, toCentre[1]!)

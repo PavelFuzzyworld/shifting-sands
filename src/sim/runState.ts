@@ -1,9 +1,12 @@
 // The player's run (free sailing only): where the ship is and what time it is, kept across a page reload (a coder's change, a refresh) so the game does not
 // restart at the home dock at the start time. Pure encode / decode; the storage calls live in src/mapStore.ts.
+import { nearby } from './collision.ts'
 import { forestNear } from './forests.ts'
 import { outcropNear } from './outcrops.ts'
 import { riftNear } from './rifts.ts'
 import { newShip, type ShipState } from './shipPhysics.ts'
+import { getWorld } from './world.ts'
+import { forward } from './axes.ts'
 
 export interface RunState {
   x: number
@@ -85,7 +88,24 @@ const START_MARGIN = 4
 export function usableRun(seed: number, saved: RunState | undefined): RunState | undefined {
   if (!saved) return undefined
   if (riftNear(seed, saved.x, saved.z, 0) || outcropNear(seed, saved.x, saved.z, START_MARGIN) || forestNear(seed, saved.x, saved.z, START_MARGIN)) return undefined
+  if (homeDockOverlap(seed, saved)) return undefined
   return saved
+}
+
+/**
+ * Q821: a run saved parked at the home dock before the home village became a medium lies where the NEW pier or walls stand (the old small village had one dock at a different place): within `HOME_NEAR` m of village 0's dock, a ship whose three hull circles overlap a village collider is dropped,
+ * and `freeSailingStart` puts the ship at the new home dock instead. A run at the new village's own moor is clear by design and is kept.
+ */
+const HOME_NEAR = 40
+export function homeDockOverlap(seed: number, r: { x: number; z: number; heading: number }): boolean {
+  const w = getWorld(seed), home = w.villages[0]?.village
+  if (!home || Math.hypot(r.x - home.dock.x, r.z - home.dock.z) > HOME_NEAR) return false
+  const [fx, fz] = forward(r.heading)
+  for (const off of [-4, 0, 4]) {
+    const cx = r.x + fx * off, cz = r.z + fz * off
+    for (const k of nearby(w.hash, cx, cz, 8)) if (Math.hypot(k.x - cx, k.z - cz) < k.r + 2.4) return true
+  }
+  return false
 }
 
 /** Where free sailing (re)starts: the saved run when there is one (a reload, or back from a visit to a test scene, which saves the run it leaves), else the home dock at `startTime`. */

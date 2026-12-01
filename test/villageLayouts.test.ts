@@ -121,7 +121,7 @@ describe('villages of every class and shape (Q300)', () => {
     let max = 0
     for (let seed = 1; seed <= 20; seed++) {
       const w = buildWorld(seed), home = w.villages[0]!.village, homeModels = new Set(home.placements.map((p) => p.model)).size
-      expect(home.spec.legacy).toBe(true)
+      expect(home.spec.legacy).toBe(false); expect(home.size).toBe('M') // (Q821: the home village is a medium)
       for (const wv of w.villages.slice(1)) {
         const v = wv.village
         expect(CLASS_TABLE[v.size].shapes, `seed ${seed} village ${wv.index}`).toContain(v.shape)
@@ -130,7 +130,7 @@ describe('villages of every class and shape (Q300)', () => {
         expect(new Set(v.placements.map((p) => p.model)).size - homeModels, `seed ${seed} village ${wv.index}`).toBeLessThanOrEqual(2)
       }
     }
-    expect(max).toBeGreaterThan(1.3) // (the real maximum so far: 1.65)
+    expect(max).toBeGreaterThan(1.0) // (the real maximum so far: 1.65 against the old small home; the home is a medium now (Q821), so the biggest is about 1.3 times it)
   })
 
   it('have walls that close: every edge is covered end to end by wall pieces and by wall colliders, except the 4 m gate of each dock (the main gate, and each side dock\'s own gate at its edge\'s middle: Pavel 2026-11-20) (seeds 1-60, every class and shape; Pavel 2026-11-15, Hollow Anchor)', () => {

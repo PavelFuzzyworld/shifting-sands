@@ -131,7 +131,7 @@ import { SHOUT_RANGE, shoutFrame, shoutOffer, type ShoutOffer } from './sim/shou
 import { shoutText } from './content/shout.ts'
 import { discover, newDiscovery, type Discovery } from './sim/discovery.ts'
 import { cellIndex, exploredCount, isExplored, newExplored, reveal, type Explored } from './sim/explored.ts'
-import { aboardFor, stepOffAt, boardingPose, joinedCrew, landingPose, stepBoarding, stepLanding, strandedClip, strandedSites, tradesAt, villageProgress, type LandingHint, type LandingState, type RescueState, type StrandedSite } from './sim/stranded.ts'
+import { lostOf, getHomeLost, setHomeLost, aboardFor, stepOffAt, boardingPose, joinedCrew, landingPose, stepBoarding, stepLanding, strandedClip, strandedSites, tradesAt, villageProgress, type LandingHint, type LandingState, type RescueState, type StrandedSite } from './sim/stranded.ts'
 import { cellColors, clampView, mapToWorld, newPauseState, openView, panView, scaleOf, toggleMap, togglePause, worldToMap, zoomView, type MapView } from './sim/mapView.ts'
 import { drawWorldMap } from './ui/map.ts'
 import { LEGEND_TOAST } from './content/legend.ts'
@@ -1097,6 +1097,7 @@ function setVillage(sc: Scene | undefined, buildSets = true): void {
   if (!sc && UTOPIA && dockProgLoaded !== BASE_SEED) { dockProg = { ...newDockProgress(), perfect: true }; dockProgLoaded = BASE_SEED } // (Q378: Utopia keeps its own progress in memory: the real save is never read or written)
   else if (!sc && dockProgLoaded !== BASE_SEED) { const hadDock = hasDockProgress(BASE_SEED); dockProg = loadDockProgress(BASE_SEED); dockProgLoaded = BASE_SEED; flagLegacyVisited(dockProg, hadDock, hasSavedWorld(BASE_SEED, TUNING.world.size / 2)) } // (Q338: free sailing is built from the saved dock progression, read once; test scenes are the perfect world)
   setDockLevels(sc || UTOPIA ? undefined : (vi) => dockLevelOf(dockProg, vi, DOCK_SLOTS), encodeDockProgress(dockProg))
+  setHomeLost(sc || UTOPIA ? TUNING.rescue.homeLost : storyFlags.homeLost ?? (introPending ? TUNING.rescue.homeLost : 0)) // (Q821: a new game's camps hold the home village's people; a world saved before Q821 keeps the camps' homes it had: 0)
   world = sc ? sceneWorld(sc) : getWorld(BASE_SEED)
   shelfNow = undefined; refreshShelf() // (Q676: the photo shelf's cache is read as the world loads, so the first shutter knows it)
   void world?.routes // plan the trade routes now (65-165 ms), not on the first tile of props
@@ -1207,6 +1208,7 @@ function setVillage(sc: Scene | undefined, buildSets = true): void {
     if (saved) { discovery = newDiscovery([...new Set([0, ...saved.found])]); explored = saved.explored }
     if (migrateVisited(dockProg, discovery.found)) saveDockProgressNow() // (an older dock save had no visited list: what is discovered counts as visited)
   }
+  if (world && !sc && !UTOPIA && introPending && getHomeLost() > 0) { for (const c of lostOf(world.seed, 0)) reveal(explored, c.x, c.z, 40); fogVersion++; progressDirty = true } // (Q821: a new game: the Mayor says two folk were blown out into the dunes, so their camps' map cells are known and the quest row works, with its waypoint)
   strandedList = propStream && world && sc?.terrain?.biome !== 'dunes' ? strandedSites(world.seed) : [] // computed (and cached) now, not on the first frame
   scatter = persistent && world ? loadScatter(world.seed, strandedList.length, world.villages.length, TUNING.world.size / 2) : emptyScatter() // (Q395)
   purse = persistent && world && !UTOPIA ? loadPurse(world.seed, world.villages.length) : emptyPurse() // (Q405)
@@ -2314,6 +2316,7 @@ function finishIntro(): void {
   introPending = false
   if (SCENE) return
   saveVesselNow()
+  if (!SCENE && storyFlags.homeLost === undefined) storyFlags = { ...storyFlags, homeLost: getHomeLost() } // (Q821: the new game's camps keep the home village's people from now on, whatever a later build says)
   if (persistent && world) { saveStory(world.seed, { ...storyFlags, intro: true }); markVisited(dockProg, 0); saveDockProgressNow(); saveRunNow() }
 }
 function onDockEvent(e: DockEvent): void {

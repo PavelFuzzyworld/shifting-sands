@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { inLane, isOpen, getRoutes, laneSegments } from '../src/sim/routes.ts'
-import { JOIN_SPOTS, aboardFor, stepOffAt, boardState, boardingPose, decodeRescue, deliverState, emptyRescue, encodeRescue, joinedCrew, landingPose, lostOf, nearestBoardable, stepBoarding, stepLanding, strandedClip, strandedSites, tradesAt, villageProgress } from '../src/sim/stranded.ts'
+import { JOIN_SPOTS, aboardFor, stepOffAt, boardState, boardingPose, decodeRescue, deliverState, emptyRescue, encodeRescue, joinedCrew, landingPose, lostOf, nearestBoardable, stepBoarding, stepLanding, strandedClip, strandedSites, tradesAt, villageProgress, setHomeLost } from '../src/sim/stranded.ts'
 import { berthedAt } from '../src/sim/traffic.ts'
 import { TUNING } from '../src/sim/tuning.ts'
 import { getWorld } from '../src/sim/world.ts'
+import { cutOffRegion, inRegion } from '../src/sim/pirateLine.ts'
 import { CIVILIANS, PLAYER_CREW } from '../src/sim/crew.ts'
 import { HOMECOMING_VILLAGE, runScene, sceneByName, sceneRescue, sceneStart, sceneTraffic } from '../src/sim/testScenes.ts'
 import { tier } from './soak.ts'
@@ -136,15 +137,16 @@ describe('joined crew and saving', () => {
 })
 
 describe('homes (Q280)', () => {
-  it('every site belongs to a village other than the home, balanced, deterministic', () => {
+  it('every site belongs to a village, balanced, deterministic; the home village lost TUNING.rescue.homeLost of them (Q821: the nearest ones outside the pirates\' south-west), the others share the rest', () => {
     for (const seed of SEEDS) {
       const sites = strandedSites(seed), world = getWorld(seed), others = world.villages.length - 1
       expect(JSON.stringify(strandedSites(seed).map((s) => s.home))).toBe(JSON.stringify(sites.map((s) => s.home)))
       const counts = new Array<number>(world.villages.length).fill(0)
-      for (const s of sites) { expect(s.home).toBeGreaterThanOrEqual(1); expect(s.home).toBeLessThan(world.villages.length); counts[s.home]!++ }
-      expect(Math.max(...counts)).toBeLessThanOrEqual(Math.ceil(sites.length / others))
-      expect(lostOf(seed, 0)).toEqual([])
-      expect(world.villages.slice(1).reduce((n, _v, k) => n + lostOf(seed, k + 1).length, 0)).toBe(sites.length)
+      for (const s of sites) { expect(s.home).toBeGreaterThanOrEqual(0); expect(s.home).toBeLessThan(world.villages.length); counts[s.home]!++ }
+      expect(counts[0], `seed ${seed}: the home's lost`).toBe(Math.min(TUNING.rescue.homeLost, sites.length))
+      expect(Math.max(...counts.slice(1))).toBeLessThanOrEqual(Math.ceil((sites.length - counts[0]!) / others))
+      expect(lostOf(seed, 0)).toHaveLength(counts[0]!)
+      expect(world.villages.reduce((n, _v, k) => n + lostOf(seed, k).length, 0)).toBe(sites.length)
     }
   })
   it('assigning homes does not move the sites', () => {
@@ -168,16 +170,70 @@ describe('homes (Q280)', () => {
     }
   })
   it('villageProgress counts the people home; a village that lost nobody is restored', () => {
-    const lost = lostOf(1, strandedSites(1)[0]!.home), v = strandedSites(1)[0]!.home
+    const v = strandedSites(1).find((s) => s.home > 0)!.home, lost = lostOf(1, v)
     expect(lost.length).toBeGreaterThan(0)
     expect(villageProgress(1, v, { home: [] })).toMatchObject({ home: 0, lost: lost.length, rescue: 0, restored: false })
     expect(villageProgress(1, v, { home: lost.map((s) => s.id) })).toMatchObject({ rescue: 1, restored: true })
-    expect(villageProgress(1, 0, { home: [] })).toMatchObject({ lost: 0, rescue: 1, restored: true })
+    expect(villageProgress(1, 0, { home: [] })).toMatchObject({ lost: TUNING.rescue.homeLost, rescue: 0, restored: false }) // (Q821: the home village lost villagers to the storm)
+    expect(villageProgress(1, 0, { home: lostOf(1, 0).map((s) => s.id) })).toMatchObject({ rescue: 1, restored: true })
   })
   it('aboardFor lists those aboard that belong to the village, in order', () => {
     const sites = [{ id: 0, home: 2 }, { id: 1, home: 1 }, { id: 2, home: 2 }]
     expect(aboardFor(sites, [2, 1, 0], 2).map((s) => s.id)).toEqual([2, 0])
     expect(aboardFor(sites, [1], 2)).toEqual([])
+  })
+})
+
+describe('the home village\'s lost villagers (Q821, Pavel 2026-11-30: "stranding a villager or two")', () => {
+  it('the two nearest camps outside the pirates\' south-west belong to village 0: a short sail from its dock, never in the region', () => {
+    for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
+      const w = getWorld(seed), d = w.villages[0]!.village.dock, mine = lostOf(seed, 0), region = cutOffRegion(seed)
+      expect(mine, `seed ${seed}`).toHaveLength(TUNING.rescue.homeLost)
+      for (const s of mine) {
+        expect(Math.hypot(s.x - d.x, s.z - d.z), `seed ${seed} camp ${s.id}`).toBeLessThan(900)
+        if (region) expect(inRegion(region, s.x, s.z), `seed ${seed} camp ${s.id} in the region`).toBe(false)
+      }
+      const cx = w.villages[0]!.village.cx, cz = w.villages[0]!.village.cz, far = Math.max(...mine.map((m) => Math.hypot(m.x - cx, m.z - cz)))
+      for (const s2 of strandedSites(seed)) if (s2.home !== 0 && !(region && inRegion(region, s2.x, s2.z))) expect(Math.hypot(s2.x - cx, s2.z - cz), `seed ${seed} camp ${s2.id} is nearer than a home one`).toBeGreaterThanOrEqual(far - 1e-6)
+    }
+  })
+  it('the home village has a working dock from the start, so bringing them home works: its first dock is built at the real start', () => {
+    expect(getWorld(1).villages[0]!.village.docks.length).toBeGreaterThanOrEqual(1)
+  })
+})
+
+describe('a world saved before Q821 keeps its camps\' homes (homeLost 0)', () => {
+  afterEach(() => { setHomeLost(TUNING.rescue.homeLost) })
+  /** The assignment as it was before Q821 (copied): sites in id order, each the nearest village other than 0 with fewer than the cap. */
+  const oldHomes = (seed: number): number[] => {
+    const sites = strandedSites(seed), vs = getWorld(seed).villages.map((v) => v.village), others = vs.length - 1
+    const cap = Math.min(Math.ceil(sites.length / others), TUNING.rescue.matsReserve), load = new Array<number>(vs.length).fill(0), out: number[] = []
+    for (const s of sites) {
+      let best = -1, bd = Infinity
+      for (let vi = 1; vi < vs.length; vi++) { if (load[vi]! >= cap) continue; const d = Math.hypot(vs[vi]!.cx - s.x, vs[vi]!.cz - s.z); if (d < bd) { bd = d; best = vi } }
+      if (best < 0) for (let vi = 1; vi < vs.length; vi++) if (best < 0 || load[vi]! < load[best]!) best = vi
+      out.push(best); load[best]!++
+    }
+    return out
+  }
+  it('with homeLost 0 every camp\'s home is exactly the old assignment, seeds 1-8; the camps\' places do not depend on it', () => {
+    for (const seed of SEEDS) {
+      setHomeLost(2)
+      const two = strandedSites(seed).map((c) => [c.x, c.z]), homes2 = strandedSites(seed).map((c) => c.home)
+      setHomeLost(0)
+      const zero = strandedSites(seed)
+      expect(zero.map((c) => c.home), `seed ${seed}`).toEqual(oldHomes(seed))
+      expect(zero.map((c) => [c.x, c.z]), `seed ${seed} places`).toEqual(two)
+      expect(lostOf(seed, 0)).toEqual([])
+      expect(homes2.filter((h) => h === 0)).toHaveLength(2)
+    }
+  })
+  it('the cache key holds it: switching back and forth gives each its own answer', () => {
+    setHomeLost(0); const a = strandedSites(1).map((c) => c.home)
+    setHomeLost(2); const b = strandedSites(1).map((c) => c.home)
+    setHomeLost(0)
+    expect(strandedSites(1).map((c) => c.home)).toEqual(a)
+    expect(a).not.toEqual(b)
   })
 })
 

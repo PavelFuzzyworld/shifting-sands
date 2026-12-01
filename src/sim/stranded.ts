@@ -10,9 +10,10 @@ import type { ShipPose } from './traffic.ts'
 import { heightAtRest } from './terrain.ts'
 import { TUNING } from './tuning.ts'
 import { getWorld } from './world.ts'
+import { cutOffRegion, inRegion } from './pirateLine.ts'
 
 export interface CampProp { model: string; x: number; z: number; yaw: number; scale: number }
-/** `home` (Q280): the village (index >= 1, never the player's home 0) the traveller belongs to and must be taken back to. */
+/** `home` (Q280; Q821): the village the traveller belongs to and must be taken back to: any village, the player's home (0) too when the world's `homeLost` is above 0 (the nearest camps outside the south-west are the home village's: villagers blown out into the dunes by the storm). */
 export interface StrandedSite { id: number; x: number; y: number; z: number; face: number; model: string; camp: readonly CampProp[]; home: number }
 
 /** Camp model scales (the village dressing's, judged by eye): campfire stones, pennant, the small row boat lying on the sand. */
@@ -37,10 +38,17 @@ function campOf(x: number, z: number, face: number, r: () => number): CampProp[]
 }
 
 const cache = new Map<number, { key: string; sites: readonly StrandedSite[] }>()
+/**
+ * Q821: how many camps hold the HOME village's own people (Pavel 2026-11-30: "stranding a villager or two"). A NEW game has `TUNING.rescue.homeLost` (the story flag `homeLost`, src/sim/story.ts, written when the intro finishes); a world saved before Q821 has 0 = exactly the old assignment (none of the home's), so an old save's
+ * homes, trading, hiring and rescued people's identities do not change under it. Set by the game when a world is built (`setHomeLost`); the default is the new game's. It is part of the cache key: only the `home` fields depend on it, never a camp's place.
+ */
+let homeLostNow: number = TUNING.rescue.homeLost
+export const setHomeLost = (n: number): void => { homeLostNow = Math.max(0, Math.floor(n)) }
+export const getHomeLost = (): number => homeLostNow
 
 /** The seed's stranded sites, in order (lowering `count` keeps the first sites). Cached per seed and tuning. */
 export function strandedSites(seed: number): readonly StrandedSite[] {
-  const T = TUNING.stranded, key = JSON.stringify([T, TUNING.world.size])
+  const T = TUNING.stranded, key = JSON.stringify([T, TUNING.world.size, homeLostNow])
   const hit = cache.get(seed)
   if (hit && hit.key === key) return hit.sites
   const rng = stream(seed, 'stranded'), half = TUNING.world.size / 2
@@ -64,17 +72,25 @@ export function strandedSites(seed: number): readonly StrandedSite[] {
     if (hi - lo > FLAT_SPREAD) continue
     sites.push({ id: sites.length, x, y, z, face, model: CIVILIANS[pick % CIVILIANS.length]!, camp: campOf(x, z, face, rng), home: 0 })
   }
-  assignHomes(sites, world.villages.map((v) => v.village))
+  assignHomes(sites, world.villages.map((v) => v.village), seed, homeLostNow)
   cache.set(seed, { key, sites })
   return sites
 }
 
-/** Q280: gives every site a village to belong to, in a pass of its own AFTER placement (so the sites themselves never move): sites in id order, each takes the nearest village other than the player's home (0) that has fewer than min(ceil(count / (villages - 1)), TUNING.rescue.matsReserve) so far (every returned person has a reserved floor mat); only a world too small for that (fewer villages than count / matsReserve) overflows into the least loaded village. A world with only the home village leaves home 0. Mutates `sites`. */
-function assignHomes(sites: StrandedSite[], villages: readonly { cx: number; cz: number }[]): void {
+/** Q280: gives every site a village to belong to, in a pass of its own AFTER placement (so the sites themselves never move). Q821: first the `homeLost` nearest camps (outside the pirates' south-west) go to the player's home village (0); with `homeLost` 0 nothing does, as before. Then, for the rest: sites in id order, each takes the nearest village other than the player's home (0) that has fewer than min(ceil(count / (villages - 1)), TUNING.rescue.matsReserve) so far (every returned person has a reserved floor mat); only a world too small for that (fewer villages than count / matsReserve) overflows into the least loaded village. A world with only the home village leaves home 0. Mutates `sites`. */
+function assignHomes(sites: StrandedSite[], villages: readonly { cx: number; cz: number }[], seed = 0, homeLost = TUNING.rescue.homeLost): void {
   const others = villages.length - 1
   if (others < 1) return
-  const cap = Math.min(Math.ceil(sites.length / others), TUNING.rescue.matsReserve), load = new Array<number>(villages.length).fill(0)
-  for (const s of sites) {
+  // Q821 (Pavel 2026-11-30: "stranding a villager or two": the storm blew home villagers out into the desert): the `homeLost` (0 = the old assignment, for saves from before Q821) sites NEAREST the home village (never one in the pirates' south-west region) belong to village 0: a short sail, and its dock works from the start. The rest are placed as before.
+  const region = cutOffRegion(seed), mine = new Set<StrandedSite>()
+  for (const s of [...sites].sort((p, q) => Math.hypot(p.x - villages[0]!.cx, p.z - villages[0]!.cz) - Math.hypot(q.x - villages[0]!.cx, q.z - villages[0]!.cz))) {
+    if (mine.size >= homeLost) break
+    if (region && inRegion(region, s.x, s.z)) continue
+    s.home = 0; mine.add(s)
+  }
+  const rest = sites.filter((s) => !mine.has(s))
+  const cap = Math.min(Math.ceil(rest.length / others), TUNING.rescue.matsReserve), load = new Array<number>(villages.length).fill(0)
+  for (const s of rest) {
     let best = -1, bd = Infinity
     for (let vi = 1; vi < villages.length; vi++) {
       if (load[vi]! >= cap) continue

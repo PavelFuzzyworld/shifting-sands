@@ -2,8 +2,8 @@
 import { BIOMES, BIOME_COUNT, biomeWeightsAt } from './biomes.ts'
 import { stream } from './rng.ts'
 import { TUNING } from './tuning.ts'
-import { HOME, houseCount, layoutSeed } from './village.ts'
-import { CLASS_TABLE, LEGACY_SPEC, makeSpec, SIZE_CLASSES, type SizeClass, type VillageSpec } from './villageSpec.ts'
+import { HOME } from './village.ts'
+import { CLASS_TABLE, makeSpec, SIZE_CLASSES, type SizeClass, type VillageSpec } from './villageSpec.ts'
 
 /** Badlands terraces (up to 17 m) would leave a village's flat 4 m pad in a pit or on a cliff: no village where badlands weigh in anywhere within the pad and its blend plus the biome fade. */
 function nearBadlands(seed: number, cx: number, cz: number, padExtra = 0): boolean {
@@ -18,18 +18,25 @@ function nearBadlands(seed: number, cx: number, cz: number, padExtra = 0): boole
 
 export interface Place { cx: number; cz: number; harbor: readonly [number, number]; spec: VillageSpec }
 
-/** The size classes of `n` other villages (Q303, Pavel 2026-11-15: one village of EACH size before any repeats): a seeded shuffle (Fisher-Yates from the 'village:spec' stream) of the classes the home village does not already take (the home village is `LEGACY_SPEC`, an S, byte for byte, so it counts as the cycle's S: the others start from XS, M, L, XL); if more are needed (a sixth village) the next round is a shuffle of all five classes, so the extra is any size. Deterministic per seed. */
+/** The size classes of `n` other villages (Q303, Pavel 2026-11-15: one village of EACH size before any repeats; Q821: the home village is now a medium, but the OTHERS keep the classes they had (XS, M, L, XL; no S), so only the home's layout moved): a seeded shuffle (Fisher-Yates from the 'village:spec' stream) of XS, M, L and XL (the S is left out: before Q821 the home village was the S, `LEGACY_SPEC`; it is a medium now, but the others kept their classes, so the S stays out); if more are needed (a sixth village) the next round is a shuffle of all five classes, so the extra is any size. Deterministic per seed. */
 export function classCycle(seed: number, n: number): SizeClass[] {
   const rng = stream(seed, 'village:spec')
   const shuffle = (a: SizeClass[]): SizeClass[] => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [a[i], a[j]] = [a[j]!, a[i]!] } return a }
-  const out = shuffle(SIZE_CLASSES.filter((c) => c !== LEGACY_SPEC.size))
+  const out = shuffle(SIZE_CLASSES.filter((c) => c !== 'S'))
   while (out.length < n) out.push(...shuffle([...SIZE_CLASSES]))
   return out.slice(0, n)
 }
 
-/** Specs for the villages (Q300, Q303): the home village is `LEGACY_SPEC` (with its replayed house count); the others take `classCycle` (a seeded shuffle, in placement order), a class stepped down while its wider pad would touch the badlands (that can repeat a class), and a shape, orientation and house count from `village:spec:<i>`. Own streams only: no other draw moves. */
+/** Q821 (Pavel 2026-11-30: "making the home village bigger ... MEDIUM, 2-3 docks"): the home village is a MEDIUM (`DOCKS_BY_SIZE.M` = 2 docks), its shape and house count drawn from the seed (the 'village:spec:0' stream). The legacy 28 m square (`LEGACY_SPEC`, today's S) stays the default of `layoutVillage` for the layout tests and the old scenes, but the WORLD's village 0 is this. */
+export const HOME_SIZE: SizeClass = 'M'
+export function homeSpec(seed: number): VillageSpec {
+  const rng = stream(seed, 'village:spec:0'), shapes = CLASS_TABLE[HOME_SIZE].shapes
+  const shape = shapes[Math.floor(rng() * shapes.length)]!, along = rng() < 0.5, mirror = rng() < 0.5, houseRoll = rng()
+  return makeSpec(HOME_SIZE, shape, { along, mirror, houseRoll })
+}
+/** Specs for the villages (Q300, Q303): the home village is `homeSpec` (Q821: a medium; it was `LEGACY_SPEC`, the small 28 m square, with its replayed house count); the others take `classCycle` (a seeded shuffle, in placement order), a class stepped down while its wider pad would touch the badlands (that can repeat a class), and a shape, orientation and house count from `village:spec:<i>`. Own streams only: no other draw moves. */
 function assignSpecs(seed: number, pts: { cx: number; cz: number }[]): VillageSpec[] {
-  const specs: VillageSpec[] = [{ ...LEGACY_SPEC, houses: houseCount(layoutSeed(seed, 0)) }]
+  const specs: VillageSpec[] = [homeSpec(seed)]
   const order = pts.map((_, i) => i).slice(1)
   const classes = classCycle(seed, order.length)
   order.forEach((vi, n) => {

@@ -2,14 +2,14 @@
 //
 // The first task (Q343, Pavel 2026-11-16): at a village with no dock the player SHOUTS from the ship (src/sim/shout.ts) and takes on the job of bringing TIMBER; since Q473 (Pavel, 2026-11-19) timber is NOT loaded at villages: felling a tree gives one load
 // if the hold has room (else a lumber log drops, src/sim/logs.ts), and a load is delivered by shouting again: that builds the village's first dock. `tasks` are the villages waiting for timber, `timber` the loads aboard.
-// The story starts with the world wrecked: every village at 0 docks, except the home hamlet, which has its one dock (Pavel: at 0 docks the player cannot stop at all, so the start needs one place to stop).
-// Tasks will raise a village's count 1, 2, ... up to its size's maximum (DOCKS_BY_SIZE).
+// The story starts with the world wrecked: every village at 0 docks, except the home village, which has its first dock built (Pavel: at 0 docks the player cannot stop at all, so the start needs one place to stop). Since Q821 the home is a MEDIUM with two docks: the second is wrecked at the start, and the storm damage at home clears as it is rebuilt (src/sim/villageCondition.ts `batter`).
+// Tasks raise a village's count 1, 2, ... up to its size's maximum (DOCKS_BY_SIZE).
 // `perfect` is the full world (every dock of every village built): the intro fly-over, the post-game (Q339, Q340) and a debug view. Tests and test scenes always use the perfect world.
 
 import { TUNING } from './tuning.ts'
 
 export interface DockProgress {
-  /** Built docks per village index (missing = the start value: 1 for the home village, 0 for the others). */
+  /** Built docks per village index (missing = the start value: 1 for the home village (of its 2), 0 for the others). */
   built: number[]
   /** Show the perfect world instead (every dock built); the counts are kept. */
   perfect: boolean
@@ -71,7 +71,7 @@ export function deliverTimber(p: DockProgress, vi: number, max: number): boolean
   return true
 }
 
-/** The start count of village `vi`: the home village (0) has its dock, the others none. */
+/** The start count of village `vi`: the home village (0) has its first dock (of two, Q821), the others none. */
 export const startDocks = (vi: number): number => (vi === 0 ? 1 : 0)
 
 /** The built-dock count `layoutVillage` gets for village `vi` (it clamps to the village's maximum). */

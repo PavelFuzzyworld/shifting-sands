@@ -2,7 +2,10 @@
 import { describe, expect, it } from 'vitest'
 import { TUNING } from '../src/sim/tuning.ts'
 import { DOCK_SLOTS, layoutSeed, layoutVillage, type Village } from '../src/sim/village.ts'
-import { applyCondition, batter, conditionFor, isUltimate, peopleOf, TIERS, villageTierFor, type VillageTier } from '../src/sim/villageCondition.ts'
+import { DOCK_LANE } from '../src/sim/villageSpec.ts'
+import { QUAY_W } from '../src/sim/village.ts'
+import { homeSpec } from '../src/sim/villagePlacement.ts'
+import { applyCondition, batter, conditionFor, DAMAGE_GROUPS, healedShare, isUltimate, peopleOf, TIERS, villageTierFor, type VillageTier } from '../src/sim/villageCondition.ts'
 import { pathBetween } from '../src/sim/villagePaths.ts'
 import { CLASS_TABLE, makeSpec, type SizeClass } from '../src/sim/villageSpec.ts'
 import { sceneByName, SCENES, sceneWorld } from '../src/sim/testScenes.ts'
@@ -190,5 +193,44 @@ describe('batter: the home village after the storm (Q773)', () => {
       } finally { setDockLevels(undefined) }
       expect(buildWorld(seed).villages[0]!.village.placements.length).toBe(perfect.placements.length)
     }
+  })
+  it('the damage clears as the home\'s docks are rebuilt (Q821): all of it at the first dock, none at every dock, the tower standing again; a share in between; pieces never move', () => {
+    const spec = homeSpec(1), mk = (level: number): Village => layoutVillage(layoutSeed(1, 0), 0, 300, HARBOR, level, spec)
+    const m1 = mk(1), m2 = mk(2)
+    expect(spec.size).toBe('M'); expect(m1.dockMax).toBe(2)
+    expect(healedShare(m1)).toBe(0); expect(healedShare(m2)).toBe(1)
+    const full = batter(m1, 1), none = batter(m2, 1)
+    expect(none).toBe(m2) // nothing left to clear: the village untouched, the tower stands
+    expect(full.placements.length).toBeGreaterThan(m1.placements.length + 10)
+    expect(full.placements.filter((p) => p.tilt !== undefined && p.model === 'tower-top')).toHaveLength(1)
+    // a three-dock village heals in steps: the damage only ever loses pieces, and the pieces that stay are where they were
+    const big = (level: number): Village => layoutVillage(layoutSeed(1, 0), 0, 300, HARBOR, level, makeSpec('XL', 'oct', { along: false, mirror: false, houseRoll: 0.5 }))
+    const a1 = batter(big(1), 1), a2 = batter(big(2), 1), a3 = batter(big(3), 1)
+    const key = (p: { model: string; x: number; z: number }): string => `${p.model}|${p.x.toFixed(3)}|${p.z.toFixed(3)}`
+    const extra = (v: Village, base: Village): Set<string> => new Set(v.placements.map(key).filter((k) => !base.placements.some((p) => key(p) === k)))
+    const e1 = extra(a1, big(1)), e2 = extra(a2, big(2))
+    expect(e1.size).toBeGreaterThan(e2.size); expect(e2.size).toBeGreaterThan(0)
+    for (const k of e2) expect(e1.has(k), `${k} stays where it was`).toBe(true)
+    expect(a3).toEqual(big(3))
+    expect(healedShare({ dockLevel: 1, dockMax: 1 })).toBe(0) // (a one-dock village never heals)
+    expect(DAMAGE_GROUPS[DAMAGE_GROUPS.length - 1]).toBe('tower') // (the tower is the last to stand again)
+  })
+  it('the debris keeps off EVERY dock site\'s lane (built or not): a 3-dock village built at one dock stays clean; the site-derived moor is the real moor of a built dock', () => {
+    const xl = (level: number): Village => layoutVillage(layoutSeed(1, 0), 0, 300, HARBOR, level, makeSpec('XL', 'oct', { along: false, mirror: false, houseRoll: 0.5 }))
+    const built = xl(3), laneOf = (st: NonNullable<Village['sites']>[number]): { x: number; z: number; ox: number; oz: number } => ({ x: st.quay.x + st.out[0] * (DOCK_LANE - QUAY_W), z: st.quay.z + st.out[1] * (DOCK_LANE - QUAY_W), ox: st.along[0], oz: st.along[1] })
+    for (const d of built.docks) { const l = laneOf(built.sites![d.slot]!); expect(Math.hypot(l.x - d.x, l.z - d.z), `slot ${d.slot}: the formula's moor`).toBeLessThan(0.7) }
+    const one = xl(1), a = batter(one, 1), isNew = (p: { model: string; x: number; z: number }): boolean => !one.placements.some((q) => q.model === p.model && q.x === p.x && q.z === p.z)
+    const debris = a.placements.filter((p) => isNew(p) && p.model !== 'tower-top')
+    expect(debris.length).toBeGreaterThan(10)
+    for (const st of one.sites!) { const l = laneOf(st); for (const p of debris) { const t = Math.max(-75, Math.min(75, (p.x - l.x) * l.ox + (p.z - l.z) * l.oz)); expect(Math.hypot(p.x - (l.x + l.ox * t), p.z - (l.z + l.oz * t)), `slot ${st.slot}: ${p.model} in its lane`).toBeGreaterThanOrEqual(11 - 1e-9) } }
+  })
+  it('setDockLevels with the home at its second dock gives no debris and the tower standing (Q821)', () => {
+    setDockLevels((vi) => (vi === 0 ? 2 : 0), 'q821-home-2')
+    try {
+      const w = buildWorld(1).villages[0]!.village, base = layoutVillage(layoutSeed(1, 0), w.cx, w.cz, w.harbor, 2, w.spec)
+      expect(w.dockLevel).toBe(2); expect(w.placements.length).toBe(base.placements.length)
+      expect(w.placements.some((p) => p.tilt !== undefined)).toBe(false)
+      expect(w.placements.some((p) => p.model === 'boat-row-small' || p.model === 'mast')).toBe(false)
+    } finally { setDockLevels(undefined) }
   })
 })

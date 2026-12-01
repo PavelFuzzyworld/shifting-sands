@@ -77,7 +77,7 @@ describe('the wiring in main.ts', () => {
   const src = readFileSync('src/main.ts', 'utf8')
   it('no run is saved before the intro reply, the reply saves the flag, and the start is docked (no dinghy start, no storm)', () => {
     expect(src).toMatch(/if \(!persistent \|\| !world \|\| titleUp \|\| introPending\) return/)
-    expect(src).toMatch(/function finishIntro\(\)[^}]*saveStory\(world\.seed, \{ \.\.\.storyFlags, intro: true \}\)/) // (Q536: the sightings are kept with it)
+    expect(src).toMatch(/function finishIntro\(\)[\s\S]*?homeLost: getHomeLost\(\)[\s\S]*?saveStory\(world\.seed, \{ \.\.\.storyFlags, intro: true \}\)/) // (Q536: the sightings are kept with it)
     expect(src).toMatch(/saveStory\(world\.seed, \{ \.\.\.storyFlags, intro: stored \? stored\.intro : !introPending \}\)/)
     expect(src).toMatch(/if \(!SCENE && introPending\) \{ enterIntroDock\(\); return \}/)
     expect(src).toMatch(/function saveMap\([^)]*\): void \{\n  if \(introPending\) return/)
@@ -86,11 +86,29 @@ describe('the wiring in main.ts', () => {
   })
 })
 
+describe('the home village\'s trade toast (Q821)', () => {
+  it('a new game: the home does not trade at the first check (two of its people are lost), then it is announced once when they are home; a world saved before Q821 trades at home at once and is never announced', () => {
+    const first = tradeStarts({ intro: true, homeLost: 2 }, [false, false, false])
+    expect(first.fresh).toEqual([]); expect(first.flags.trade).toEqual([])
+    const home = tradeStarts(first.flags, [true, false, false])
+    expect(home.fresh).toEqual([0]); expect(tradeStarts(home.flags, [true, false, false]).fresh).toEqual([])
+    const old = tradeStarts({ intro: true }, [true, false, false])
+    expect(old.fresh).toEqual([]); expect(old.flags.trade).toEqual([0])
+  })
+  it('the homeLost flag survives the codec, a bad value is dropped, and an absent one stays absent', () => {
+    expect(decodeStory(encodeStory({ intro: true, homeLost: 2 }))?.homeLost).toBe(2)
+    expect(decodeStory(encodeStory({ intro: true }))?.homeLost).toBeUndefined()
+    expect(decodeStory(JSON.stringify({ v: 1, intro: true, homeLost: -1 }))?.homeLost).toBeUndefined()
+    expect(decodeStory(JSON.stringify({ v: 1, intro: true, homeLost: 1.5 }))?.homeLost).toBeUndefined()
+  })
+})
+
 describe('Trade starts up (Q662 slice 3)', () => {
-  it('the first check records what trades now (and home) silently, even a village that trades already', () => {
+  it('the first check records what trades now silently, even a village that trades already (Q821: the home too only when it trades)', () => {
     const r = tradeStarts({ intro: true }, [false, true, false, true])
-    expect(r.fresh).toEqual([]); expect(r.flags.trade).toEqual([0, 1, 3])
-    expect(tradeStarts({ intro: true }, [false, false]).flags.trade).toEqual([0]) // (home is always recorded: no message for it)
+    expect(r.fresh).toEqual([]); expect(r.flags.trade).toEqual([1, 3])
+    expect(tradeStarts({ intro: true }, [false, false]).flags.trade).toEqual([]) // (Q821: the home village is no longer recorded by default: a new game's home does not trade until its lost people are home, and then its toast fires)
+    expect(tradeStarts({ intro: true }, [true, false]).flags.trade).toEqual([0]) // (a world saved before Q821: the home trades, recorded silently: no toast)
   })
   it('after that a village that starts trading is announced once, then never again', () => {
     const a = tradeStarts({ intro: true, trade: [0] }, [true, false, true])

@@ -43,7 +43,9 @@ describe('dock geometry', () => {
     expect(blockingBerths({ ...v, docks: [] }, 0)).toEqual([])
     expect(dockFrame(v, 1, 3)).toBeUndefined()
     expect(dockFrame({ ...v, docks: v.docks.slice(0, 1) }, 1, 1)).toBeUndefined() // not built: no frame, so no docking there
-    expect(dockFrame(getWorld(1).villages[0]!.village, 0, 1)).toBeUndefined() // the home hamlet has one dock
+    expect(getWorld(1).villages[0]!.village.docks).toHaveLength(2) // (Q821: the home is a medium village: two docks, in the perfect world both built)
+    expect(dockFrame(getWorld(1).villages[0]!.village, 0, 1)).toBeDefined()
+    expect(dockFrame(getWorld(1).villages[0]!.village, 0, 2)).toBeUndefined()
   })
   it('the lane runs along the wall: lanePoint(f, s) is s m along the ship\'s forward direction (negative: before the moor), at right angles to the way out of the wall; the flipped frame is the same dock the other way', () => {
     for (const vi of [0, 1]) {
@@ -157,13 +159,25 @@ describe('planning a docking', () => {
     expect(plan.legs).toHaveLength(0)
     expect(planEnd(plan)).toEqual(f.moor)
   })
-  it('Q443: a plan that backs off first lies the way its direct part chose (seed 20 village 2 slot 1, bearing 50, off -50: the back-off plan kept the dock\'s own frame, its end faced the other way)', () => {
-    const sw = staticWorld(20), wv = sw.villages.find((q) => q.index === 2)!, f = dockFrame(wv.village, 2, 1)!
-    const ang = 2 * 25 * Math.PI / 180, ox = f.across[0] * Math.cos(ang) - f.across[1] * Math.sin(ang), oz = f.across[0] * Math.sin(ang) + f.across[1] * Math.cos(ang)
-    const x = f.moor.x + ox * 45, z = f.moor.z + oz * 45, heading = Math.atan2(-(f.moor.x - x), -(f.moor.z - z)) - 50 * Math.PI / 180
-    const plan = planDocking({ x, z, heading, speed: 3 }, f, sw.hash, 20)
-    if (typeof plan === 'string') throw new Error(plan)
-    expect(Math.abs(wrap(planEnd(plan).heading - plan.frame.moor.heading))).toBeLessThan(1e-9)
+  it('Q443: a plan that backs off first lies the way its direct part chose (the back-off plan kept the dock\'s own frame, its end faced the other way): a pose that really needs the back-off is found and its end faces the moor\'s way', () => {
+    // (Q821: the villages moved when the home became a medium and the pinned pose of seed 20 no longer needs a back-off: search the poses beside the piers for one that does, and assert the back-off happened)
+    let found = 0
+    for (const seed of [20, 1, 2, 3, 4, 5, 6]) {
+      const sw = staticWorld(seed)
+      for (const wv of sw.villages) for (const d of wv.village.docks) {
+        const f = dockFrame(wv.village, wv.index, d.slot)!
+        for (const bear of [-2, -1, 0, 1, 2]) for (const dist of [25, 35, 45]) for (const off of [-80, -50, -20, 20, 50, 80]) {
+          const ang = 2 * 25 * bear / 2 * Math.PI / 180, ox = f.across[0] * Math.cos(ang) - f.across[1] * Math.sin(ang), oz = f.across[0] * Math.sin(ang) + f.across[1] * Math.cos(ang)
+          const x = f.moor.x + ox * dist, z = f.moor.z + oz * dist, heading = Math.atan2(-(f.moor.x - x), -(f.moor.z - z)) + off * Math.PI / 180
+          const plan = planDocking({ x, z, heading, speed: 3 }, f, sw.hash, seed)
+          if (typeof plan === 'string' || plan.legs[0]!.speed !== TUNING.dock.backSpeed || plan.pauseAfter[0] !== TUNING.dock.turnPause) continue
+          found++
+          expect(plan.legs[0]!.kind === 'reverse' || plan.legs[0]!.kind === 'in', 'the first leg is the straight back-off').toBe(true)
+          expect(Math.abs(wrap(planEnd(plan).heading - plan.frame.moor.heading)), `seed ${seed} village ${wv.index} slot ${d.slot} bearing ${bear} dist ${dist} off ${off}`).toBeLessThan(1e-9)
+        }
+      }
+    }
+    expect(found, 'poses that need the back-off').toBeGreaterThan(0)
   })
   it('docking plans (seeds 1-12; SOAK; else 1-4) from the moor and from 1-20 m along the lane either side of it, facing along the lane either way (Q338: it comes from either end; the new game starts at the moor facing along the wall), and ends on the moor', () => {
     for (let seed = 1; seed <= tier(4, 12); seed++) {

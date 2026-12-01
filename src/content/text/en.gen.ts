@@ -2138,7 +2138,7 @@ export default {
     "introLine1": "You saw it, didn't you? The storm tore through {village} just now, and we are still counting what it took.",
     "introLine2": "It came from the south-west, and it has not stopped. Something out there is stirring these storms up, and none of us knows what.",
     "introLine3": "The sand has swallowed the old harbors and the other villages are cut off. Someone has to go out there, find out what happened and help the world heal.",
-    "introLine4": "Take the sailboat at the pier: it is yours now. Sail out, look into it, and come back whenever you need a friend.",
+    "introLine4": "Take the sailboat at the pier: it is yours now. Two of our folk were blown out into the dunes: bring them home if you can. Then look into it, and come back whenever you need a friend.",
     "introReply": "I will find out.",
     "testAsk": "A test conversation with several replies. What would you like to do?",
     "testMore": "There is nothing more to tell: this conversation only tests the replies.",

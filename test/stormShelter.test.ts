@@ -78,7 +78,7 @@ describe('Q558 S2: traders in a storm', () => {
     expect(berthed).toBe(true)
   })
   it('turns back when only the village it left is in time: its leg flips, and it berths at the origin', () => {
-    const L = r.out.length, back = 200
+    const L = r.out.length, back = 150 // (Q821: the home village is a medium, its berth moved and the leg is 498 m: back was 200)
     expect(L - back).toBeGreaterThan(back + 100)
     const tr = spawnAt(w1.routes, { leg: 'out', fromEnd: L - back }), t = tr.ships[0]!, S = fake(((back / V) * T.stormMargin + ((L - back) / V) * T.stormMargin) / 2)
     run(tr, ctxOf(S), 3)
@@ -111,7 +111,7 @@ describe('Q558 S2: traders in a storm', () => {
     expect(t.behaviour).not.toBe('hunkered')
   })
   it('decides once per storm: no flip-flop while the storm stays near (the ship that turned back keeps going back)', () => {
-    const L = r.out.length, back = 200
+    const L = r.out.length, back = 150 // (Q821: the home village is a medium, its berth moved and the leg is 498 m: back was 200)
     const tr = spawnAt(w1.routes, { leg: 'out', fromEnd: L - back }), t = tr.ships[0]!, S = fake(((back / V) * T.stormMargin + ((L - back) / V) * T.stormMargin) / 2)
     const legs = new Set<string>()
     run(tr, ctxOf(S), back / V * 0.8, () => { if (t.behaviour !== 'berthed') legs.add(t.leg) })
@@ -149,7 +149,7 @@ describe('Q558 S2: traders in a storm', () => {
     expect(reached, 'a went past the hold point (80 m out)').toBe(true)
   })
   it('a tow boat that turned back keeps its container; berthed again it is loaded for the leg it leaves on', () => {
-    const L = r.out.length, back = 200
+    const L = r.out.length, back = 150 // (Q821: the home village is a medium, its berth moved and the leg is 498 m: back was 200)
     const tr = spawnAt(w1.routes, { leg: 'out', fromEnd: L - back, hull: 'tow' }), t = tr.ships[0]!
     expect(deckLoaded(t)).toBe(true)
     run(tr, ctxOf(fake(((back / V) * T.stormMargin + ((L - back) / V) * T.stormMargin) / 2)), 3)
@@ -158,7 +158,7 @@ describe('Q558 S2: traders in a storm', () => {
     expect(t.behaviour).toBe('berthed'); expect(t.leg).toBe('out'); expect(deckLoaded(t)).toBe(true)
   })
   it('at most one leg flip while the storm counts down, passes and a second one comes', () => {
-    const L = r.out.length, back = 200
+    const L = r.out.length, back = 150 // (Q821: the home village is a medium, its berth moved and the leg is 498 m: back was 200)
     const tr = spawnAt(w1.routes, { leg: 'out', fromEnd: L - back }), t = tr.ships[0]!, S = fake()
     const mid = ((back / V) * T.stormMargin + ((L - back) / V) * T.stormMargin) / 2
     let flips = 0, last = t.leg

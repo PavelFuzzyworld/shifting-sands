@@ -25,7 +25,7 @@ const passOf = (c: RaceCourse): typeof K0 & Partial<(typeof K0.relax)[number]> =
 
 /** Seed 1 (the world the game really shows): a course at EVERY village. Its start gate, its sailed length and its pass are pinned (a change here moves the shipped courses: say so in the commit). */
 const SEED1: readonly [number, number, number, number, number][] = [ // [village, start x, start z, length, pass]
-  [0, 29, 434, 881, 2], [1, -183, -285, 837, 1], [2, -66, -314, 935, 3], [3, 335, 480, 758, 3], [4, 504, -232, 799, 2],
+  [0, 104, 529, 716, 2], [1, -183, -285, 837, 1], [2, -66, -314, 935, 3], [3, 374, -234, 851, 3], [4, 546, 444, 820, 3], // (Q821: villages 0, 3 and 4 re-recorded: the home village is a medium)
 ]
 
 describe('race courses: placement', () => {

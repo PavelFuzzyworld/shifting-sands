@@ -5,7 +5,7 @@ import { layoutTile } from '../src/sim/props.ts'
 import { berthStarts, outcropDoors, directionAt, floodReach, FILL_CELL, outcropsReached, isOpen, getRoutes, inLane, rerollSeed, routeLinks, worldFits, worldSeedFor, laneSegments, largestTwo, legDashes, linerPairs, MAX_ROUTES, planLinerRoute, planRoutes, pointAt, resetRouteCache, sharpestTurn, villageSizes, type Route } from '../src/sim/routes.ts'
 import { hullColliders } from '../src/sim/traffic.ts'
 import { TUNING } from '../src/sim/tuning.ts'
-import { anchorOf, berthOf, DOCK_SLOTS, houseCount, layoutSeed, layoutVillage } from '../src/sim/village.ts'
+import { anchorOf, berthOf, DOCK_SLOTS, layoutSeed, layoutVillage } from '../src/sim/village.ts'
 import { placeVillages } from '../src/sim/villagePlacement.ts'
 import { inCutOff } from '../src/sim/pirateLine.ts'
 import { getOutcrops } from '../src/sim/outcrops.ts'
@@ -16,10 +16,10 @@ const T = TUNING.traffic, W = TUNING.world, V = TUNING.village
 const BAD = BIOMES.indexOf('badlands')
 const ALL = Array.from({ length: 60 }, (_, i) => i + 1)
 /** Seed 29 has no route: the home berth's lead-in is boxed in between the rock island's keep-out and the green island, so no clear lane exists (the world just has no traffic). Every other seed of 1-60 has one. */
-const NO_ROUTE = [27, 29, 43] // (seed 27 joined 29 in Q300: the bigger villages' wider own areas box its home in; seed 43 joined in Q303: the one-of-each-size shuffle put its neighbours where the home has no trade route, only a liner)
+const NO_ROUTE = [27] // (seed 27 joined 29 in Q300: the bigger villages' wider own areas box its home in. Q821: the home village is a medium now, its berth and pad moved, and seeds 29 and 43 are no longer boxed in)
 const SEEDS = ALL.filter((s) => !NO_ROUTE.includes(s))
-/** The quick tier's seeds for the loops over seeds 1-60: the first eight plus the boxed-in seeds (27, 29, 43), where the planner's corner cases were found. SOAK: all of 1-60. */
-const QUICK = [1, 2, 3, 4, 5, 6, 7, 8, ...NO_ROUTE]
+/** The quick tier's seeds for the loops over seeds 1-60: the first eight plus the seeds (27, 29, 43) where the planner's corner cases were found (27 is still boxed in; Q821 freed 29 and 43). SOAK: all of 1-60. */
+const QUICK = [1, 2, 3, 4, 5, 6, 7, 8, 27, 29, 43] // (the same corner-case seeds as before: only 27 is still boxed in (NO_ROUTE), but 29 and 43 stay in the quick tier)
 const SOME = tier(QUICK, ALL)
 /** planRoutes is pure but dear (a world's worth of lane planning): the tests of the QUICK tier share one plan per seed (SOAK plans fresh each time; the determinism and timing tests call planRoutes themselves). */
 const planCache = new Map<number, Route[]>()
@@ -30,7 +30,7 @@ const plan = (seed: number): Route[] => (SOAK ? planRoutes(seed) : cachedPlan(se
 const NEAR_OWN = 74 // (the planner's own-area radius: OWN_RADIUS 44 + 30, plus the village's `front - 14` and padExtra: Q300)
 
 describe('routes (Q213 stage 1)', () => {
-  it('every seed 1-60 (SOAK; else 1-8 and the boxed-in 27, 29, 43) has routes: route 0 starts at the home village (except the boxed-in seeds, whose home has none), at most MAX_ROUTES, no pair twice', () => {
+  it('every seed 1-60 (SOAK; else 1-8 and 27, 29, 43) has routes: route 0 starts at the home village (except the boxed-in seed 27, whose home has none), at most MAX_ROUTES, no pair twice', () => {
     for (const seed of SOME) {
       const all = plan(seed), r = all.filter((x) => x.kind === 'trade')
       expect(r.length, `seed ${seed}`).toBeGreaterThanOrEqual(1)
@@ -79,7 +79,7 @@ describe('routes (Q213 stage 1)', () => {
   })
   it('Q714: no trade leg takes a long way round when a short, clear one bends at most 0.3 rad/m (world 1, route 3 back was 1,686 m for berths 434 m apart); every trade leg bends at most 0.3 rad/m and lies on the berth line for the last 31 m (the dock slots), quick seeds', () => {
     const r3 = plan(1).find((r) => r.kind === 'trade' && r.from === 0 && r.to === 3)!
-    expect(r3.back.length).toBeLessThan(600)
+    expect(r3.back.length).toBeLessThan(800) // (Q821: the home village is a medium and its berth moved: this leg is 748 m for berths 436 m apart now. Checked: the straight line between the two berths is blocked at 41 of its 93 samples (islands and rocks), so the detour is real, not the Q714 'long way round when a short clear one exists'; the bound stays well under the 1,686 m bug)
     expect(worldSeedFor(7)).toBe(4000019) // (the sharp leg never stands in for a missing one: an earlier version let more seeds fit and ?seed=7 rerolled to another world)
     for (const seed of QUICK.filter((q) => !NO_ROUTE.includes(q))) for (const r of plan(seed)) if (r.kind === 'trade') for (const [leg, b] of [[r.out, r.berthTo], [r.back, r.berthFrom]] as const) {
       expect(sharpestTurn(leg), `seed ${seed} route ${r.index}`).toBeLessThanOrEqual(0.3)
@@ -192,7 +192,7 @@ describe('village size and liners (Q240)', () => {
       const w = getWorld(seed), places = placeVillages(seed)
       w.villages.forEach((v, i) => {
         expect(v.village.houses, `seed ${seed} village ${i}`).toBe(places[i]!.spec.houses)
-        if (i === 0) { expect(v.village.houses).toBe(houseCount(layoutSeed(seed, i))); expect(v.village.houses).toBeLessThanOrEqual(6) }
+        if (i === 0) { expect(places[0]!.spec.size).toBe('M'); expect(v.village.houses).toBeLessThanOrEqual(8) } // (Q821: the home village is a medium: its count comes from its spec like the others')
         expect(v.village.houses).toBeGreaterThanOrEqual(i === 0 ? 4 : 2) // (Q303: an XS outpost has 2-3)
         expect(v.village.houses).toBeLessThanOrEqual(12)
         expect(v.village.houses).toBe(layoutVillage(layoutSeed(seed, i), v.village.cx, v.village.cz, v.village.harbor, DOCK_SLOTS, places[i]!.spec).placements.filter((p) => p.model === 'structure').length)

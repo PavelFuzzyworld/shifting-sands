@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { cameraFromSave, cameraToSave, decodeRun, encodeRun, freeSailingStart, shipFromRun, usableRun, type RunState } from '../src/sim/runState.ts'
+import { dockFrame } from '../src/sim/autodock.ts'
+import { layoutVillage } from '../src/sim/village.ts'
+import { getWorld } from '../src/sim/world.ts'
+import { homeDockOverlap, cameraFromSave, cameraToSave, decodeRun, encodeRun, freeSailingStart, shipFromRun, usableRun, type RunState } from '../src/sim/runState.ts'
 import { getRifts, riftNear } from '../src/sim/rifts.ts'
 import { getOutcrops } from '../src/sim/outcrops.ts'
 import { getForests } from '../src/sim/forests.ts'
@@ -90,7 +93,7 @@ describe('a saved run inside a rift is not resumed (reviewer 2026-11-13)', () =>
       if (f) { expect(usableRun(seed, at(f.x, f.z))).toBeUndefined(); tested++ }
     }
     expect(tested).toBeGreaterThan(0)
-    const home = at(0, 300) // the home village's dock: open
+    const m = dockFrame(getWorld(1).villages[0]!.village, 0, 0)!.moor, home = { ...at(m.x, m.z), heading: m.heading } // the home village's dock (its moor): open (Q821: the village's middle is inside its walls now, no longer open)
     expect(usableRun(1, home)).toBe(home)
   })
   it('the same rule on the scene-to-free-sailing path: freeSailingStart gets no run inside a rift and starts at the dock', () => {
@@ -121,5 +124,26 @@ describe('Q597: the ride in the run save', () => {
     expect(decodeRun(encodeRun(s, 100, undefined, undefined, { train: 1, side: -1 }), 768)!.ride).toEqual({ train: 1, side: -1 })
     expect(decodeRun(encodeRun(s, 100), 768)!.ride).toBeUndefined()
     for (const bad of [[2, 1], [0, 0], 'x', [0], null]) { const o = JSON.parse(encodeRun(s, 100)); o.ride = bad; const r = decodeRun(JSON.stringify(o), 768); expect(r).toBeDefined(); expect(r!.ride).toBeUndefined() }
+  })
+})
+
+describe('a run parked at the OLD home dock (Q821: the home village became a medium)', () => {
+  const oldRun = (seed: number): RunState => { const d = layoutVillage(seed).dock; return { x: d.x, z: d.z, heading: d.heading, vx: 0, vz: 0, gear: 0, dayTime: 30000, camera: undefined } }
+  it('is dropped when its hull overlaps the new pier or walls (the ship then starts at the new home dock); a run at the new moor, or far from home, is kept', () => {
+    let dropped = 0
+    for (let seed = 1; seed <= 8; seed++) {
+      const w = getWorld(seed), f = dockFrame(w.villages[0]!.village, 0, 0)!, run = oldRun(seed)
+      if (homeDockOverlap(seed, run)) { dropped++; expect(usableRun(seed, run), `seed ${seed}`).toBeUndefined() } else expect(usableRun(seed, run), `seed ${seed}`).toBe(run)
+      const atMoor: RunState = { ...run, x: f.moor.x, z: f.moor.z, heading: f.moor.heading }
+      expect(homeDockOverlap(seed, atMoor), `seed ${seed}: the new moor is clear`).toBe(false)
+      expect(usableRun(seed, atMoor), `seed ${seed}`).toBe(atMoor)
+      const far: RunState = { ...run, x: w.villages[0]!.village.cx + 400, z: w.villages[0]!.village.cz }
+      expect(homeDockOverlap(seed, far)).toBe(false)
+    }
+    expect(dropped, 'seeds whose old parked ship overlaps the new village').toBeGreaterThan(0)
+  })
+  it('the start after a dropped run is the home dock', () => {
+    const start = freeSailingStart(undefined, { x: 5, z: 6, heading: 0.5 }, 1234)
+    expect([start.ship.x, start.ship.z, start.dayTime]).toEqual([5, 6, 1234])
   })
 })
