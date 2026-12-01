@@ -2,11 +2,13 @@
 import { describe, expect, it } from 'vitest'
 import { TUNING } from '../src/sim/tuning.ts'
 import { DOCK_SLOTS, layoutSeed, layoutVillage, type Village } from '../src/sim/village.ts'
-import { applyCondition, conditionFor, isUltimate, peopleOf, TIERS, villageTierFor, type VillageTier } from '../src/sim/villageCondition.ts'
+import { applyCondition, batter, conditionFor, isUltimate, peopleOf, TIERS, villageTierFor, type VillageTier } from '../src/sim/villageCondition.ts'
 import { pathBetween } from '../src/sim/villagePaths.ts'
 import { CLASS_TABLE, makeSpec, type SizeClass } from '../src/sim/villageSpec.ts'
 import { sceneByName, SCENES, sceneWorld } from '../src/sim/testScenes.ts'
 import { villagersOf } from '../src/sim/villagers.ts'
+import { buildWorld, getWorld, setDockLevels } from '../src/sim/world.ts'
+import { dockFrame } from '../src/sim/autodock.ts'
 
 const HARBOR: readonly [number, number] = [0, 1]
 const loc = (v: Village, x: number, z: number): [number, number] => [-(x - v.cx), z - v.cz] // harbor [0, 1]: a = -x, b = z
@@ -135,5 +137,58 @@ describe('the village-condition scene', () => {
     expect(w.villages.map((x) => x.village.dockLevel)).toEqual(TIERS.map((t) => conditionFor(t, w.villages[3]!.village).docks))
     expect(w.villages[3]!.village.people).toBeUndefined() // ultimate: the full village
     expect(w.villages[0]!.village.people!).toBeLessThan(w.villages[2]!.village.people!)
+  })
+})
+
+describe('batter: the home village after the storm (Q773)', () => {
+  const home = (s: number): Village => layoutVillage(s)
+  it('is deterministic per seed and leaves the village working: the same docks, spots and people, no collider near the dock lane', () => {
+    for (let s = 1; s <= 8; s++) {
+      const v = home(s), a = batter(v, s), b = batter(v, s)
+      expect(JSON.stringify(a.placements)).toBe(JSON.stringify(b.placements))
+      expect(a.docks.length).toBe(v.docks.length); expect(a.spots.length).toBe(v.spots.length); expect(a.people).toBe(v.people)
+      expect(a.placements.length).toBeGreaterThan(v.placements.length + 10)
+      const f = dockFrame(a, 0, 0)!, [ox, oz] = f.out
+      // the lane out of the dock: 60 m along the way the ship faces, 8 m either side: nothing new and solid in it
+      const added = a.colliders.filter((k) => !v.colliders.includes(k))
+      for (const k of added) for (let d = 0; d <= 60; d += 4) expect(Math.hypot(k.x - (f.moor.x + ox * d), k.z - (f.moor.z + oz * d)), `seed ${s}`).toBeGreaterThan(8 + k.r)
+    }
+  })
+  it('adds a fallen tower top, a broken pier tile, a stranded boat and debris; removes one corner top', () => {
+    const v = home(1), a = batter(v, 1), models = (x: Village): string[] => x.placements.map((p) => p.model)
+    expect(a.placements.filter((p) => p.model === 'tower-top').length).toBe(v.placements.filter((p) => p.model === 'tower-top').length) // one lies on its side instead of standing
+    expect(a.placements.some((p) => p.model === 'tower-top' && p.tilt !== undefined)).toBe(true)
+    expect(models(a)).toContain('boat-row-small'); expect(models(a)).toContain('barrel'); expect(models(a)).toContain('mast')
+    expect(a.placements.filter((p) => p.model === 'structure-platform-dock' && p.tilt !== undefined)).toHaveLength(1)
+    expect(a.lanterns.length).toBeLessThan(v.lanterns.length)
+  })
+  it('only the game\'s own start has it: village 0 built from the dock progression, never the perfect world or the others', () => {
+    const perfect = JSON.stringify(buildWorld(1).villages[0]!.village.placements)
+    setDockLevels((vi) => (vi === 0 ? 1 : 0), 'q773-test')
+    try {
+      const real = buildWorld(1)
+      expect(JSON.stringify(real.villages[0]!.village.placements)).not.toBe(perfect)
+      expect(real.villages[0]!.village.placements.some((p) => p.model === 'boat-row-small')).toBe(true)
+      expect(real.villages[1]!.village.placements.some((p) => p.model === 'boat-row-small')).toBe(false)
+    } finally { setDockLevels(undefined) }
+    expect(JSON.stringify(getWorld(1).villages[0]!.village.placements)).toBe(perfect)
+  })
+  it('on the world\'s real village 0 (every seed 1-8, built from the dock progression): the lane out of the dock is clear of new solids and the dock still works', () => {
+    for (let seed = 1; seed <= 8; seed++) {
+      const perfect = buildWorld(seed).villages[0]!.village
+      setDockLevels((vi) => (vi === 0 ? 1 : 0), `q773-real-${seed}`)
+      try {
+        const w = buildWorld(seed).villages[0]!.village, f = dockFrame(w, 0, 0)!, [ox, oz] = f.out
+        expect(f, `seed ${seed}`).toBeDefined()
+        const base = layoutVillage(layoutSeed(seed, 0), w.cx, w.cz, w.harbor, 1, w.spec)
+        const had = new Set(base.colliders.map((k) => `${k.x.toFixed(3)},${k.z.toFixed(3)},${k.r}`)), added = w.colliders.filter((k) => !had.has(`${k.x.toFixed(3)},${k.z.toFixed(3)},${k.r}`)) // (compared by value: each build lays the village out afresh)
+        for (const k of added) for (let d = -10; d <= 70; d += 3) expect(Math.hypot(k.x - (f.moor.x + ox * d), k.z - (f.moor.z + oz * d)), `seed ${seed} collider`).toBeGreaterThan(8 + k.r)
+        for (const p of w.placements.filter((q) => !base.placements.some((b) => b.model === q.model && b.x === q.x && b.z === q.z))) if (['barrel', 'crate', 'boat-row-small', 'mast'].includes(p.model)) {
+          for (let d = 0; d <= 70; d += 3) expect(Math.hypot(p.x - (f.moor.x + ox * d), p.z - (f.moor.z + oz * d)), `seed ${seed} ${p.model} in the lane`).toBeGreaterThan(8)
+        }
+        expect(w.docks.length).toBe(base.docks.length); expect(w.spots.length).toBe(base.spots.length)
+      } finally { setDockLevels(undefined) }
+      expect(buildWorld(seed).villages[0]!.village.placements.length).toBe(perfect.placements.length)
+    }
   })
 })

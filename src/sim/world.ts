@@ -15,7 +15,7 @@ import type { Pad } from './terrain.ts'
 import { TUNING } from './tuning.ts'
 import { DOCK_SLOTS, layoutSeed, layoutVillage, type Village } from './village.ts'
 import { VILLAGE_NAMES } from '../content/villageNames.ts'
-import { applyCondition, conditionFor, TIERS, villageTierFor } from './villageCondition.ts'
+import { applyCondition, batter, conditionFor, TIERS, villageTierFor } from './villageCondition.ts'
 import { makeSpec, type SizeClass, type VillageSpec, type WallShape } from './villageSpec.ts'
 
 export { placeVillages }
@@ -53,7 +53,7 @@ export function villageNames(seed: number, count: number): string[] {
   return pool.slice(0, count)
 }
 
-function assemble(seed: number, places: readonly { cx: number; cz: number; harbor: readonly [number, number]; spec?: VillageSpec }[], islands: readonly Island[] = [], rifts = false, routed = true, build: (i: number, p: { cx: number; cz: number; harbor: readonly [number, number]; spec?: VillageSpec }) => Village = (i, p) => { const base = layoutVillage(layoutSeed(seed, i), p.cx, p.cz, p.harbor, dockLevels ? dockLevels(i) : DOCK_SLOTS, p.spec); return applyCondition(base, conditionFor(villageTierFor(seed, i), base)) }): World {
+function assemble(seed: number, places: readonly { cx: number; cz: number; harbor: readonly [number, number]; spec?: VillageSpec }[], islands: readonly Island[] = [], rifts = false, routed = true, build: (i: number, p: { cx: number; cz: number; harbor: readonly [number, number]; spec?: VillageSpec }) => Village = (i, p) => { const base = layoutVillage(layoutSeed(seed, i), p.cx, p.cz, p.harbor, dockLevels ? dockLevels(i) : DOCK_SLOTS, p.spec); const v = applyCondition(base, conditionFor(villageTierFor(seed, i), base)); return i === 0 && dockLevels ? batter(v, seed) : v /* (Q773: the home village's storm damage in the game's own start; none in the perfect world, Utopia and the scenes) */ }): World {
   const names = villageNames(seed, places.length)
   const villages = places.map((p, i): WorldVillage => ({
     index: i,
@@ -84,6 +84,12 @@ export const conditionWorld = (seed: number): World => {
 
 /** The whole world's villages, collision hash and pads. */
 export const buildWorld = (seed: number): World => assemble(seed, placeVillages(seed), getIslands(seed), true)
+
+/** Q773: the whole world as the game's own start shows it: every village built as in the perfect world, the home village with its one dock and the storm damage (`batter`). For the `new-game` scene, whose Mayor talks about that damage. */
+export const batteredWorld = (seed: number): World => assemble(seed, placeVillages(seed), getIslands(seed), true, true, (i, p) => {
+  const base = layoutVillage(layoutSeed(seed, i), p.cx, p.cz, p.harbor, i === 0 ? 1 : DOCK_SLOTS, p.spec), v = applyCondition(base, conditionFor(villageTierFor(seed, i), base))
+  return i === 0 ? batter(v, seed) : v
+})
 
 /** Only the home village (the `village-home` scene keeps the slice-1 situation). */
 export const homeWorld = (seed: number): World => assemble(seed, placeVillages(seed).slice(0, 1))

@@ -167,11 +167,11 @@ describe('the credits', () => {
 describe('main.ts wiring (static)', () => {
   const main = readFileSync('src/main.ts', 'utf8')
   it('the ending is a cinematic and a kinematic scene: anyCine and shipKin hold it, the bars are in while it runs, nothing else starts under it', () => {
-    expect(main).toMatch(/const anyCine = \(\): boolean => [^\n]*!!sight \|\| !!endingRun\n/)
+    expect(main).toMatch(/const anyCine = \(\): boolean => [^\n]*!!sight \|\| !!endingRun( \|\| !!openingRun)?\n/)
     expect(main).toMatch(/const shipKin = [^\n]*!!sight \|\| !!endingRun/)
-    expect(main).toContain('introBars = stepBars(introBars, !!tour || !!sight || endingOn(endingRun?.e), 1 / 60)')
+    expect(main).toContain('introBars = stepBars(introBars, !!tour || !!sight || endingOn(endingRun?.e) || openingOn(openingRun?.o), 1 / 60)')
     expect(main).toContain('else if (endingRun) stepEndingRun(act.skipCinematic)')
-    expect(main).toContain('if (!tour && !sight && !endingRun) updateSights()')
+    expect(main).toContain('if (!tour && !sight && !endingRun && !openingRun) updateSights()')
   })
   it('a win starts it with the pieces that already lay; a reload with the flag unset waits for a quiet moment and plays it from the collapse', () => {
     expect(main).toMatch(/const had = new Set\(baseState\.fallen\)[^\n]*\n[^\n]*\n\s*finishBaseFall\(\)\n\s*endBattle\(\)[^\n]*\n\s*saveRunNow\(\)\n\s*if \(!startBaseEnding\(had\)\) endingWant = 'fall'/)
@@ -190,7 +190,7 @@ describe('main.ts wiring (static)', () => {
     expect(fell).toContain('setBaseFlag(true)'); expect(fell).not.toContain('ending: true')
   })
   it('the camera is the ending\'s: no occlusion pull-in, the world streams in round it in the flight, the credits are drawn under the bars', () => {
-    expect(main).toMatch(/if \(!endingRun && occludeCamera\(/)
+    expect(main).toMatch(/if \(!endingRun && !openingRun && occludeCamera\(/)
     expect(main).toContain('streamFocus = e.phase === \'tour\' || e.phase === \'home\' ? { x: p.x, z: p.z } : undefined')
     expect(main).toContain('wantFocus({ stream: streamFocus,'); expect(main).toContain('planChunks(chunks, anchorsNow(),') // (Q818: the flight is the far view anchor's first priority; the ship's area stays loaded)
     expect(main.indexOf("endingRun?.e.phase === 'tour' && !pause.map && !pause.paused) drawCredits(")).toBeLessThan(main.indexOf('drawLetterbox(W, H, bars)'))
@@ -238,7 +238,7 @@ describe('review fixes', () => {
   })
   it('polish: Skip in the flight home goes to its end, toasts are dropped during the ending, chunk builds are capped, the Log line is added once', () => {
     expect(main).toContain("if (skip && e.phase === 'home'")
-    expect(main).toContain('if (endingOn(endingRun?.e)) return')
+    expect(main).toContain('if (endingOn(endingRun?.e) || openingOn(openingRun?.o)) return')
     expect(main).toContain('if (!m.solid && far++ >= TUNING.viewFocus.chunksPerFrame) break') // (Q818: far chunks are capped a frame)
     expect(main).toContain("if (!eventLog.some((e) => e.kind === 'baseDown')) addEvent(")
     expect(main).toContain('storms.regionDieFrom = undefined; applyRegionLevel()')
@@ -302,21 +302,21 @@ describe('the world runs in the flight (Pavel 2026-11-30: "during the final fly-
   })
   it('main.ts: the freeze follows the phase, the player\'s ship is never stepped in the ending, and no fight, Fury or swallow can start under it', () => {
     expect(main).toContain('freeze.scene = !endingWorldRuns(R.e)')
-    expect(main).toContain('&& !freeze.scene && !endingRun) { const mine')
+    expect(main).toContain('&& !freeze.scene && !endingRun && !openingRun) { const mine')
     expect(main).toMatch(/function canMeetAny\(\): boolean \{\n  return [^\n]*!anyCine\(\)/) // (the pirates' fight triggers and the base's fire need canMeet / canMeetAny)
     expect(main).toMatch(/const anyCine = [^\n]*!!endingRun/)
     expect(main).toMatch(/const furyOk = [^\n]*!anyCine\(\)/); expect(main).toMatch(/const swallowOk = [^\n]*cine: anyCine\(\)/)
-    expect(main).toContain('if (!tour && !sight && !endingRun) updateSights()') // (no sight scene, no first-sight title: the wanted ones wait or are dropped by their own timeouts)
-    expect(main).toContain('if (endingOn(endingRun?.e)) return') // (toasts are dropped, not queued; Almanac notices wait in their own queue: stepAlmanacNotice needs !anyCine())
+    expect(main).toContain('if (!tour && !sight && !endingRun && !openingRun) updateSights()') // (no sight scene, no first-sight title: the wanted ones wait or are dropped by their own timeouts)
+    expect(main).toContain('if (endingOn(endingRun?.e) || openingOn(openingRun?.o)) return') // (toasts are dropped, not queued; Almanac notices wait in their own queue: stepAlmanacNotice needs !anyCine())
   })
 })
 
 describe('the parked ship while world time runs in the flight (review 2026-11-30)', () => {
   const main = readFileSync('src/main.ts', 'utf8')
   it('no sand hiss or rumble, no auto-pause during the ending, and the ship starts it at rest', () => {
-    expect(main).toContain('shipQuiet = stepQuiet(shipQuiet, wdt <= 0 || !!endingRun, 1 / 60)')
-    expect(main).toContain('rumbleQuiet = stepQuiet(rumbleQuiet, wdt <= 0 || !!endingRun ||')
-    expect(main).toMatch(/if \(!SCENE && !titleUp && !endingRun && [^\n]*afkShouldPause\(afkIdle\(\)\)\)/)
+    expect(main).toContain('shipQuiet = stepQuiet(shipQuiet, wdt <= 0 || !!endingRun || !!openingRun, 1 / 60)')
+    expect(main).toContain('rumbleQuiet = stepQuiet(rumbleQuiet, wdt <= 0 || !!endingRun || !!openingRun ||')
+    expect(main).toMatch(/if \(!SCENE && !titleUp && !endingRun && !openingRun && [^\n]*afkShouldPause\(afkIdle\(\)\)\)/)
     expect(main).toMatch(/beginIntro\(\); clearMessages\(\); stopRumble\(\); occlusion\.occl = 1; sim\.vx = sim\.vz = 0/)
   })
 })

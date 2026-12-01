@@ -5,7 +5,7 @@
 import { setPads, setTerrainOverride, type TerrainOverride } from './terrain.ts'
 import type { Biome } from './biomes.ts'
 import type { StormTier } from './stormTiers.ts'
-import { biomeSpot, forestSpot, getWorld, homeWorld, islandSpot, lighthouseSpot, outcropSpot, riftSpot, rimSpot, sizesWorld, conditionWorld, type World } from './world.ts'
+import { batteredWorld, biomeSpot, forestSpot, getWorld, homeWorld, islandSpot, lighthouseSpot, outcropSpot, riftSpot, rimSpot, sizesWorld, conditionWorld, type World } from './world.ts'
 import { homeVillage } from './village.ts'
 import { roomFor } from './hold.ts'
 import { dockFrame, lanePoint } from './autodock.ts'
@@ -62,6 +62,8 @@ export interface Scene {
   sizes?: boolean
   /** Q301: the world is the `village-condition` row (one city in its four tiers, `conditionWorld`). */
   conditions?: boolean
+  /** Q773: the world is the game's own start, with the home village's storm damage (`batteredWorld`): the `new-game` scene. */
+  battered?: boolean
   /** The scene runs in the real biome world: every village (pads, colliders), the rim, and no `biome: 'dunes'` override. */
   world?: boolean
   /** Biome props (rocks, palms, grass) are laid out and streamed in this scene (needs `world`). Off in the older scenes so they stay as they were built. */
@@ -372,8 +374,8 @@ export const SCENES: readonly Scene[] = [
     seed: 1, world: true, props: true, vessel: 'sailboat', wind: BEAM, start: 'dock', dock: { village: 0, slot: 0, at: 'docked' }, almanac: 'all', gear: 0, speed: 0, script: () => none, seconds: 20 },
   { name: 'almanac-notice', description: 'Q547: sailing in the sailboat, the big cats\' entry has just been found: a message names it and the button that opens the Logbook. Press that button (R1 / Q / the Book button) while the message shows and the Logbook opens on the entry.',
     seed: 1, world: true, props: true, biome: 'dunes', vessel: 'sailboat', wind: BEAM, start: 'biome', gear: 0, speed: 0, time: { at: 'noon' }, dust: 0, almanac: 'notice', script: () => none, seconds: 30 },
-  { name: 'new-game', description: 'Q475: how a NEW GAME starts: docked at the home village (Ember Quay, village 0 in seed 1) in the SAILBOAT, no dust tunnel and no dinghy. The mayor\'s intro conversation is up (ended up here after a storm, no memory, a boat to find answers): Cross / Enter / Space / E / a click or tap finishes the line, goes on, then replies; Circle / Backspace / SKIP shows all the text at once. The reply opens the village list. (In the real game a reload before the reply plays it again.)',
-    seed: 1, world: true, props: true, vessel: 'sailboat', wind: BEAM, start: 'dock', dock: { village: 0, slot: 0, at: 'docked' }, talk: 'intro', gear: 0, speed: 0, script: () => none, seconds: 20 },
+  { name: 'new-game', description: 'Q475: how a NEW GAME starts: docked at the home village (Ember Quay, village 0 in seed 1) in the SAILBOAT, no dust tunnel and no dinghy. The home village shows the storm damage the opening leaves (Q773: a beheaded tower, a broken pier tile, a stranded boat, wreckage). The mayor\'s intro conversation is up (Q773: a mission briefing after the opening scene: the storms came from the south-west, go and find out what happened and help the world heal; the sailboat is yours): Cross / Enter / Space / E / a click or tap finishes the line, goes on, then replies; Circle / Backspace / SKIP shows all the text at once. The reply opens the village list. (In the real game a reload before the reply plays it again.)',
+    seed: 1, world: true, battered: true, props: true, vessel: 'sailboat', wind: BEAM, start: 'dock', dock: { village: 0, slot: 0, at: 'docked' }, talk: 'intro', gear: 0, speed: 0, script: () => none, seconds: 20 },
   { name: 'village-dial', description: 'Q471: docked at dock 1 of village 1 (Saltwick) with the village LIST up (no welcome; Q583): rows Mayor, Harbour master, Inn, Set sail and a description of the highlighted one (touch: on a card in the top band). D-pad / arrow keys up / down move the highlight; HOLD Cross (Enter / Space, the mouse button or a finger on a row) for 0.6 s: a gold ring round the Cross picture on the highlighted row fills, then it opens. Let go early and it cancels. Set sail is the last row of the top screen: holding Cross on it is the only way to set sail (Circle / Backspace / Esc do nothing there); inside a category hold Cross on the last row Back to go back (Circle / Backspace / Esc do nothing anywhere in the list, Q591).',
     seed: 1, world: true, props: true, wind: BEAM, start: 'dock', dock: { village: 1, slot: 0, at: 'docked' }, gear: 0, speed: 0, script: () => none, seconds: 20 },
   { name: 'village-harbour', description: 'Q471: the same dock, but the sand ship\'s hull is damaged and a traveller waits at the pier: hold Cross on the Harbour master (portrait: the mechanic): Repair the hull (with its price), Change your sail logo (Emblem / Colour change at once, hold Back to return), Ships (Q505), Back. The waiting traveller is taken aboard at the Inn. Hold Cross on Back to go back to the top (Circle / Backspace do nothing, Q591).',
@@ -874,8 +876,9 @@ export const scenePropStream = (scene: Scene): PropStream | undefined =>
   scene.props ? newPropStream(scene.seed, getWorld(scene.seed).villages.map((v) => v.village)) : undefined
 
 /** The villages a scene has: the whole world, only the home village, or none. */
-export const sceneWorld = (scene: Scene): World | undefined => (scene.conditions ? conditionWorld(scene.seed) : scene.sizes ? cachedSizes(scene.seed) : scene.world ? getWorld(scene.seed) : scene.village ? homeWorld(scene.seed) : undefined)
-let sizesCache: World | undefined
+export const sceneWorld = (scene: Scene): World | undefined => (scene.conditions ? conditionWorld(scene.seed) : scene.battered ? cachedBattered(scene.seed) : scene.sizes ? cachedSizes(scene.seed) : scene.world ? getWorld(scene.seed) : scene.village ? homeWorld(scene.seed) : undefined)
+let sizesCache: World | undefined, batteredCache: World | undefined
+const cachedBattered = (seed: number): World => (batteredCache && batteredCache.seed === seed ? batteredCache : (batteredCache = batteredWorld(seed)))
 const cachedSizes = (seed: number): World => (sizesCache && sizesCache.seed === seed ? sizesCache : (sizesCache = sizesWorld(seed)))
 
 export interface SceneTrace {

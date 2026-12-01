@@ -693,7 +693,7 @@ describe('Q639: the wiring', () => {
     expect(main).toMatch(/trainLapsing\(trainDock\)/); expect(main).toMatch(/lapse: trainLapse/); expect(main).toMatch(/lapseTicks\(true,/)
     expect(main).toMatch(/e\.fromCatch/); expect(main).toMatch(/catchBlack/); expect(main).toMatch(/TOUCH_LABEL\.catch/)
     expect(main).toMatch(/const queueTicks = \(\): number => lapseTicks\(false, queueFreeNow,/)
-    expect(main).toContain("touch.skipOn = talk ? canShowAll(talk) : dock.phase !== 'waiting'") // Q737: no touch SKIP while waiting in line
+    expect(main).toContain("touch.skipOn = openingRun ? true : talk ? canShowAll(talk) : dock.phase !== 'waiting'") // Q737: no touch SKIP while waiting in line
     expect(main).toContain("(anyCine() && dock.phase !== 'waiting') || fight?.show)) drawSkipHint(") // Q737: nor the desktop Skip hint // (Q365's time-lapse is the same loop)
     expect((await import('../src/content/dock.ts')).TOUCH_LABEL.catch.length).toBeGreaterThan(0)
     expect(bind).toMatch(/catching up with a train/) // (the touch route's description, still in code)

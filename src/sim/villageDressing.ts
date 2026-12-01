@@ -14,6 +14,7 @@ export const DRESSING_MODELS: readonly string[] = [
   'nature-tent_detailedOpen', 'shop/display-fruit', 'shop/display-bread', 'flag-pennant',
   'nature-log', 'nature-campfire_stones', 'nature-bed', 'nature-bed_floor',
   'nature-rock_largeA', 'nature-rock_largeB', 'nature-rock_largeC', 'nature-stone_largeB', // the rubble of a breached wall (Q301, villageCondition.ts)
+  'boat-row-small', 'mast', 'barrel', 'crate', 'nature-log_stack', // the home village's storm damage (Q773, villageCondition.ts batter)
   ...GARDEN_MODELS, // Q292
 ]
 

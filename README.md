@@ -16,7 +16,7 @@ Version **0.9.0** (2026-11-29).
 
 ## What you do
 
-- 🏠 **A new start.** You wake docked at the home village with no memory of the storm that brought you; the mayor talks to you and gives you a sailboat to find some answers.
+- 🏠 **A new start.** *Storms from the south-west wreck the home village, and the mayor sends you out in a sailboat to find out what happened and help the world heal.*
 - ⛵ **Sail the desert.** Dunes, flats, badlands and green lands, islands of rock, houseboat villages, forests, and a day that turns into night every 8 minutes.
 - 🧍 **Bring people home.** Stranded travelers wait out in the sand. Take them aboard, carry them to their village, and earn coins.
 - 🏘️ **Rebuild the villages.** Carry lumber to build new docks, and watch the trade ships come and go. Talking in a village takes a single press; only choices that commit you (a quest, a purchase, a hire) need a hold.

@@ -5,6 +5,7 @@
 // Nothing in the game chooses a tier yet (`villageTierFor` says 'ultimate'): the `village-condition` test scene shows the four tiers side by side. The first-draft table of what the tiers mean for the whole game is in decisions.md ("Village condition and the game arc").
 import type { Collider } from './collision.ts'
 import type { Garden } from './gardens.ts'
+import { stream } from './rng.ts'
 import { TUNING } from './tuning.ts'
 import type { Bed, Placed, Village } from './village.ts'
 import { SPEAR_MODEL } from './villageSpots.ts'
@@ -168,4 +169,64 @@ export function applyCondition(v: Village, c: VillageCondition): Village {
   delete out.garden
   if (garden) out.garden = garden
   return out
+}
+
+/**
+ * Q773 (Pavel 2026-11-30: "after the storm the HOME village shows damage: wreckage and debris on the sand, a broken pier section, a fallen tower top, a stranded skiff"): the storm damage of the home village in the REAL world's start. Pure and deterministic (`stream(seed, 'village:storm')`); it only
+ * removes and adds PLACEMENTS and one big collider, never a collider that could trap a ship: the debris stands on the harbor-side pad off the dock's lane, the fallen top lies on the pad beside a front corner, away from the lane, the pier section is the same askew, sunk, weathered tile the broken docks use
+ * (`brokenDockTint` / `brokenDockSink`, Q338), a stranded rowing boat and a fallen mast lie on the sand beside the lane. The pieces are existing models (the Pirate Kit's tower top lying on its side as the lighthouse's fallen pieces do (Q785, `tilt`), the Nature Kit's rubble rocks and logs, the barrel, the crates, the row boat).
+ * The world builds it for village 0 whenever it is built from the game's dock progression (`setDockLevels`: free sailing); the perfect world, Utopia and every test scene have none (see `src/sim/world.ts`).
+ */
+export function batter(v: Village, seed: number): Village {
+  const rnd = stream(seed, 'village:storm'), [hx, hz] = v.harbor, rx = -hz, rz = hx
+  const loc = (x: number, z: number): [number, number] => [(x - v.cx) * rx + (z - v.cz) * rz, (x - v.cx) * hx + (z - v.cz) * hz]
+  const at = (a: number, b: number): [number, number] => [v.cx + a * rx + b * hx, v.cz + a * rz + b * hz]
+  const near = (x: number, z: number, a: number, b: number, d: number): boolean => { const [la, lb] = loc(x, z); return Math.hypot(la - a, lb - b) < d }
+  const y0 = TUNING.village.baseHeight, spec = v.spec
+  let placements = v.placements.slice(), colliders = v.colliders.slice(), lanterns = v.lanterns.slice(), guards = v.guards
+  const add: Placed[] = []
+
+  // A FRONT corner tower (on the harbor side, the one farthest from the dock's lane, so the harbor view shows it) loses its top (and the highest middle piece), its pennant, fire, lantern and guard; the top lies on its side on the pad beside it, outside the lane.
+  const site = v.sites?.[0], dockA = site ? loc(site.quay.x, site.quay.z)[0] : 0
+  const corner = [...spec.corners].sort((p, q) => q[1] - p[1] || Math.abs(q[0] - dockA) - Math.abs(p[0] - dockA)).slice(0, 2).sort((p, q) => Math.abs(q[0] - dockA) - Math.abs(p[0] - dockA))[0]
+  if (corner) {
+    const [a, b] = corner
+    const stack = placements.filter((p) => p.model.startsWith('tower-') && near(p.x, p.z, a, b, 0.01)).sort((p, q) => p.y - q.y)
+    const drop = new Set<Placed>(stack.slice(-2))
+    for (const p of placements) if ((p.model === 'flag-pennant' || p.model === 'nature-campfire_stones') && near(p.x, p.z, a, b, 3)) drop.add(p)
+    placements = placements.filter((p) => !drop.has(p))
+    lanterns = lanterns.filter((l) => !near(l.x, l.z, a, b, 3))
+    guards = guards.filter((g) => !near(g.x, g.z, a, b, 3))
+    const away = a >= dockA ? 1 : -1, [fx, fz] = at(a + away * 6, b + 4)
+    add.push({ model: 'tower-top', x: fx, y: y0 + 1.1, z: fz, yaw: rnd() * 6.28, tilt: 1.35 })
+    colliders.push({ x: fx, z: fz, r: 1.6, kind: 'rock' })
+    for (let i = 0; i < 4; i++) { const [x, z] = at(a + away * (3 + rnd() * 8), b + 1 + rnd() * 7); add.push({ model: ['nature-rock_largeA', 'nature-rock_largeB', 'nature-rock_largeC', 'nature-stone_largeB'][i]!, x, y: y0 - 0.3, z, yaw: rnd() * 6.28, scale: 0.8 + rnd() * 0.6 }) }
+  }
+
+  // The pier: its fourth tile out of the wall is broken: askew, sunk and weathered, like the sites of the docks not yet built (the ship still lies at the quay: the circles stay).
+  if (site) {
+    const seg = (x: number, z: number): number => { const dx = site.quay.x - site.root.x, dz = site.quay.z - site.root.z, l2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - site.root.x) * dx + (z - site.root.z) * dz) / l2)); return Math.hypot(x - (site.root.x + t * dx), z - (site.root.z + t * dz)) }
+    const tiles = placements.filter((p) => p.model === 'structure-platform-dock' && seg(p.x, p.z) < 0.6).sort((p, q) => Math.hypot(p.x - site.root.x, p.z - site.root.z) - Math.hypot(q.x - site.root.x, q.z - site.root.z))
+    const t = tiles[3]
+    if (t) placements = placements.map((p) => (p === t ? { ...p, y: p.y - 0.25, yaw: p.yaw + 0.35, tilt: 0.18, tint: TUNING.village.brokenDockTint } : p))
+    for (const q of tiles.slice(2, 5)) if (q !== t) placements = placements.map((p) => (p === q ? { ...p, tint: TUNING.village.brokenDockTint } : p))
+  }
+
+  // Wreckage on the harbor-side pad, off the dock's lane (the lane is the strip along the dock's pier: the ship sails out through it): a stranded row boat listing in the sand, a fallen mast, barrels, crates and logs.
+  const front = v.front
+  const side = (k: number): number => (k % 2 === 0 ? 1 : -1) // either side of the lane
+  const d0 = v.docks[0], lane = d0 ? { x: d0.x, z: d0.z, ox: -Math.sin(d0.heading), oz: -Math.cos(d0.heading) } : undefined // (the way the ship sails out of the dock: forward(heading))
+  const inLane = (x: number, z: number): boolean => !!lane && (() => { const t = Math.max(-10, Math.min(75, (x - lane.x) * lane.ox + (z - lane.z) * lane.oz)); return Math.hypot(x - (lane.x + lane.ox * t), z - (lane.z + lane.oz * t)) < 11 })()
+  const spot = (clear: number, far: number): [number, number] => { // (tries again, from the same stream, until the spot is off the lane)
+    let p: [number, number] = [v.cx, v.cz]
+    for (let k = 0; k < 40; k++) { const a = dockA + side(Math.floor(rnd() * 2)) * (clear + rnd() * far), b = front + 4 + rnd() * 12; p = at(a, b); if (!inLane(p[0], p[1])) break }
+    return p
+  }
+  { const [x, z] = spot(20, 10); add.push({ model: 'boat-row-small', x, y: y0 + 0.1, z, yaw: rnd() * 6.28, scale: 3, tilt: 0.35 }) }
+  { const [x, z] = spot(14, 8); add.push({ model: 'mast', x, y: y0 + 0.4, z, yaw: rnd() * 6.28, scale: 1, tilt: 1.45 }) }
+  const junk = ['barrel', 'crate', 'nature-log', 'barrel', 'crate', 'nature-log_stack', 'nature-log', 'crate', 'barrel', 'nature-log', 'crate', 'nature-log_stack']
+  for (const m of junk) { const [x, z] = spot(11, 20); add.push({ model: m, x, y: y0 - 0.05, z, yaw: rnd() * 6.28, scale: m === 'barrel' || m === 'crate' ? 2.2 : 3 }) }
+  for (let i = 0; i < 3; i++) { const [x, z] = spot(12, 22); add.push({ model: 'nature-rock_largeB', x, y: y0 - 0.35, z, yaw: rnd() * 6.28, scale: 0.6 + rnd() * 0.4 }) }
+
+  return { ...v, placements: placements.concat(add), colliders, lanterns, guards }
 }

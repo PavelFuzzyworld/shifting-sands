@@ -183,7 +183,7 @@ describe('main.ts wiring (Q769 slice 3)', () => {
     for (const gate of [
       /const shipKin = \(\): boolean => [^\n]*buildScene\(\)/, /const anyCine = \(\): boolean => [^\n]*buildScene\(\)/, /const barsNow = \(\): number => Math\.max\([^\n]*repairScene\?\.bars/,
       /const furyOk = [^\n]*!buildScene\(\)/, /if \(!stormsOn \|\| vig \|\| buildScene\(\)/, /\|\| !!vig \|\| buildScene\(\)\n  const c0 = raceCourseNow/, /function startVig[^\n]*\n  if \(buildScene\(\)\) return/,
-      /dockBuild: buildScene\(\)/, /const titleHeld = [^\n]*buildScene\(\)/, /if \(buildScene\(\) \|\| vig \|\| tour \|\| sight \|\| endingRun\) cam\.target = ship/, /vig \|\| buildScene\(\) \|\| dock\.phase === 'waiting' \?/,
+      /dockBuild: buildScene\(\)/, /const titleHeld = [^\n]*buildScene\(\)/, /if \(buildScene\(\) \|\| vig \|\| tour \|\| sight \|\| endingRun \|\| openingRun\) cam\.target = ship/, /vig \|\| buildScene\(\) \|\| dock\.phase === 'waiting' \?/,
       /pickUpLogsNow\([^\n]*!buildScene\(\)/, /else if \(vig \|\| buildScene\(\)\) \{/,
     ]) expect(src, String(gate)).toMatch(gate)
     expect((src.match(/!tour && !buildScene\(\) && !boarding/g) ?? []).length).toBe(3) // (the storm, the pirate and the hail gates)

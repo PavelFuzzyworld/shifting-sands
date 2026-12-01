@@ -185,6 +185,7 @@ import { crumble, gunTowers, silencedGuns } from './sim/baseCrumble.ts'
 import { newFalls, startFall as startPieceFall, stepFalls, type Falls } from './sim/pieceFall.ts'
 import { ENDING_PHASES, endingWorldRuns, blastPlan, creditsU, endCardAlpha, phaseLength, tourCaptionAt, endingOn, endingPending, endingPiano, endingPose, fallStagger, newEnding, newEndingCtx, phaseU, savesEnding, stepEnding, type BaseEnding, type Blast, type EndingCtx, type EndingPhase } from './sim/baseEnding.ts'
 import { creditsOf } from './sim/creditsLayout.ts'
+import { blackAt, coverColor, newOpening, openingOn, openingPose, phaseU as openingU, planShots, groundFree, pickTrader, seekOpening, stepOpening, stormCenter, stormDirection, stormPose, switchDue, shotAt, type FollowTarget, type Opening, type OpeningPhase, type OpeningShot, type OpeningSite } from './sim/opening.ts'
 import { ENDING_TEXT } from './content/ending.ts'
 import { drawCredits } from './ui/credits.ts'
 import { baseSpot } from './sim/baseSpot.ts'
@@ -260,7 +261,7 @@ import { BASE_SHIP_ID, NAMED_BASE, isBaseShipId, isAfterBand, isNamedBand, named
 import { namedName } from './content/pirates.ts'
 import { WRECK_R, wreckLie, lineOfSight, canSee, battleSeedOf, beginEngage, endEngage, pirateColliders, pirateMarks, pirateHull, salvageWreck, stripHulk, repairedHull, spawnPirates, withBands, withLine, syncLargeBand, stepPirates, updateSight, inSight, wreckNear, type Pirate, type PirateCtx, type Pirates } from './sim/pirates.ts'
 import { stormEta, type StormView } from './sim/stormShelter.ts'
-import { newStorms, sceneStorms, stormsInSight, withRegion, liftRegion, dieRegion, regionLevel, regionK, spawnStormComing, spawnStormOnTop, stepStorms, stormMarks, stormArrival, stormGale, zoneGale, stormStrengthAt, stormToWarn, stormWallPuffs, newStormHide, prepareStormHide, hiddenByStorm, stormHideActive, dropStormHidden, newStormHideClock, stormHideDue, stormHideDone, stormHideReset, furyCoreAt, stormStrengthOf, type Gale, type Puff, type Storm, type Storms } from './sim/storms.ts'
+import { stormRadius, newStorms, sceneStorms, stormsInSight, withRegion, liftRegion, dieRegion, regionLevel, regionK, spawnStormComing, spawnStormOnTop, stepStorms, stormMarks, stormArrival, stormGale, zoneGale, stormStrengthAt, stormToWarn, stormWallPuffs, newStormHide, prepareStormHide, hiddenByStorm, stormHideActive, dropStormHidden, newStormHideClock, stormHideDue, stormHideDone, stormHideReset, furyCoreAt, stormStrengthOf, type Gale, type Puff, type Storm, type Storms } from './sim/storms.ts'
 import { TIER_ORDER, type StormTier } from './sim/stormTiers.ts'
 import { drawLightning, setLightning, BOLT_LIFE, type BoltShape, type RingShape } from './render/lightning.ts'
 import { stormText } from './content/storms.ts'
@@ -307,7 +308,7 @@ import { beatAlpha, lossBeats, lossDarkBeats, newOutScene, sceneBlack, sceneKind
 import { drawOutcome, outcomeSkipRect } from './ui/outcome.ts'
 import { createJumpWatch } from './sim/jumpWatch.ts'
 import { consumeRelocation, noteRelocation } from './sim/relocations.ts'
-import { berthClaims, berthedAt, clearBerths, deckLoaded, encodeTraffic, hullColliders, dormantRoute, hullOf, leavingLane, originOf, placementAt, shipCount, shipIds, spawnTraffic, steppedInFull, stepTraffic, takeHail, trafficKey, waitsForPlayer, type ShipPlacement, type Traffic } from './sim/traffic.ts'
+import { type Trader, berthClaims, berthedAt, clearBerths, deckLoaded, encodeTraffic, hullColliders, dormantRoute, hullOf, leavingLane, originOf, placementAt, shipCount, shipIds, spawnTraffic, steppedInFull, stepTraffic, takeHail, trafficKey, waitsForPlayer, type ShipPlacement, type Traffic } from './sim/traffic.ts'
 import { directionAt, isOpen, legDashes, pointAt, worldSeedFor, type Route } from './sim/routes.ts'
 import { fovForSpeed, smoothFov } from './sim/fov.ts'
 import { crunchPulse, hitPulse, shipFeel, shipMotion } from './input/shipHaptics.ts'
@@ -340,7 +341,9 @@ import { updateReady } from './dev/updateNotice.ts' // (dev server only: a "New 
 const FORCE_PAD = new URLSearchParams(location.search).get('pad')
 const PARAMS = new URLSearchParams(location.search)
 /** Q378 (Pavel, 2026-11-17: "add a main menu button of 'free sail - utopia' and have it only be enabled on local runs"): `?utopia` on the dev server = free sailing in the PERFECT world (every dock built, as the test scenes), in the sand ship, with NOTHING saved and nothing of the saved world touched. The main menu's row reloads with `?utopia&vessel=ship&notitle`. */
-const UTOPIA = import.meta.env.DEV && PARAMS.has('utopia')
+const UTOPIA_URL = import.meta.env.DEV && PARAMS.has('utopia')
+/** Q773: the world-setup mode now. It starts as the URL says (`UTOPIA_URL`: the dev URL, the debug label, the title row, the boot's intro flag, the dev story notices), and the OPENING of a new game (src/sim/opening.ts) sets it for its establishing shots (the whole home village, the busy traffic, nothing saved) and back to `UTOPIA_URL` when the world is switched to the real start under the dust. */
+let UTOPIA = UTOPIA_URL
 /** Q681, local runs only: `?sand=<s>` starts the dunes at that sand time (seconds of drift), for screenshots of the shifting dunes. */
 const SAND_PARAM = ((): number | undefined => { const q = import.meta.env.DEV ? Number(PARAMS.get('sand') ?? NaN) : NaN; return Number.isFinite(q) && q >= 0 ? q : undefined })()
 if (SAND_PARAM !== undefined) setSandTime(SAND_PARAM)
@@ -780,9 +783,9 @@ let fireworks = newFireworks()
 /** For the screenshot hook: Interact is pressed for this many more ticks. */
 let forceInteract = 0
 const takeForceInteract = (): boolean => (forceInteract > 0 ? (forceInteract--, true) : false)
-const shipKin = (): boolean => kinematic(dock) || trainKinematic(trainDock) || buildScene() || !!vig || !!tour || !!sight || !!endingRun || !!carry || !!fall // (Q772 S5: the ending too; Q536: a tour or a sighting scene owns the camera: no interact hold, shout or dock offer starts under it)
+const shipKin = (): boolean => kinematic(dock) || trainKinematic(trainDock) || buildScene() || !!vig || !!tour || !!sight || !!endingRun || !!openingRun || !!carry || !!fall // (Q772 S5: the ending too; Q536: a tour or a sighting scene owns the camera: no interact hold, shout or dock offer starts under it)
 /** A cinematic plays (docking, leaving, coming alongside, leaving the train): the letterbox, Skip and Pause only. */
-const anyCine = (): boolean => cinematic(dock) || trainCinematic(trainDock) || buildScene() || !!vig || !!tour || !!sight || !!endingRun
+const anyCine = (): boolean => cinematic(dock) || trainCinematic(trainDock) || buildScene() || !!vig || !!tour || !!sight || !!endingRun || !!openingRun
 /** A hub menu is up: the village menu (docked) or the train menu (locked). */
 const anyMenu = (): boolean => dock.phase === 'docked' || trainDock.phase === 'locked'
 /** Q630 (Pavel 2026-11-22: "look around" while riding a train; src/sim/lookAround.ts, docs/look-around-plan.md): the look-around camera. `lookS` = what it is doing (on, the view, the turn); `lookH` = the Circle / Backspace hold; `lookBars` = its thin letterbox (0..1; NOT in `barsNow`:
@@ -987,7 +990,7 @@ function saveMap(withFelled = true, forceTrails = withFelled): void {
 }
 /** The sand trails (Q285): saved when `force` (the world is left or the page hidden: the fading must not be lost) or when a furrow was laid since the last save. */
 function saveTrailsNow(force: boolean): void {
-  if (trailsSeed === undefined) return
+  if (trailsSeed === undefined || introPending) return // (Q773: nothing of a brand-new world is written before the intro's reply, as saveMap: the opening rebuilds the world twice and a reload in it must find nothing)
   if (!force && !(trailsDirty && trailSaveT >= TUNING.fx.trailSaveInterval)) return
   if (saveTrails(trailsSeed, trails)) { trailsDirty = false; trailSaveT = 0 }
 }
@@ -1011,7 +1014,7 @@ function devPerfectDocks(): void {
 function devToggleBase(): void { setBaseDestroyed(!baseDown(storyFlags)) }
 function setBaseDestroyed(on: boolean): void {
   if (!DEBUG_OK) return
-  if (SCENE || UTOPIA || !world) { notify('Pirate base: free sailing only', 2); return } // ?utopia saves nothing, so the flag could not stick
+  if (SCENE || UTOPIA_URL || !world) { notify('Pirate base: free sailing only', 2); return } // ?utopia saves nothing, so the flag could not stick (Q773: the URL's Utopia, not the opening's)
   if (baseDown(storyFlags) === on) return
   if (endingRun) abortEnding()
   endingWant = undefined // (Q772 S5 review: a waiting ending is dropped whichever way the toggle goes)
@@ -1034,7 +1037,7 @@ function setBaseFlag(on: boolean): void {
  */
 function devBaseReady(): void {
   if (!DEBUG_OK) return
-  if (SCENE || UTOPIA || !world) { notify('Base ready: free sailing only', 2); return }
+  if (SCENE || UTOPIA_URL || !world) { notify('Base ready: free sailing only', 2); return }
   if (!baseSpot(world.seed) || baseDown(storyFlags)) { notify('Base ready: the base is not standing', 2); return }
   if (fight) { if (persistent) clearFight(world.seed); endBattle() }
   if (!storyFlags.stormLifted) { storyFlags = { ...storyFlags, stormLifted: true }; saveStoryNow(); applyRegionLevel() }
@@ -2128,7 +2131,7 @@ function stepDustStorms(dt: number, live = true): void {
   if (findsPending && world) { finds = sceneFinds(world.seed, findsPending, { x: sim.x, z: sim.z, heading: sim.heading }); findsPending = undefined; refreshFinds() }
   if (!stormsOn || !world) { stormHere = 0; stormNear = 0; setStormLight(0); return }
   if (stormsPending) { storms = sceneStorms(world.seed, stormsPending, sim, windNow(), stormsPendingTier); stormsPending = undefined }
-  if (dt > 0) { const ev = stepStorms(storms, { wind: windNow(), player: sim, spawn: !SCENE }, dt); if (ev.died) onStormDied(ev.died) }
+  if (dt > 0) { const ev = stepStorms(storms, { wind: windNow(), player: sim, spawn: !SCENE && !openingRun }, dt); if (ev.died) onStormDied(ev.died) }
   if (dt > 0) stepFuryLightning(dt, live)
   stormHere = stormStrengthAt(storms, sim.x, sim.z)
   if (!live) { stormNear = 0; stormNearT = 0 } // (Q589: no drums in a sleep or a dock / train time-lapse: a storm sweeps through the minute in a fraction of a second there)
@@ -3435,6 +3438,7 @@ function enterIntroDock(): void {
 function enterSceneDock(): void {
   const ride = pendingRide // (Q597: the ride the page was loaded with is used once, here: a new game, a scene or a reset drops it)
   pendingRide = undefined
+  if (openingRun) { parkOpeningShip(); return } // (Q773: the opening's own worlds: the ship parked at the home dock, the Mayor comes when it ends)
   if (!SCENE && introPending) { enterIntroDock(); return }
   enterSceneTrainDock(ride)
   const d = SCENE?.dock
@@ -4136,6 +4140,121 @@ function stepEndingRun(skip: boolean): void {
   R.shown = p
   putEndingCamera(p)
   streamFocus = e.phase === 'tour' || e.phase === 'home' ? { x: p.x, z: p.z } : undefined
+}
+/**
+ * Q773 (the opening of a new game, Pavel 2026-11-30; the phases and the camera are src/sim/opening.ts): `o` = the phase and its clock, `site` = the home village as the shots need it, `shots` = the establishing shots (planned from the Utopia world, clear of dunes and cliffs), `dir` = the unit vector from the village toward the pirate base's weather station,
+ * `reach` = the storm's half length along its heading, `groundY` = the ground at the village, `storm` = the storm the script moves, `follow` = the trade ship the trader shot follows, `shown` = the camera pose of this tick. While it runs it is a cinematic (`anyCine`): the world's time RUNS (the traffic, the skiffs, the villagers) but the player's ship is parked
+ * at the home dock (never stepped), the bars are in, the controls are Skip and Pause only. The first phases show the Utopia world (`UTOPIA` is set: every dock built, the busy traffic, nothing saved); under the dust cover it is switched to the real start (`switchOpeningWorld`). Nothing is saved while `introPending`, so a reload mid-opening is a brand-new world again.
+ */
+interface OpeningRun { o: Opening; /** The player's own camera when it began (the chase pose the world goes back to). */ camBefore?: CamPose; site: OpeningSite; shots: OpeningShot[]; dir: [number, number]; reach: number; groundY: number; storm?: Storm; follow?: Trader; shown: ShowPose }
+let openingRun: OpeningRun | undefined
+/** Dev (`?opening`, local runs): the opening starts as soon as the main menu is gone. */
+let openingWant = import.meta.env.DEV && PARAMS.has('opening')
+/** Q773: the home village as the shots need it. */
+function openingSiteNow(): OpeningSite | undefined {
+  const w = world?.villages[0]
+  if (!w) return undefined
+  const v = w.village
+  return { cx: v.cx, cz: v.cz, harbor: v.harbor, radius: villageReach(v.bounds), docks: v.docks.map((d) => ({ x: d.x, z: d.z })), gate: v.gate, berth: { x: v.berth.x, z: v.berth.z } }
+}
+/** Q773: the ship lies at the home village's first dock, parked (the opening never steps it). */
+function parkOpeningShip(): void {
+  const w = world?.villages[0], f = w ? dockFrame(w.village, 0, 0) : undefined
+  if (!f) return
+  jumpWatch.respawn('player')
+  applyDockPose({ ...f.moor, vx: 0, vz: 0 })
+  dockCam = { yaw: f.moor.heading, pitch: 0.4, distance: dockPole() }
+  cam?.snap()
+}
+/**
+ * Q773: sets the world up for the opening's first half (`utopia`: the whole village, the busy traffic, no pirates, nothing saved) or for the real start (the battered home village, the thin traffic). `UTOPIA` is the mode while the shots show the whole village and `UTOPIA_URL` (the dev URL) after; `dockProgLoaded` is dropped so the dock
+ * progression is built again (perfect in memory, or the real start); `persistent` is off for the rebuild: the world being left must not write its state over the real save.
+ */
+function enterOpeningWorld(utopia: boolean): void {
+  UTOPIA = utopia ? true : UTOPIA_URL
+  dockProgLoaded = undefined
+  persistent = false
+  loadScene(undefined)
+  if (utopia) { piratesOn = false; pirates = { ships: [], warned: [], tick: 0 } } // (the peaceful village: no pirate ship on the lanes in the establishing shots)
+}
+/** Q773: starts the opening from the new game (after `resetEverything` for a returning player): the Utopia world, the ship parked at the home dock, the first shot fading in. False when it does not play (`?nointro`, a scene, the URL's Utopia, no world, one already running). */
+function startOpening(phase: OpeningPhase = 'establishing'): boolean {
+  if (openingRun || NO_INTRO || SCENE || UTOPIA_URL || !world) return false
+  const stub: OpeningRun = { o: newOpening(), site: { cx: 0, cz: 0, harbor: [1, 0], radius: 40, docks: [], gate: { x: 0, z: 0 }, berth: { x: 0, z: 0 } }, shots: [], dir: [-Math.SQRT1_2, Math.SQRT1_2], reach: 0, groundY: 0, shown: playerView() }
+  openingRun = stub // (before the build: enterSceneDock parks the ship while it runs)
+  enterOpeningWorld(true)
+  const site = openingSiteNow()
+  if (!site || !world) { openingRun = undefined; UTOPIA = UTOPIA_URL; return false }
+  const bs = baseSpot(world.seed), ground = (x: number, z: number): number => heightAt(SEED, x, z)
+  Object.assign(stub, { site, shots: planShots(site, ground, groundFree(ground)), dir: stormDirection(site, bs), groundY: ground(site.cx, site.cz) })
+  stub.camBefore = tourCam = { yaw: cam.yaw, pitch: cam.pitch, distance: cam.distance }
+  clearMessages(); stopRumble(); occlusion.occl = 1; sim.vx = sim.vz = 0; captionKept = ''; releaseAll(touch)
+  parkOpeningShip()
+  if (phase !== 'establishing') stub.o = seekOpening(phase, 0)
+  return true
+}
+/** Q773: the scripted storm: a grown Fury (it never carries, strikes or ages out: the script moves it and the clock does not touch it) on the line from the village toward the pirate base; its middle at `u` through the storm phase. */
+function openingStorm(R: OpeningRun, u: number): void {
+  if (!stormsOn || !world) return
+  if (!R.storm || storms.list[0] !== R.storm) {
+    R.storm = spawnStormOnTop(storms, R.site.cx, R.site.cz, { dx: -R.dir[0], dz: -R.dir[1] }, 'fury')
+    R.storm.speed = 0; R.storm.age = R.storm.life * 0.5; R.storm.warned = true; R.storm.carried = true
+    R.reach = stormRadius(R.storm) * TUNING.storms.elong
+  }
+  const c = stormCenter(R.site, R.dir, R.reach, u)
+  R.storm.x = c.x; R.storm.z = c.z; R.storm.dx = -R.dir[0]; R.storm.dz = -R.dir[1]
+}
+/** Q773: the world is switched behind the dust: the storm goes, the real start is built (the battered home village with its one dock, the thin traffic), the ship parked again. */
+function switchOpeningWorld(): void {
+  const R = openingRun
+  if (!R) return
+  R.o.switched = true
+  R.storm = undefined; R.follow = undefined
+  enterOpeningWorld(false)
+  tourCam = R.camBefore ? { ...R.camBefore } : undefined // (the player's own chase pose, not the storm shot's: the script drove `cam` until now and loadScene does not reset its pitch)
+  parkOpeningShip()
+}
+/** Q773: ends the opening without its end (Exit to the main menu, as `abortEnding` for the ending): the live mode goes back to the URL's, the scripted storm and the dust cover go, the camera and the time are the player's again. A later New game starts a fresh opening. */
+function abortOpening(): void {
+  const R = openingRun
+  if (!R) return
+  openingRun = undefined
+  UTOPIA = UTOPIA_URL
+  if (R.storm) { const i = storms.list.indexOf(R.storm); if (i >= 0) storms.list.splice(i, 1); stormHideReset(stormClock) }
+  restoreAfterScene()
+}
+/** What a phase of the opening does when it begins (by time or by Skip). */
+function enterOpeningPhase(p: OpeningPhase): void {
+  const R = openingRun
+  if (!R) return
+  if (p === 'mayor') { openingRun = undefined; restoreAfterScene(); enterSceneDock() } // (the camera and the time are the player's again; the Mayor's talk opens: introPending = the intro, else the saved world's own dock state)
+}
+/** One tick of the opening: the phase clock (Skip goes to the next phase), the scripted storm, the world switch under the cover, the camera. */
+function stepOpeningRun(skip: boolean): void {
+  const R = openingRun
+  if (!R || !world) return
+  const o = R.o
+  const entered = stepOpening(o, 1 / 60, skip)
+  if (entered) enterOpeningPhase(entered)
+  if (!openingRun) return
+  if (switchDue(o)) switchOpeningWorld()
+  if (!o.switched && (o.phase === 'storm' || o.phase === 'trash')) openingStorm(R, o.phase === 'trash' ? 1 : openingU(o))
+  if (o.phase === 'establishing' && R.shots[shotAt(o.t).i]?.kind === 'trader') { // the trade ship the trader shot follows: the nearest one that moves, kept for the shot
+    if (R.follow && !traffic.ships.includes(R.follow)) R.follow = undefined
+    R.follow ??= pickTrader(traffic.ships, R.site.cx, R.site.cz)
+  } else R.follow = undefined
+  const follow: FollowTarget | undefined = R.follow ? { x: R.follow.x, y: heightAt(SEED, R.follow.x, R.follow.z) + 2, z: R.follow.z, heading: R.follow.heading } : undefined
+  const p = openingPose(o, R.shots, (u) => stormPose(R.site, R.dir, R.groundY, u), follow)
+  R.shown = p
+  putEndingCamera(p)
+}
+/** Q773: the dust cover over the screen (and the first shot's fade from black): drawn before the letterbox, the Skip hint, the touch buttons and the toast, which stay on top. */
+function drawOpeningCover(W: number, H: number): void {
+  const R = openingRun
+  if (!R) return
+  const [r, g, b] = coverColor(), black = blackAt(R.o)
+  if (R.o.cover > 0.002) drawRect(vec2(W / 2, H / 2), vec2(W, H), new Color(r, g, b, R.o.cover), 0, false, true)
+  if (black > 0.002) drawRect(vec2(W / 2, H / 2), vec2(W, H), new Color(0, 0, 0, black), 0, false, true)
 }
 /** Is nothing else up, so a waiting ending (a reload, a scene) may begin? */
 function endingFree(): boolean { return !!world && !!baseView && !endingRun && !titleUp && !fight && !pendingFight && !blackout && !outScene && !talk && !glass.on && !glassFly && !pause.paused && !pause.map && !questsOpen && !anyCine() && !anyMenu() && dock.phase === 'idle' && trainDock.phase === 'idle' && !boarding && !landing && !tour && !sight && tourWant === undefined && !introPending && !lookS.on }
@@ -5165,7 +5284,9 @@ function exitToTitle(): void {
   endLook() // (Q630: look-around ends with the run on screen: the title's own orbit camera must not stay frozen in first person)
   if (glass.on) closeGlass(true) // (Q677: the spyglass ends with the run: its field of view and camera must not stay on the title's backdrop)
   if (glassFly) { glassFly = undefined; hideOwnBoat(false) } // (nor its flight down: frozen under the title, it would hold the camera mid-air)
-  if (SCENE || UTOPIA) { const u = new URL(location.href), keep = new URLSearchParams(); for (const k of ['touch', 'pad']) { const v = u.searchParams.get(k); if (v !== null) keep.set(k, v) } keep.set('title', ''); u.search = `?${keep.toString()}`; saveUi(undefined); location.assign(u.toString()); return } // (the open-screen record must not reopen this pause menu over the real world; ?touch / ?pad previews stay)
+  const openingUtopia = !!openingRun && !openingRun.o.switched // (the opening's first half is the Utopia world: leaving it reloads like Utopia does: nothing of it was saved)
+  abortOpening() // (Q773)
+  if (SCENE || UTOPIA || openingUtopia) { const u = new URL(location.href), keep = new URLSearchParams(); for (const k of ['touch', 'pad']) { const v = u.searchParams.get(k); if (v !== null) keep.set(k, v) } keep.set('title', ''); u.search = `?${keep.toString()}`; saveUi(undefined); location.assign(u.toString()); return } // (the open-screen record must not reopen this pause menu over the real world; ?touch / ?pad previews stay)
   saveMap()
   stopRumble()
   pause.paused = false; autoPaused = false
@@ -5186,13 +5307,14 @@ function leaveTitle(): void {
   titleYaw = undefined
 }
 /**
- * New game (confirmed when the player had a saved world): exactly `resetEverything` (once the pause menu's row too; Q668 removed that row), then play. HOOK for Q374: the opening fly-over will play HERE, after the reset (which docks the sailboat at the home village, Q475) and before the mayor's intro conversation (enterIntroDock opens it).
+ * New game (confirmed when the player had a saved world): exactly `resetEverything` (once the pause menu's row too; Q668 removed that row), then the opening scene (Q773, src/sim/opening.ts: the whole village, the storms, the battered village), then the mayor's intro conversation (enterIntroDock opens it).
  * A new player has nothing to erase, so the world just starts as it is.
  */
 function startNewGame(): void {
   const erase = returningPlayer || STORY_DONE
   leaveTitle()
   if (erase) resetEverything()
+  startOpening() // (Q773: the opening scene plays first, then the Mayor's briefing: enterSceneDock waits while it runs)
 }
 /** A main menu row chosen: Resume plays on, New game starts over, Free roam and Race are not built yet (they unlock after the story, Q340). */
 function chooseTitleRow(id: TitleRowId): void {
@@ -5734,7 +5856,7 @@ let trailView: SandTrailsView | undefined
 /** Q475: the intro (the mayor's opening conversation) is still to play in this world: a brand-new world, or one New game just cleared. Kept until the reply is chosen (a reload before it replays it); no run save is written meanwhile, so the next boot is a brand-new world again. */
 /** `?nointro` (tools and tests only): a new world starts in free sailing at the home dock without the intro (the screenshot tools expect to land in play). */
 const NO_INTRO = import.meta.env.DEV && PARAMS.has('nointro')
-let introPending = !SCENE && !UTOPIA && !NO_INTRO && introPendingFor(loadStory(BASE_SEED), loadRun(BASE_SEED, TUNING.world.size / 2) !== undefined, loadVessel(BASE_SEED)?.v)
+let introPending = !SCENE && !UTOPIA_URL && !NO_INTRO && introPendingFor(loadStory(BASE_SEED), loadRun(BASE_SEED, TUNING.world.size / 2) !== undefined, loadVessel(BASE_SEED)?.v)
 setVillage(SCENE) // the pads before any terrain (and before a scene's start, which may probe the slope); the models come once loaded and as the ship nears a village
 const CHUNK = 96 // metres
 const N = 49 // samples per side (2 m)
@@ -6047,7 +6169,7 @@ function updateChunks(): void {
 /** Q413 / Q414 (Pavel 2026-11-17/18): the message log (src/sim/messages.ts): every short message gets its own line (no message hides another), kept long enough to be read. */
 let msgs: MessageLog = newMessageLog()
 /** Shows a message: it stays at least `seconds`, and longer when its reading time (from its length) is longer. */
-function notify(text: string, seconds = 0, tag?: string): void { if (endingOn(endingRun?.e)) return /* (Q772 S5: no toast over the ending: they are dropped, not queued) */; msgs = pushMessage(msgs, text, seconds, tag) }
+function notify(text: string, seconds = 0, tag?: string): void { if (endingOn(endingRun?.e) || openingOn(openingRun?.o)) return /* (Q772 S5: no toast over the ending; Q773: nor over the opening: they are dropped, not queued) */; msgs = pushMessage(msgs, text, seconds, tag) }
 /** The spyglass clears the toasts like a fight panel does, but an Almanac notice still on screen goes back in the queue (its pending list was already emptied): it shows again after, so the Logbook shortcut it carries is not lost. */
 function clearMessagesKeepNotice(): void {
   if (almanacNotice && noticeShowing(msgs, almanacNotice.msg)) { almanacPending = [...almanacPending, almanacNotice.id]; almanacNotice = undefined }
@@ -6127,7 +6249,7 @@ let lift = 0 // camera ground-clearance lift (see placeCamera in gameInit); rese
 function loadScene(next: Scene | undefined): void {
   closeQuests() // (Q346: a new world never reopens an old Quests menu, e.g. New game while it was open)
   endBattle() // (Q376: every way into another world ends the fight and lets the time run again)
-  if (buildScene() || vig || tour || sight || endingRun) cam.target = ship
+  if (buildScene() || vig || tour || sight || endingRun || openingRun) cam.target = ship
   sight = undefined; sightWant = undefined // (Q536; Q768: a storm-lift scene cut short leaves nothing: the next world decides its region from the lit towers)
   resetLookNow() // (Q630)
   endingRun = undefined; endingWant = undefined; streamFocus = undefined; resetViewFocus() // (Q772 S5: a new world never carries on an old ending: it is decided again when its base is built; Q818: nor a far view anchor of the old one)
@@ -6291,7 +6413,7 @@ async function gameInit(): Promise<void> {
     place()
     const p = render3D.camera.pos
     // Giant rocks between the ship and the camera: pull the camera in to just before them (fast), release slowly; the lift below then keeps it above the ground.
-    if (!endingRun && occludeCamera(colliders, occlusion, cam.pivot, p)) render3D.camera.lookAt(cam.pivot) // the pull-in changes the angle: keep looking at the ship (Q772 S5: not in the ending: the pivot is the base's middle, inside its own circles, and the flight is high over the rocks)
+    if (!endingRun && !openingRun && occludeCamera(colliders, occlusion, cam.pivot, p)) render3D.camera.lookAt(cam.pivot) // the pull-in changes the angle: keep looking at the ship (Q772 S5: not in the ending: the pivot is the base's middle, inside its own circles, and the flight is high over the rocks)
     const need = Math.max(0, heightAt(SEED, p.x, p.z) + TUNING.camera.groundClearance - p.y)
     lift = need >= lift ? need : lift + (need - lift) * (1 - Math.exp(-1 / 60 / TUNING.camera.liftRelease)) // up at once (never inside the ground), down slowly
     if (lift > 0.001) {
@@ -6450,6 +6572,17 @@ async function gameInit(): Promise<void> {
     /** Q772 S5: where the ending is: { phase, t (s in it), total, u (0..1 of the phase), blasts fired, pieces still falling / waiting, streaming round, storm fade }, or phase 'none'. */
     endingPhase: () => { const R = endingRun; return R ? { phase: R.e.phase, t: +R.e.t.toFixed(2), total: +R.e.total.toFixed(2), u: +phaseU(R.e).toFixed(3), blasts: R.nextBlast, falling: baseFalls.active.length, waiting: baseFalls.queue.length, stream: streamFocus ? [Math.round(streamFocus.x), Math.round(streamFocus.z)] : null, storm: storms.region ? +regionK(storms).toFixed(3) : 0, caption: endingCaption() || tourCaptionAt(R.e.t, ENDING_TEXT.tour)?.text || '', credits: +creditsU(R.e.t, ENDING_TEXT.tour.length).toFixed(3), piano: endingPiano(R.e), flag: !!storyFlags.ending } : { phase: 'none', storm: storms.region ? +regionK(storms).toFixed(3) : 0, flag: !!storyFlags.ending, want: endingWant ?? null } },
     /** Q772 S5 (screenshots): jumps the running ending to `u` (0..1) of its phase. */
+    /** Q773 (dev): where the opening is (undefined = not running). `utopia` = the establishing shots' world (every dock built); `shot` = the establishing shot now. */
+    openingPhase: () => { const R = openingRun; return R ? { phase: R.o.phase, t: +R.o.t.toFixed(2), total: +R.o.total.toFixed(2), u: +openingU(R.o).toFixed(3), cover: +R.o.cover.toFixed(3), switched: R.o.switched, utopia: UTOPIA, shot: R.o.phase === 'establishing' ? shotAt(R.o.t).i : -1, kinds: R.shots.map((x) => x.kind), following: !!R.follow, storm: R.storm ? { x: Math.round(R.storm.x), z: Math.round(R.storm.z), here: +stormStrengthAt(storms, R.site.cx, R.site.cz).toFixed(2) } : null, pose: { ...R.shown }, docks: world?.villages[0]?.village.docks.length ?? 0, skiffs: skiffs.skiffs.length, ships: traffic.ships.length } : undefined },
+    /** Q773 (dev): starts the opening now (when it can) and/or jumps to `phase`, `u` (0..1) through it; the world is switched to match (the shots' Utopia world before `trash`, the real start after). False when it cannot run or `phase` is the Mayor's. */
+    openingSeek: (phase: OpeningPhase, u = 0) => {
+      if (!DEBUG_OK || phase === 'mayor') return false
+      if (!openingRun && !startOpening()) return false
+      const R = openingRun!, wantReal = phase === 'after' // ('trash' starts in the whole village with the cover full: the next tick switches it)
+      if (R.o.switched !== wantReal) { R.o.switched = wantReal; R.storm = undefined; R.follow = undefined; enterOpeningWorld(!wantReal); parkOpeningShip() }
+      R.o = seekOpening(phase, u) // (its `switched` is the phase's: set from `after` on)
+      return true
+    },
     endingSeek: (u: number) => { const R = endingRun; if (!R || R.e.phase === 'free') return false; R.e.t = Math.max(0, Math.min(0.999, u)) * phaseLength(R.e.phase); R.e.total = ENDING_PHASES.slice(0, ENDING_PHASES.indexOf(R.e.phase)).reduce((a, p) => a + phaseLength(p), 0) + R.e.t; return true },
     /** Q772 S5: the ending's story flag and what the reload rule says (dev checks). */
     endingFlags: () => ({ destroyed: baseDown(storyFlags), ending: !!storyFlags.ending, pending: endingOpen(), want: endingWant ?? null }),
@@ -6926,7 +7059,7 @@ function resetEverything(): void {
   storyFlags = { intro: false } // (Q536: the first-sighting scenes play again in a reset world)
   namedBook = emptyNamedBook() // (Q771)
   almanac = emptyAlmanac() // (Q544: the Almanac starts empty again; loadScene backfills the home village)
-  introPending = !UTOPIA && !NO_INTRO // (Q475: a reset world plays the mayor's intro again)
+  introPending = !UTOPIA_URL && !NO_INTRO // (Q475: a reset world plays the mayor's intro again; Q773: the opening's own Utopia is not the URL's)
   loadScene(undefined)
   notify(toastText(cleared ? 'resetDone' : 'resetFailed'), 2.5)
 }
@@ -7123,7 +7256,7 @@ function readControls(): Frame {
   if (padActive(padWatch, pad && gp ? gp.id : null, gp?.axes ?? [], gp?.buttons.map((b) => b.pressed) ?? [])) useDevice(devices, 'pad', touch)
   touch.minimapOn = settings.minimap !== 'off'
   const lineNow = interactNow?.kind === 'dock' && !freeze.frozen && canQueue(dockOfferNow, speedOf(sim)) // Q365: hold the button to get in line
-  touch.skipOn = talk ? canShowAll(talk) : dock.phase !== 'waiting' // Q488: the conversation's SKIP button only while show all is offered; Q737 (Pavel: Skip did nothing in line): none while waiting in line
+  touch.skipOn = openingRun ? true : talk ? canShowAll(talk) : dock.phase !== 'waiting' // Q488: the conversation's SKIP button only while show all is offered; Q737 (Pavel: Skip did nothing in line): none while waiting in line
   touch.interactOn = ((interactNow?.state === 'ok' || (interactNow?.kind === 'repair' && (interactNow.state === 'unload' || interactNow.state === 'rebuild' || interactNow.state === 'light')) || lineNow || catchNow()) && !shipKin()) || trainRiding(trainDock) // (Q597: riding, the button leaves the train) a stranded traveller beats a dock beats bringing one home (src/sim/dockFlow.ts interactOffer)
   touch.interactLabel = trainRiding(trainDock) ? TOUCH_LABEL.leave : lineNow ? TOUCH_LABEL.line : catchNow() ? TOUCH_LABEL.catch : interactNow?.kind === 'repair' && interactNow.state === 'light' ? TOUCH_LABEL.light : touchLabel(interactNow?.kind)
   touch.viewOn = lookAllowed() // Q630: riding a train: the VIEW button (where AIM sits) goes into look-around
@@ -7191,7 +7324,7 @@ function gameUpdateBody(): void {
   if (pendingFight && !fight && battleView && !titleUp && !SCENE) resumeFight()
   if (!SCENE && persistent && world && baseView && !fight && !pendingFight && baseState.hull <= 0 && !baseDown(storyFlags) && baseSpot(world.seed)) { const had = new Set(baseState.fallen); endingWant = 'fall'; finishBaseFall(); endingHad = had } // (belt and braces: a base saved at 0 walls whose fall never finished) // (Q376 slice 2: a fight saved before a reload starts again where it was)
   if (padsActive(navigator.getGamepads?.() ?? [])) noteActive(afk, performance.now() / 1000)
-  if (!SCENE && !titleUp && !endingRun && !pause.paused && !pause.map && dock.phase !== 'waiting' && afkStill() && afkShouldPause(afkIdle())) { autoPaused = true; autoPausedSel = menu.sel; pause.paused = true } // Q441: away for a while: the game pauses itself (an automatic pause, like a hidden tab)
+  if (!SCENE && !titleUp && !endingRun && !openingRun && !pause.paused && !pause.map && dock.phase !== 'waiting' && afkStill() && afkShouldPause(afkIdle())) { autoPaused = true; autoPausedSel = menu.sel; pause.paused = true } // Q441: away for a while: the game pauses itself (an automatic pause, like a hidden tab)
   const frame = readControls()
   if (DEBUG_OK) { // Q609 / Q614 (local runs): "send to Claude": F8 (then a note box), or a pad: L1 held + Share / View / Minus pressed (that Share press then does nothing else: no map)
     const gp = navigator.getGamepads?.()[gamepadPrimary]
@@ -7480,7 +7613,7 @@ function gameUpdateBody(): void {
     else if (tr.pose) { applyDockPose(tr.pose); if (trainLapse > 0 || tr.events.some((e) => e.type === 'aborted')) jumpWatch.respawn('player') } // (Q639: the catch-up's ship was carried tick by tick; the lapse's end is a declared relocation all the same)
     else if (carry) stepCarryNow(wdt) // (Q558 S5: a Fury has the ship: it does not sail)
     else if (fall) stepFallNow() // (Q758: a rift has the ship)
-    else if (!trainKinematic(trainDock) && !glass.on && !fight?.aim && !fight?.show && !freeze.scene && !endingRun) { const mine = fight ? shipOf(fight.f, 'you:0') : undefined, pm = skillMuls(mine ? mine.skills : crewNow()).speed; sim.speedMul = pm; sim.turnMul = pm; stepShip(sim, vig || buildScene() || dock.phase === 'waiting' ? { steer: 0, gearDelta: 0, brake: 1, boost: 0, throttle: 0 } : fight?.on ? { ...input, throttle: (input.throttle ?? 0) * (shipOf(fight.f, 'you:0') ? sailMulOf(shipOf(fight.f, 'you:0')!) : 1) } : input, windNow(), SEED, 1 / 60, colliders, shipGaleNow()) } // (Q347: during a scene the controls are off and the ship brakes to a stop; Q657 S2: the Pilot sets speedMul / turnMul: the crew's, or in a fight the fight's saved skills, the one source gunnery reads too)
+    else if (!trainKinematic(trainDock) && !glass.on && !fight?.aim && !fight?.show && !freeze.scene && !endingRun && !openingRun) { const mine = fight ? shipOf(fight.f, 'you:0') : undefined, pm = skillMuls(mine ? mine.skills : crewNow()).speed; sim.speedMul = pm; sim.turnMul = pm; stepShip(sim, vig || buildScene() || dock.phase === 'waiting' ? { steer: 0, gearDelta: 0, brake: 1, boost: 0, throttle: 0 } : fight?.on ? { ...input, throttle: (input.throttle ?? 0) * (shipOf(fight.f, 'you:0') ? sailMulOf(shipOf(fight.f, 'you:0')!) : 1) } : input, windNow(), SEED, 1 / 60, colliders, shipGaleNow()) } // (Q347: during a scene the controls are off and the ship brakes to a stop; Q657 S2: the Pilot sets speedMul / turnMul: the crew's, or in a fight the fight's saved skills, the one source gunnery reads too)
     stepRaceNow(racePrev, input.boost ?? 0, wdt > 0 ? 1 / 60 : 0)
     { const hit = sim.rift; sim.rift = undefined; if (hit && !fall && swallowOk()) startSwallow(hit) } // Q758: the player's ship that went into a rift's lip fast (an NPC ship never gets here: it bounces)
     if (!carry && wdt > 0 && furyOk()) { const f = furyCoreAt(storms, sim.x, sim.z); if (f && !f.carried && lightningRand(lightning) < pickChance(wdt)) beginCarry(f) } // Q558 S5: the unlucky ship in a Fury's core, once per Fury
@@ -7626,9 +7759,9 @@ function gameUpdateBody(): void {
   // Continuous feel: sand hiss, sliding, braking. Pulses (gear shifts, hits) take priority inside haptics.
   haptics.scale = hapticsScale() // no rumble while the window is not in front
   const feel = shipFeel(sim, input.brake, SEED, input.boost ?? 0)
-  shipQuiet = stepQuiet(shipQuiet, wdt <= 0 || !!endingRun, 1 / 60) // (the world frozen: the sand hiss fades out, then back in; the ending: the ship is parked, world time runs in its flight)
+  shipQuiet = stepQuiet(shipQuiet, wdt <= 0 || !!endingRun || !!openingRun, 1 / 60) // (the world frozen: the sand hiss fades out, then back in; the ending: the ship is parked, world time runs in its flight)
   worldQuiet = stepQuiet(worldQuiet, freeze.village, 1 / 60) // (Q541: docked at a village the wind / dust and the train fade out too)
-  rumbleQuiet = stepQuiet(rumbleQuiet, wdt <= 0 || !!endingRun || !!fight?.on || trainRiding(trainDock), 1 / 60) // (the rumble: also off for the whole fight; Q630, Pavel 2026-11-23: "turn it off": and while riding a train, the boat is carried, not sailing (coupling on and leaving still rumble; pulses still come through))
+  rumbleQuiet = stepQuiet(rumbleQuiet, wdt <= 0 || !!endingRun || !!openingRun || !!fight?.on || trainRiding(trainDock), 1 / 60) // (the rumble: also off for the whole fight; Q630, Pavel 2026-11-23: "turn it off": and while riding a train, the boat is carried, not sailing (coupling on and leaving still rumble; pulses still come through))
   for (const [name, lv] of Object.entries(feel)) haptics.setContinuous(name, lv.strong * rumbleQuiet, lv.weak * rumbleQuiet)
   haptics.update()
   { // sound (Q195): the continuous voices follow the ship; hits and felled palms are one-shot (fellBroken)
@@ -7656,14 +7789,16 @@ function gameUpdateBody(): void {
   updateVillageSets()
   updatePropSets()
   if (vig) stepVig(act.skipCinematic) // (Q347 slice 2: the action scene)
-  introBars = stepBars(introBars, !!tour || !!sight || endingOn(endingRun?.e), 1 / 60) // (Q620: the bars go once the scene is over and the time runs again)
+  introBars = stepBars(introBars, !!tour || !!sight || endingOn(endingRun?.e) || openingOn(openingRun?.o), 1 / 60) // (Q620: the bars go once the scene is over and the time runs again)
   if (tour) stepTour_(act.skipCinematic) // (Q375: the first-arrival tour)
   else if (sight) stepSight_(act.skipCinematic) // (Q536: the first-sighting scene)
   else if (endingRun) stepEndingRun(act.skipCinematic) // (Q772 S5: the ending after the pirate base falls)
+  else if (openingRun) stepOpeningRun(act.skipCinematic) // (Q773: the opening of a new game)
+  else if (openingWant && !titleUp && world) { openingWant = false; startOpening() } // (dev: ?opening)
   else if (endingWant && endingFree()) { const had = endingHad ?? new Set(baseState.fallen); endingHad = undefined; startBaseEnding(had, endingWant) } // (Q772 S5: a reload with the ending unfinished, or a scene that plays it)
   else if (tourWant !== undefined && !glass.on && !anyCine() && !anyMenu() && !pause.map && !questsOpen && !fight && !blackout && !outScene && !boarding && !landing && !talk) { startTour(tourWant); tourWant = undefined } // (review, Q620: a frozen 8 s flight must not start in a fight or a scene)
   if (courseWant !== undefined) { const vi = courseWant; courseWant = undefined; if (!tour && !sight && race?.vi === vi && race.phase === 'armed' && !glass.on && !anyCine() && !anyMenu() && !pause.map && !questsOpen && !fight && !blackout && !outScene && !boarding && !landing && !talk) startCourseTour(vi) } // (Q239: the course fly-over, after this tick's scene step: keep this line BELOW `if (tour) stepTour_(`)
-  if (!tour && !sight && !endingRun) updateSights()
+  if (!tour && !sight && !endingRun && !openingRun) updateSights()
   pollAlmanac()
   skillsTipPoll()
   tradeStartsPoll()
@@ -7885,7 +8020,7 @@ function drawClock(): void {
 
 /** Q791: the debug modes that are on (pirates ignore you, attack, maps revealed, time frozen, utopia) as one small line bottom left, always (local runs only); nothing drawn when none is on. */
 function drawDevModes(): void {
-  const text = devModesLabel({ piratePeace, attack: debugAttack, mapReveal, frozen: freeze.frozen, baseDestroyed: baseDown(storyFlags), utopia: UTOPIA })
+  const text = devModesLabel({ piratePeace, attack: debugAttack, mapReveal, frozen: freeze.frozen, baseDestroyed: baseDown(storyFlags), utopia: UTOPIA_URL })
   if (!text) return
   drawTextScreen(text, vec2(12, mainCanvasSize.y - 60), 15, new Color(1, 0.8, 0.3, 0.9), 3, BLACK, 'left')
 }
@@ -8216,6 +8351,7 @@ function gameRenderPostBody(): void {
   if (flashK > 0.01 && flashT > 0 && !pause.map && !pause.paused && !questsOpen && !titleUp) drawRect(vec2(W / 2, H / 2), vec2(W, H), new Color(0.86, 0.9, 1, 0.42 * flashK * Math.min(1, flashT / TUNING.fury.flash)), 0, false, true) // Q558 S5: the lightning's flash (one soft white pulse, never a strobe)
   if (catchBlack > 0.002 && !pause.map && !pause.paused && !questsOpen) drawRect(vec2(W / 2, H / 2), vec2(W, H), new Color(0, 0, 0, catchBlack), 0, false, true) // Q639: the hidden lapse of a catch-up (under the letterbox and the caption: the bars stay)
   if (endingRun?.e.phase === 'tour' && !pause.map && !pause.paused) drawCredits(endingRun.credits, creditsU(endingRun.e.t, ENDING_TEXT.tour.length), W, H, touchWidgets()) // (Q772 S5: the white credits roll over the flight; the bars come over them)
+  if (!pause.paused && !pause.map && !questsOpen) drawOpeningCover(W, H) // (Q773: the dust over the world and the HUD, UNDER the bars, the Skip hint, the touch buttons and the toast; never over the pause menu, the map or the Logbook)
   if (barsNow() > 0.001 && !pause.map) { // the docking / leaving / coming alongside scene: the letterbox over everything, the caption and the Skip hint in the bottom bar
     const trainBars = trainDock.bars > dock.bars, bars = barsNow()
     drawLetterbox(W, H, bars)
@@ -8226,6 +8362,7 @@ function gameRenderPostBody(): void {
     else if (repairScene) captionKept = characterText(repairCaptionStage(repairScene) === 'done' ? 'captionDone' : 'captionWork', { name: builderNameNow() }) // (Q769: the work, then the tower; no toast after)
     else if (fight?.show) captionKept = fight.show.s.phase === 'result' ? fight.show.s.text : '' // (Q585: the result of the action just shown)
     else if (endingRun) captionKept = endingCaption() // (Q772 S5: the storm dying, the lines of the flight round the world)
+    else if (openingRun) captionKept = '' // (Q773: the opening has no caption)
     else if (tour || sight) captionKept = '' // (Q375: the tour has the big title, no caption; Q536: nor the sighting scene)
     else if (trainBars ? trainDock.phase !== 'idle' : dock.phase !== 'idle') captionKept = trainBars ? (trainText(trainDock.phase === 'undocking' ? 'captionUndock' : trainDock.phase === 'coupling' ? 'captionCouple' : trainDock.phase === 'uncoupling' ? 'captionUncouple' : trainDock.phase === 'catchup' ? 'captionCatch' : 'captionApproach', { train: tn })) : dockCaption(name) // (Q347: the second half of each scene is a person talking) // (once the flow is idle the bars fade out 0.6 s: they keep the last words)
     if (endingRun?.e.phase === 'tour') { const tc = tourCaptionAt(endingRun.e.t, ENDING_TEXT.tour), bh = barHeight(H, bars); if (tc && tc.alpha > 0.01 && bh >= 8) drawTextScreen(tc.text, vec2(W / 2, H - bh / 2), Math.min(30, bh * 0.5), new Color(1, 1, 1, tc.alpha * Math.min(1, bars)), 0, new Color(0, 0, 0, tc.alpha), 'center', undefined, undefined, Math.max(200, W - 420)) } // (Q772 S5: the flight's captions at its start, each fading in and out; none once the credits roll)

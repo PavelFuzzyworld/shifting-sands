@@ -19,7 +19,7 @@ describe('Q791: the dev modes label', () => {
   })
   it('main.ts draws it only in a local run, from the real toggles', () => {
     const src = readFileSync('src/main.ts', 'utf8')
-    expect(src).toMatch(/devModesLabel\(\{ piratePeace, attack: debugAttack, mapReveal, frozen: freeze\.frozen, baseDestroyed: baseDown\(storyFlags\), utopia: UTOPIA \}\)/)
+    expect(src).toMatch(/devModesLabel\(\{ piratePeace, attack: debugAttack, mapReveal, frozen: freeze\.frozen, baseDestroyed: baseDown\(storyFlags\), utopia: UTOPIA_URL \}\)/)
     expect(src).toMatch(/if \(DEBUG_OK && !claudeShotWanted\(\)\) drawDevModes\(\)/)
   })
 })

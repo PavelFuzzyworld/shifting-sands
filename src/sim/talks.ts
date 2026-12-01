@@ -45,7 +45,7 @@ export function newsTalk(vi: number, village: string, lines: readonly string[]):
   return one('news', vi, [villageText('newsIntro', { village }), ...lines], villageText('newsReply'))
 }
 
-/** Q475: the mayor's intro conversation of a new game (the player ended up here after a storm, remembers nothing, and is given a boat to find some answers). Ends with the `introDone` act when the reply is chosen. */
+/** Q475 / Q773: the mayor's intro conversation of a new game, after the opening scene (the storms have just trashed the village): a mission briefing, no amnesia: the storms came from the south-west, go and find out what happened and help the world heal; the sailboat is yours. Ends with the `introDone` act when the reply is chosen. */
 export function introTalk(vi: number, village: string): Talk {
   const lines = [talkText('introLine1', { village }), talkText('introLine2', { village }), talkText('introLine3', { village }), talkText('introLine4', { village })]
   return { start: 'intro', nodes: { intro: { id: 'intro', speaker: { role: 'mayor', vi }, lines, choices: [{ id: 'intro', label: talkText('introReply'), act: 'introDone' }] } } }
