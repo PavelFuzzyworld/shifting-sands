@@ -165,13 +165,21 @@ export function chooseArc(q: ArcQuery): Arc {
   return { omega: best, hitT: bestHit }
 }
 
-/** How far (m, up to `maxLen`) a hull (`circles`) moving straight from (x, z) along `heading` stays clear of every solid + `margin` (steps of `step` m; 0 when it overlaps at once). */
+/** How far (m, up to `maxLen`) a hull (`circles`) moving straight from (x, z) along `heading` stays clear of every solid + `margin` (steps of `step` m; 0 when it overlaps at once).
+ *  A solid a hull circle already touches (within `margin`) at the start blocks only a move toward it: backing AWAY from a rock it was pushed against is a clear run
+ *  (the soak of 2026-12-01: seed 1's village 2 runner, pressed onto a rock island, scored 0 on all 24 headings, so the aim bias kept choosing the way into the rocks for 75 s). */
 export function clearRun(x: number, z: number, heading: number, circles: readonly HullCircle[], solids: readonly Solid[], margin: number, maxLen: number, step = 0.5): number {
   const fx = -Math.sin(heading), fz = -Math.cos(heading)
   for (let s = 0; s <= maxLen; s += step) {
     for (const oc of circles) {
       const cx = x + fx * (s + oc.off), cz = z + fz * (s + oc.off)
-      for (const c of solids) { const reach = c.r + oc.r + margin; if ((cx - c.x) * (cx - c.x) + (cz - c.z) * (cz - c.z) < reach * reach) return Math.max(0, s - step) }
+      for (const c of solids) {
+        const reach = c.r + oc.r + margin, d2 = (cx - c.x) * (cx - c.x) + (cz - c.z) * (cz - c.z)
+        if (d2 >= reach * reach) continue
+        const sx = x + fx * oc.off - c.x, sz = z + fz * oc.off - c.z, d02 = sx * sx + sz * sz
+        if (d02 < reach * reach && sx * fx + sz * fz >= 0) continue // (touching at the start and moving away from it: on a straight move the distance then only grows)
+        return Math.max(0, s - step)
+      }
     }
   }
   return maxLen

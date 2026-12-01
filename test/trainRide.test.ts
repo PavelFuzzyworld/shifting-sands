@@ -269,18 +269,26 @@ describe('Q630: the look-around eyes while riding', () => {
 })
 
 describe('Q630 slice 2: the trackside shots on the real trains', () => {
-  it('the broadcast path predicts the head: where `ahead(70)` said, 5 s later (70 m at cruise) the head is, within 3 m, on 5 seeds', () => {
+  // (A window in which the other train comes within `lookAhead` of the head is not judged: the plan sees the other train only for its first `planSeesOther` s, so a meeting
+  // later in the plan is a steering decision it cannot foresee (the game drops a stale plan, Q642 `planStale`). Since Q821 (the bigger home village) seed 2's trains meet at 56-74 s: 8.7 and 11 m off.)
+  it('the broadcast path predicts the head: where `ahead(70)` said, 5 s later (70 m at cruise) the head is, within 3 m, on 5 seeds, whenever the other train stays beyond the look-ahead', () => {
+    let judged = 0, windows = 0
     for (const seed of tier([1, 3], [1, 2, 3, 4, 5])) {
-      const r = rig(seed, 8), t = r.st.trains[0]!
+      const r = rig(seed, 8), t = r.st.trains[0]!, o = r.st.trains[1]!
       let worst = 0
       for (let k = 0; k < tier(3, 6); k++) {
         for (let i = 0; i < 60 * 4; i++) { r.ctx.viewer = { x: t.x + 2000, z: t.z }; stepTrains(r.st, r.ctx, DT) }
         const p = trainPath(t, r.st.clock).ahead(70)
-        for (let i = 0; i < Math.round(70 / C * 60); i++) { r.ctx.viewer = { x: t.x + 2000, z: t.z }; stepTrains(r.st, r.ctx, DT) }
+        let near = Math.hypot(o.x - t.x, o.z - t.z)
+        for (let i = 0; i < Math.round(70 / C * 60); i++) { r.ctx.viewer = { x: t.x + 2000, z: t.z }; stepTrains(r.st, r.ctx, DT); near = Math.min(near, Math.hypot(o.x - t.x, o.z - t.z)) }
+        windows++
+        if (near < TUNING.trains.lookAhead) continue
+        judged++
         worst = Math.max(worst, Math.hypot(p.x - t.x, p.z - t.z))
       }
       expect(worst, `seed ${seed}`).toBeLessThan(3)
     }
+    expect(judged, `${judged} of ${windows} windows judged`).toBeGreaterThanOrEqual(windows - tier(1, 4)) // (most windows are judged: the exclusion is the exception)
   })
   it('a ride in trackside: shots follow each other, the camera is at least 1.5 m above the ground, sees its foot when it starts, and the train passes within shotMiss of it (quick: 1 seed 45 s; soak: 5 seeds 120 s)', () => {
     for (const seed of tier([1], [1, 2, 3, 4, 5])) {
