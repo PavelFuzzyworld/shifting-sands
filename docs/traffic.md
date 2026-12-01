@@ -39,6 +39,10 @@ In the raw plan about 7% of villages (seed 29's home among them) have a berth bo
 It is solid: a few circles along its length (the hull table; 2.8 m ones for a cargo ship) (kind `ship`, built into the collision hash only while it is within 40 m of you, with its velocity), drawn from one instanced set per model (culled beyond 700 m, not per tile). Its route is dotted on the world map (M) once both of its villages are found. Look at it with `?scene=trade-ship` (one ship arrives 14 s in) or `?scene=trade-ship-blocked` (you are parked in its lane, it steers round you); hold L1 (debug mode) to see each ship's guide point (yellow ring) and the heading it chose (magenta line) with the collision circles.
 
 
+### Far traders glide (Q819, Pavel 2026-11-30)
+
+Beyond 750 m of the player a trader is stepped in 0.5 s lumps (cheap, no avoidance). A camera that shows one (the ending's flight, a far sight, the spyglass) used to see none: since Q819 it is drawn gliding between the lumps (with its dust, wake, lights and rig), up to the draw range round the camera. The smoothing is render-only; the ships' routes, positions and saves are unchanged. Details in docs/develop.md "Far traders glide".
+
 ### Traffic follows the docks and the story (Q793, Pavel 2026-11-29)
 
 Pavel: the full world is the endgame; the game starts degraded and the player upgrades villages and docks, so the traffic reflects that (`src/sim/worldLife.ts` pure and tested in `test/worldLife.test.ts`; `src/main.ts` `lifeNow()` feeds it, free sailing and Utopia only: a test scene gets none of it and keeps its draws).
@@ -48,7 +52,7 @@ Pavel: the full world is the endgame; the game starts degraded and the player up
 - **Runners and people on the Ridge Line** (`TrainCtx.served`): a runner works only at a village with a dock (one idles at its pier; with fewer than two docked villages none leaves); people choose a docked village to go to (`pickDest` / `wander`, falling back to the old choice if none fits), and someone waiting at a docked village for an undocked one picks again. The trains themselves wander as before.
 - **Traders**: two a route (Q338: none on a route with an undocked village), three (`TUNING.traffic.shipsPerRouteSafe`) once the pirate base has fallen. The count is part of the saved traffic's key (`spawnTraffic` / `shipIds` / `shipCount` / `trafficKey` take `perRoute`), so the fall spawns the busier traffic afresh in place (`respawnTrafficForLife`, through `applyStoryStage`, like a dock built does but without rebuilding the world); a person riding a trader stays aboard the ship now carrying that id on the same route, or steps off where their ship was bound (`stepRiders`): none is lost (the same as after a dock is built).
 - **Utopia and the perfect-docks debug world** show the endgame's full traffic (12 skiffs, 3 traders a route, every liner and runner working).
-- **The base's fall does NOT build the docks** (Pavel's answer 8): the villages stay as the player left them and can still be built; only the safe counts above change. Traders still draw only inside the full-step range (`steppedInFull`, Q818).
+- **The base's fall does NOT build the docks** (Pavel's answer 8): the villages stay as the player left them and can still be built; only the safe counts above change. Far traders are drawn smoothed (Q819, see Far traders glide above).
 
 ## Travellers ride the traders (Q550)
 

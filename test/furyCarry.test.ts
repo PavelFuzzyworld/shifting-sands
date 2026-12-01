@@ -105,7 +105,7 @@ describe('Q558 S5: the drop check (region, solids)', () => {
 describe('Q558 S5: while carried (main.ts)', () => {
   it('the sim keeps speed 0: no wake, trail, sand fish, sound or traders\' circles under the airborne ship', () => {
     expect(main).toMatch(/sim\.x = p\.x; sim\.z = p\.z; sim\.vx = 0; sim\.vz = 0/)
-    expect(main).toMatch(/if \(!carry && !fall && paintTrails\(trails, fv, wdt\)\)/)
+    expect(main).toMatch(/if \(!carry && !fall && paintTrails\(trails, fxVessels\(true\), wdt\)\)/)
     expect(main).toMatch(/updateSandFish\(carry \|\| fall \? 0 : wdt\)/)
     expect(main).toMatch(/circles: carry \|\| fall \? \[\] : ph\.offs/)
   })

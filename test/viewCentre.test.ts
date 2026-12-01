@@ -57,9 +57,9 @@ describe('main.ts wiring: the render centre', () => {
     expect(main).toContain('trafficView?.update(shown, vcTraffic.x, vcTraffic.z')
     expect(main).toContain('findView?.sync(findList, findsVersion + findHideBump, vcFinds.x, vcFinds.z')
     expect(body('function updateFleetLogos(): void {')).toMatch(/Math\.hypot\(p\.x - vc\.x, p\.z - vc\.z\) <= range/)
-    const fx = body('function fxVessels(): ShipFxState[] {')
-    expect(fx).toContain('Math.hypot(t.x - vc.x, t.z - vc.z) > 250')
-    expect(fx).toContain('Math.hypot(k.x - vc.x, k.z - vc.z) > 250')
+    const fx = body('function fxVessels(forTrails = false): ShipFxState[] {')
+    expect(fx).toContain('Math.hypot(sp.x - vc.x, sp.z - vc.z) > 250')
+    expect(fx).toContain('Math.hypot(k.x - (forTrails ? sim.x : vc.x), k.z - (forTrails ? sim.z : vc.z)) > 250')
     expect(fx).toContain("{ ...sim, id: 'player'") // (the player's own entry stays the ship)
     expect(body('function remeshDunes(scrubbing: boolean): number {')).toMatch(/vc = viewCentre\(\), px = vc\.x, pz = vc\.z/)
     expect(main).toContain('regrow(propStream, felled, 0, sim.x, sim.z, grown, viewCentre())')
@@ -72,7 +72,7 @@ describe('main.ts wiring: the render centre', () => {
   })
 })
 
-describe('far traders stay as they were (Q819 will smooth them)', () => {
+describe('far traders are drawn smoothed (Q819)', () => {
   it('steppedInFull is the stepTraffic test: within fullRange of the player, or no player', () => {
     const R = TUNING.traffic.fullRange
     expect(steppedInFull({ x: R, z: 0 }, { x: 0, z: 0 })).toBe(true)
@@ -80,9 +80,10 @@ describe('far traders stay as they were (Q819 will smooth them)', () => {
     expect(steppedInFull({ x: 1e6, z: 0 })).toBe(true)
     expect(readFileSync('src/sim/traffic.ts', 'utf8')).toContain('const near = steppedInFull(t, ctx.player)') // (one test for stepping and drawing)
   })
-  it('main.ts draws a trader and gives it dust and wake only while stepped in full; the player\'s own boat and sail logo are exempt from the range test', () => {
-    expect(main).toMatch(/p && t && steppedInFull\(t, sim\) \? \{ id: t\.id/)
-    expect(body('function fxVessels(): ShipFxState[] {')).toContain('> 250 || !steppedInFull(t, sim)) continue')
+  it('main.ts draws a trader (and gives it dust and wake) smoothed within the range of the render centre, not only while stepped in full; the player\'s own boat and sail logo are exempt from the range test', () => {
+    expect(main).toContain('shipSmooth.update(t.id, t, full, dt)')
+    expect(main).not.toMatch(/p && t && steppedInFull\(t, sim\) \? \{ id: t\.id/)
+    expect(body('function fxVessels(forTrails = false): ShipFxState[] {')).toContain('shipSmooth.pose(t.id)')
     expect(body('function updateFleetLogos(): void {')).toContain("logo && (id === 'player' || Math.hypot(p.x - vc.x, p.z - vc.z) <= range")
     expect(readFileSync('src/render/traffic.ts', 'utf8')).toContain('if (!ownBoat && Math.hypot(p.x - px, p.z - pz) > range) continue')
   })

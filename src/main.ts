@@ -308,6 +308,7 @@ import { beatAlpha, lossBeats, lossDarkBeats, newOutScene, sceneBlack, sceneKind
 import { drawOutcome, outcomeSkipRect } from './ui/outcome.ts'
 import { createJumpWatch } from './sim/jumpWatch.ts'
 import { consumeRelocation, noteRelocation } from './sim/relocations.ts'
+import { ShipSmoother } from './sim/shipSmooth.ts'
 import { type Trader, berthClaims, berthedAt, clearBerths, deckLoaded, encodeTraffic, hullColliders, dormantRoute, hullOf, leavingLane, originOf, placementAt, shipCount, shipIds, spawnTraffic, steppedInFull, stepTraffic, takeHail, trafficKey, waitsForPlayer, type ShipPlacement, type Traffic } from './sim/traffic.ts'
 import { directionAt, isOpen, legDashes, pointAt, worldSeedFor, type Route } from './sim/routes.ts'
 import { fovForSpeed, smoothFov } from './sim/fov.ts'
@@ -446,6 +447,8 @@ const dinghyItem = (): FleetItem => {
 }
 let staticColliders: ColliderHash | undefined // the villages' and the props' hashes without the ships: what the ships steer round
 let npcPlacements: (ShipPlacement | undefined)[] = []
+/** Q819: the render-only smoother for the traders stepped coarsely (src/sim/shipSmooth.ts): it only reads the ships, never writes them. */
+const shipSmooth = new ShipSmoother({ period: TUNING.traffic.coarseTicks / 60, blend: 0.5, snap: 40 })
 /** The dotted routes of the world map (computed when first wanted). */
 let mapRoutes: { from: number; to: number; dashes: [number, number, number, number][] }[] | undefined
 /** The lanterns of the villages whose models are alive (lit at dusk and night). */
@@ -1057,6 +1060,7 @@ function respawnTrafficForLife(): void {
   const ids = shipIds(world.routes, dormant, perRoute)
   if (ids.length === traffic.ships.length && ids.every((id, i) => id === traffic.ships[i]!.id)) return // (the ids, not the count: with every trade route dormant the liners' ids shift when the per-route count does)
   traffic = spawnTraffic(world.seed, world.routes, dormant, perRoute)
+  shipSmooth.clear() // (Q819: the ids restart at 0)
 }
 /**
  * Q794: the world as the story flags say it is. With the pirate base down the pirates step on their own (`updatePirates`: every pirate but the south-west pair retires, out of view; the pair is placed out of view; the traffic slices come later). The dev toggle back (base standing again) brings the route bands back,
@@ -1126,6 +1130,7 @@ function setVillage(sc: Scene | undefined, buildSets = true): void {
   weather = (persistent && world ? loadWeather(world.seed) : undefined) ?? newWeather(world?.seed ?? BASE_SEED) // the dust weather carries on in free sailing; a new world starts thick
   progressDirty = false
   traffic = newTraffic(sc)
+  shipSmooth.clear() // (Q819: the new ships reuse the ids)
   skiffsOn = !!world && (sc ? !!sc.traffic?.skiffs : true)
   ghostOn = !!world && (sc ? !!sc.ghost : true)
   rosterPeople = world ? world.villages.map((w, vi) => villagersOf(world!.seed, vi, w.village)) : []
@@ -1366,6 +1371,8 @@ function withdrawRuinsPhotos(): void {
 let focusState: FocusState = newFocusState()
 let focusLastMs = 0
 const VIEWFOCUS_OFF = import.meta.env.DEV && PARAMS.get('viewfocus') === 'off'
+/** Q819 (local runs only): `?smooth=off` = the traders are drawn only while stepped in full, as before (for A/B shots). */
+const SMOOTH_OFF = import.meta.env.DEV && PARAMS.get('smooth') === 'off'
 let glassPoint: { x: number; z: number } | undefined // (S3: where the zoomed spyglass looks on the ground, found once a frame in updateViewFocus)
 const farAwake = new Set<string>() // (S4: the places only the far anchor covers that it has woken and keeps stepping)
 const resetViewFocus = (): void => { focusState = newFocusState(); focusLastMs = 0; glassPoint = undefined; farAwake.clear() }
@@ -1513,7 +1520,18 @@ function updateTraffic(dt = 1 / 60): void { // dt 0 = time frozen: nobody moves,
   }
   for (const r of runners) if (Math.hypot(r.x - sim.x, r.z - sim.z) < T.collideRange) near.push(...hullColliders(r, RUNNER_HULL, dt > 0)) // the runners are ships like the skiffs: solid, with their velocity
   if (near.length || npcHash.all.length) { npcHash.cells.clear(); npcHash.all.length = 0; addColliders(npcHash, near) }
-  fleetItems = npcPlacements.map((p, i) => { const t = traffic.ships[i]; return p && t && steppedInFull(t, sim) ? { id: t.id, hull: t.hull, loaded: deckLoaded(t, world?.routes ?? []), p } : undefined }) // (Q818 S2: a trader is drawn only while stepped in full, i.e. within fullRange of the player: the far ones move in 0.5 s lumps; Q819 will smooth them and lift this)
+  { // (Q819: a trader is drawn within the draw range of the render centre or of the ship, smoothed: the far ones are stepped in 0.5 s lumps and glide between them; the ones stepped in full are drawn exactly. Render only: the sim and npcPlacements are untouched)
+    const vcT = viewCentre(), drawR = Math.min(T.viewRange, CAPS.trafficViewRange) + 30, rts = world?.routes ?? []
+    fleetItems = npcPlacements.map((p, i) => {
+      const t = traffic.ships[i]
+      if (!p || !t) return undefined
+      const full = steppedInFull(t, sim)
+      if (SMOOTH_OFF && !full) return undefined
+      const sp = shipSmooth.update(t.id, t, full, dt)
+      if (!full && Math.hypot(sp.x - vcT.x, sp.z - vcT.z) > drawR) return undefined // (a coarse ship is beyond fullRange of the ship, which is more than drawR: only the render centre can bring it into range)
+      return { id: t.id, hull: t.hull, loaded: deckLoaded(t, rts), p: full && sp.x === t.x && sp.z === t.z && sp.heading === t.heading ? p : placementAt(SEED, { x: sp.x, z: sp.z, heading: sp.heading, vx: t.vx, vz: t.vz }, t.hull) }
+    })
+  }
   if (skiffsOn) for (const k of skiffPlacements(skiffs, SEED)) fleetItems.push({ id: `s${k.id}`, hull: k.hull, loaded: false, p: k.p })
   if (piratesOn) for (const q of pirates.ships) if (q.state !== 'beaten' && !(fight?.foe.kind === 'pirate' && fight.foe.p === q)) fleetItems.push({ id: `p${q.id}`, hull: q.hull, loaded: false, p: placementAt(SEED, q, q.hull) }) // (a pirate in a fight is the battle view's own object; a wreck is drawn by the wreck view)
   { // Q760 slice 2: a find lying inside a storm is not drawn (the view re-poses when the set changes: a bump of the version)
@@ -2677,7 +2695,7 @@ function trophyPlacesNow(): { id: number; x: number; y: number; z: number }[] {
   const out: { id: number; x: number; y: number; z: number }[] = []
   for (const t of getTrophies(world.seed)) {
     if (!t.deck) { if (!hiddenAt(t.x, t.z)) out.push({ id: t.id, x: t.x, y: t.y, z: t.z }); continue }
-    const i = traffic.ships.findIndex((q) => q.route === t.deck!.route && q.hull === t.deck!.hull), pose = i >= 0 ? fleetItems[i]?.p : undefined
+    const i = traffic.ships.findIndex((q) => q.route === t.deck!.route && q.hull === t.deck!.hull), pose = i >= 0 ? npcPlacements[i] : undefined // (the stepped pose, not the drawn one: the spyglass subject is gameplay-adjacent, so it never depends on the camera's smoothing)
     if (!pose || hiddenAt(pose.x, pose.z)) continue
     const m = shipPoint(pose, t.deck.bow, t.deck.side, t.deck.up)
     out.push({ id: t.id, x: m.x, y: m.y, z: m.z })
@@ -5707,7 +5725,7 @@ const minimapData = (): { villages: { cx: number; cz: number; size?: SizeClass }
 /** The trade ships whose route is known (both its villages found), for the minimap's arrows (one reused array). */
 const traderPoints: MiniPoint[] = []
 /** Every vessel that gets dust, debris and a wake: the player and the traders within 250 m (a trader's hull from its model size and scale). */
-function fxVessels(): ShipFxState[] {
+function fxVessels(forTrails = false): ShipFxState[] {
   const moving = worldDt(freeze, 1) > 0 // (frozen time, the train menu or the debug freeze: nothing is moving, so nothing kicks up spray)
   const hk = vesselCls().hull, dh = hk ? MODEL_FOOTPRINTS[HULLS[hk].model]!.size : playerVessel === 'shipSmall' || playerVessel === 'shipLarge' ? MODEL_FOOTPRINTS[TUNING.tiers[playerVessel].model]!.size : undefined // (the dinghy's and the sailboat's own length and width for their wake and dust)
   const looking = lookS.on && lookS.view === 'boat', ridden = `train${trainDock.train}:` // Q630 (Pavel 2026-11-23: "dust is a detriment, drop it when we're in this mode"): while looking from your BOAT (the boat view only: Pavel 2026-11-23 "the dust should appear in the trackside views, only hide dust when standing on our ship"; the tug and trackside views show it), the boat and the train it rides kick up no dust (their wakes run on)
@@ -5715,13 +5733,15 @@ function fxVessels(): ShipFxState[] {
   const out: ShipFxState[] = [{ ...sim, id: 'player', vx: sim.vx, vz: sim.vz, noDust: looking, ...(dh ? { halfLength: dh[2] / 2 * (hk ? HULLS[hk].scale : 1), halfWidth: dh[0] / 2 * (hk ? HULLS[hk].scale : 1) } : {}) }]
   for (const t of traffic.ships) {
     const H = hullOf(t), fp = MODEL_FOOTPRINTS[H.model]!.size, hl = fp[2] / 2 * H.scale, hw = fp[0] / 2 * H.scale
-    if (Math.hypot(t.x - vc.x, t.z - vc.z) > 250 || !steppedInFull(t, sim)) continue
-    const [fx, fz] = forward(t.heading)
-    out.push({ id: t.id, x: t.x, z: t.z, heading: t.heading, vx: moving ? fx * t.speed : 0, vz: moving ? fz * t.speed : 0, halfLength: hl, halfWidth: hw })
+    if (forTrails ? !steppedInFull(t, sim) || Math.hypot(t.x - sim.x, t.z - sim.z) > 250 : SMOOTH_OFF && !steppedInFull(t, sim)) continue // (Q819: the trails (saved) take only the ships stepped in full within 250 m of the SHIP, as before Q818: the saves never depend on the camera)
+    const sp = forTrails ? t : shipSmooth.pose(t.id) ?? t // (the smoothed pose, as drawn)
+    if (!forTrails && Math.hypot(sp.x - vc.x, sp.z - vc.z) > 250) continue
+    const [fx, fz] = forward(sp.heading)
+    out.push({ id: t.id, x: sp.x, z: sp.z, heading: sp.heading, vx: moving ? fx * t.speed : 0, vz: moving ? fz * t.speed : 0, halfLength: hl, halfWidth: hw })
   }
   for (const k of skiffsOn ? skiffs.skiffs : []) { // the skiffs get a wake too
     const H = hullOf(k), fp = MODEL_FOOTPRINTS[H.model]!.size, hl = fp[2] / 2 * H.scale, hw = fp[0] / 2 * H.scale
-    if (Math.hypot(k.x - vc.x, k.z - vc.z) > 250) continue
+    if (Math.hypot(k.x - (forTrails ? sim.x : vc.x), k.z - (forTrails ? sim.z : vc.z)) > 250) continue
     const [fx, fz] = forward(k.heading)
     out.push({ id: `s${k.id}`, x: k.x, z: k.z, heading: k.heading, vx: moving ? fx * k.speed : 0, vz: moving ? fz * k.speed : 0, halfLength: hl, halfWidth: hw })
   }
@@ -6270,6 +6290,7 @@ function loadScene(next: Scene | undefined): void {
   if (buildScene() || vig || tour || sight || endingRun || openingRun) cam.target = ship
   sight = undefined; sightWant = undefined // (Q536; Q768: a storm-lift scene cut short leaves nothing: the next world decides its region from the lit towers)
   resetLookNow() // (Q630)
+  shipSmooth.clear() // (Q819)
   endingRun = undefined; endingWant = undefined; streamFocus = undefined; resetViewFocus() // (Q772 S5: a new world never carries on an old ending: it is decided again when its base is built; Q818: nor a far view anchor of the old one)
   tour = undefined; tourWant = undefined; tourCam = undefined; introBars = 0; freeze.scene = false // (Q375: no old village's tour in a new world; Q620: nor its frozen time)
   dockBuild = undefined // (Q347: nor carries on an old build scene)
@@ -7698,7 +7719,7 @@ function gameUpdateBody(): void {
   stepBaseFalls() // (Q772 S4)
   lap('fx')
   erodeTrails(trails, wdt, trailWear) // Q438: dust and storms fill the furrows in faster
-  if (!carry && !fall && paintTrails(trails, fv, wdt)) trailsDirty = true // (Q558 S5: no furrow under a ship in the air)
+  if (!carry && !fall && paintTrails(trails, fxVessels(true), wdt)) trailsDirty = true // (Q558 S5: no furrow under a ship in the air)
   if (paintAnimals()) trailsDirty = true
   trailView?.update()
   lap('trails')
