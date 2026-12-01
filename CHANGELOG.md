@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 1.0.0 (2026-12-01)
+
+The whole game: the opening, the story to the pirate base, the ending and free play.
+
 - Edith's waypoint clears when you reach her, like any other waypoint, and her photo sets the next one, Harold's village (Q833; Pavel 2026-11-30: "please clear edith's waypoint once the player gets there"; 2026-12-01: "yes please" to the waypoint moving on).
 - Thin bright lines across the dunes at dusk are gone: neighbouring ground patches were meshed at different sand times, so their shared edges differed by a few centimetres and the sky showed through; patches now mesh on a shared sand-time grid and hang a short skirt below their edges (Q834; Pavel 2026-11-30: "can we avoid the seams by forcing neighboring patches to match?")
 - Trains steer round liners lying at anchor instead of passing through them, and trade ships no longer slip into the pier posts when a runner or another ship crowds them at a berth (Q316; Pavel 2026-11-30: "please fix #1 and #2").

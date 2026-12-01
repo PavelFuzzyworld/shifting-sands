@@ -4,6 +4,7 @@
 
 Every release, with pictures of what changed.
 
+- **[1.0.0](1.0.0.md)** · 2026-12-01 · The whole game: an opening, the pirates' base and an ending
 - **[0.9.0](0.9.0.md)** · 2026-11-29 · Dust storms, the lighthouses relit, races and ships for sale
 - **[0.8.0](0.8.0.md)** · 2026-11-25 · Skills and crews, a spyglass, and dunes that move
 - **[0.7.0](0.7.0.md)** · 2026-11-23 · Ride the trains, and menus that all work the same way

@@ -8,7 +8,7 @@ A [Game Off 2026](https://itch.io/jam/game-off-2026) entry (theme: **SHIFT**): *
 
 **▶ Play it in the browser: [pavelfuzzyworld.itch.io/shifting-sands](https://pavelfuzzyworld.itch.io/shifting-sands)**
 
-Version **0.9.0** (2026-11-29).
+Version **1.0.0** (2026-12-01).
 
 💻 **Source code: [github.com/PavelFuzzyworld/shifting-sands](https://github.com/PavelFuzzyworld/shifting-sands)** (MIT).
 
