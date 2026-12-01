@@ -144,7 +144,7 @@ import { stripMarks, type CompassPoint } from './sim/compassStrip.ts'
 import { drawCompass } from './ui/compass.ts'
 import { drawUiText, measure, setInlinePadFamily } from './ui/kit.ts'
 import { titleFont } from './ui/fonts.ts'
-import { extendNewest, messageLines, newMessageLog, noticeShowing, pushMessage, stepMessages, trimMessages, type MessageLog } from './sim/messages.ts'
+import { ageNotices, extendHeld, extendNewest, holdNotice, messageLines, newMessageLog, newNoticeHold, noticeShowing, pushMessage, releaseNotice, stepMessages, trimMessages, type MessageLog } from './sim/messages.ts'
 import { ALMANAC_ORDER, almanacLinesFit, almanacPictureLayout, almanacPagePick, almanacPageRects, almanacPages, almanacRows, almanacStatus, almanacTextMetrics, backfill, emptyAlmanac, firstNewInSight, markRead, unlock, type AlmanacId, type AlmanacState } from './sim/almanac.ts'
 import { ALMANAC_TEXT, almanacText } from './content/almanac.ts'
 import { PHOTO_SHORT, photoText } from './content/photos.ts'
@@ -183,9 +183,11 @@ import { buildPirateBaseView, type PirateBaseView } from './render/pirateBaseVie
 import { BASE_MODELS, baseColliders, basePieces, fallenPose } from './sim/baseLayout.ts'
 import { crumble, gunTowers, silencedGuns } from './sim/baseCrumble.ts'
 import { newFalls, startFall as startPieceFall, stepFalls, type Falls } from './sim/pieceFall.ts'
-import { ENDING_PHASES, endingWorldRuns, blastPlan, creditsU, endCardAlpha, phaseLength, tourCaptionAt, endingOn, endingPending, endingPiano, endingPose, fallStagger, newEnding, newEndingCtx, phaseU, savesEnding, stepEnding, type BaseEnding, type Blast, type EndingCtx, type EndingPhase } from './sim/baseEnding.ts'
+import { ENDING_PHASES, endingWorldRuns, tourPath, groundWithTall, newTallWarm, stepTallWarm, tallWarmDone, tourTileKeys, warmTallOf, type TallWarm, blastPlan, creditsU, endCardAlpha, phaseLength, tourCaptionAt, endingOn, endingPending, endingPiano, endingPose, fallStagger, newEnding, newEndingCtx, phaseU, savesEnding, stepEnding, type BaseEnding, type Blast, type EndingCtx, type EndingPhase } from './sim/baseEnding.ts'
 import { creditsOf } from './sim/creditsLayout.ts'
-import { blackAt, coverColor, newOpening, openingOn, openingPose, phaseU as openingU, planShots, groundFree, pickTrader, seekOpening, stepOpening, stormCenter, stormDirection, stormPose, switchDue, shotAt, type FollowTarget, type Opening, type OpeningPhase, type OpeningShot, type OpeningSite } from './sim/opening.ts'
+import { cardAt } from './sim/openingCards.ts'
+import { drawOpeningCard, preloadOpeningCards } from './ui/openingCards.ts'
+import { blackAt, coverColor, newOpening, openingOn, openingPose, phaseU as openingU, planShots, groundFree, pickTrader, seekOpening, stepOpening, openingDarkness, openingRumble, stormCenter, stormDirection, stormEnd, stormPose, switchDue, shotAt, type FollowTarget, type Opening, type OpeningPhase, type OpeningShot, type OpeningSite } from './sim/opening.ts'
 import { ENDING_TEXT } from './content/ending.ts'
 import { drawCredits } from './ui/credits.ts'
 import { baseSpot } from './sim/baseSpot.ts'
@@ -292,6 +294,8 @@ import { PHOTO_FLASH, decidePhoto, decideShutter, flashAlpha, ownNamed, photoNam
 import { drawFlash, drawRetakeLabel } from './ui/photo.ts'
 import { aimAt, centredSubject, easeFov, endGlass, glassEye, glassLayout, glassTurn, groundHit, newGlass, pickCone, pinchZoom, startGlass, stepZoom, turnGlass, viewDir, type GlassCand } from './sim/spyglass.ts' // Q677: the spyglass
 import { drawSpyglass } from './ui/spyglass.ts'
+import { centreDepth, installCentreDepth, wantCentreDepth } from './render/centreDepth.ts'
+import { focusTarget, glassFxValues, newGlassFx, stepGlassFx } from './sim/glassFx.ts' // Q814 / Q815: the glass's hand-held sway and depth of field
 import { blendPose, boatHidden, flyDone, flyK, startFly, type CamPose as FlyPose, type GlassFly } from './sim/glassFly.ts'
 import { glassCrewLine, glassText } from './content/spyglass.ts'
 import { addHire, freeSpots, validHires, hireCandidates, hireCut, hireKey, hireSkills, hiresAfterSwitch, mateSpotsFor, type HireCandidate } from './sim/hiring.ts'
@@ -1380,6 +1384,10 @@ const resetViewFocus = (): void => { focusState = newFocusState(); focusLastMs =
 const anchorsNow = () => streamAnchors({ x: sim.x, z: sim.z }, focusState.far)
 /** Q818 S2 (Pavel 2026-11-30: "change it so the rendering isn't tied to the player vessel, but rather to the camera"): the RENDER CENTRE, the point the detail follows (lantern and vessel lights, lighthouse pool, fire glows, traffic and find views, fleet logos, vessel dust, dune remesh order, regrowth, camp fade). The camera's live look-at (the eased pivot in normal play, so nothing changes there); the ship before the first camera placement; and with `?viewfocus=off` (dev only) always the ship, for the A/B shots. Gameplay (stepping, colliders, audio, rumble, the jump watch) stays on `sim`. While the spyglass is zoomed on the ground, its ground point (S3, `glassPoint`) comes first. */
 const viewCentre = (): { x: number; z: number } => VIEWFOCUS_OFF ? { x: sim.x, z: sim.z } : glassPoint ?? (camPoseNow ? { x: camPoseNow.ax, z: camPoseNow.az } : { x: sim.x, z: sim.z }) // (S3: while the glass is zoomed on the ground, the point it looks at comes first)
+/** Q820 (review of the ending, 2026-11-30): where the storms are READ from. The ending's flight shows far places while the ship stays parked at the base, so for its whole length the storm strength (fog, light, dust motes, drums, lanterns) is the one under the camera's look-at, not under the parked ship; outside the ending it is the ship, exactly as before. */
+/** Q820: the camera's view point as a SECOND "is anyone looking here" point for the trains, the traders and the skiffs (their out-of-view spawns and jumps); undefined outside the ending, so normal play passes nothing. */
+const endingEye = (): { x: number; z: number } | undefined => (endingRun ? viewCentre() : undefined)
+const stormEye = (): { x: number; z: number } => (endingRun ? viewCentre() : sim)
 /** Once a frame, BEFORE the chunk, village and prop updaters: where the camera wants the world (priority: the ending's stream focus, the sight's target, the glass's ground point at zoom 2 and up, where the camera looks). */
 function updateViewFocus(): void {
   const now = performance.now(), dt = focusLastMs ? Math.min(0.25, (now - focusLastMs) / 1000) : 0 // (real seconds: a sight freezes the world's time)
@@ -1493,7 +1501,7 @@ function updateTraffic(dt = 1 / 60): void { // dt 0 = time frozen: nobody moves,
   for (const r of runnersNow) if (Math.hypot(r.x - sim.x, r.z - sim.z) <= T.fullRange + 150) runnersNear.push(r)
   const ph = playerHullOf(sim), trafficPlayer = { x: sim.x, z: sim.z, vx: sim.vx, vz: sim.vz, heading: sim.heading, circles: carry || fall ? [] : ph.offs.map((off) => ({ off, r: ph.radius })) } // (Q443: the real hull, not a cover circle)
   const subN = Math.max(1, Math.round(dt * 60)) // (Q400: a sleep tick is longer than a frame: the traders and skiffs are still stepped in frame-sized steps, so they cover the whole night at their own speed)
-  if (dt > 0) for (let k = 0; k < subN; k++) { stepTraffic(traffic, { seed: SEED, routes: world?.routes ?? [], player: trafficPlayer, hash: staticColliders, skiffs: piratesOn && pirates.ships.length ? [...(skiffsOn ? skiffs.skiffs : []), ...pirates.ships.filter((q) => q.state !== 'beaten')] : skiffsOn ? skiffs.skiffs : undefined, runners: runnersNear, trains: piratesOn ? [...trainDiscsNow, ...pirates.ships.filter((q) => q.state === 'beaten').map((q) => ({ x: q.x, z: q.z, vx: 0, vz: 0, r: WRECK_R }))] : trainDiscsNow, dockLevel: (vi) => world?.villages[vi]?.village.docks.length ?? 3, ...(lifeNow() ? { idleLiner: lifeNow()!.idle } : {}), playerDock: world && (kinematic(dock) || dock.phase === 'waiting') && world.villages[dock.vi] ? { village: dock.vi, berths: blockingBerths(world.villages[dock.vi]!.village, dock.slot), queued: dock.phase === 'waiting' } : undefined, storm: stormView() }, dt / subN); stepRidersNow() } // (Q550: the people finding their own way home look at the berths after every step)
+  if (dt > 0) for (let k = 0; k < subN; k++) { stepTraffic(traffic, { seed: SEED, routes: world?.routes ?? [], player: trafficPlayer, hash: staticColliders, skiffs: piratesOn && pirates.ships.length ? [...(skiffsOn ? skiffs.skiffs : []), ...pirates.ships.filter((q) => q.state !== 'beaten')] : skiffsOn ? skiffs.skiffs : undefined, runners: runnersNear, trains: piratesOn ? [...trainDiscsNow, ...pirates.ships.filter((q) => q.state === 'beaten').map((q) => ({ x: q.x, z: q.z, vx: 0, vz: 0, r: WRECK_R }))] : trainDiscsNow, dockLevel: (vi) => world?.villages[vi]?.village.docks.length ?? 3, ...(lifeNow() ? { idleLiner: lifeNow()!.idle } : {}), playerDock: world && (kinematic(dock) || dock.phase === 'waiting') && world.villages[dock.vi] ? { village: dock.vi, berths: blockingBerths(world.villages[dock.vi]!.village, dock.slot), queued: dock.phase === 'waiting' } : undefined, storm: stormView(), ...(endingRun ? { eye: endingEye() } : {}) }, dt / subN); stepRidersNow() } // (Q550: the people finding their own way home look at the berths after every step)
   if (skiffsPending) { skiffsPending = false; skiffs = fillSkiffs(SEED, skiffCtx()) }
   if (skiffsOn && dt > 0) for (let k = 0; k < subN; k++) stepSkiffs(skiffs, skiffCtx(), dt / subN)
   if (piratesOn) updatePirates(dt)
@@ -2151,11 +2159,13 @@ function stepDustStorms(dt: number, live = true): void {
   if (findsPending && world) { finds = sceneFinds(world.seed, findsPending, { x: sim.x, z: sim.z, heading: sim.heading }); findsPending = undefined; refreshFinds() }
   if (!stormsOn || !world) { stormHere = 0; stormNear = 0; setStormLight(0); return }
   if (stormsPending) { storms = sceneStorms(world.seed, stormsPending, sim, windNow(), stormsPendingTier); stormsPending = undefined }
-  if (dt > 0) { const ev = stepStorms(storms, { wind: windNow(), player: sim, spawn: !SCENE && !openingRun }, dt); if (ev.died) onStormDied(ev.died) }
+  if (dt > 0) { const ev = stepStorms(storms, { wind: windNow(), player: sim, spawn: !SCENE && !openingRun && !endingRun /* (Q820: no new storm is born round the parked ship while the ending's flight shows far places; the storm of the story is dead by then) */ }, dt); if (ev.died) onStormDied(ev.died) }
   if (dt > 0) stepFuryLightning(dt, live)
-  stormHere = stormStrengthAt(storms, sim.x, sim.z)
+  const eye = stormEye()
+  stormHere = stormStrengthAt(storms, eye.x, eye.z)
+  if (openingRun) stormHere = Math.max(stormHere, openingDarkness(openingRun.o)) // (Q826: the opening's wall never reaches the camera, so its dark brown light, fog and lit lanterns are scripted)
   if (!live) { stormNear = 0; stormNearT = 0 } // (Q589: no drums in a sleep or a dock / train time-lapse: a storm sweeps through the minute in a fraction of a second there)
-  else if ((stormNearT -= dt) <= 0) { stormNearT = 0.25; stormNear = stormApproach(stormArrival(storms, sim.x, sim.z, TUNING.stormLook.drumLead)) } // (Q589: how near a moving storm on its way is, for the drums; four times a game second at normal speed, the look-ahead walks the storms' paths)
+  else if ((stormNearT -= dt) <= 0) { stormNearT = 0.25; stormNear = stormApproach(stormArrival(storms, eye.x, eye.z, TUNING.stormLook.drumLead)) } // (Q589: how near a moving storm on its way is, for the drums; four times a game second at normal speed, the look-ahead walks the storms' paths)
   setStormLight(stormHere) // Q558 S1: the storm's own light and fog (src/sim/stormLook.ts), on top of the dust
 }
 /** Q558 S5: may a Fury lift or strike the player's ship now? The stormwind's exclusions (docked, in line, in a vignette, building a dock, in a fight, on a train, in a race, the debug time-freeze) and every scene, menu, map and blackout. */
@@ -2265,7 +2275,7 @@ function worldTick(dt: number): void {
   stepDustStorms(dt, false) // (worldTick = the lapses: no lightning sound, bolt or flash)
   stepAgents(ghostClock())
   stepAnimalsNow(ghostClock()); stepPetsNow(ghostClock())
-  if (trainsState && trainCtx) { trainCtx.viewer = { x: sim.x, z: sim.z }; trainCtx.served = lifeNow()?.served; trainCtx.slowFor = trainSlowFor(); trainCtx.holdTrain = trainHold(); stepTrains(trainsState, trainCtx, dt) }
+  if (trainsState && trainCtx) { trainCtx.viewer = { x: sim.x, z: sim.z }; trainCtx.eye = endingEye(); trainCtx.served = lifeNow()?.served; trainCtx.slowFor = trainSlowFor(); trainCtx.holdTrain = trainHold(); stepTrains(trainsState, trainCtx, dt) }
   updateGhost(dt)
   watchJumps(dt)
   simTime += dt
@@ -3024,7 +3034,7 @@ function startSight(kind: SightKind, id: number, mark = true): boolean {
   if (kind === 'storm') { if (world) namedHaunts(world.seed); liftWant = false; beginIntro(); sight = { ...newSightScene(kind, id, tg.x, tg.z, playerView()), title: sightTitle('storm'), gone: { x: tg.x, z: tg.z } }; return true } // (Q768: no flag; the region fades over the scene, stepSight_)
   if (mark && kind !== 'named' && kind !== 'base') { const n = firstSeen(storyFlags, kind as 'pirate' | 'train', id); if (n) { storyFlags = n; saveStoryNow() } } // (Q771: a named ship's first sight is in `namedBook`, written when it was seen)
   if (kind === 'train') unlockAlmanac('trains') // (Q547: its scene says it: no notice)
-  if (kind === 'pirate' && sightedToast) msgs = { ...msgs, list: msgs.list.filter((m) => m.text !== sightedToast) } // (the scene's title says it: no "Pirate sighted" in the top bar)
+  if (kind === 'pirate' && sightedToast) { msgs = { ...msgs, list: msgs.list.filter((m) => m.text !== sightedToast) }; noticeHold = { ...noticeHold, list: noticeHold.list.filter((n) => n.text !== sightedToast) } } // (the scene's title says it: no "Pirate sighted" in the top bar)
   const from = playerView()
   beginIntro()
   sight = { ...newSightScene(kind, id, tg.x, tg.z, from), title: sightTitle(kind, kind === 'train' ? trainName(trainsState?.trains[id]?.kind ?? 'passenger') : kind === 'named' ? namedName(namedK(id)) : '') }
@@ -3721,6 +3731,15 @@ const glassSight = new Map<string, boolean>(), glassTitles = new Map<string, str
 /** What is in the middle now and the lines that name it (empty: nothing named). */
 let glassPick: { cand: GlassCand; dist: number } | undefined
 let glassLines: string[] = []
+/** Q814 / Q815: the glass's sway and depth-of-field state (src/sim/glassFx.ts); `glassFxMoving` / `glassFxTarget` are what stepGlassView last saw (the view being turned; the focus distance wanted), read when the post pass's numbers are set each tick. */
+const glassFx = newGlassFx()
+let glassFxMoving = false
+let glassFxTarget = 100
+let glassFxOff = false // (tests, screenshots: `__spike.glassFxOff(true)` draws the glass without the sway and the blur, for the before shots)
+/** The share of the sway that shows: the pause menu's Rumble row (0 % = off, the game's one "stop the shaking" setting) and the OS's reduced-motion request (off). */
+let reducedMotionMq: MediaQueryList | null | undefined // (cached: the glass asks every tick)
+const reducedMotion = (): boolean => { try { if (reducedMotionMq === undefined) reducedMotionMq = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null; return !!reducedMotionMq?.matches } catch { return false } }
+const glassSwayScale = (): number => (reducedMotion() ? 0 : settings.rumbleStrength / 100)
 /** Where the spyglass may open: free sailing as `photoGate` has it, not while look-around is up, not in Utopia; Q697: or riding a train, looking around from the boat or the tug (not trackside). */
 const glassGate = (): boolean => !UTOPIA && ((photoGate() && !lookS.on) || rideGlassGate())
 /** Q697 (Pavel 2026-11-24: "when attached to the train and viewing from the back of the boat, R3 should pause the world and behave as spyglass normally works. same for view from the front, but not trackview"). */
@@ -3834,10 +3853,12 @@ function stepGlassView(act: Actions): void {
   if (touchOut.lookDx !== 0 || touchOut.lookDy !== 0) { tx -= touchOut.lookDx * TUNING.touch.look / z; ty -= (TUNING.camera.invertY ? 1 : -1) * touchOut.lookDy * TUNING.touch.look / z } // (Q742, Pavel 2026-11-28: a finger dragged right moved the landscape LEFT, "unnatural": now the finger drags the LANDSCAPE both ways, like dragging a picture, whatever the Invert setting (it is for the sticks; turnGlass applies it, so it is undone here))
   if (!touchWidgets() && !mouseSwallow && mouseIsDown(0) && (mouseDeltaScreen.x !== 0 || mouseDeltaScreen.y !== 0)) { const t = mouseLookTurn(mouseDeltaScreen.x, mouseDeltaScreen.y, TUNING.camera.mouseLook, true); tx += t.yaw / z; ty += (TUNING.camera.invertY ? 1 : -1) * t.pitch / z } // (Q742, Pavel 2026-11-28: "please flip this in desktop as well": a mouse drag moves the LANDSCAPE like the touch drag, both ways, whatever Invert)
   if (tx !== 0 || ty !== 0) turnGlass(glass, tx, ty, TUNING.camera.invertY)
+  glassFxMoving = tx !== 0 || ty !== 0 || act.glass.zoom !== 0
   const fov = easeFov(glass, dt), eye = glassViewEye() // (Q697: riding, the look-around view's eye (the boat's deck or the tug), worked out just before)
   lookPose = { eye, at: lookTarget(eye, glass.yaw, glass.pitch) }
   glassPick = centredSubject(eye, viewDir(eye, glass.yaw, glass.pitch), glassCands, pickCone(fov, glassLayoutNow().reticle, mainCanvasSize.y), K.range, (c) => glassHidden(c, eye))
   glassLines = glassPick ? glassLinesOf(glassPick) : []
+  glassFxTarget = focusTarget(centreDepth(), glassFx.focus) // Q815 (Pavel 2026-11-30: "focus on the object in the center"): the rendered depth under the crosshair, not the named subject (src/render/centreDepth.ts)
   if (act.glass.photo) takeGlassPhoto()
 }
 /** Q497, the targeting panel: the UI scale and layout (src/sim/aimLayout.ts), the ship's pose for the view, the fight's poses, start and end. */
@@ -4095,8 +4116,8 @@ function startBaseEnding(had: ReadonlySet<number> = new Set(), phase: EndingPhas
   const w = world, pieces = basePieces(w.seed), keep = pieces.find((q) => q.kind === 'keep') ?? sp, from = playerView()
   endingWant = undefined
   beginIntro(); clearMessages(); stopRumble(); occlusion.occl = 1; sim.vx = sim.vz = 0 // (parked: no speed left over from the fight for the hiss, the trail or the free play after)
-  const stops = [...w.villages.map((v) => ({ x: v.village.cx, z: v.village.cz })), ...getLighthouses(w.seed).map((l) => ({ x: l.x, z: l.z }))]
-  endingRun = { e: newEnding(phase), ctx: newEndingCtx({ x: sp.x, y: sp.y, z: sp.z }, from, stops, endingGround), blasts: blastPlan(keep, gunTowers(w.seed)), nextBlast: 0, had: new Set(had), shown: from, credits: creditsOf(ABOUT_SECTIONS, ENDING_TEXT.thanks) }
+  const stops = endingStops(w)
+  endingRun = { e: newEnding(phase), ctx: newEndingCtx({ x: sp.x, y: sp.y, z: sp.z }, from, stops, endingGroundTall()), blasts: blastPlan(keep, gunTowers(w.seed)), nextBlast: 0, had: new Set(had), shown: from, credits: creditsOf(ABOUT_SECTIONS, ENDING_TEXT.thanks) }
   if (SCENE) { sceneBaseDown = true; endingWant = undefined } // (a scene: no fire from now on; solid until the end, the ship is frozen)
   baseFalls = newFalls()
   baseView.setFallen(phase === 'fall' ? [...had] : 'all') // (it stands as the damage left it, or lies already when starting later: whatever applyBase did before)
@@ -4211,6 +4232,7 @@ function startOpening(phase: OpeningPhase = 'establishing'): boolean {
   stub.camBefore = tourCam = { yaw: cam.yaw, pitch: cam.pitch, distance: cam.distance }
   clearMessages(); stopRumble(); occlusion.occl = 1; sim.vx = sim.vz = 0; captionKept = ''; releaseAll(touch)
   parkOpeningShip()
+  preloadOpeningCards() // (Q825: the jam's logo picture for card 1)
   if (phase !== 'establishing') stub.o = seekOpening(phase, 0)
   return true
 }
@@ -4222,7 +4244,7 @@ function openingStorm(R: OpeningRun, u: number): void {
     R.storm.speed = 0; R.storm.age = R.storm.life * 0.5; R.storm.warned = true; R.storm.carried = true
     R.reach = stormRadius(R.storm) * TUNING.storms.elong
   }
-  const c = stormCenter(R.site, R.dir, R.reach, u)
+  const c = stormCenter(R.site, R.dir, R.reach, u, stormEnd(R.site, R.dir, R.groundY, R.reach)) // (Q826: it halts short of the camera)
   R.storm.x = c.x; R.storm.z = c.z; R.storm.dx = -R.dir[0]; R.storm.dz = -R.dir[1]
 }
 /** Q773: the world is switched behind the dust: the storm goes, the real start is built (the battered home village with its one dock, the thin traffic), the ship parked again. */
@@ -4240,6 +4262,7 @@ function abortOpening(): void {
   const R = openingRun
   if (!R) return
   openingRun = undefined
+  haptics.setContinuous('opening', 0, 0); stopRumble()
   UTOPIA = UTOPIA_URL
   if (R.storm) { const i = storms.list.indexOf(R.storm); if (i >= 0) storms.list.splice(i, 1); stormHideReset(stormClock) }
   restoreAfterScene()
@@ -4248,7 +4271,19 @@ function abortOpening(): void {
 function enterOpeningPhase(p: OpeningPhase): void {
   const R = openingRun
   if (!R) return
-  if (p === 'mayor') { openingRun = undefined; restoreAfterScene(); enterSceneDock() } // (the camera and the time are the player's again; the Mayor's talk opens: introPending = the intro, else the saved world's own dock state)
+  if (p === 'mayor') { openingRun = undefined; haptics.setContinuous('opening', 0, 0); stopRumble(); restoreAfterScene(); enterSceneDock() } // (the camera and the time are the player's again; the Mayor's talk opens: introPending = the intro, else the saved world's own dock state)
+}
+/** Q826: the opening's rumble (the pad's continuous channel, `openingRumble`; the Rumble setting 0 % mutes the haptics) and, on a phone, a vibration every 0.4 s while it lasts. */
+let openingVibeT = 0
+function stopOpeningVibe(): void { openingVibeT = 0 }
+function openingRumbleTick(o: Opening): void {
+  const r = openingRumble(o, pause.paused || pause.map || questsOpen || titleUp ? 0 : settings.rumbleStrength)
+  haptics.setContinuous('opening', r.strong, r.weak)
+  if (r.strong <= 0) { if (openingVibeT > 0) { openingVibeT = 0; stopRumble() } return }
+  if (openingVibeT-- > 0 || !touchShown(devices) || !('vibrate' in navigator) || !document.hasFocus()) return
+  openingVibeT = 24
+  const v = vibrationMs(r.strong, 400, haptics.muted, settings.rumbleStrength / 100)
+  if (v > 0) try { navigator.vibrate(v) } catch { /* ignore */ }
 }
 /** One tick of the opening: the phase clock (Skip goes to the next phase), the scripted storm, the world switch under the cover, the camera. */
 function stepOpeningRun(skip: boolean): void {
@@ -4257,7 +4292,8 @@ function stepOpeningRun(skip: boolean): void {
   const o = R.o
   const entered = stepOpening(o, 1 / 60, skip)
   if (entered) enterOpeningPhase(entered)
-  if (!openingRun) return
+  if (!openingRun) { haptics.setContinuous('opening', 0, 0); stopOpeningVibe(); return }
+  openingRumbleTick(o)
   if (switchDue(o)) switchOpeningWorld()
   if (!o.switched && (o.phase === 'storm' || o.phase === 'trash')) openingStorm(R, o.phase === 'trash' ? 1 : openingU(o))
   if (o.phase === 'establishing' && R.shots[shotAt(o.t).i]?.kind === 'trader') { // the trade ship the trader shot follows: the nearest one that moves, kept for the shot
@@ -4286,6 +4322,29 @@ function endingGround(x: number, z: number): number {
   let h = heightAt(SEED, x, z)
   if (world) for (const l of getLighthouses(world.seed)) if (Math.hypot(l.x - x, l.z - z) < 40) h = Math.max(h, l.baseY + towerHeight())
   return h
+}
+/** Q820: the ending's stops (every village and lighthouse) and the tour path's prop tiles, laid out a few at a time (`stepTallWarm`) while the player is near the base (or an ending waits), so the lifted heights of the flight are ready when it begins and no frame holds ~100 tiles' layout. */
+let tallWarm: TallWarm | undefined
+const endingStops = (w: NonNullable<typeof world>): { x: number; z: number }[] => [...w.villages.map((v) => ({ x: v.village.cx, z: v.village.cz })), ...getLighthouses(w.seed).map((l) => ({ x: l.x, z: l.z }))]
+const tallLayout = (tx: number, tz: number): readonly Collider[] => layoutTile(world!.seed, tx, tz, propStream!.centres).colliders
+function tallWarmNow(): TallWarm | undefined {
+  const sp = world ? baseSpot(world.seed) : undefined
+  if (!world || !propStream || !sp) return undefined
+  if (!tallWarm) { const tp = tourPath(sp, endingStops(world)); tallWarm = newTallWarm(tourTileKeys(tp.path, tp.cum, TUNING.props.tile)) }
+  return tallWarm
+}
+/** One frame of the warm-up: at most about 4 ms of tile layout, only near the base (the fight is there) or with an ending waiting. */
+function stepTallWarmFrame(): void {
+  const sp = world ? baseSpot(world.seed) : undefined
+  if (!sp || SCENE || tallWarm && tallWarmDone(tallWarm) || endingRun || !(endingWant || Math.hypot(sim.x - sp.x, sim.z - sp.z) < 900)) return
+  const w = tallWarmNow()
+  if (w) stepTallWarm(w, tallLayout, 4)
+}
+/** Q820: `endingGround` and the tops of the giant rocks and the mesas' faces (the colliders with a `top`) from the warmed tiles; whatever the warm-up has not reached is laid out here (the fallback: nothing is left undone when the flight's heights are made). */
+function endingGroundTall(): (x: number, z: number) => number {
+  const w = tallWarmNow()
+  if (!w) return endingGround
+  return groundWithTall(endingGround, warmTallOf(w, tallLayout), TUNING.props.tile)
 }
 /** Dev (L1 + R2 / ` + V; Pavel 2026-11-30: "Can you add a debug key to change the current vessel? Just cycle through all the valid ones."): the next vessel in VESSELS (dinghy, sailboat, small / medium / large ship, round), with a full hull, owned for this
  *  game (a ship tier joins the fleet, saved, so a dock's Ships rows treat it as the player's). Like a real switch, hired hands without a spot on a smaller vessel go home and an overfull hold stays overfull. Not while a fight exists (even one not yet on: it holds the
@@ -4994,7 +5053,8 @@ function checkQuestWaypoint(key: string): void {
   else setWaypointNow(null)
   const own = next?.target ? questText('toastMoved', { village: next.village }) : questText('toastDone'), tail = next?.target ? questText('toastMovedTail', { village: next.village }) : questText('toastDoneTail')
   const nm = msgs.list[msgs.list.length - 1]
-  if (nm && nm.age < nm.hold - 0.3) msgs = extendNewest(msgs, `${nm.text}${tail}`, Infinity); else notify(own, 3) // (joined to the event message showing now)
+  if (noticeHeld() && noticeHold.list.length) noticeHold = extendHeld(noticeHold, tail) // (still waiting: join it there, not to an unrelated shown line)
+  else if (nm && nm.age < nm.hold - 0.3) msgs = extendNewest(msgs, `${nm.text}${tail}`, Infinity); else notify(own, 3) // (joined to the event message showing now)
 }
 /** A quest row chosen: a quest sets the waypoint on its target (again on the same one: removes it, src/sim/waypoint.ts) and closes the menu. */
 /** Q381 (Pavel, 2026-11-17: "when a quest is taken on, and it provides a destination ... mark that quest as active (thereby adding the marker to the board) and pop-up a little hint to tell the player that their next quest comes with a destination, and they can see quest info by pressing BUTTON"):
@@ -5348,7 +5408,7 @@ function leaveTitle(): void {
  */
 function startNewGame(): void {
   const erase = returningPlayer || STORY_DONE
-  leaveTitle()
+  leaveTitle(); noticeHold = newNoticeHold() // (Q824: no notice left over from the last game)
   if (erase) resetEverything()
   startOpening() // (Q773: the opening scene plays first, then the Mayor's briefing: enterSceneDock waits while it runs)
 }
@@ -5701,7 +5761,7 @@ function updateGhost(dt = 1 / 60): void {
 function skiffCtx(): SkiffCtx {
   const keeperList = keepersNow().map((k) => ({ tower: k.l.id, village: k.vi, x: k.spot.x, z: k.spot.z, tx: k.l.x, tz: k.l.z }))
   const bigShips: BigShip[] = traffic.ships.filter((t) => t.behaviour === 'berthed' || Math.hypot(t.x - sim.x, t.z - sim.z) <= TUNING.skiffs.despawn + 50).map((t) => ({ id: t.id, hull: t.hull, x: t.x, z: t.z, heading: t.heading, vx: t.vx, vz: t.vz, moving: t.behaviour !== 'berthed' })) // (Q368: the moving traders too: skiffs steer round them and are pushed out of them, but only the berthed ones are places to tie up; Q443: as far out as a skiff can be, not 300 m)
-  return { seed: SEED, villages: (world?.villages ?? []).map((v) => v.village), islands: world?.islands ?? [], bigShips, player: { x: sim.x, z: sim.z, vx: sim.vx, vz: sim.vz }, hash: staticColliders, tick: traffic.tick, trains: trainDiscsNow, runners: runnersNear, storm: stormView(), ...(lifeNow() ? { count: lifeNow()!.skiffs, served: lifeNow()!.served } : {}), ...(keeperList.length ? { keepers: keeperList } : {}) } // (Q799: the supply skiffs of the lighthouses whose keeper stays)
+  return { seed: SEED, villages: (world?.villages ?? []).map((v) => v.village), islands: world?.islands ?? [], bigShips, player: { x: sim.x, z: sim.z, vx: sim.vx, vz: sim.vz }, hash: staticColliders, tick: traffic.tick, trains: trainDiscsNow, runners: runnersNear, storm: stormView(), ...(endingRun ? { eye: endingEye() } : {}), ...(lifeNow() ? { count: lifeNow()!.skiffs, served: lifeNow()!.served } : {}), ...(keeperList.length ? { keepers: keeperList } : {}) } // (Q799: the supply skiffs of the lighthouses whose keeper stays)
 }
 /** The ghost's clock: the day clock; a scene's clock is frozen, so the ghost there runs on the scene's own seconds (the scenes with a ghost start at night). */
 const ghostClock = (): number => dayTime + (SCENE ? simTime : 0)
@@ -6207,7 +6267,10 @@ function updateChunks(): void {
 /** Q413 / Q414 (Pavel 2026-11-17/18): the message log (src/sim/messages.ts): every short message gets its own line (no message hides another), kept long enough to be read. */
 let msgs: MessageLog = newMessageLog()
 /** Shows a message: it stays at least `seconds`, and longer when its reading time (from its length) is longer. */
-function notify(text: string, seconds = 0, tag?: string): void { if (endingOn(endingRun?.e) || openingOn(openingRun?.o)) return /* (Q772 S5: no toast over the ending; Q773: nor over the opening: they are dropped, not queued) */; msgs = pushMessage(msgs, text, seconds, tag) }
+/** Q824: is a cinematic (or a battle show / outcome scene) running? Notices wait in `noticeHold` until it is over (src/sim/messages.ts); the Almanac notice, the quiet-moment toasts and the dock hail already check anyCine themselves. */
+const noticeHeld = (): boolean => anyCine() || !!fight?.show || !!outScene
+let noticeHold = newNoticeHold()
+function notify(text: string, seconds = 0, tag?: string): void { if (noticeHeld()) { noticeHold = holdNotice(noticeHold, text, seconds, tag); return } msgs = pushMessage(msgs, text, seconds, tag) } // (Q824: a notice never shows over a cinematic and is never dropped: it waits, then shows in order, one by one; Q772 S5 / Q773 used to drop them)
 /** The spyglass clears the toasts like a fight panel does, but an Almanac notice still on screen goes back in the queue (its pending list was already emptied): it shows again after, so the Logbook shortcut it carries is not lost. */
 function clearMessagesKeepNotice(): void {
   if (almanacNotice && noticeShowing(msgs, almanacNotice.msg)) { almanacPending = [...almanacPending, almanacNotice.id]; almanacNotice = undefined }
@@ -6291,7 +6354,8 @@ function loadScene(next: Scene | undefined): void {
   sight = undefined; sightWant = undefined // (Q536; Q768: a storm-lift scene cut short leaves nothing: the next world decides its region from the lit towers)
   resetLookNow() // (Q630)
   shipSmooth.clear() // (Q819)
-  endingRun = undefined; endingWant = undefined; streamFocus = undefined; resetViewFocus() // (Q772 S5: a new world never carries on an old ending: it is decided again when its base is built; Q818: nor a far view anchor of the old one)
+  noticeHold = newNoticeHold() // (Q824: nothing held from another world)
+  tallWarm = undefined; endingRun = undefined; endingWant = undefined; streamFocus = undefined; resetViewFocus() // (Q772 S5: a new world never carries on an old ending: it is decided again when its base is built; Q818: nor a far view anchor of the old one)
   tour = undefined; tourWant = undefined; tourCam = undefined; introBars = 0; freeze.scene = false // (Q375: no old village's tour in a new world; Q620: nor its frozen time)
   dockBuild = undefined // (Q347: nor carries on an old build scene)
   repairScene = undefined; repairLh = undefined; repairCam = undefined; repairOfferNow = undefined // (Q769: nor an old rebuild scene)
@@ -6389,6 +6453,7 @@ async function gameInit(): Promise<void> {
   applyRenderCaps() // shadows, map size and range, canvas pixel ratio under the quality caps (at level 0 exactly TUNING's values)
   setupPostFx() // ambient occlusion + the bloom (one post pass)
   installProbeEnd(perfFrame) // frame end mark: after the post pass plugin
+  installCentreDepth() // (Q815: the glass's focus reads the depth under the crosshair at the end of each frame while it is open)
   installPhotoCapture() // (Q660 S1c: the end-of-frame picture of the 3D canvas for a photo; made before the dev picture taker, which stays last)
   if (DEBUG_OK) installClaudeShot({ // Q609 (local runs): the end-of-frame picture taker, made last so it sees the post pass and the HUD
     game: () => ({ seed: SEED, scene: SCENE?.name, vessel: playerVessel, ship: { x: sim.x, z: sim.z, heading: sim.heading, speed: speedOf(sim) }, dayTime, mode: claudeMode,
@@ -6612,7 +6677,7 @@ async function gameInit(): Promise<void> {
     endingPhase: () => { const R = endingRun; return R ? { phase: R.e.phase, t: +R.e.t.toFixed(2), total: +R.e.total.toFixed(2), u: +phaseU(R.e).toFixed(3), blasts: R.nextBlast, falling: baseFalls.active.length, waiting: baseFalls.queue.length, stream: streamFocus ? [Math.round(streamFocus.x), Math.round(streamFocus.z)] : null, storm: storms.region ? +regionK(storms).toFixed(3) : 0, caption: endingCaption() || tourCaptionAt(R.e.t, ENDING_TEXT.tour)?.text || '', credits: +creditsU(R.e.t, ENDING_TEXT.tour.length).toFixed(3), piano: endingPiano(R.e), flag: !!storyFlags.ending } : { phase: 'none', storm: storms.region ? +regionK(storms).toFixed(3) : 0, flag: !!storyFlags.ending, want: endingWant ?? null } },
     /** Q772 S5 (screenshots): jumps the running ending to `u` (0..1) of its phase. */
     /** Q773 (dev): where the opening is (undefined = not running). `utopia` = the establishing shots' world (every dock built); `shot` = the establishing shot now. */
-    openingPhase: () => { const R = openingRun; return R ? { phase: R.o.phase, t: +R.o.t.toFixed(2), total: +R.o.total.toFixed(2), u: +openingU(R.o).toFixed(3), cover: +R.o.cover.toFixed(3), switched: R.o.switched, utopia: UTOPIA, shot: R.o.phase === 'establishing' ? shotAt(R.o.t).i : -1, kinds: R.shots.map((x) => x.kind), following: !!R.follow, storm: R.storm ? { x: Math.round(R.storm.x), z: Math.round(R.storm.z), here: +stormStrengthAt(storms, R.site.cx, R.site.cz).toFixed(2) } : null, pose: { ...R.shown }, docks: world?.villages[0]?.village.docks.length ?? 0, skiffs: skiffs.skiffs.length, ships: traffic.ships.length } : undefined },
+    openingPhase: () => { const R = openingRun; return R ? { phase: R.o.phase, t: +R.o.t.toFixed(2), total: +R.o.total.toFixed(2), u: +openingU(R.o).toFixed(3), cover: +R.o.cover.toFixed(3), switched: R.o.switched, utopia: UTOPIA, shot: R.o.phase === 'establishing' ? shotAt(R.o.t).i : -1, kinds: R.shots.map((x) => x.kind), following: !!R.follow, card: cardAt(R.o.phase, R.o.t)?.kind ?? null, storm: R.storm ? { x: Math.round(R.storm.x), z: Math.round(R.storm.z), here: +stormStrengthAt(storms, R.site.cx, R.site.cz).toFixed(2) } : null, pose: { ...R.shown }, docks: world?.villages[0]?.village.docks.length ?? 0, skiffs: skiffs.skiffs.length, ships: traffic.ships.length } : undefined },
     /** Q773 (dev): starts the opening now (when it can) and/or jumps to `phase`, `u` (0..1) through it; the world is switched to match (the shots' Utopia world before `trash`, the real start after). False when it cannot run or `phase` is the Mayor's. */
     openingSeek: (phase: OpeningPhase, u = 0) => {
       if (!DEBUG_OK || phase === 'mayor') return false
@@ -6674,6 +6739,9 @@ async function gameInit(): Promise<void> {
     photosFocus: () => ({ focusId: bookList.focusId, hold: bookList.hold }),
     /** Q677, for screenshots and tests: the spyglass now (state, field of view, eye, whether the world is frozen, what is in the middle and the lines that name it). */
     glass: () => ({ heading: sim.heading, on: glass.on, yaw: glass.yaw, pitch: glass.pitch, zoom: glass.zoom, fov: glass.fov, eye: lookPose?.eye, frozen: freeze.battle, focus: glassPick?.cand.key, lines: glassLines, cands: glassCands.map((c) => ({ key: c.key, name: c.name, x: c.x, y: c.y, z: c.z })), available: glassGate(), hidden: lookPose ? glassCands.filter((c) => glassHidden(c, lookPose!.eye)).map((c) => c.key) : [] }),
+    /** Q814 / Q815 (tests, screenshots): the glass's sway / depth-of-field state, the focus distance wanted and the numbers the post pass gets now. */
+    glassFx: () => ({ ...glassFx, centre: centreDepth(), target: glassFxTarget, moving: glassFxMoving, values: glassFxValues(glassFx, glass.zoom, mainCanvasSize.y, glassSwayScale()) }),
+    glassFxOff: (off: boolean) => { glassFxOff = off },
     openGlassNow: () => { openGlass(); return glass.on },
     /** The spyglass's camera flight now (Pavel 2026-11-25): which way and how far (0..1), or null. */
     glassFlyNow: () => (glassFly ? { dir: glassFly.dir, k: flyK(glassFly), hidden: ownBoatHidden(), fov: fovShownNow } : null),
@@ -6908,7 +6976,7 @@ async function gameInit(): Promise<void> {
     furyBolt: (fwd: number, side: number) => { const [fx, fz] = forward(sim.heading), [rx, rz] = right(sim.heading), x = sim.x + fx * fwd + rx * side, z = sim.z + fz * fwd + rz * side; bolts.push({ x, z, y: heightAt(SEED, x, z), age: 0.02, id: ++lightning.n }); return bolts.length },
     setFreeze: (on: boolean) => { if (freeze.frozen !== on) toggleFreeze(freeze); return freeze.frozen },
     /** Steps the scene's script without rendering (for screenshots at a given scene time). */
-    advance: (seconds: number) => { for (let i = 0; i < seconds * 60; i++) { if (propStream && i % 10 === 0) updatePropSets(Infinity); updateTraffic(); updateGhost(); stepAgents(ghostClock()); stepAnimalsNow(ghostClock()); stepPetsNow(ghostClock()); if (trainsState && trainCtx) { trainCtx.viewer = { x: sim.x, z: sim.z }; trainCtx.served = lifeNow()?.served; trainCtx.slowFor = trainSlowFor(); trainCtx.holdTrain = trainHold(); stepTrains(trainsState, trainCtx, worldDt(freeze, 1 / 60)) }; applyTrainPilot(); const lapse = trainsState && trainLapsing(trainDock) && !freeze.frozen ? catchLapseTicks() : 0; const tr = trainKinematic(trainDock) || trainPilot ? runTrainFlow({ offer: undefined, holdDown: false, busy: false, skip: takeSkip() && trainKinematic(trainDock), lapse }) : undefined; if (tr?.pose) { applyDockPose(tr.pose); if (lapse > 0 || tr.events.some((e) => e.type === 'aborted')) jumpWatch.respawn('player') }; if (tr) for (const e of tr.events) onTrainEvent(e); if (trainKinematic(trainDock) || tr?.pose) { /* the train flow has the ship */ } else if (kinematic(dock)) { const dr = stepDock(dock, { offer: undefined, holdDown: false, busy: false, skip: takeSkip(), plan: () => 'blocked', unplan: () => planUndockingNow(dock.frame!), blocked: false, ship: { x: sim.x, z: sim.z, heading: sim.heading, speed: speedOf(sim) }, dt: 1 / 60 }); if (dr.pose) applyDockPose(dr.pose); for (const e of dr.events) onDockEvent(e) } else stepShip(sim, SCENE ? SCENE.script(simTime) : { steer: 0, gearDelta: 0, brake: 0 }, windNow(), SEED, 1 / 60, colliders); updateSandFish(1 / 60); spinLighthouses(1 / 60); paintTrails(trails, fxVessels(), 1 / 60); paintAnimals(); simTime += 1 / 60; fellBroken(); pickUpLogsNow(dock.phase === 'idle'); tickRegrow(1 / 60) } },
+    advance: (seconds: number) => { for (let i = 0; i < seconds * 60; i++) { if (propStream && i % 10 === 0) updatePropSets(Infinity); updateTraffic(); updateGhost(); stepAgents(ghostClock()); stepAnimalsNow(ghostClock()); stepPetsNow(ghostClock()); if (trainsState && trainCtx) { trainCtx.viewer = { x: sim.x, z: sim.z }; trainCtx.eye = endingEye(); trainCtx.served = lifeNow()?.served; trainCtx.slowFor = trainSlowFor(); trainCtx.holdTrain = trainHold(); stepTrains(trainsState, trainCtx, worldDt(freeze, 1 / 60)) }; applyTrainPilot(); const lapse = trainsState && trainLapsing(trainDock) && !freeze.frozen ? catchLapseTicks() : 0; const tr = trainKinematic(trainDock) || trainPilot ? runTrainFlow({ offer: undefined, holdDown: false, busy: false, skip: takeSkip() && trainKinematic(trainDock), lapse }) : undefined; if (tr?.pose) { applyDockPose(tr.pose); if (lapse > 0 || tr.events.some((e) => e.type === 'aborted')) jumpWatch.respawn('player') }; if (tr) for (const e of tr.events) onTrainEvent(e); if (trainKinematic(trainDock) || tr?.pose) { /* the train flow has the ship */ } else if (kinematic(dock)) { const dr = stepDock(dock, { offer: undefined, holdDown: false, busy: false, skip: takeSkip(), plan: () => 'blocked', unplan: () => planUndockingNow(dock.frame!), blocked: false, ship: { x: sim.x, z: sim.z, heading: sim.heading, speed: speedOf(sim) }, dt: 1 / 60 }); if (dr.pose) applyDockPose(dr.pose); for (const e of dr.events) onDockEvent(e) } else stepShip(sim, SCENE ? SCENE.script(simTime) : { steer: 0, gearDelta: 0, brake: 0 }, windNow(), SEED, 1 / 60, colliders); updateSandFish(1 / 60); spinLighthouses(1 / 60); paintTrails(trails, fxVessels(), 1 / 60); paintAnimals(); simTime += 1 / 60; fellBroken(); pickUpLogsNow(dock.phase === 'idle'); tickRegrow(1 / 60) } },
     /** For screenshots and checks (Q261): the animals now (groups with their mode and position, the pastures' grass, the school) and a way to hold the sim for `s` seconds (without rendering). */
     animals: () => agents.animals ? { herds: agents.animals.herds.map((h) => ({ id: h.id, species: h.species, mode: h.mode, count: h.count, x: Math.round(h.x), z: Math.round(h.z), pasture: h.pasture })), cats: agents.animals.cats.map((c) => ({ id: c.id, species: c.species, mode: c.mode, count: c.count, hunger: Math.round(c.hunger * 100) / 100, cool: Math.round(c.cool), x: Math.round(c.x), z: Math.round(c.z) })), grass: agents.animals.grass.map((g) => Math.round(g * 100) / 100), pastures: getPastures(SEED), drawn: animalView?.alive(), fish: schoolState.school?.fish.map((f) => ({ x: Math.round(f.x), z: Math.round(f.z), leap: f.leap })) } : undefined,
     /** For screenshots: the first n travellers are aboard at once (in memory; nothing saved). */
@@ -7079,6 +7147,7 @@ async function enableTilt(): Promise<void> {
  * palm standing, fresh ships) through the same path as a scene switch.
  */
 function resetEverything(): void {
+  noticeHold = newNoticeHold()
   pendingRide = undefined // (Q597: a new world starts on no train)
   if (SCENE) { // a test scene never saved anything: restart the scene (not free sailing, which would load every save again)
     loadScene(SCENE)
@@ -7409,7 +7478,9 @@ function gameUpdateBody(): void {
   }
   const worldShown = !(pause.paused || questsOpen || titleUp) // Q632: the world behind the pause menu, the Logbook and the main menu stands still: every timer drawn as world time (the motes' drift, the lighthouse beam) stops with it
   { const w = windNow(); updateDustMotes(worldShown ? worldDt(freeze, 1 / 60) : 0, render3D.camera.pos.x, render3D.camera.pos.y, render3D.camera.pos.z, w.dx, w.dz, w.speed * (1 + TUNING.storms.moteWind * stormHere), localDust(), daylight.fog, Math.min(1, Math.max(daylight.fog[0], daylight.fog[1], daylight.fog[2]))) }
-  updatePostFx(aoActive(settings.ambientOcclusion, touchShown(devices)) && CAPS.ao)
+  wantCentreDepth(glass.on)
+  stepGlassFx(glassFx, 1 / 60, { on: glass.on, moving: glassFxMoving, hold: photoFlash >= 0 || !!retake, target: glassFxTarget })
+  updatePostFx(aoActive(settings.ambientOcclusion, touchShown(devices)) && CAPS.ao, (glassFxOff ? undefined : glassFxValues(glassFx, glass.zoom, mainCanvasSize.y, glassSwayScale())))
   lapSkip() // (the input and menu work above belongs to no phase)
   fireGlows.length = 0
   const vc = viewCentre() // (Q818 S2: everything below follows the render centre: the fire glows, the lantern and vessel lights, the lighthouse pool)
@@ -7430,6 +7501,7 @@ function gameUpdateBody(): void {
   lap('lights')
   if ((toastInBand() || talkUp() || kinematic(dock) || dock.phase === 'waiting') && msgs.list.some((m) => m.tag === 'arrived')) msgs = { ...msgs, list: msgs.list.filter((m) => m.tag !== 'arrived') } // (Q331: the arrival toast is dropped under a touch menu: the menu's title already names the village; Q470: and under the welcome, which names it too)
   msgs = trimMessages(stepMessages(msgs, 1 / 60))
+  noticeHold = ageNotices(noticeHold, 1 / 60); { const r = releaseNotice(noticeHold, msgs, noticeHeld()); noticeHold = r.hold; msgs = r.log } // (Q824: the notices that waited for a cinematic come one at a time once it is over)
   if (act.toggleFreeze) { notify(freezeToast(toggleFreeze(freeze)), 2) } // Cross / B in debug mode
   const changeMusic = (): void => { if (fightMusicOn() || audio.fightMusicHeld()) return; /* (Q774: the fight's piece is not skipped) */ const stem = settings.musicOn ? audio.nextMusic() : null, t = stem ? TRACKS[stem] : undefined, allOff = Object.keys(TRACKS).every((k) => settings.musicOff.includes(k)); notify(t ? toastText('musicNow', { title: t.title, composer: t.composer }) : toastText(settings.musicOn && allOff ? 'musicAllOff' : settings.musicOn ? 'musicWaiting' : 'musicIsOff'), 3) }
   // D-pad right (Pavel, 2026-11-18): a short press = the next piece (or, with the music off, music ON again); HELD TUNING.audio.musicHold s = music OFF. Acts on release / when the hold completes.
@@ -7561,11 +7633,11 @@ function gameUpdateBody(): void {
   updateTraffic(wdt)
   stepDustStorms(wdt, !blackout && dock.phase !== 'waiting' && !trainLapsing(trainDock))
   stepFindLies(); seeFinds(); seeEdith()
-  if (stormsOn && !blackout && wdt > 0 && (stormWarnT -= 1 / 60) <= 0) { stormWarnT = 1; const w = stormToWarn(storms, sim.x, sim.z); if (w) { notify(stormText(w.here ? 'here' : 'coming', { dir: w.dir, tier: w.tier }), 5); unlockAlmanac('storms', true) } } // Q439: a forecast once a second, no countdown
+  if (stormsOn && !blackout && wdt > 0 && (stormWarnT -= 1 / 60) <= 0) { stormWarnT = 1; const w = stormToWarn(storms, sim.x, sim.z); if (w) { notify(stormText(w.here ? 'here' : 'coming', { dir: w.dir, tier: w.tier }), 5, 'storm'); unlockAlmanac('storms', true) } } // Q439: a forecast once a second, no countdown
   lap('traffic')
   stepAgents(ghostClock()) // (the same clock the ghost and the characters read; frozen time repeats it, so nobody moves)
   stepAnimalsNow(ghostClock()); stepPetsNow(ghostClock())
-  if (trainsState && trainCtx) { trainCtx.viewer = { x: sim.x, z: sim.z }; trainCtx.served = lifeNow()?.served; trainCtx.slowFor = trainSlowFor(); trainCtx.holdTrain = trainHold(); stepTrains(trainsState, trainCtx, wdt) } // (the viewer: a train in view never pops: src/sim/trains.ts)
+  if (trainsState && trainCtx) { trainCtx.viewer = { x: sim.x, z: sim.z }; trainCtx.eye = endingEye(); trainCtx.served = lifeNow()?.served; trainCtx.slowFor = trainSlowFor(); trainCtx.holdTrain = trainHold(); stepTrains(trainsState, trainCtx, wdt) } // (the viewer: a train in view never pops: src/sim/trains.ts)
   lap('agents')
   updateGhost(wdt)
   watchJumps(wdt)
@@ -7830,6 +7902,7 @@ function gameUpdateBody(): void {
   updatePropSets()
   if (vig) stepVig(act.skipCinematic) // (Q347 slice 2: the action scene)
   introBars = stepBars(introBars, !!tour || !!sight || endingOn(endingRun?.e) || openingOn(openingRun?.o), 1 / 60) // (Q620: the bars go once the scene is over and the time runs again)
+  stepTallWarmFrame() // (Q820)
   if (tour) stepTour_(act.skipCinematic) // (Q375: the first-arrival tour)
   else if (sight) stepSight_(act.skipCinematic) // (Q536: the first-sighting scene)
   else if (endingRun) stepEndingRun(act.skipCinematic) // (Q772 S5: the ending after the pirate base falls)
@@ -8391,6 +8464,7 @@ function gameRenderPostBody(): void {
   if (flashK > 0.01 && flashT > 0 && !pause.map && !pause.paused && !questsOpen && !titleUp) drawRect(vec2(W / 2, H / 2), vec2(W, H), new Color(0.86, 0.9, 1, 0.42 * flashK * Math.min(1, flashT / TUNING.fury.flash)), 0, false, true) // Q558 S5: the lightning's flash (one soft white pulse, never a strobe)
   if (catchBlack > 0.002 && !pause.map && !pause.paused && !questsOpen) drawRect(vec2(W / 2, H / 2), vec2(W, H), new Color(0, 0, 0, catchBlack), 0, false, true) // Q639: the hidden lapse of a catch-up (under the letterbox and the caption: the bars stay)
   if (endingRun?.e.phase === 'tour' && !pause.map && !pause.paused) drawCredits(endingRun.credits, creditsU(endingRun.e.t, ENDING_TEXT.tour.length), W, H, touchWidgets()) // (Q772 S5: the white credits roll over the flight; the bars come over them)
+  if (openingRun && !pause.paused && !pause.map && !questsOpen) { const card = cardAt(openingRun.o.phase, openingRun.o.t); if (card) drawOpeningCard(card, W, H, barHeight(H, barsNow())) } // (Q825: the credit cards over the first three shots; they end with the phase, so Skip clears them)
   if (!pause.paused && !pause.map && !questsOpen) drawOpeningCover(W, H) // (Q773: the dust over the world and the HUD, UNDER the bars, the Skip hint, the touch buttons and the toast; never over the pause menu, the map or the Logbook)
   if (barsNow() > 0.001 && !pause.map) { // the docking / leaving / coming alongside scene: the letterbox over everything, the caption and the Skip hint in the bottom bar
     const trainBars = trainDock.bars > dock.bars, bars = barsNow()

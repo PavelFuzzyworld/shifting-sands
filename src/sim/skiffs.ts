@@ -85,6 +85,8 @@ export interface BigShip { id: number; hull: HullKind; x: number; z: number; hea
 
 export interface SkiffCtx {
   seed: number
+  /** Q820: a SECOND place the player is looking at (the ending's flight shows far places while the ship stays parked): nothing appears, and no stuck skiff is dropped, within sight of it. Absent in normal play. */
+  eye?: { x: number; z: number }
   /** The villages by index (the world's `villages[i].village`): where the piers are. */
   villages: readonly Pick<Village, 'cx' | 'cz' | 'harbor'>[]
   /** The islands (shore targets). */
@@ -328,7 +330,7 @@ function spawnOne(st: Skiffs, ctx: SkiffCtx, range: SpawnRange): Skiff | undefin
   const rng = stream(ctx.seed, `skiff:${id}`)
   const hull = pickHull(rng())
   const p = ctx.player
-  const all = candidates(st, ctx, undefined, p.x, p.z, p.x, p.z, range.lo, range.hi, new Set<Kind>(['pier', 'ship', 'shore']))
+  const e = ctx.eye, all = candidates(st, ctx, undefined, p.x, p.z, p.x, p.z, range.lo, range.hi, new Set<Kind>(['pier', 'ship', 'shore'])).filter((c) => !e || Math.hypot(c.target.x - e.x, c.target.z - e.z) > TUNING.skiffs.spawnMin) // (Q820: not into the camera's view either)
   const W: Record<Kind, number> = { pier: 3, ship: 2, shore: 2, marina: 0 }
   const present = (['pier', 'ship', 'shore'] as Kind[]).filter((k) => all.some((c) => c.kind === k))
   if (!present.length) return undefined
@@ -760,7 +762,7 @@ function stepOne(s: Skiff, st: Skiffs, ctx: SkiffCtx, dt: number): void {
 /** Advances every skiff by `dt` (1/60 s): moves, removes the ones beyond TUNING.skiffs.despawn from the player (and the hopelessly stuck ones out of sight) and, once a second, adds one (200-500 m from the player) if fewer than `count` are alive in all. */
 export function stepSkiffs(st: Skiffs, ctx: SkiffCtx, dt: number): void {
   const T = TUNING.skiffs, p = ctx.player, cap = ctx.count ?? T.count
-  st.skiffs = st.skiffs.filter((s) => dist(s, p) <= T.despawn && !(s.recoverTries >= 4 && dist(s, p) > 250))
+  st.skiffs = st.skiffs.filter((s) => dist(s, p) <= T.despawn && !(s.recoverTries >= 4 && dist(s, p) > 250 && (!ctx.eye || dist(s, ctx.eye) > 250)))
   for (const s of st.skiffs) stepOne(s, st, ctx, dt)
   separate(st.skiffs)
   if (ctx.tick % 60 === 0 && st.skiffs.length < cap) spawnOne(st, ctx, { lo: T.spawnMin, hi: T.bubble + 50, midTrip: false })

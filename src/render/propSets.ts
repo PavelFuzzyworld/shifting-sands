@@ -22,6 +22,8 @@ export interface PropSets {
   pose(p: Placed, k: number, dy: number): void
   /** Draws a placement somewhere else: at (x, y, z), turned `yaw`, at `k` of its size (Q347: the logs swinging onto the deck). */
   place(p: Placed, x: number, y: number, z: number, yaw: number, k: number, tilt?: number): void
+  /** Q823: multiplies a placement's colour to its model's base tint times `mult` (r, g, b), REPLACING the placement's own `tint`; undefined = plain: the pirate base's pieces darken as they fall into ruins. */
+  recolor(p: Placed, mult: readonly [number, number, number] | undefined): void
   /** Q760: masks the instances that stand inside a storm (not drawn) and shows those that no longer do. Composes with hide / show / pose / place: a masked instance keeps taking their changes and shows the latest when unmasked (a felled palm stays felled). Returns how many are masked. */
   stormMask(h: StormHide): number
   /** How many instances the storm masks now. */
@@ -47,7 +49,7 @@ export function buildPropSets(catalog: Catalog, placements: readonly Placed[]): 
     else byModel.set(p.model, [p])
   }
   const sets: InstancedMesh3DType[] = []
-  const where = new Map<Placed, { set: InstancedMesh3DType; index: number; mask: Mask }>()
+  const where = new Map<Placed, { set: InstancedMesh3DType; index: number; mask: Mask; base: Color | undefined }>()
   const masks: { set: InstancedMesh3DType; mask: Mask }[] = []
   let maskedNow = 0
   const offs: (() => void)[] = []
@@ -55,12 +57,13 @@ export function buildPropSets(catalog: Catalog, placements: readonly Placed[]): 
     const entry = catalog.get(name)
     const set = new InstancedMesh3D(entry.mesh, list.length, entry.texture)
     let reach = 0
+    const baseTint = tintOf(name)
     const mask: Mask = { xs: new Float32Array(list.length), zs: new Float32Array(list.length), on: new Uint8Array(list.length), stash: undefined, n: 0, exempt: EXEMPT.has(name), region: undefined, deep: undefined, x0: Infinity, z0: Infinity, x1: -Infinity, z1: -Infinity }
     masks.push({ set, mask })
     const meshRadius = entry.mesh.computeRadius()
     list.forEach((p, i) => {
       set.setTransformAt(i, vec3(p.x, p.y, p.z), vec3(p.tilt ?? 0, p.yaw, 0), p.hidden ? vec3(0, 0, 0) : p.scale ? vec3(p.scale, p.scale, p.scale) : undefined)
-      where.set(p, { set, index: i, mask })
+      where.set(p, { set, index: i, mask, base: baseTint })
       mask.xs[i] = p.x; mask.zs[i] = p.z
       mask.x0 = Math.min(mask.x0, p.x); mask.x1 = Math.max(mask.x1, p.x); mask.z0 = Math.min(mask.z0, p.z); mask.z1 = Math.max(mask.z1, p.z)
       reach = Math.max(reach, Math.hypot(p.x, p.y, p.z) + (p.scale ?? 1) * meshRadius) // the set is culled by one sphere round the origin: a scaled instance reaches `scale` times further
@@ -103,6 +106,12 @@ export function buildPropSets(catalog: Catalog, placements: readonly Placed[]): 
       w.set.setTransformAt(w.index, vec3(x, y, z), vec3(tilt, yaw, 0), vec3(sc, sc, sc))
       remask(w)
       w.set.radius = Math.max(w.set.radius, Math.hypot(x, y, z) + 10 * sc) // (the set is culled by one sphere round the origin, sized at build: a piece moved farther out must grow it, or the whole set vanishes)
+    },
+    recolor(p, mult) {
+      const w = where.get(p)
+      if (!w) return
+      const b = w.base ?? new Color(1, 1, 1), m = mult ?? [1, 1, 1]
+      w.set.setColorAt(w.index, new Color(Math.min(1, b.r * m[0]), Math.min(1, b.g * m[1]), Math.min(1, b.b * m[2])))
     },
     stormMask(h) {
       for (const { set, mask: m } of masks) {

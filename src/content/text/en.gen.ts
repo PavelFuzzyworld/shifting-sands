@@ -1537,6 +1537,10 @@ export default {
     "ledgerNote": "{kept} {coin}",
     "ledgerShared": "{gross} {coin} (-{cut} for crew)"
   },
+  "openingCards": {
+    "gameOff": "Game Off 2026",
+    "title": "Shifting Sands"
+  },
   "outcome": {
     "sunk": "The pirate ship goes down",
     "sunkSub": "Its wreck is left on the sand",

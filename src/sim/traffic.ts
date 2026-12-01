@@ -102,6 +102,8 @@ export interface TrafficCtx {
   routes: readonly Route[]
   /** The player, if there is one: a ship to give way to, and the distance for coarse stepping. */
   player?: { x: number; z: number; vx: number; vz: number; heading?: number; circles?: readonly { off: number; r: number }[] }
+  /** Q820: a SECOND place the player is looking at (the ending's flight shows far places while the ship stays parked at the base): "out of view" must hold for it too. Absent in normal play. */
+  eye?: { x: number; z: number }
   /** Everything solid (villages and streamed props), WITHOUT the ships' own hull circles. */
   hash?: ColliderHash
   /** The skiffs near the player (the traders steer round them like round each other); omitted: none. */
@@ -582,7 +584,7 @@ function stepOne(t: Trader, tr: Traffic, ctx: TrafficCtx, dt: number, full: bool
     else if (t.behaviour !== 'recovering' && !behindStart) { // (a ship leaving a higher slot drives up to the leg's start first: along stays 0)
       t.stuckT += dt
       if (t.stuckT >= T.stuckTime) {
-        const far = !ctx.player || Math.hypot(t.x - ctx.player.x, t.z - ctx.player.z) > T.viewRange
+        const far = (!ctx.player || Math.hypot(t.x - ctx.player.x, t.z - ctx.player.z) > T.viewRange) && (!ctx.eye || Math.hypot(t.x - ctx.eye.x, t.z - ctx.eye.z) > T.viewRange) // (Q820: out of view of the camera too)
         if (t.recoverTries >= T.recoverTries && far) { // jammed for good where nobody sees it: skip the jam
           const s = Math.min(len - 1, t.along + T.teleport), [px, pz] = pointAt(leg, s), [dx, dz] = directionAt(leg, s)
           t.x = px; t.z = pz; t.along = s; t.heading = t.chosen = headingOf(dx, dz); t.speed = 0; t.yawRate = 0

@@ -87,3 +87,44 @@ export const trimMessages = (log: MessageLog): MessageLog => log
 
 /** Q547: is message `id` still showing in full or fading (in the list, not pushed out, not yet gone)? The Almanac notice opens its entry only while it shows. */
 export const noticeShowing = (log: MessageLog, id: number): boolean => log.list.some((m) => m.id === id && m.out === undefined && m.age < m.hold + MESSAGES.fade)
+
+// Q824 (Pavel 2026-11-30: "all notices should wait until a cinematic is over"): while a cinematic runs, a new message does not go to the log: it waits in this hold
+// queue (in order, the same text once) and is shown after, ONE at a time, so a long queue (the ending's) never floods the stack. Its display clock starts when it is shown.
+export interface HeldNotice { text: string; seconds: number; tag?: string; /** Seconds it has waited (ageNotices). */ age?: number }
+export interface NoticeHold { list: HeldNotice[]; /** How many were dropped for the cap (the oldest go first: the newest news is the one worth reading). */ dropped: number }
+/** Most notices the hold keeps; past it the OLDEST is dropped (a cinematic never runs for 8 distinct notices in normal play: a flood is a loop, and the oldest is the stalest). */
+export const NOTICE_HOLD_MAX = 8
+/** The shortest gap (s) between two released notices, so they read as a sequence. */
+export const NOTICE_GAP = 0.6
+export const newNoticeHold = (): NoticeHold => ({ list: [], dropped: 0 })
+/** Queues a notice. The same text already waiting is not queued twice (it keeps the longer `seconds`, its first place and tag). Blank text is nothing. */
+export function holdNotice(h: NoticeHold, text: string, seconds = 0, tag?: string): NoticeHold {
+  const t = text.trim()
+  if (!t) return h
+  const i = h.list.findIndex((n) => n.text === t)
+  if (i >= 0) return { ...h, list: h.list.map((n, j) => (j === i ? { ...n, seconds: Math.max(n.seconds, seconds) } : n)) }
+  let list = [...h.list, { text: t, seconds, ...(tag ? { tag } : {}) }], dropped = h.dropped
+  while (list.length > NOTICE_HOLD_MAX) { list = list.slice(1); dropped++ }
+  return { list, dropped }
+}
+/** Notices with this tag are forecasts (a storm warning): they go stale, so one that waited longer than NOTICE_STALE s is dropped instead of shown. */
+export const NOTICE_STALE_TAG = 'storm'
+export const NOTICE_STALE = 6
+/** Ages the held notices by `dt` and drops the stale forecasts (a storm warning held through a long ending would be about a storm that has passed). */
+export function ageNotices(h: NoticeHold, dt: number): NoticeHold {
+  if (!h.list.length) return h
+  return { ...h, list: h.list.map((n) => ({ ...n, age: (n.age ?? 0) + dt })).filter((n) => !(n.tag === NOTICE_STALE_TAG && (n.age ?? 0) > NOTICE_STALE)) }
+}
+/** Adds `tail` to the newest held notice (a quest step's line joins the event line it belongs to); false-y (unchanged) when none waits. */
+export function extendHeld(h: NoticeHold, tail: string): NoticeHold {
+  if (!h.list.length) return h
+  return { ...h, list: h.list.map((n, i) => (i === h.list.length - 1 ? { ...n, text: n.text + tail } : n)) }
+}
+/** The next notice to show, if the cinematic is over (`held` false) and the log has room: fewer than MESSAGES.max lines and the newest has been up NOTICE_GAP s. Returns the log with it pushed (its clock starts now). */
+export function releaseNotice(h: NoticeHold, log: MessageLog, held: boolean): { hold: NoticeHold; log: MessageLog } {
+  if (held || !h.list.length) return { hold: h, log }
+  const live = log.list.filter((m) => m.out === undefined), newest = log.list[log.list.length - 1]
+  if (live.length >= MESSAGES.max || (newest && newest.age < NOTICE_GAP)) return { hold: h, log }
+  const n = h.list[0]!
+  return { hold: { ...h, list: h.list.slice(1) }, log: pushMessage(log, n.text, n.seconds, n.tag) }
+}

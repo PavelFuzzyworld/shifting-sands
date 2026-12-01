@@ -1,5 +1,6 @@
 // Q413 / Q414: the message log: reading time, no message hides another, the stack and its ageing.
 import { describe, expect, it } from 'vitest'
+import { readFileSync } from 'node:fs'
 import { extendNewest, MESSAGES, messageLines, newMessageLog, pushMessage, readTime, stepMessages, trimMessages, type MessageLog } from '../src/sim/messages.ts'
 
 const run = (log: MessageLog, seconds: number): MessageLog => { for (let t = 0; t < seconds; t += 1 / 60) log = trimMessages(stepMessages(log, 1 / 60)); return log }
@@ -74,5 +75,49 @@ describe('message log (Q413 / Q414)', () => {
     log = run(log, 1)
     log = extendNewest(log, 'two', 0.5)
     expect(log.list.map((m) => m.text)).toEqual(['one', 'two'])
+  })
+})
+
+import { ageNotices, extendHeld, holdNotice, newNoticeHold, releaseNotice, NOTICE_HOLD_MAX, NOTICE_GAP, NOTICE_STALE } from '../src/sim/messages.ts'
+describe('Q824: the notice hold', () => {
+  it('holds while a cinematic runs, then shows in order, one at a time, with the clock starting on show', () => {
+    let h = newNoticeHold(), log = newMessageLog()
+    for (const t of ['a', 'b', 'c']) h = holdNotice(h, t, 4)
+    let r = releaseNotice(h, log, true); expect(r.log.list.length).toBe(0); expect(r.hold.list.length).toBe(3)
+    r = releaseNotice(r.hold, r.log, false); expect(r.log.list.map((m) => m.text)).toEqual(['a']); expect(r.log.list[0]!.age).toBe(0)
+    r = releaseNotice(r.hold, r.log, false); expect(r.log.list.length).toBe(1) // (the gap)
+    log = run(r.log, NOTICE_GAP + 0.01)
+    r = releaseNotice(r.hold, log, false); expect(r.log.list.map((m) => m.text)).toEqual(['a', 'b'])
+    expect(r.log.list[1]!.age).toBe(0)
+  })
+  it('the same text waits once; the cap drops the oldest and counts it', () => {
+    let h = holdNotice(newNoticeHold(), 'x', 2); h = holdNotice(h, 'x', 6)
+    expect(h.list).toEqual([{ text: 'x', seconds: 6 }])
+    for (let i = 0; i < NOTICE_HOLD_MAX + 2; i++) h = holdNotice(h, `n${i}`)
+    expect(h.list.length).toBe(NOTICE_HOLD_MAX); expect(h.dropped).toBe(3); expect(h.list[0]!.text).toBe('n2')
+  })
+  it('a full stack makes the next one wait', () => {
+    let log = newMessageLog(); for (const t of ['1', '2', '3', '4']) { log = pushMessage(log, t); log = run(log, 1) }
+    const r = releaseNotice(holdNotice(newNoticeHold(), 'z'), log, false)
+    expect(r.hold.list.length).toBe(1)
+  })
+  it('main.ts routes notify through the hold during every cinematic kind', () => {
+    const main = readFileSync('src/main.ts', 'utf8')
+    expect(main).toMatch(/const noticeHeld = \(\): boolean => anyCine\(\) \|\| !!fight\?\.show \|\| !!outScene/)
+    expect(main).toMatch(/function notify\([^\n]*if \(noticeHeld\(\)\) \{ noticeHold = holdNotice/)
+    expect(main).toMatch(/const anyCine = \(\): boolean => cinematic\(dock\) \|\| trainCinematic\(trainDock\) \|\| buildScene\(\) \|\| !!vig \|\| !!tour \|\| !!sight \|\| !!endingRun \|\| !!openingRun/)
+  })
+})
+
+describe('Q824: stale forecasts and joined tails in the hold', () => {
+  it('a held storm warning is dropped once it is older than NOTICE_STALE; other notices stay', () => {
+    let h = holdNotice(newNoticeHold(), 'A storm is coming', 5, 'storm'); h = holdNotice(h, 'Quest done', 3)
+    h = ageNotices(h, NOTICE_STALE - 1); expect(h.list.map((n) => n.text)).toEqual(['A storm is coming', 'Quest done'])
+    h = ageNotices(h, 2); expect(h.list.map((n) => n.text)).toEqual(['Quest done'])
+  })
+  it('extendHeld joins the newest held notice, and does nothing on an empty hold', () => {
+    const h = extendHeld(holdNotice(holdNotice(newNoticeHold(), 'a'), 'b'), ' +tail')
+    expect(h.list.map((n) => n.text)).toEqual(['a', 'b +tail'])
+    expect(extendHeld(newNoticeHold(), 'x').list).toEqual([])
   })
 })

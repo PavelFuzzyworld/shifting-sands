@@ -256,7 +256,7 @@ function midOf(t: Train): { x: number; z: number; dx: number; dz: number } {
 /** True while a plan is being simulated: the future has no viewer (the schedule is the same whoever looks). */
 let PLANNING = false
 /** Is (x, z) within `viewRange` of the player (false while planning or with no viewer)? */
-const seen = (ctx: TrainCtx, x: number, z: number): boolean => !PLANNING && !!ctx.viewer && Math.hypot(x - ctx.viewer.x, z - ctx.viewer.z) < TUNING.trains.viewRange
+const seen = (ctx: TrainCtx, x: number, z: number): boolean => !PLANNING && ((!!ctx.viewer && Math.hypot(x - ctx.viewer.x, z - ctx.viewer.z) < TUNING.trains.viewRange) || (!!ctx.eye && Math.hypot(x - ctx.eye.x, z - ctx.eye.z) < TUNING.trains.viewRange)) // (Q820: the camera's view counts too)
 
 /** A disc a head must keep clear of: the other train's body. */
 interface Circle { x: number; z: number; r: number }

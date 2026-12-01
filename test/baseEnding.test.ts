@@ -236,9 +236,9 @@ describe('review fixes', () => {
     expect(main).toContain('tourWant === undefined && !introPending')
     expect(main).toMatch(/function setBaseDestroyed[\s\S]{0,500}\n  endingWant = undefined/)
   })
-  it('polish: Skip in the flight home goes to its end, toasts are dropped during the ending, chunk builds are capped, the Log line is added once', () => {
+  it('polish: Skip in the flight home goes to its end, toasts wait during the ending (Q824), chunk builds are capped, the Log line is added once', () => {
     expect(main).toContain("if (skip && e.phase === 'home'")
-    expect(main).toContain('if (endingOn(endingRun?.e) || openingOn(openingRun?.o)) return')
+    expect(main).toMatch(/function notify\([^\n]*if \(noticeHeld\(\)\) \{ noticeHold = holdNotice/)
     expect(main).toContain('if (!m.solid && far++ >= TUNING.viewFocus.chunksPerFrame) break') // (Q818: far chunks are capped a frame)
     expect(main).toContain("if (!eventLog.some((e) => e.kind === 'baseDown')) addEvent(")
     expect(main).toContain('storms.regionDieFrom = undefined; applyRegionLevel()')
@@ -307,7 +307,7 @@ describe('the world runs in the flight (Pavel 2026-11-30: "during the final fly-
     expect(main).toMatch(/const anyCine = [^\n]*!!endingRun/)
     expect(main).toMatch(/const furyOk = [^\n]*!anyCine\(\)/); expect(main).toMatch(/const swallowOk = [^\n]*cine: anyCine\(\)/)
     expect(main).toContain('if (!tour && !sight && !endingRun && !openingRun) updateSights()') // (no sight scene, no first-sight title: the wanted ones wait or are dropped by their own timeouts)
-    expect(main).toContain('if (endingOn(endingRun?.e) || openingOn(openingRun?.o)) return') // (toasts are dropped, not queued; Almanac notices wait in their own queue: stepAlmanacNotice needs !anyCine())
+    expect(main).toContain('const noticeHeld = (): boolean => anyCine()') // (Q824: toasts are queued, not dropped; Almanac notices wait in their own queue: stepAlmanacNotice needs !anyCine())
   })
 })
 

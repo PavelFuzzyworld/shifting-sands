@@ -126,11 +126,17 @@ export function fallenPose(seed: number, i: number): { x: number; y: number; z: 
   return { x, y: heightAtRest(seed, x, z) + lift - 0.3, z, yaw, tilt }
 }
 
+/** Q823 (Pavel 2026-11-30: "ruins color, sure, let's try that"): the colour multiplier of a piece lying in the ruins: charred, dusty dark brown-grey rubble instead of the pale stone of the standing base, each piece a little its own shade (deterministic: the same on every visit). Pure. */
+export function ruinTint(seed: number, i: number): readonly [number, number, number] {
+  const r = stream(seed, `base:ruin:${i}`), v = 0.8 + r() * 0.3, warm = (r() - 0.5) * 0.06 // (v: the piece's own darkness; warm: a touch more brown or more grey)
+  return [0.92 * v + warm, 0.72 * v, 0.52 * v - warm] // (the kit's stone is a pale blue-grey: red is kept, blue cut hard, so it reads charred brown-grey)
+}
+
 /** Every piece as the view draws it: standing, or (its index in `fallen`, or all of them with 'all') lying where it fell. Same order as `basePieces`. */
 export function basePlacements(seed: number, fallen: readonly number[] | 'all' = []): Placed[] {
   const down = fallen === 'all' ? undefined : new Set(fallen)
   return basePieces(seed).map((p): Placed => {
     const rest = !down || down.has(p.id) ? fallenPose(seed, p.id) : undefined
-    return rest ? { model: p.model, x: rest.x, y: rest.y, z: rest.z, yaw: rest.yaw, tilt: rest.tilt, scale: p.scale } : { model: p.model, x: p.x, y: p.y, z: p.z, yaw: p.yaw, scale: p.scale }
+    return rest ? { model: p.model, x: rest.x, y: rest.y, z: rest.z, yaw: rest.yaw, tilt: rest.tilt, scale: p.scale, tint: ruinTint(seed, p.id) } : { model: p.model, x: p.x, y: p.y, z: p.z, yaw: p.yaw, scale: p.scale }
   })
 }

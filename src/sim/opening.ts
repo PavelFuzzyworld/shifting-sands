@@ -177,9 +177,17 @@ export function pickTrader<T extends { x: number; z: number; speed?: number }>(s
  * Where the storm's middle is `u` (0..1) through the storm phase: on the line from the village toward `dir` (a unit vector), starting with its near edge `TUNING.opening.edge` m from the village (`reach` = its half length along its heading) and ending with its middle on the village; it
  * speeds up a little as it comes (an ease-in, never a stop).
  */
-export function stormCenter(site: Pick<OpeningSite, 'cx' | 'cz'>, dir: readonly [number, number], reach: number, u: number): { x: number; z: number } {
-  const k = Math.max(0, Math.min(1, u)), s0 = reach + TUNING.opening.edge, s = s0 * (1 - Math.pow(k, 1.6))
+export function stormCenter(site: Pick<OpeningSite, 'cx' | 'cz'>, dir: readonly [number, number], reach: number, u: number, end = 0): { x: number; z: number } {
+  const k = Math.max(0, Math.min(1, u)), s0 = reach + TUNING.opening.edge, s = end + (s0 - end) * (1 - Math.pow(k, 1.6))
   return { x: site.cx + dir[0] * s, z: site.cz + dir[1] * s }
+}
+/**
+ * Q826 (Pavel 2026-11-30: "the edge should stay in front of the camera and be brown"): where the storm's middle stops, as its distance from the village along `dir`: its near edge halts `TUNING.opening.edgeMargin` m in front of the camera (the camera's closest pose, the end of `stormPose`),
+ * so the wall swallows the village but never reaches the lens. `reach` = the storm's half length along its heading.
+ */
+export function stormEnd(site: OpeningSite, dir: readonly [number, number], groundY: number, reach: number): number {
+  const e = eyeOf(stormPose(site, dir, groundY, 1)), t = (e.x - site.cx) * dir[0] + (e.z - site.cz) * dir[1] // the eye's place along dir (negative: behind the village)
+  return Math.max(0, reach + t + TUNING.opening.edgeMargin)
 }
 /** The camera over the storm phase: behind the village (the side away from the storm) looking across it at the storm, pushing in a little. `groundY` = the ground at the village. */
 export function stormPose(site: OpeningSite, dir: readonly [number, number], groundY: number, u: number): ShowPose {
@@ -201,6 +209,29 @@ export function openingPose(o: Opening, shots: readonly OpeningShot[], stormAt: 
 }
 
 /** The dust cover's colour (0..1 each) at opacity `a`: a dark dusty brown, so the storm's dust fills the screen rather than the engine's black. */
+/**
+ * Q826: how dark and brown the scene is over the opening, as a storm strength 0..1 (what `stormLook` makes light, fog and lanterns of): rising over the storm phase from `darkFrom` to `darkPeak` (the village lanterns come on as it passes `TUNING.stormLook.lanternAt`: "the lights turn on"), held through `trash`, and
+ * easing away in `after` with the dust cover. The camera never gets inside the wall (`stormEnd`), so the real strength at the camera stays 0: this stands in for it.
+ */
+export function openingDarkness(o: Pick<Opening, 'phase' | 't' | 'cover'>): number {
+  const K = TUNING.opening
+  if (o.phase === 'storm') { const k = Math.max(0, Math.min(1, (phaseU(o) - K.darkFrom) / (1 - K.darkFrom))); return K.darkPeak * k * k * (3 - 2 * k) }
+  if (o.phase === 'trash') return K.darkPeak
+  if (o.phase === 'after') return K.darkPeak * o.cover
+  return 0
+}
+
+/**
+ * Q826 (Pavel 2026-11-30: "add vibration for the entire time that the storm approaches the village and through the brown out"): the pad's rumble 0..1 (the strong motor; the weak is `weak` of it) over the opening: nothing in the shots, building with the storm's approach from `rumbleFrom` to `rumblePeak`, held through the brown-out,
+ * and none once the cover lifts (`after`). `percent` = the player's Rumble setting (0 = none).
+ */
+export function openingRumble(o: Pick<Opening, 'phase' | 't'>, percent = 100): { strong: number; weak: number } {
+  const K = TUNING.opening
+  if (!(percent > 0) || (o.phase !== 'storm' && o.phase !== 'trash')) return { strong: 0, weak: 0 }
+  const k = o.phase === 'trash' ? 1 : phaseU(o), strong = K.rumbleFrom + (K.rumblePeak - K.rumbleFrom) * k * k
+  return { strong, weak: strong * K.rumbleWeak }
+}
+
 export const coverColor = (): [number, number, number] => [TUNING.opening.dustR, TUNING.opening.dustG, TUNING.opening.dustB]
 
 /** Dev seek: the opening at `phase`, `u` of the way through it. */

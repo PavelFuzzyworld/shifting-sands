@@ -130,6 +130,52 @@ export function tourHeights(path: readonly Pt[], cum: readonly number[], groundA
   return blur(blur(hi, Math.floor(r / 2)), Math.floor(r / 2))
 }
 
+/** A solid that stands on the ground and has a top (a giant rock, a mesa's face circle): the part of a prop collider the flight must clear. */
+export interface Tall { x: number; z: number; r: number; top?: number }
+/**
+ * Q820 (review of the ending, 2026-11-30: "the flight is not checked against mesas / giant rocks"): `ground` raised to the top of every tall solid whose circle (grown by `margin`: more than half the 20 m grid `tourHeights` samples on, so no rock between two samples is missed) covers the point. `tallOf(tx, tz)` = the colliders of prop tile (tx, tz) (`tile` m square); a tile's neighbour is read only when the
+ * point lies within `reach` m of the shared edge (a collider belongs to the tile it was placed in, and its circle can cross into the next). Used for the heights the flight keeps (`tourHeights`: the highest within 160 m, then smoothed), so the path never passes inside a rock or a mesa.
+ */
+export function groundWithTall(ground: (x: number, z: number) => number, tallOf: (tx: number, tz: number) => readonly Tall[], tile: number, margin = 12, reach = 60): (x: number, z: number) => number {
+  return (x, z) => {
+    let h = ground(x, z)
+    const tx = Math.floor(x / tile), tz = Math.floor(z / tile), fx = x - tx * tile, fz = z - tz * tile
+    const dx0 = fx < reach ? -1 : 0, dx1 = tile - fx < reach ? 1 : 0, dz0 = fz < reach ? -1 : 0, dz1 = tile - fz < reach ? 1 : 0
+    for (let i = tx + dx0; i <= tx + dx1; i++) for (let j = tz + dz0; j <= tz + dz1; j++) for (const c of tallOf(i, j)) if (c.top !== undefined && c.top > h && Math.hypot(c.x - x, c.z - z) < c.r + margin) h = c.top
+    return h
+  }
+}
+
+/** The prop tiles ("tx,tz", in the order the path first needs them) that `groundWithTall` reads along the tour's path when sampled every `step` m (as `tourHeights` does): what the ending's flight needs laid out before it starts. */
+export function tourTileKeys(path: readonly Pt[], cum: readonly number[], tile: number, step = 20, margin = 12, reach = 60): string[] {
+  const seen = new Set<string>(), g = groundWithTall(() => 0, (tx, tz) => { seen.add(`${tx},${tz}`); return [] }, tile, margin, reach)
+  const L = cum.at(-1) ?? 0, n = Math.max(2, Math.ceil(L / step) + 1)
+  for (let k = 0; k < n; k++) { const [x, z] = pathAt(path, cum, k * step); g(x, z) }
+  return [...seen]
+}
+/** Q820: the tall solids of those tiles laid out a few at a time (a frame's budget each), not all in the frame the ending begins. The result is the same whatever the order or the pace: each tile's colliders come from one pure function. */
+export interface TallWarm { keys: string[]; next: number; cache: Map<string, readonly Tall[]> }
+export const newTallWarm = (keys: string[]): TallWarm => ({ keys, next: 0, cache: new Map() })
+export const tallWarmDone = (w: TallWarm): boolean => w.next >= w.keys.length
+/** Lays out tiles until the next tile would pass `budgetMs` of `now()` (at least one tile per call unless done); `layout(tx, tz)` = the tile's colliders. True when all are done. */
+export function stepTallWarm(w: TallWarm, layout: (tx: number, tz: number) => readonly Tall[], budgetMs: number, now: () => number = () => performance.now()): boolean {
+  const t0 = now()
+  while (!tallWarmDone(w)) {
+    const k = w.keys[w.next++]!, [tx, tz] = k.split(',').map(Number) as [number, number], t1 = now()
+    if (!w.cache.has(k)) w.cache.set(k, layout(tx, tz))
+    const t2 = now()
+    if (t2 - t0 + (t2 - t1) > budgetMs) break // (the next tile would cost about as much as this one: it would pass the budget)
+  }
+  return tallWarmDone(w)
+}
+/** The tall solids of tile (tx, tz): from the warm cache, else (anything the warm-up did not reach, or did not finish) laid out now and kept. */
+export const warmTallOf = (w: TallWarm, layout: (tx: number, tz: number) => readonly Tall[]) => (tx: number, tz: number): readonly Tall[] => {
+  const k = `${tx},${tz}`
+  let c = w.cache.get(k)
+  if (!c) { c = layout(tx, tz); w.cache.set(k, c) }
+  return c
+}
+
 /** A new camera context for an ending that begins from the player's view `from` over the base at `base`; `stops` = the tour's places; `groundAt` = the height of the ground and what stands on it (for the smooth height of the flight). */
 export function newEndingCtx(base: { x: number; y: number; z: number }, from: ShowPose, stops: readonly { x: number; z: number }[], groundAt?: (x: number, z: number) => number): EndingCtx {
   const camX = from.x + Math.sin(from.yaw) * Math.cos(from.pitch) * from.distance, camZ = from.z + Math.cos(from.yaw) * Math.cos(from.pitch) * from.distance

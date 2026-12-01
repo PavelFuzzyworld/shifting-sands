@@ -1,7 +1,7 @@
 // Q773: the opening of a new game (src/sim/opening.ts, the wiring in src/main.ts, the Mayor's briefing).
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { OPENING_PHASES, SHOT_KINDS, afterPose, blackAt, coverTarget, followPose, newOpening, nextPhase, openingLength, openingOn, openingPose, phaseLength, phaseU, pickTrader, planShots, poseFrom, seekOpening, shotAt, shotClear, shotPose, stepOpening, stormCenter, stormDirection, stormPose, switchDue, groundFree, eyeOf, type Opening, type OpeningSite } from '../src/sim/opening.ts'
+import { OPENING_PHASES, SHOT_KINDS, afterPose, blackAt, coverTarget, followPose, newOpening, nextPhase, openingLength, openingOn, openingPose, phaseLength, phaseU, pickTrader, planShots, poseFrom, seekOpening, shotAt, shotClear, shotPose, stepOpening, stormCenter, stormEnd, openingDarkness, openingRumble, stormDirection, stormPose, switchDue, groundFree, eyeOf, type Opening, type OpeningSite } from '../src/sim/opening.ts'
 import { baseSpot } from '../src/sim/baseSpot.ts'
 import { villageReach } from '../src/sim/arrivalTour.ts'
 import { heightAt } from '../src/sim/terrain.ts'
@@ -28,7 +28,7 @@ describe('the phases', () => {
     const K = TUNING.opening
     expect(phaseLength('establishing')).toBeCloseTo(K.shots * K.shotLength)
     expect(phaseLength('storm')).toBe(K.storm); expect(phaseLength('after')).toBe(K.after); expect(phaseLength('mayor')).toBe(Infinity)
-    expect(openingLength()).toBeGreaterThanOrEqual(30); expect(openingLength()).toBeLessThanOrEqual(40)
+    expect(openingLength()).toBeGreaterThanOrEqual(30); expect(openingLength()).toBeLessThanOrEqual(45)
     expect(nextPhase('mayor')).toBe('mayor')
   })
   it('runs through by time once the world is switched; the Mayor never ends by time', () => {
@@ -233,11 +233,11 @@ describe('the wiring in src/main.ts', () => {
     expect(main).not.toContain('HOOK for Q374')
     expect(main).toMatch(/if \(openingRun\) \{ parkOpeningShip\(\); return \}[^\n]*\n  if \(!SCENE && introPending\) \{ enterIntroDock\(\); return \}/)
   })
-  it('the opening is a cinematic with no toast and its own step, dust cover and skip button', () => {
+  it('the opening is a cinematic whose toasts wait and its own step, dust cover and skip button', () => {
     expect(main).toMatch(/const anyCine = \(\): boolean => [^\n]*!!openingRun/)
     expect(main).toMatch(/const shipKin = \(\): boolean => [^\n]*!!openingRun/)
     expect(main).toMatch(/else if \(openingRun\) stepOpeningRun\(act\.skipCinematic\)/)
-    expect(main).toMatch(/openingOn\(openingRun\?\.o\)\) return/)
+    expect(main).toMatch(/function notify\([^\n]*if \(noticeHeld\(\)\) \{ noticeHold = holdNotice/) // (Q824: queued, not dropped)
     expect(main).toMatch(/if \(!pause\.paused && !pause\.map && !questsOpen\) drawOpeningCover\(W, H\)/)
     expect(main).toMatch(/touch\.skipOn = openingRun \? true/)
   })
@@ -266,12 +266,46 @@ describe('the wiring in src/main.ts', () => {
     expect(main).not.toMatch(/enterOpeningWorld\(false\)\n  tourCam = \{ yaw: cam\.yaw/)
   })
   it('Exit to the main menu ends the opening (the Utopia half reloads, as Utopia does; the real half is cleaned up) and a later New game starts a fresh one', () => {
-    expect(main).toMatch(/function abortOpening\(\): void \{\n  const R = openingRun\n  if \(!R\) return\n  openingRun = undefined\n  UTOPIA = UTOPIA_URL\n[^\n]*storms\.list\.splice[^\n]*\n  restoreAfterScene\(\)\n\}/)
+    expect(main).toMatch(/function abortOpening\(\): void \{\n  const R = openingRun\n  if \(!R\) return\n  openingRun = undefined\n  haptics\.setContinuous\('opening', 0, 0\); stopRumble\(\)\n  UTOPIA = UTOPIA_URL\n[^\n]*storms\.list\.splice[^\n]*\n  restoreAfterScene\(\)\n\}/)
     expect(main).toMatch(/const openingUtopia = !!openingRun && !openingRun\.o\.switched[^\n]*\n  abortOpening\(\)[^\n]*\n  if \(SCENE \|\| UTOPIA \|\| openingUtopia\)/)
     expect(main).toMatch(/function startOpening\([^)]*\): boolean \{\n  if \(openingRun \|\|/) // (a fresh one: only a running one blocks it)
   })
   it('pausing during the opening stops its clock and its cover; the Logbook and the map also hide the cover', () => {
     expect(main).toMatch(/if \(!pause\.paused && !pause\.map && !questsOpen\) drawOpeningCover/)
     expect(main).toMatch(/!endingRun && !openingRun && !pause\.paused && !pause\.map && dock\.phase !== 'waiting' && afkStill\(\)/) // (no auto-pause kicks in while it plays)
+  })
+  it('Q826: the wall\'s near edge never passes the camera: it halts edgeMargin m in front of the closest pose', () => {
+    const dir: [number, number] = [-1, 0], reach = 500, end = stormEnd(SITE, dir, 3, reach)
+    expect(end).toBeGreaterThan(0)
+    for (let u = 0; u <= 1.0001; u += 0.02) {
+      const c = stormCenter(SITE, dir, reach, u, end), e = eyeOf(stormPose(SITE, dir, 3, u))
+      const edge = (c.x - SITE.cx) * dir[0] + (c.z - SITE.cz) * dir[1] - reach // the near edge along dir
+      const eye = (e.x - SITE.cx) * dir[0] + (e.z - SITE.cz) * dir[1]
+      expect(edge - eye).toBeGreaterThanOrEqual(TUNING.opening.edgeMargin - 1e-6)
+    }
+    expect(stormCenter(SITE, dir, reach, 1, end).x).toBeCloseTo(SITE.cx - end)
+  })
+  it('Q826: the full brown-out holds trashMin s (2.4 s longer than before) and the dark brown rises, holds, and eases off with the cover', () => {
+    expect(TUNING.opening.trashMin).toBeGreaterThanOrEqual(3.5)
+    const o = newOpening('storm')
+    expect(openingDarkness(o)).toBe(0)
+    o.t = phaseLength('storm') * 0.6; const mid = openingDarkness(o)
+    o.t = phaseLength('storm') * 0.99; expect(openingDarkness(o)).toBeGreaterThan(mid)
+    expect(mid).toBeGreaterThan(TUNING.stormLook.lanternAt * 0.5)
+    expect(openingDarkness({ phase: 'trash', t: 1, cover: 1 })).toBe(TUNING.opening.darkPeak)
+    expect(openingDarkness({ phase: 'after', t: 1, cover: 0 })).toBe(0)
+    expect(openingDarkness({ phase: 'establishing', t: 1, cover: 0 })).toBe(0)
+  })
+  it('Q826: the rumble is 0 in the shots and after, rises through the storm, holds in the brown-out, and is 0 at Rumble 0 %', () => {
+    for (const phase of ['establishing', 'after', 'mayor'] as const) expect(openingRumble({ phase, t: 1 }).strong).toBe(0)
+    const L = phaseLength('storm'), a = openingRumble({ phase: 'storm', t: 0.1 * L }), b = openingRumble({ phase: 'storm', t: 0.9 * L }), c = openingRumble({ phase: 'trash', t: 1 })
+    expect(a.strong).toBeGreaterThan(0); expect(b.strong).toBeGreaterThan(a.strong); expect(c.strong).toBeGreaterThanOrEqual(b.strong); expect(c.weak).toBeGreaterThan(0)
+    expect(openingRumble({ phase: 'storm', t: 0.5 * L }, 0)).toEqual({ strong: 0, weak: 0 })
+    expect(openingRumble({ phase: 'trash', t: 1 }, 0)).toEqual({ strong: 0, weak: 0 })
+    const o = newOpening('storm'); stepOpening(o, 1 / 60, true); expect(o.total).toBeLessThan(TUNING.opening.skipGuard + 99)
+  })
+  it('Q826: main stops the opening rumble when the opening ends or aborts', () => {
+    expect(main).toMatch(/openingRumbleTick\(o\)/)
+    expect(main.match(/haptics\.setContinuous\('opening', 0, 0\)/g)!.length).toBeGreaterThanOrEqual(3)
   })
 })

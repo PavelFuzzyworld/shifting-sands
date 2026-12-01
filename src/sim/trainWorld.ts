@@ -19,6 +19,8 @@ export interface TrainCtx {
   tiles: Map<string, import('./collision.ts').Collider[]>
   /** Where the player is (the caller sets it every tick): a train within TUNING.trains.viewRange of it never pops or jumps (src/sim/trains.ts). */
   viewer?: { x: number; z: number }
+  /** Q820: a SECOND place the player is looking at (the ending's flight): a train within viewRange of it never pops or jumps either. Absent in normal play. */
+  eye?: { x: number; z: number }
   /** Blocks of tile indices [tx0, tx1, tz0, tz1] known to be built (a fast path for `ensureTiles`, a few of them for callers in different places; cleared whenever tiles are forgotten). */
   covered?: [number, number, number, number][]
   /** Q368: the circles of the vessels (traders, skiffs, the player's hull; the caller sets it every tick): a RUNNER steers round and is pushed out of them (`solidsAround` with `vessels`). The trains never see them: they never yield. Omitted: none. */

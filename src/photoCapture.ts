@@ -2,6 +2,7 @@
 // The WebGL picture is only valid until the frame is shown (no preserveDrawingBuffer), so it is copied INSIDE the frame: a plugin runs at the end of the frame's drawing (after the post pass, like src/dev/claudeDev.ts), flushes GL and draws `glCanvas` onto a small canvas
 // (a centre crop to 16:9, scaled to `TUNING.photo.width` x `height`); the JPEG is encoded afterwards with toBlob, off the frame. Never throws: a failure just means no picture.
 import { engineAddPlugin, glCanvas, glContext, glFlush } from 'littlejsengine'
+import { holdSwayForPhoto } from './render/postFx.ts'
 import { TUNING } from './sim/tuning.ts'
 
 let want: ((blob: Blob | undefined) => void) | undefined
@@ -16,6 +17,7 @@ export function installPhotoCapture(): void {
 export function requestPhotoCapture(done: (blob: Blob | undefined) => void): void {
   want?.(undefined)
   want = done
+  holdSwayForPhoto(true) // (Q814: the frame the picture is copied from is not swayed)
 }
 /** The crop of a `w` x `h` picture to 16:9, centred: the source rectangle. Pure. */
 export function cropTo169(w: number, h: number): { sx: number; sy: number; sw: number; sh: number } {
@@ -29,6 +31,7 @@ export function takeIfWanted(): void {
   const done = want
   if (!done) return
   want = undefined
+  holdSwayForPhoto(false) // (the copy below is of the frame as drawn, held still)
   try {
     if (captureSeam.contextLost()) { done(undefined); return }
     glFlush()
