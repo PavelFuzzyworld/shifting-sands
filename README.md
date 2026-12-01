@@ -1,6 +1,6 @@
 # Shifting Sands
 
-Sail a sand ship across a living desert, bring its villages back to life, and end the pirates' hold on the south-west.
+Sail a sand ship across a living desert and bring its villages back to life.
 
 A [Game Off 2026](https://itch.io/jam/game-off-2026) entry (theme: **SHIFT**): **[rate the jam entry on itch.io](https://itch.io/jam/game-off-2026/rate/5469672)**. Built for a controller first (PS5 DualSense, with rumble), then the keyboard, and it plays on a phone too.
 
