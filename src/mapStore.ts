@@ -127,9 +127,9 @@ export function clearLogs(seed: number): boolean {
 }
 
 /** The trade ships' positions in a world seed (Q259, free sailing only). Undefined when nothing usable is saved: nothing, unreadable, another version, another world (the key) or another number of ships. */
-export function loadTraffic(seed: number, key: string, routes: readonly Route[], dormant?: (r: Route) => boolean): Traffic | undefined {
+export function loadTraffic(seed: number, key: string, routes: readonly Route[], dormant?: (r: Route) => boolean, perRoute?: number): Traffic | undefined {
   try {
-    return decodeTraffic(localStorage.getItem(trafficStorageKey(seed)), key, routes, dormant)
+    return decodeTraffic(localStorage.getItem(trafficStorageKey(seed)), key, routes, dormant, perRoute)
   } catch {
     return undefined
   }

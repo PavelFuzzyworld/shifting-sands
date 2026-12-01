@@ -116,6 +116,8 @@ export interface TrafficCtx {
   playerDock?: { village: number; berths: readonly number[]; queued?: boolean }
   /** Q558 S2 (Pavel 2026-11-27): the storms, as ships see them (src/sim/stormShelter.ts): a ship carries on, turns back or hunkers down when one is coming, and a berthed ship waits for it to pass. Omitted: no storms (the ships behave as before). */
   storm?: StormView
+  /** Q793 (Pavel 2026-11-29: a liner waits at anchor until both of its villages have a dock; src/sim/worldLife.ts `linerIdle`): true for a liner route whose berthed ships stay where they are. A liner at sea finishes its leg first. Omitted: every liner sails as before. Not part of `trafficKey` (nothing respawns when it changes). */
+  idleLiner?: (r: Route) => boolean
 }
 
 /** The ground-following part: y is the ship's own height (keel sunk like the player's), pitch (nose up positive) and roll (right side down positive) in radians. */
@@ -178,12 +180,15 @@ function tradeHull(u: number): HullKind {
   return TRADE_HULLS[0]![0]
 }
 
+/** Q793: traders per trade route: `perRoute` (3 after the pirate base, `TUNING.traffic.shipsPerRouteSafe`) or, omitted, `TUNING.traffic.shipsPerRoute`. */
+export const perRouteOf = (perRoute?: number): number => Math.max(1, Math.round(perRoute ?? TUNING.traffic.shipsPerRoute))
+
 /** How many ships a route set holds: shipsPerRoute on each trade route, two liners on each liner route. */
-export const shipCount = (routes: readonly Route[]): number => routes.reduce((n, r) => n + (r.kind === 'liner' ? 2 : Math.max(1, Math.round(TUNING.traffic.shipsPerRoute))), 0)
+export const shipCount = (routes: readonly Route[], perRoute?: number): number => routes.reduce((n, r) => n + (r.kind === 'liner' ? 2 : perRouteOf(perRoute)), 0)
 
 /** Ships per route at different points of its round trip (a share of waiting at each berth, the rest on the legs), a fixed function of the seed: ship i comes from stream(seed, 'ship:i'). Trade routes first (ids in route order), then the liners: two on each liner route, the big one berthed at the `from` anchorage and the small one at the `to` anchorage. */
-export function spawnTraffic(seed: number, routes: readonly Route[], dormant?: (r: Route) => boolean): Traffic {
-  const n = Math.max(1, Math.round(TUNING.traffic.shipsPerRoute)), ships: Trader[] = []
+export function spawnTraffic(seed: number, routes: readonly Route[], dormant?: (r: Route) => boolean, perRoute?: number): Traffic {
+  const n = perRouteOf(perRoute), ships: Trader[] = []
   let id = 0
   const taken = new Set<number>() // villages whose berth already holds a waiting ship at the start: a second one there goes on its leg instead (a berth holds one)
   for (const r of routes) {
@@ -496,6 +501,7 @@ function stepOne(t: Trader, tr: Traffic, ctx: TrafficCtx, dt: number, full: bool
     // A queue is waiting for this berth (ships holding 80 m out, bound for the village it leaves from): leave soon instead of finishing the wait (home hubs have 4-5 routes).
     if (t.timer > T.queueLeave && tr.ships.some((o) => o.behaviour === 'holding' && ctx.routes[o.route]!.kind === r.kind && destOf(ctx.routes[o.route]!, o.leg) === originOf(r, t.leg))) t.timer = T.queueLeave
     if (t.timer > 0) return
+    if (r.kind === 'liner' && ctx.idleLiner?.(r)) { t.timer = 0; return } // (Q793: a liner stays at anchor until both of its villages have a dock)
     if (stormHolds(t, ctx, r, dt)) { t.timer = 0; return } // (Q558 S2: a storm is at the berth or coming to it and the ship could not sail its whole leg before it: it waits at the berth)
     // A ship in dock slot k leaves toward +a past the slots below k: it waits (timer 0) until the ships lying there have gone.
     if (t.dock > 0 && tr.ships.some((o) => o !== t && o.behaviour === 'berthed' && o.dock < t.dock && ctx.routes[o.route]!.kind === r.kind && originOf(ctx.routes[o.route]!, o.leg) === originOf(r, t.leg))) return
@@ -826,8 +832,8 @@ export function hullColliders(p: ShipPose, hull: HullKind, moving = true): Colli
 export const trafficStorageKey = (seed: number): string => `shifting-sands:traffic:v2:seed${seed}`
 
 /** Everything the saved positions depend on: a different seed, route set (trade and liner routes) or ship count means a different world, and the save is dropped. */
-export const trafficKey = (seed: number, routes: readonly Route[], dormant?: (r: Route) => boolean): string =>
-  `${seed}|${TUNING.traffic.shipsPerRoute}|${routes.map((r) => `${r.kind === 'liner' ? 'L' : ''}${dormant?.(r) ? 'z' : ''}${r.from}-${r.to}:${Math.round(r.out.length)}/${Math.round(r.back.length)}`).join(',')}` // (a dormant route is marked 'z': a dock built or lost spawns the ships afresh)
+export const trafficKey = (seed: number, routes: readonly Route[], dormant?: (r: Route) => boolean, perRoute?: number): string =>
+  `${seed}|${perRouteOf(perRoute)}|${routes.map((r) => `${r.kind === 'liner' ? 'L' : ''}${dormant?.(r) ? 'z' : ''}${r.from}-${r.to}:${Math.round(r.out.length)}/${Math.round(r.back.length)}`).join(',')}` // (a dormant route is marked 'z': a dock built or lost spawns the ships afresh)
 
 /** Q338: is this trade route dormant (one of its villages has no built dock, so no trader can berth there)? Liners anchor offshore and never are. */
 export const dormantRoute = (dockLevel: (vi: number) => number) => (r: Route): boolean => r.kind === 'trade' && (dockLevel(r.from) <= 0 || dockLevel(r.to) <= 0)
@@ -839,8 +845,8 @@ export function encodeTraffic(tr: Traffic, key: string): string {
 }
 
 /** The ids `spawnTraffic` gives its ships, in its order: shipsPerRoute per trade route (a dormant route's ids are skipped, Q338), then two per liner route. A save lists its ships in this order. */
-export function shipIds(routes: readonly Route[], dormant?: (r: Route) => boolean): number[] {
-  const n = Math.max(1, Math.round(TUNING.traffic.shipsPerRoute)), out: number[] = []
+export function shipIds(routes: readonly Route[], dormant?: (r: Route) => boolean, perRoute?: number): number[] {
+  const n = perRouteOf(perRoute), out: number[] = []
   let id = 0
   for (const r of routes) { if (r.kind === 'liner') continue; for (let j = 0; j < n; j++, id++) if (!dormant?.(r)) out.push(id) }
   for (const r of routes) { if (r.kind !== 'liner') continue; out.push(id++, id++) }
@@ -848,11 +854,11 @@ export function shipIds(routes: readonly Route[], dormant?: (r: Route) => boolea
 }
 
 /** The saved ships, or undefined when the string is missing, unreadable, from another version, for another world or has another number of ships (the caller spawns afresh). `dormant` must be the one the save was spawned with (it is part of `key`): it gives the ships' ids. */
-export function decodeTraffic(text: string | null, key: string, routes: readonly Route[], dormant?: (r: Route) => boolean): Traffic | undefined {
+export function decodeTraffic(text: string | null, key: string, routes: readonly Route[], dormant?: (r: Route) => boolean, perRoute?: number): Traffic | undefined {
   if (!text) return undefined
   try {
     const d = JSON.parse(text) as { v?: unknown; key?: unknown; ships?: unknown }
-    const ids = shipIds(routes, dormant)
+    const ids = shipIds(routes, dormant, perRoute)
     if (d.v !== 2 || d.key !== key || !Array.isArray(d.ships) || d.ships.length !== ids.length) return undefined
     const ships: Trader[] = []
     for (const [i, e] of (d.ships as unknown[]).entries()) {

@@ -557,24 +557,27 @@ export function newTrains(ctx: TrainCtx): TrainsState {
   })
   const pass = Array.from({ length: TUNING.trains.passengers }, (_, i): Person => {
     const at = i % n, p: Person = { loc: 0, at, dest: at, tr: 0, to: 0, d: 0, t: 0, rng: seedOf(`${seed}:rails:${i}`), model: CIVILIANS[hashString(`${seed}:rails:${i}`) % CIVILIANS.length]! }
-    p.dest = pickDest(p, n, at)
+    p.dest = pickDest(p, n, at, [], ctx.served)
     return p
   })
   return { v: 3, key: stateKey(ctx), clock: 0, trains, runners, pass }
 }
 
 /** A destination for a person at village `at`: another village, and one they have not been at lately (`recent`, Q621: Pavel 2026-11-22, "a random spot they haven't recently visited") unless every other village is recent. One draw, whatever the lists: with none recent it is the old pick. */
-export function pickDest(p: { rng: number }, villages: number, at: number, recent: readonly number[] = []): number {
+export function pickDest(p: { rng: number }, villages: number, at: number, recent: readonly number[] = [], served?: ReadonlySet<number>): number {
   if (villages < 2) return at
   let ok: number[] = []
-  for (let v = 0; v < villages; v++) if (v !== at && !recent.includes(v)) ok.push(v)
+  const live = (v: number): boolean => !served || served.has(v) // (Q793: only the villages whose runner works; with none to choose from the old choice stands)
+  for (let v = 0; v < villages; v++) if (v !== at && !recent.includes(v) && live(v)) ok.push(v)
+  if (!ok.length) for (let v = 0; v < villages; v++) if (v !== at && live(v)) ok.push(v)
+  if (!ok.length) for (let v = 0; v < villages; v++) if (v !== at && !recent.includes(v)) ok.push(v)
   if (!ok.length) { ok = []; for (let v = 0; v < villages; v++) if (v !== at) ok.push(v) }
   return ok[Math.floor(next(p) * ok.length)]!
 }
 /** A person who has reached the village they wanted picks the next place to go (Q621: nobody settles): the villages they were at lately are remembered (the last three) and avoided. */
-export function wander(p: Person, villages: number): number {
+export function wander(p: Person, villages: number, served?: ReadonlySet<number>): number {
   p.rv = [...(p.rv ?? []).filter((v) => v !== p.at), p.at].slice(-3)
-  return pickDest(p, villages, p.at, p.rv)
+  return pickDest(p, villages, p.at, p.rv, served)
 }
 
 // ---------- the pure maths of meeting a train ----------
@@ -648,7 +651,9 @@ export function stepTrains(st: TrainsState, ctx: TrainCtx, dt: number): void {
     if (t.job) runPlan(ctx, t, K.planSlice)
   }
   for (const r of st.runners) stepRunner(st, ctx, r, dt)
+  const sv = ctx.served
   for (const p of st.pass) {
+    if (sv && sv.size >= 2 && p.loc === 0 && p.site === undefined && sv.has(p.at) && !sv.has(p.dest)) p.dest = pickDest(p, st.runners.length, p.at, p.rv, sv) // (Q793: somebody who wanted an undocked village, where no runner would meet them, wants a docked one)
     if (p.loc === 2) { p.t += dt; continue } // a rider: `t` counts the ride (for riderGiveUp)
     if (p.loc !== 3) continue
     if (p.d > 0) { p.d = Math.max(0, p.d - dt); continue }
@@ -656,7 +661,7 @@ export function stepTrains(st: TrainsState, ctx: TrainCtx, dt: number): void {
     if (p.t <= 0) {
       p.loc = p.to; p.t = 0; p.d = 0
       // (Q621, Pavel 2026-11-22/23: nobody settles. A rider who gave up (Q331) gets off with the runner that met the train but KEEPS the village they want to reach: on landing at the pier p.dest is still not p.at, so they stand there waiting for the next way onward -- the runner's next trip to a train -- and try again, indefinitely. Only a person who has reached the village they wanted (dest = at) picks a new wish.)
-      if (p.to === 0 && p.site === undefined && p.dest === p.at) p.dest = wander(p, st.runners.length) // arrived at the village they wanted: wants to go somewhere else
+      if (p.to === 0 && p.site === undefined && p.dest === p.at) p.dest = wander(p, st.runners.length, ctx.served) // arrived at the village they wanted: wants to go somewhere else
     }
   }
 }
@@ -694,6 +699,8 @@ function book(st: TrainsState, ctx: TrainCtx, r: Runner, dock: { x: number; z: n
   return false
 }
 
+/** Q793 (Pavel 2026-11-30: "if there's no working dock at their home village, the villager cannot get home. keep them traveling around the world"): a rescued traveller (Q550, `site`) standing at an undocked village still gets out by that village's runner (so they keep travelling); nobody can land at an undocked home, so they ride on until a dock is built there. */
+const siteNeeds = (st: TrainsState, vi: number): boolean => st.pass.some((p) => p.site !== undefined && p.loc === 0 && p.at === vi)
 function stepRunner(st: TrainsState, ctx: TrainCtx, r: Runner, dt: number): void {
   const K = TUNING.trains, dock = runnerDock(ctx.seed, r.vi)
   VESSELS = r.ph !== 3; GHOST_PLAYER = false // (alongside a train, phase 3, the runner is placed by the choreography: no vessel shoves it off its place; on its pier lane with the player parked within 15 m of the pier, phase 4, it passes the player's hull: a player parked there must not keep it from its pier for ever)
@@ -701,6 +708,7 @@ function stepRunner(st: TrainsState, ctx: TrainCtx, r: Runner, dt: number): void
     case 0: {
       r.v = 0; r.x = dock.x; r.z = dock.z; r.heading = dock.heading
       if (r.wait > 0) { r.wait = Math.max(0, r.wait - dt); return }
+      if (ctx.served && (ctx.served.size < 2 || !ctx.served.has(r.vi)) && r.btr < 0 && !siteNeeds(st, r.vi)) { r.wait = K.dockMin; return } // (Q793: no dock here yet: the runner idles at its pier, unless a rescued traveller waits here and must travel on)
       if (r.btr >= 0) { // booked: leave in time
         if (st.clock > r.bt + 8) { r.btr = -1; r.wait = K.dockMin; return }
         if (st.clock >= r.dep) { r.ph = 1; r.t = 0; for (const p of st.pass) if (p.loc === 0 && p.at === r.vi) { p.loc = 3; p.to = 1; p.d = next(p) * 1.5; p.t = K.hopTime } }

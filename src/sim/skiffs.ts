@@ -102,6 +102,10 @@ export interface SkiffCtx {
   runners?: readonly (ShipPose & { hull: HullKind })[]
   /** Q799: the lighthouses whose keeper stays at the tower (Otto at the rebuilt one, Walter at the Night Watch): `tower` = the lighthouse id, `village` = the keeper's village (index), (x, z) = the work spot where the player's ship stops, (tx, tz) = the tower. Skiffs bring them supplies: see `TUNING.skiffs.keeperChance`. Omitted: none (every skiff behaves as before). */
   keepers?: readonly SkiffKeeper[]
+  /** Q793 (Pavel 2026-11-29: traffic follows the docks the player has built, src/sim/worldLife.ts `skiffCount`): how many skiffs live in the bubble. Omitted: `TUNING.skiffs.count`, exactly as before. */
+  count?: number
+  /** Q793: the villages (indices) whose piers a skiff may moor at or sail to (the ones with a dock built, or all of them after the base). Omitted: every village's piers, exactly as before. A skiff already moored at an unserved pier keeps its place until its next trip. */
+  served?: ReadonlySet<number>
 }
 export interface SkiffKeeper { tower: number; village: number; x: number; z: number; tx: number; tz: number }
 
@@ -238,6 +242,7 @@ function candidates(st: Skiffs, ctx: SkiffCtx, self: Skiff | undefined, ox: numb
   const others = st.skiffs.filter((s) => s !== self)
   if (kinds.has('pier'))
     ctx.villages.forEach((v, i) => {
+      if (ctx.served && !ctx.served.has(i)) return // (Q793: no skiffs at a village without a dock)
       for (let j = 0; j < PIER_SPOTS.length; j++) {
         if (others.some((s) => s.target.kind === 'pier' && s.target.village === i && s.target.spot === j)) continue
         const p = pierSpot(v, j)
@@ -387,8 +392,8 @@ export function moorAtKeeper(st: Skiffs, ctx: Pick<SkiffCtx, 'seed' | 'hash'>, k
 /** The first fill at world / scene start: up to TUNING.skiffs.count skiffs 60 m to `bubble` m from the player, some of them mid-trip (deterministic from the seed). */
 export function fillSkiffs(seed: number, ctx: SkiffCtx): Skiffs {
   const st = newSkiffs()
-  const c = { ...ctx, seed }
-  for (let k = 0; k < TUNING.skiffs.count * 4 && st.skiffs.length < TUNING.skiffs.count; k++) spawnOne(st, c, { lo: 60, hi: TUNING.skiffs.bubble, midTrip: true })
+  const c = { ...ctx, seed }, n = ctx.count ?? TUNING.skiffs.count
+  for (let k = 0; k < n * 4 && st.skiffs.length < n; k++) spawnOne(st, c, { lo: 60, hi: TUNING.skiffs.bubble, midTrip: true })
   return st
 }
 
@@ -754,12 +759,12 @@ function stepOne(s: Skiff, st: Skiffs, ctx: SkiffCtx, dt: number): void {
 
 /** Advances every skiff by `dt` (1/60 s): moves, removes the ones beyond TUNING.skiffs.despawn from the player (and the hopelessly stuck ones out of sight) and, once a second, adds one (200-500 m from the player) if fewer than `count` are alive in all. */
 export function stepSkiffs(st: Skiffs, ctx: SkiffCtx, dt: number): void {
-  const T = TUNING.skiffs, p = ctx.player
+  const T = TUNING.skiffs, p = ctx.player, cap = ctx.count ?? T.count
   st.skiffs = st.skiffs.filter((s) => dist(s, p) <= T.despawn && !(s.recoverTries >= 4 && dist(s, p) > 250))
   for (const s of st.skiffs) stepOne(s, st, ctx, dt)
   separate(st.skiffs)
-  if (ctx.tick % 60 === 0 && st.skiffs.length < T.count) spawnOne(st, ctx, { lo: T.spawnMin, hi: T.bubble + 50, midTrip: false })
-  if (ctx.keepers?.length && ctx.tick % 60 === 30 && st.skiffs.length < T.count) spawnKeeperArrival(st, ctx) // (Q799)
+  if (ctx.tick % 60 === 0 && st.skiffs.length < cap) spawnOne(st, ctx, { lo: T.spawnMin, hi: T.bubble + 50, midTrip: false })
+  if (ctx.keepers?.length && ctx.tick % 60 === 30 && st.skiffs.length < cap) spawnKeeperArrival(st, ctx) // (Q799)
 }
 
 /** The skiffs' hull circles as colliders for the collision hash (kind 'ship', with their velocity unless `moving` is false: frozen time), only those within TUNING.traffic.collideRange of (px, pz). */

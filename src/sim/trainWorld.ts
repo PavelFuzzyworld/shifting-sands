@@ -29,6 +29,8 @@ export interface TrainCtx {
   slowFor?: number
   /** Q650 review: the train (index) whose speed is held as it is (no easing either way): the one a lock-on, catch-up, ride or uncoupling is running on, whose cinematics were planned at its speed of that moment. Omitted / -1: none. */
   holdTrain?: number
+  /** Q793 (Pavel 2026-11-29: "runners (trains) only at docked villages"; src/sim/worldLife.ts `servedVillages`): the villages (indices) whose runner works and where people want to go. A runner at any other village idles at its pier (a trip already under way is finished); with fewer than two served villages no runner leaves. Omitted: every village is served, exactly as before (the simulation draws the same numbers). */
+  served?: ReadonlySet<number>
 }
 
 /** Metres of extra room asked of the open-water grid (`isOpen`'s `slack`). */

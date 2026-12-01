@@ -206,6 +206,7 @@ import { placeTrain, trainSpeed, CONSISTS, TRAIN_MODELS, census, newTrains, near
 import { buildTrainView, drawTrainGlows, trainLightOn, updateTrainGlows, type TrainHide, type TrainView } from './render/trains.ts'
 import type { GLTFModel } from 'littlejsengine'
 import { SPEAR, PLAYER_CREW, crewAnimation, crewOf, crewPlacement, type CrewMember } from './sim/crew.ts'
+import { linerIdle, lifeShare, servedVillages, skiffCount, tradersPerRoute, type VillageDocks } from './sim/worldLife.ts'
 import { baseDown, firstSeen, introLost, introPendingFor, tradeStarts, type StoryFlags } from './sim/story.ts'
 import { hasHull, isShipTier, migratedFrom, parseVessel, shipLanternMounts, startVessel, vesselClass, type TierVessel, type Vessel as PlayerVessel, type VesselClass } from './sim/vessel.ts'
 import { fleetAfterLoss, fleetStart, fleetSwitch, owns, shipOffers, shipPrice, switchBlock, wantsLargeBand, type Fleet } from './sim/shipSwitch.ts'
@@ -306,7 +307,7 @@ import { beatAlpha, lossBeats, lossDarkBeats, newOutScene, sceneBlack, sceneKind
 import { drawOutcome, outcomeSkipRect } from './ui/outcome.ts'
 import { createJumpWatch } from './sim/jumpWatch.ts'
 import { consumeRelocation, noteRelocation } from './sim/relocations.ts'
-import { berthClaims, berthedAt, clearBerths, deckLoaded, encodeTraffic, hullColliders, dormantRoute, hullOf, leavingLane, originOf, placementAt, shipCount, spawnTraffic, steppedInFull, stepTraffic, takeHail, trafficKey, waitsForPlayer, type ShipPlacement, type Traffic } from './sim/traffic.ts'
+import { berthClaims, berthedAt, clearBerths, deckLoaded, encodeTraffic, hullColliders, dormantRoute, hullOf, leavingLane, originOf, placementAt, shipCount, shipIds, spawnTraffic, steppedInFull, stepTraffic, takeHail, trafficKey, waitsForPlayer, type ShipPlacement, type Traffic } from './sim/traffic.ts'
 import { directionAt, isOpen, legDashes, pointAt, worldSeedFor, type Route } from './sim/routes.ts'
 import { fovForSpeed, smoothFov } from './sim/fov.ts'
 import { crunchPulse, hitPulse, shipFeel, shipMotion } from './input/shipHaptics.ts'
@@ -974,7 +975,7 @@ function saveMap(withFelled = true, forceTrails = withFelled): void {
   if (introPending) return // (Q475: nothing of the world is written before the intro's reply: a reload is a brand-new game again)
   saveRunNow()
   // (Q302: docking or docked saves the moor, undocking the lead-out point: a reload never lands inside the scene)
-  if (persistent && world && traffic.ships.length) saveTraffic(world.seed, encodeTraffic(traffic, trafficKey(world.seed, world.routes, dormantNow())))
+  if (persistent && world && traffic.ships.length) saveTraffic(world.seed, encodeTraffic(traffic, trafficKeyNow(world.routes, dormantNow())))
   if (persistent && world && progressDirty) { if (saveProgress(world.seed, { found: discovery.found, explored })) progressDirty = false } // a failed save keeps the data dirty
   if (persistent && world) saveAgents(world.seed, encodeAgents(agents, agentsKey)) // the villagers' agents and the ghost's haunting
   if (persistent && world) saveWeather(world.seed, weather)
@@ -1046,12 +1047,22 @@ function devBaseReady(): void {
 }
 /** Q794: is there no pirate line any more (the storm has lifted, or Utopia / the perfect world with both lamps lit, or the pirate base is down)? */
 const lineGoneNow = (): boolean => !!storyFlags.stormLifted || baseDown(storyFlags) || (allLitNow() && (UTOPIA || dockProg.perfect))
+/** Q793 S5: the traffic as the story stage says (3 traders a route once the pirate base has fallen, 2 again if the dev toggle brings it back): when the ship count no longer fits, the traders are spawned afresh in place (the same respawn a dock built does, without rebuilding the world). Riders aboard are put ashore where their ship was bound (`stepRiders`); the skiffs fill up to the new count by themselves. */
+function respawnTrafficForLife(): void {
+  if (SCENE || !world || !world.routes?.length) return
+  const dormant = dormantNow(), perRoute = lifeNow()?.perRoute
+  const ids = shipIds(world.routes, dormant, perRoute)
+  if (ids.length === traffic.ships.length && ids.every((id, i) => id === traffic.ships[i]!.id)) return // (the ids, not the count: with every trade route dormant the liners' ids shift when the per-route count does)
+  traffic = spawnTraffic(world.seed, world.routes, dormant, perRoute)
+}
 /**
  * Q794: the world as the story flags say it is. With the pirate base down the pirates step on their own (`updatePirates`: every pirate but the south-west pair retires, out of view; the pair is placed out of view; the traffic slices come later). The dev toggle back (base standing again) brings the route bands back,
  * the line (only while the storm has not lifted) and, through `syncNamed` / `syncLargeBand`, the named ships (only once the storm has lifted) and the large band: they may pop in (debug only). The pair leaves. Saved at once.
  */
 function applyStoryStage(): void {
-  if (SCENE || UTOPIA || !world || !piratesOn) return
+  if (SCENE || UTOPIA || !world) return
+  respawnTrafficForLife()
+  if (!piratesOn) return
   if (!baseDown(storyFlags)) { withBands(pirates, world.seed, world.routes); if (!lineGoneNow()) withLine(pirates, world.seed) }
   savePiratesNow()
 }
@@ -1143,6 +1154,7 @@ function setVillage(sc: Scene | undefined, buildSets = true): void {
   ensureAnimalViews()
   trainCtx = world && world.villages.length > 1 && sc?.terrain?.biome !== 'dunes' ? makeTrainCtx(world) : undefined // (the obstacle tiles the trains steer by are built on demand)
   trainsState = undefined
+  if (trainCtx) trainCtx.served = lifeNow()?.served // (Q793: runners work only at villages with a dock)
   if (trainCtx && world && (sc ? !!sc.trains : true)) trainsState = (sc ? sceneTrains(sc) : persistent ? loadTrains(world.seed, trainCtx) : undefined) ?? newTrains(trainCtx) // free sailing carries on from the save, a scene forces its own state
   ensureTrainViews()
   piratesOn = !!world && (sc ? !!sc.pirates || (!!sc.line && !sc.line.quiet) || !!sc.named : true) // Q376 slice 2: free sailing and Utopia have pirates; a scene only the one it asks for
@@ -1415,6 +1427,26 @@ function updateCamps(): void {
   }
   if (next) setCampGone(next)
 }
+/**
+ * Q793 (Pavel 2026-11-29): how busy the world is, from the docks built (`dockLevelOf`, so the perfect world has them all) and the story stage. `safe` = the pirate base has fallen (Q793 S5), or Utopia / the perfect world (they show the endgame's full traffic): 12 skiffs, 3 traders a route.
+ * A scene gets none of it (`undefined`: every scene, and the soak's baselines, keep their old draws). Cached by the dock levels and the stage.
+ */
+interface WorldLife { served: Set<number>; skiffs: number; perRoute: number | undefined; idle: (r: Route) => boolean; key: string }
+let lifeCache: WorldLife | undefined, lifeCachePre = ''
+function lifeNow(): WorldLife | undefined {
+  if (SCENE || !world) return undefined
+  const pre = `${world.seed}|${dockProg.perfect ? 1 : 0}|${dockProg.built.join('.')}|${baseDown(storyFlags) || UTOPIA ? 1 : 0}`
+  if (lifeCache && lifeCachePre === pre) return lifeCache // (cheap key first: called several times per traffic sub-step)
+  lifeCachePre = pre
+  const docks: VillageDocks[] = world.villages.map((w, vi) => ({ level: Math.min(w.village.dockMax, dockLevelOf(dockProg, vi, DOCK_SLOTS)), max: w.village.dockMax }))
+  const safe = baseDown(storyFlags) || UTOPIA || dockProg.perfect
+  const key = `${docks.map((d) => d.level).join('.')}|${safe ? 1 : 0}`
+  if (lifeCache?.key === key) return lifeCache
+  const served = servedVillages(docks)
+  return (lifeCache = { served, skiffs: skiffCount(lifeShare(docks), safe), perRoute: tradersPerRoute(safe), idle: linerIdle(served), key })
+}
+/** The key of the saved traffic (Q793: the number of traders a route is part of it, so the pirate base's fall spawns the busier traffic afresh). */
+const trafficKeyNow = (routes: readonly Route[], dormant: (r: Route) => boolean): string => trafficKey(world!.seed, routes, dormant, lifeNow()?.perRoute)
 /** The ships of a new world: a scene's own one, else those saved in free sailing (the same world, routes and count), else a fresh spawn from the seed. */
 function newTraffic(sc: Scene | undefined): Traffic {
   const routes = world?.routes ?? []
@@ -1422,7 +1454,8 @@ function newTraffic(sc: Scene | undefined): Traffic {
   if (sc?.traffic) return sceneTraffic(routes, sc)
   if (sc?.noTraffic) return { ships: [], tick: 0 } // (the battle scenes: nothing in front of the fight)
   const dormant = dormantNow()
-  return (persistent ? loadTraffic(world.seed, trafficKey(world.seed, routes, dormant), routes, dormant) : undefined) ?? spawnTraffic(world.seed, routes, dormant)
+  const perRoute = lifeNow()?.perRoute
+  return (persistent ? loadTraffic(world.seed, trafficKeyNow(routes, dormant), routes, dormant, perRoute) : undefined) ?? spawnTraffic(world.seed, routes, dormant, perRoute)
 }
 /** Q338: the trade routes with no built dock at one end (no traders on them), for the current world. */
 const dormantNow = (): ((r: Route) => boolean) => dormantRoute((vi) => world?.villages[vi]?.village.dockLevel ?? 0)
@@ -1441,14 +1474,14 @@ const vesselCircles: Collider[] = []
 const playerCircle: Collider = { x: 0, z: 0, r: 5, kind: 'ship', vx: 0, vz: 0 }
 function updateTraffic(dt = 1 / 60): void { // dt 0 = time frozen: nobody moves, but the placements and views are still rebuilt
   const T = TUNING.traffic
-  if (!trafficView && catalog && (traffic.ships.length || skiffsOn || trainsState || !isShipTier(playerVessel))) trafficView = buildTrafficView(catalog, shipCount(world?.routes ?? []) + TUNING.skiffs.count + 8)
+  if (!trafficView && catalog && (traffic.ships.length || skiffsOn || trainsState || !isShipTier(playerVessel))) trafficView = buildTrafficView(catalog, shipCount(world?.routes ?? [], Math.max(TUNING.traffic.shipsPerRoute, TUNING.traffic.shipsPerRouteSafe)) + Math.max(TUNING.skiffs.count, TUNING.skiffs.countSafe) + 8) // (Q793: room for the busy world after the base)
   trainDiscsNow = dt > 0 && trainsState ? trainDiscs(trainsState, sim.x, sim.z, T.fullRange + 150) : [] // (Q332: the trade ships and the skiffs steer round the train cars and are pushed out of them; +150 m: a ship stepped in full at the edge looks about 130 m out)
   runnersNow = trainsState ? runnerPoses(trainsState) : []
   runnersNear.length = 0
   for (const r of runnersNow) if (Math.hypot(r.x - sim.x, r.z - sim.z) <= T.fullRange + 150) runnersNear.push(r)
   const ph = playerHullOf(sim), trafficPlayer = { x: sim.x, z: sim.z, vx: sim.vx, vz: sim.vz, heading: sim.heading, circles: carry || fall ? [] : ph.offs.map((off) => ({ off, r: ph.radius })) } // (Q443: the real hull, not a cover circle)
   const subN = Math.max(1, Math.round(dt * 60)) // (Q400: a sleep tick is longer than a frame: the traders and skiffs are still stepped in frame-sized steps, so they cover the whole night at their own speed)
-  if (dt > 0) for (let k = 0; k < subN; k++) { stepTraffic(traffic, { seed: SEED, routes: world?.routes ?? [], player: trafficPlayer, hash: staticColliders, skiffs: piratesOn && pirates.ships.length ? [...(skiffsOn ? skiffs.skiffs : []), ...pirates.ships.filter((q) => q.state !== 'beaten')] : skiffsOn ? skiffs.skiffs : undefined, runners: runnersNear, trains: piratesOn ? [...trainDiscsNow, ...pirates.ships.filter((q) => q.state === 'beaten').map((q) => ({ x: q.x, z: q.z, vx: 0, vz: 0, r: WRECK_R }))] : trainDiscsNow, dockLevel: (vi) => world?.villages[vi]?.village.docks.length ?? 3, playerDock: world && (kinematic(dock) || dock.phase === 'waiting') && world.villages[dock.vi] ? { village: dock.vi, berths: blockingBerths(world.villages[dock.vi]!.village, dock.slot), queued: dock.phase === 'waiting' } : undefined, storm: stormView() }, dt / subN); stepRidersNow() } // (Q550: the people finding their own way home look at the berths after every step)
+  if (dt > 0) for (let k = 0; k < subN; k++) { stepTraffic(traffic, { seed: SEED, routes: world?.routes ?? [], player: trafficPlayer, hash: staticColliders, skiffs: piratesOn && pirates.ships.length ? [...(skiffsOn ? skiffs.skiffs : []), ...pirates.ships.filter((q) => q.state !== 'beaten')] : skiffsOn ? skiffs.skiffs : undefined, runners: runnersNear, trains: piratesOn ? [...trainDiscsNow, ...pirates.ships.filter((q) => q.state === 'beaten').map((q) => ({ x: q.x, z: q.z, vx: 0, vz: 0, r: WRECK_R }))] : trainDiscsNow, dockLevel: (vi) => world?.villages[vi]?.village.docks.length ?? 3, ...(lifeNow() ? { idleLiner: lifeNow()!.idle } : {}), playerDock: world && (kinematic(dock) || dock.phase === 'waiting') && world.villages[dock.vi] ? { village: dock.vi, berths: blockingBerths(world.villages[dock.vi]!.village, dock.slot), queued: dock.phase === 'waiting' } : undefined, storm: stormView() }, dt / subN); stepRidersNow() } // (Q550: the people finding their own way home look at the berths after every step)
   if (skiffsPending) { skiffsPending = false; skiffs = fillSkiffs(SEED, skiffCtx()) }
   if (skiffsOn && dt > 0) for (let k = 0; k < subN; k++) stepSkiffs(skiffs, skiffCtx(), dt / subN)
   if (piratesOn) updatePirates(dt)
@@ -1617,7 +1650,7 @@ function updateFleetLogos(): void {
   if (skiffsOn) for (const k of skiffs.skiffs) if (k.hull === 'sail') { const v = k.va >= 0 ? k.va : k.vb; if (v >= 0) add(`s${k.id}`, placementAt(SEED, k, 'sail'), villageLogoList[v]) }
   if (SCENE?.lineup) lineup.forEach((l, i) => { if (l.hull === 'sail') add(l.id, placementAt(SEED, { x: l.x, z: l.z, heading: l.heading, vx: 0, vz: 0 }, 'sail'), villageLogoList[i % villageLogoList.length]) })
   if (playerVessel === 'sailboat' && !ownBoatHidden()) add('player', dinghyItem().p as { x: number; y: number; z: number; pitch: number; heading: number; roll: number }, playerLogo, HULLS.sailboat.scale) // (Q403: the player's own sail)
-  if (!fleetLogos && fleetLogoItems.length) fleetLogos = buildFleetLogos(logoAtlas, TUNING.skiffs.count + 8, TUNING.world.size * Math.SQRT1_2 + 30)
+  if (!fleetLogos && fleetLogoItems.length) fleetLogos = buildFleetLogos(logoAtlas, Math.max(TUNING.skiffs.count, TUNING.skiffs.countSafe) + 8, TUNING.world.size * Math.SQRT1_2 + 30)
   fleetLogos?.update(fleetLogoItems)
 }
 /** Sets the rescue state (loaded, from a scene, or after a delivery) and what follows from it: who is still at a camp, and each village's people (the base roster plus those of its own who came home, in the order they came: villagers.ts). The agents (agents.ts) take the newcomers in at their next step. */
@@ -2209,7 +2242,7 @@ function worldTick(dt: number): void {
   stepDustStorms(dt, false) // (worldTick = the lapses: no lightning sound, bolt or flash)
   stepAgents(ghostClock())
   stepAnimalsNow(ghostClock()); stepPetsNow(ghostClock())
-  if (trainsState && trainCtx) { trainCtx.viewer = { x: sim.x, z: sim.z }; trainCtx.slowFor = trainSlowFor(); trainCtx.holdTrain = trainHold(); stepTrains(trainsState, trainCtx, dt) }
+  if (trainsState && trainCtx) { trainCtx.viewer = { x: sim.x, z: sim.z }; trainCtx.served = lifeNow()?.served; trainCtx.slowFor = trainSlowFor(); trainCtx.holdTrain = trainHold(); stepTrains(trainsState, trainCtx, dt) }
   updateGhost(dt)
   watchJumps(dt)
   simTime += dt
@@ -5510,7 +5543,7 @@ function updateGhost(dt = 1 / 60): void {
 function skiffCtx(): SkiffCtx {
   const keeperList = keepersNow().map((k) => ({ tower: k.l.id, village: k.vi, x: k.spot.x, z: k.spot.z, tx: k.l.x, tz: k.l.z }))
   const bigShips: BigShip[] = traffic.ships.filter((t) => t.behaviour === 'berthed' || Math.hypot(t.x - sim.x, t.z - sim.z) <= TUNING.skiffs.despawn + 50).map((t) => ({ id: t.id, hull: t.hull, x: t.x, z: t.z, heading: t.heading, vx: t.vx, vz: t.vz, moving: t.behaviour !== 'berthed' })) // (Q368: the moving traders too: skiffs steer round them and are pushed out of them, but only the berthed ones are places to tie up; Q443: as far out as a skiff can be, not 300 m)
-  return { seed: SEED, villages: (world?.villages ?? []).map((v) => v.village), islands: world?.islands ?? [], bigShips, player: { x: sim.x, z: sim.z, vx: sim.vx, vz: sim.vz }, hash: staticColliders, tick: traffic.tick, trains: trainDiscsNow, runners: runnersNear, storm: stormView(), ...(keeperList.length ? { keepers: keeperList } : {}) } // (Q799: the supply skiffs of the lighthouses whose keeper stays)
+  return { seed: SEED, villages: (world?.villages ?? []).map((v) => v.village), islands: world?.islands ?? [], bigShips, player: { x: sim.x, z: sim.z, vx: sim.vx, vz: sim.vz }, hash: staticColliders, tick: traffic.tick, trains: trainDiscsNow, runners: runnersNear, storm: stormView(), ...(lifeNow() ? { count: lifeNow()!.skiffs, served: lifeNow()!.served } : {}), ...(keeperList.length ? { keepers: keeperList } : {}) } // (Q799: the supply skiffs of the lighthouses whose keeper stays)
 }
 /** The ghost's clock: the day clock; a scene's clock is frozen, so the ghost there runs on the scene's own seconds (the scenes with a ghost start at night). */
 const ghostClock = (): number => dayTime + (SCENE ? simTime : 0)
@@ -6703,7 +6736,7 @@ async function gameInit(): Promise<void> {
     furyBolt: (fwd: number, side: number) => { const [fx, fz] = forward(sim.heading), [rx, rz] = right(sim.heading), x = sim.x + fx * fwd + rx * side, z = sim.z + fz * fwd + rz * side; bolts.push({ x, z, y: heightAt(SEED, x, z), age: 0.02, id: ++lightning.n }); return bolts.length },
     setFreeze: (on: boolean) => { if (freeze.frozen !== on) toggleFreeze(freeze); return freeze.frozen },
     /** Steps the scene's script without rendering (for screenshots at a given scene time). */
-    advance: (seconds: number) => { for (let i = 0; i < seconds * 60; i++) { if (propStream && i % 10 === 0) updatePropSets(Infinity); updateTraffic(); updateGhost(); stepAgents(ghostClock()); stepAnimalsNow(ghostClock()); stepPetsNow(ghostClock()); if (trainsState && trainCtx) { trainCtx.viewer = { x: sim.x, z: sim.z }; trainCtx.slowFor = trainSlowFor(); trainCtx.holdTrain = trainHold(); stepTrains(trainsState, trainCtx, worldDt(freeze, 1 / 60)) }; applyTrainPilot(); const lapse = trainsState && trainLapsing(trainDock) && !freeze.frozen ? catchLapseTicks() : 0; const tr = trainKinematic(trainDock) || trainPilot ? runTrainFlow({ offer: undefined, holdDown: false, busy: false, skip: takeSkip() && trainKinematic(trainDock), lapse }) : undefined; if (tr?.pose) { applyDockPose(tr.pose); if (lapse > 0 || tr.events.some((e) => e.type === 'aborted')) jumpWatch.respawn('player') }; if (tr) for (const e of tr.events) onTrainEvent(e); if (trainKinematic(trainDock) || tr?.pose) { /* the train flow has the ship */ } else if (kinematic(dock)) { const dr = stepDock(dock, { offer: undefined, holdDown: false, busy: false, skip: takeSkip(), plan: () => 'blocked', unplan: () => planUndockingNow(dock.frame!), blocked: false, ship: { x: sim.x, z: sim.z, heading: sim.heading, speed: speedOf(sim) }, dt: 1 / 60 }); if (dr.pose) applyDockPose(dr.pose); for (const e of dr.events) onDockEvent(e) } else stepShip(sim, SCENE ? SCENE.script(simTime) : { steer: 0, gearDelta: 0, brake: 0 }, windNow(), SEED, 1 / 60, colliders); updateSandFish(1 / 60); spinLighthouses(1 / 60); paintTrails(trails, fxVessels(), 1 / 60); paintAnimals(); simTime += 1 / 60; fellBroken(); pickUpLogsNow(dock.phase === 'idle'); tickRegrow(1 / 60) } },
+    advance: (seconds: number) => { for (let i = 0; i < seconds * 60; i++) { if (propStream && i % 10 === 0) updatePropSets(Infinity); updateTraffic(); updateGhost(); stepAgents(ghostClock()); stepAnimalsNow(ghostClock()); stepPetsNow(ghostClock()); if (trainsState && trainCtx) { trainCtx.viewer = { x: sim.x, z: sim.z }; trainCtx.served = lifeNow()?.served; trainCtx.slowFor = trainSlowFor(); trainCtx.holdTrain = trainHold(); stepTrains(trainsState, trainCtx, worldDt(freeze, 1 / 60)) }; applyTrainPilot(); const lapse = trainsState && trainLapsing(trainDock) && !freeze.frozen ? catchLapseTicks() : 0; const tr = trainKinematic(trainDock) || trainPilot ? runTrainFlow({ offer: undefined, holdDown: false, busy: false, skip: takeSkip() && trainKinematic(trainDock), lapse }) : undefined; if (tr?.pose) { applyDockPose(tr.pose); if (lapse > 0 || tr.events.some((e) => e.type === 'aborted')) jumpWatch.respawn('player') }; if (tr) for (const e of tr.events) onTrainEvent(e); if (trainKinematic(trainDock) || tr?.pose) { /* the train flow has the ship */ } else if (kinematic(dock)) { const dr = stepDock(dock, { offer: undefined, holdDown: false, busy: false, skip: takeSkip(), plan: () => 'blocked', unplan: () => planUndockingNow(dock.frame!), blocked: false, ship: { x: sim.x, z: sim.z, heading: sim.heading, speed: speedOf(sim) }, dt: 1 / 60 }); if (dr.pose) applyDockPose(dr.pose); for (const e of dr.events) onDockEvent(e) } else stepShip(sim, SCENE ? SCENE.script(simTime) : { steer: 0, gearDelta: 0, brake: 0 }, windNow(), SEED, 1 / 60, colliders); updateSandFish(1 / 60); spinLighthouses(1 / 60); paintTrails(trails, fxVessels(), 1 / 60); paintAnimals(); simTime += 1 / 60; fellBroken(); pickUpLogsNow(dock.phase === 'idle'); tickRegrow(1 / 60) } },
     /** For screenshots and checks (Q261): the animals now (groups with their mode and position, the pastures' grass, the school) and a way to hold the sim for `s` seconds (without rendering). */
     animals: () => agents.animals ? { herds: agents.animals.herds.map((h) => ({ id: h.id, species: h.species, mode: h.mode, count: h.count, x: Math.round(h.x), z: Math.round(h.z), pasture: h.pasture })), cats: agents.animals.cats.map((c) => ({ id: c.id, species: c.species, mode: c.mode, count: c.count, hunger: Math.round(c.hunger * 100) / 100, cool: Math.round(c.cool), x: Math.round(c.x), z: Math.round(c.z) })), grass: agents.animals.grass.map((g) => Math.round(g * 100) / 100), pastures: getPastures(SEED), drawn: animalView?.alive(), fish: schoolState.school?.fish.map((f) => ({ x: Math.round(f.x), z: Math.round(f.z), leap: f.leap })) } : undefined,
     /** For screenshots: the first n travellers are aboard at once (in memory; nothing saved). */
@@ -7359,7 +7392,7 @@ function gameUpdateBody(): void {
   lap('traffic')
   stepAgents(ghostClock()) // (the same clock the ghost and the characters read; frozen time repeats it, so nobody moves)
   stepAnimalsNow(ghostClock()); stepPetsNow(ghostClock())
-  if (trainsState && trainCtx) { trainCtx.viewer = { x: sim.x, z: sim.z }; trainCtx.slowFor = trainSlowFor(); trainCtx.holdTrain = trainHold(); stepTrains(trainsState, trainCtx, wdt) } // (the viewer: a train in view never pops: src/sim/trains.ts)
+  if (trainsState && trainCtx) { trainCtx.viewer = { x: sim.x, z: sim.z }; trainCtx.served = lifeNow()?.served; trainCtx.slowFor = trainSlowFor(); trainCtx.holdTrain = trainHold(); stepTrains(trainsState, trainCtx, wdt) } // (the viewer: a train in view never pops: src/sim/trains.ts)
   lap('agents')
   updateGhost(wdt)
   watchJumps(wdt)
